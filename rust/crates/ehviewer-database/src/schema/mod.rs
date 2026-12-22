@@ -1,6 +1,8 @@
 //! Room schema descriptors, not a database engine or migration runner.
 //!
-//! Only `EhDatabase` versions 4–25 and `SearchDatabase` versions 1–2 exist.
+//! [`Database`] is always available. The per-version descriptors and their
+//! lookup (`schemas`, `schema`) are behind the `history` feature, which only
+//! tests and the parity harness enable. Only `EhDatabase` versions 4–25 and `SearchDatabase` versions 1–2 exist.
 //! Lookup never discovers paths, opens files, executes SQL, or accepts user SQL.
 //! Entity SQL retains whitespace and quoting; executable DDL substitutes
 //! only `${TABLE_NAME}`. Host fixtures prove fresh-schema `SQLite` behavior, not
@@ -8,6 +10,7 @@
 
 use std::fmt;
 
+#[cfg(feature = "history")]
 mod data;
 
 /// Independent Room database namespaces.
@@ -142,6 +145,7 @@ macro_rules! redacted_debug {
 redacted_debug!(Column, PrimaryKey, ForeignKey, Index, Entity, Schema);
 
 /// Supported versions in ascending order; does not imply migration support.
+#[cfg(feature = "history")]
 #[must_use]
 pub fn schemas(database: Database) -> &'static [Schema] {
     match database {
@@ -154,6 +158,7 @@ pub fn schemas(database: Database) -> &'static [Schema] {
 ///
 /// # Errors
 /// Returns `UnsupportedVersion` when no exact version exists.
+#[cfg(feature = "history")]
 pub fn schema(database: Database, version: u32) -> Result<&'static Schema, Error> {
     schemas(database)
         .iter()

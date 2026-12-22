@@ -1,13 +1,14 @@
 //! The comments screen's side of the host over memory.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::{
     GalleryComment, GalleryCommentVote, GalleryCommentsPage, GalleryDetailPage,
 };
+use ehviewer_locks::Locked;
 
+use super::Queue;
 use super::details::answer;
-use super::{Queue, lock};
 use crate::env::{Comments, Failure, Work};
 
 /// A comment by `user` with the capabilities of a signed-in reader.
@@ -58,22 +59,22 @@ impl Comments for ScriptedComments {
         comment: String,
         comment_id: Option<i64>,
     ) -> Work<Result<GalleryCommentsPage, Failure>> {
-        lock(&self.posted).push((comment, comment_id));
+        self.posted.locked().push((comment, comment_id));
         answer(&self.posts)
     }
 
     fn vote(
         &self,
-        _page: GalleryDetailPage,
+        _page: Arc<GalleryDetailPage>,
         comment_id: i64,
         up: bool,
     ) -> Work<Result<GalleryCommentVote, Failure>> {
-        lock(&self.voted).push((comment_id, up));
+        self.voted.locked().push((comment_id, up));
         answer(&self.votes)
     }
 
     fn filter_commenter(&self, commenter: &str) -> Result<(), Failure> {
-        lock(&self.filters).push(commenter.to_owned());
-        lock(&self.filter_failure).clone().map_or(Ok(()), Err)
+        self.filters.locked().push(commenter.to_owned());
+        self.filter_failure.locked().clone().map_or(Ok(()), Err)
     }
 }

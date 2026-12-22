@@ -1,24 +1,13 @@
 //! Home-page image-limit, torrent-key, and account-funds response parsing.
 
-use std::sync::LazyLock;
-
 use ehviewer_domain::contracts::{ArchiveFunds, ImageLimits, ImageLimitsReset, TorrentKey};
-use regex_lite::Regex;
-use tl::{Node, ParserOptions};
+use tl::Node;
 
 use crate::Error;
-use crate::html::first_by_class;
+use crate::html::{captures_from, first_by_class, is_document, parse as parse_html};
+use crate::text::grouped_i32;
 
 const INSUFFICIENT_FUNDS: &str = "Insufficient funds.";
-
-static TORRENT_KEY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"Your current key is: <[^>]*>([^<]*)<")
-        .expect("torrent-key pattern is a compile-time constant")
-});
-static FUNDS_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"Available: ([0-9,]+) Credits[\s\S]*Available: ([0-9,]+) kGP")
-        .expect("funds pattern is a compile-time constant")
-});
 
 /// Detects the exact insufficient-funds marker in a reset response.
 ///
@@ -40,11 +29,11 @@ pub fn parse_reset_limits(html: &str) -> Result<ImageLimitsReset, Error> {
 ///
 /// Returns a fixed parse failure when the case-sensitive pattern is absent.
 pub fn parse_torrent_key(html: &str) -> Result<TorrentKey, Error> {
-    let key = TORRENT_KEY_REGEX
-        .captures(html)
+    let regex = regex!(r"Your current key is: <[^>]*>([^<]*)<");
+    let key = captures_from(regex, html, "Your current key is: ")
         .and_then(|captures| captures.get(1))
         .map(|capture| capture.as_str().to_owned())
-        .ok_or_else(|| Error::failed("Parse torrent key error"))?;
+        .ok_or_else(|| Error::invalid("Parse torrent key error"))?;
     Ok(TorrentKey { key })
 }
 
@@ -56,20 +45,16 @@ pub fn parse_torrent_key(html: &str) -> Result<TorrentKey, Error> {
 ///
 /// Returns a fixed parse failure when the case-sensitive pattern is absent.
 pub fn parse_funds(html: &str) -> Result<ArchiveFunds, Error> {
-    let captures = FUNDS_REGEX
-        .captures(html)
-        .ok_or_else(|| Error::failed("Parse funds error"))?;
+    let regex = regex!(r"Available: ([0-9,]+) Credits[\s\S]*Available: ([0-9,]+) kGP");
+    let captures = captures_from(regex, html, "Available: ")
+        .ok_or_else(|| Error::invalid("Parse funds error"))?;
     let credit = captures
         .get(1)
-        .map_or(0, |capture| parse_grouped_i32(capture.as_str()));
+        .map_or(0, |capture| grouped_i32(capture.as_str()));
     let gp = captures
         .get(2)
-        .map_or(0, |capture| parse_grouped_i32(capture.as_str()));
+        .map_or(0, |capture| grouped_i32(capture.as_str()));
     Ok(ArchiveFunds { gp, credit })
-}
-
-fn parse_grouped_i32(value: &str) -> i32 {
-    value.replace(',', "").parse::<i32>().unwrap_or(0)
 }
 
 /// Parses image-request quota values from the account home page.
@@ -81,25 +66,21 @@ fn parse_grouped_i32(value: &str) -> i32 {
 ///
 /// # Errors
 ///
-/// Returns [`Error::Failed`] when the response is not HTML, the image-limit
+/// Returns [`Error::Invalid`] when the response is not HTML, the image-limit
 /// panel is absent, or the remaining numeric-value count is neither one nor three.
 pub fn parse(html: &str) -> Result<ImageLimits, Error> {
-    let dom = match tl::parse(html, ParserOptions::default()) {
-        Ok(dom) => dom,
-        Err(error) => {
-            return Err(Error::Failed(format!("invalid image-limits HTML: {error}")));
-        }
-    };
-    if dom.version().is_none() {
-        return Err(Error::failed("image-limits response is not HTML"));
+    let dom = parse_html(html, false)?;
+    if !is_document(&dom) {
+        return Err(Error::invalid("image-limits response is not HTML"));
     }
     let parser = dom.parser();
     let panel = first_by_class(&dom, "homebox")
         .and_then(Node::as_tag)
-        .ok_or_else(|| Error::failed("image-limits panel is missing"))?;
+        .ok_or_else(|| Error::invalid("image-limits panel is missing"))?;
     let values = panel
         .query_selector(parser, "strong")
-        .ok_or_else(|| Error::failed("image-limits value query failed"))?
+        .into_iter()
+        .flatten()
         .filter_map(|handle| {
             handle
                 .get(parser)?
@@ -125,160 +106,9 @@ pub fn parse(html: &str) -> Result<ImageLimits, Error> {
             },
             reset_cost: 0,
         }),
-        _ => Err(Error::failed("image-limits value count is invalid")),
+        _ => Err(Error::invalid("image-limits value count is invalid")),
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use ehviewer_domain::contracts::{ArchiveFunds, ImageLimits};
-
-    use super::{parse, parse_funds, parse_reset_limits, parse_torrent_key};
-    use crate::Error;
-
-    const LIMITED_PAGE: &str = include_str!("../../test_data/image_limits.html");
-    #[test]
-    fn parses_grouped_limited_values_from_offline_html() {
-        assert_eq!(
-            parse(LIMITED_PAGE),
-            Ok(ImageLimits {
-                current: 1_234,
-                maximum: 5_000,
-                reset_cost: 12_345,
-            })
-        );
-    }
-
-    #[test]
-    fn preserves_unrestricted_and_restricted_single_value_sentinels() {
-        let unrestricted = html("No restrictions on image usage", "<strong>0</strong>");
-        assert_eq!(
-            parse(&unrestricted),
-            Ok(ImageLimits {
-                current: 0,
-                maximum: 0,
-                reset_cost: 0,
-            })
-        );
-
-        let restricted = html("Image usage is restricted", "<strong>999</strong>");
-        assert_eq!(
-            parse(&restricted),
-            Ok(ImageLimits {
-                current: 0,
-                maximum: -1,
-                reset_cost: 0,
-            })
-        );
-    }
-
-    #[test]
-    fn keeps_numeric_filtering_and_source_order() {
-        let page = html(
-            "Limits",
-            concat!(
-                "<strong>invalid</strong>",
-                "<strong>-2</strong>",
-                "<strong>3,000</strong>",
-                "<strong>4</strong>",
-            ),
-        );
-        assert_eq!(
-            parse(&page),
-            Ok(ImageLimits {
-                current: -2,
-                maximum: 3_000,
-                reset_cost: 4,
-            })
-        );
-
-        let overflow = html(
-            "No restrictions",
-            "<strong>999999999999999999999</strong><strong>1</strong>",
-        );
-        assert_eq!(
-            parse(&overflow),
-            Ok(ImageLimits {
-                current: 0,
-                maximum: 0,
-                reset_cost: 0,
-            })
-        );
-    }
-
-    #[test]
-    fn rejects_missing_non_html_and_invalid_value_counts() {
-        let cases = [
-            ("blocked".to_owned(), "not HTML"),
-            (
-                "<!doctype html><html><body></body></html>".to_owned(),
-                "panel is missing",
-            ),
-            (html("Limits", ""), "count is invalid"),
-            (
-                html("Limits", "<strong>1</strong><strong>2</strong>"),
-                "count is invalid",
-            ),
-            (
-                html(
-                    "Limits",
-                    concat!(
-                        "<strong>1</strong><strong>2</strong>",
-                        "<strong>3</strong><strong>4</strong>",
-                    ),
-                ),
-                "count is invalid",
-            ),
-        ];
-        for (input, expected) in cases {
-            let error = parse(&input).expect_err("invalid limit markup must be rejected");
-            assert!(error.to_string().contains(expected), "{error}");
-        }
-    }
-
-    #[test]
-    fn parses_reset_torrent_key_and_funds_with_edge_semantics() {
-        assert!(parse_reset_limits("reset complete").is_ok());
-        assert_eq!(
-            parse_reset_limits("prefix Insufficient funds. suffix"),
-            Err(Error::InsufficientFunds)
-        );
-        assert!(parse_reset_limits("Insufficient Funds.").is_ok());
-
-        assert_eq!(
-            parse_torrent_key("Your current key is: <strong> raw key </strong>"),
-            Ok(ehviewer_domain::contracts::TorrentKey {
-                key: " raw key ".to_owned(),
-            })
-        );
-        assert_eq!(
-            parse_torrent_key("Your current key is: <b></b>"),
-            Ok(ehviewer_domain::contracts::TorrentKey { key: String::new() })
-        );
-
-        let html = "Available: 1,234 Credits\nanything\nAvailable: 5,678 kGP";
-        assert_eq!(
-            parse_funds(html),
-            Ok(ArchiveFunds {
-                gp: 5_678,
-                credit: 1_234,
-            })
-        );
-        assert_eq!(
-            parse_funds("Available: 999999999999 Credits Available: 999999999999 kGP"),
-            Ok(ArchiveFunds { gp: 0, credit: 0 })
-        );
-    }
-
-    #[test]
-    fn rejects_case_or_shape_drift() {
-        assert!(parse_torrent_key("your current key is: <b>key</b>").is_err());
-        assert!(parse_funds("Available: 1 credits Available: 2 kGP").is_err());
-    }
-
-    fn html(text: &str, values: &str) -> String {
-        format!(
-            "<!doctype html><html><body><div class='homebox'>{text}{values}</div></body></html>"
-        )
-    }
-}
+mod tests;

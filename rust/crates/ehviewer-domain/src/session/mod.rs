@@ -12,18 +12,44 @@ pub mod sign_in;
 
 use std::fmt;
 
+/// The public gallery host.
+const PUBLIC_HOST: &str = "e-hentai.org";
 /// The restricted gallery host, whose empty responses get the Sad Panda message.
 const EXHENTAI_HOST: &str = "exhentai.org";
 /// The `cf-mitigated` value Cloudflare sends with a challenge page.
 const CLOUDFLARE_CHALLENGE: &str = "challenge";
 
-/// Gallery host category for the empty-response message policy.
+/// A gallery site. In the empty-response message policy, `Public` covers every
+/// public, API or forums host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GallerySite {
-    /// Any public, API or forums host, which uses the localized IP-ban message.
+    /// The public e-hentai site, which uses the localized IP-ban message.
     Public,
-    /// The restricted `ExHentai` gallery host, which uses the Sad Panda message.
+    /// The restricted `ExHentai` site, which uses the Sad Panda message.
     ExHentai,
+}
+
+impl GallerySite {
+    /// The site's host name.
+    #[must_use]
+    pub const fn host(self) -> &'static str {
+        match self {
+            Self::Public => PUBLIC_HOST,
+            Self::ExHentai => EXHENTAI_HOST,
+        }
+    }
+
+    /// The site's own configuration page.
+    #[must_use]
+    pub fn user_config_url(self) -> String {
+        format!("https://{}/uconfig.php", self.host())
+    }
+
+    /// The page of the account's tag subscriptions.
+    #[must_use]
+    pub fn my_tags_url(self) -> String {
+        format!("https://{}/mytags", self.host())
+    }
 }
 
 /// A business failure the remote service reports in a response.
@@ -71,10 +97,7 @@ impl std::error::Error for Failure {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cause {
     /// A parser rejected the response body.
-    Parse {
-        /// Whether a text body contained no `<` marker and is shown as an IP-ban message.
-        non_html_text: bool,
-    },
+    Parse,
     /// Any other failure, preserved when no higher-priority fact applies.
     Other,
 }
@@ -111,8 +134,6 @@ pub enum Action {
     Report(Failure),
     /// Apply the HTTP status check and its exception text.
     HttpStatus,
-    /// Use the non-HTML text body as the IP-ban diagnostic.
-    NonHtmlTextIpBanned,
     /// Persist the parse error and report the localized parse failure.
     ParseFailure,
     /// Report the original failure unchanged.
@@ -144,12 +165,7 @@ pub fn classify_failure(response: &Response) -> Action {
         Action::Report(failure)
     } else {
         match response.cause {
-            Cause::Parse {
-                non_html_text: true,
-            } => Action::NonHtmlTextIpBanned,
-            Cause::Parse {
-                non_html_text: false,
-            } => Action::ParseFailure,
+            Cause::Parse => Action::ParseFailure,
             Cause::Other => Action::Rethrow,
         }
     }

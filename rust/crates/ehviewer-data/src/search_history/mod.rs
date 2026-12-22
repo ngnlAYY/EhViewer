@@ -1,7 +1,8 @@
 //! The recorded searches the search bar suggests from.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
+use ehviewer_locks::Locked;
 use ehviewer_storage::suggestions;
 use ehviewer_storage::writer::Writer;
 
@@ -26,7 +27,7 @@ impl SearchHistory {
     }
 
     fn database(&self) -> MutexGuard<'_, Writer> {
-        self.database.lock().unwrap_or_else(PoisonError::into_inner)
+        self.database.locked()
     }
 
     /// Up to `limit` distinct recorded searches that start with `prefix`,

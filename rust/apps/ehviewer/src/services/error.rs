@@ -2,6 +2,7 @@
 
 use std::{fmt, io};
 
+use ehviewer_data::settings::WrongType;
 use ehviewer_storage::writer::OpenError;
 
 /// A failure while the services start. Texts never carry paths, stored values
@@ -64,6 +65,12 @@ impl std::error::Error for Error {}
 impl From<io::Error> for Error {
     fn from(error: io::Error) -> Self {
         Self::Directory(error.kind())
+    }
+}
+
+impl From<WrongType> for Error {
+    fn from(error: WrongType) -> Self {
+        Self::Setting(error.0)
     }
 }
 

@@ -66,7 +66,7 @@ fn the_service_starts_in_the_foreground_with_its_own_name() {
 fn a_started_download_names_itself_and_opens_its_screen() {
     let mut notifier = Notifier::new();
     let started = item(7, "Seven", DownloadState::Downloading);
-    let operations = notifier.handle(&Event::Started(started), false);
+    let operations = notifier.handle(&Event::Started(started.into()), false);
     let notification = last(&operations);
     assert!(matches!(operations[0], Operation::Foreground(_)));
     assert_eq!(notification.title, Some(Text::Verbatim("Seven".to_owned())));
@@ -94,7 +94,7 @@ fn progress_shows_speed_remaining_time_and_pages() {
     running.remaining = -1;
     running.finished = -1;
     running.total = -1;
-    let operations = notifier.handle(&Event::Progress(running.clone()), true);
+    let operations = notifier.handle(&Event::Progress(running.clone().into()), true);
     let notification = last(&operations);
     assert_eq!(notification.title, Some(Text::Verbatim("七".to_owned())));
     assert_eq!(
@@ -115,7 +115,7 @@ fn progress_shows_speed_remaining_time_and_pages() {
     running.remaining = 5000;
     running.finished = 1;
     running.total = 3;
-    let operations = notifier.handle(&Event::Progress(running), false);
+    let operations = notifier.handle(&Event::Progress(running.into()), false);
     let notification = last(&operations);
     assert_eq!(
         notification.text,
@@ -140,15 +140,15 @@ fn a_cancelled_download_removes_the_progress_notification() {
     let mut notifier = Notifier::new();
     let stopped = item(7, "Seven", DownloadState::None);
     assert_eq!(
-        notifier.handle(&Event::Cancelled(stopped.clone()), false),
+        notifier.handle(&Event::Cancelled(stopped.clone().into()), false),
         [Operation::Cancel(Slot::Downloading)]
     );
     assert_eq!(
-        notifier.handle(&Event::Changed(stopped.clone()), false),
+        notifier.handle(&Event::Changed(stopped.clone().into()), false),
         [] as [_; 0]
     );
     assert_eq!(
-        notifier.handle(&Event::Removed(stopped), false),
+        notifier.handle(&Event::Removed(stopped.into()), false),
         [] as [_; 0]
     );
 }
@@ -157,7 +157,7 @@ fn a_cancelled_download_removes_the_progress_notification() {
 fn one_finished_download_is_a_line_and_one_failed_download_too() {
     let mut notifier = Notifier::new();
     let operations = notifier.handle(
-        &Event::Finished(item(2, "Two", DownloadState::Finished)),
+        &Event::Finished(item(2, "Two", DownloadState::Finished).into()),
         false,
     );
     assert_eq!(operations[0], Operation::Cancel(Slot::Downloading));
@@ -179,7 +179,7 @@ fn one_finished_download_is_a_line_and_one_failed_download_too() {
     notifier.clear();
     assert_eq!(notifier.summary().downloaded(), 0);
     let operations = notifier.handle(
-        &Event::Finished(item(3, "Three", DownloadState::Failed)),
+        &Event::Finished(item(3, "Three", DownloadState::Failed).into()),
         false,
     );
     assert_eq!(
@@ -192,11 +192,11 @@ fn one_finished_download_is_a_line_and_one_failed_download_too() {
 fn several_ended_downloads_are_counted_and_listed_by_gallery() {
     let mut notifier = Notifier::new();
     notifier.handle(
-        &Event::Finished(item(5, "Five", DownloadState::Finished)),
+        &Event::Finished(item(5, "Five", DownloadState::Finished).into()),
         false,
     );
     let operations = notifier.handle(
-        &Event::Finished(item(2, "Two", DownloadState::Finished)),
+        &Event::Finished(item(2, "Two", DownloadState::Finished).into()),
         false,
     );
     let done = last(&operations);
@@ -213,7 +213,7 @@ fn several_ended_downloads_are_counted_and_listed_by_gallery() {
     );
 
     let operations = notifier.handle(
-        &Event::Finished(item(9, "Nine", DownloadState::Failed)),
+        &Event::Finished(item(9, "Nine", DownloadState::Failed).into()),
         false,
     );
     let done = last(&operations);
@@ -228,7 +228,7 @@ fn several_ended_downloads_are_counted_and_listed_by_gallery() {
 
     // A retry that ends differently replaces the earlier end.
     let operations = notifier.handle(
-        &Event::Finished(item(9, "Nine", DownloadState::Finished)),
+        &Event::Finished(item(9, "Nine", DownloadState::Finished).into()),
         false,
     );
     assert_eq!(last(&operations).text, Some(Text::AllSucceeded(3)));
@@ -237,11 +237,11 @@ fn several_ended_downloads_are_counted_and_listed_by_gallery() {
         (3, 0)
     );
     notifier.handle(
-        &Event::Finished(item(2, "Two", DownloadState::Failed)),
+        &Event::Finished(item(2, "Two", DownloadState::Failed).into()),
         false,
     );
     let operations = notifier.handle(
-        &Event::Finished(item(5, "Five", DownloadState::Failed)),
+        &Event::Finished(item(5, "Five", DownloadState::Failed).into()),
         false,
     );
     assert_eq!(
@@ -254,11 +254,11 @@ fn several_ended_downloads_are_counted_and_listed_by_gallery() {
 
     let mut failures = Notifier::new();
     failures.handle(
-        &Event::Finished(item(1, "One", DownloadState::Failed)),
+        &Event::Finished(item(1, "One", DownloadState::Failed).into()),
         false,
     );
     let operations = failures.handle(
-        &Event::Finished(item(2, "Two", DownloadState::Failed)),
+        &Event::Finished(item(2, "Two", DownloadState::Failed).into()),
         false,
     );
     assert_eq!(last(&operations).text, Some(Text::AllFailed(2)));

@@ -86,40 +86,11 @@ async fn plan_and_encode(
 
 /// Brings `ComicInfo.xml` in line with an archive of `expected_pages` pages:
 /// an existing file keeps its content and gets the page count, a missing one is
-/// made from the gallery after a metadata refresh that may fail.
+/// made from the gallery after a metadata refresh that may fail. The file is
+/// read and written off the async thread.
 pub(super) async fn prepare_file(
     context: Context<'_>,
-    directory: &dyn Directory,
-    gallery: &mut Gallery,
-    expected_pages: usize,
-) -> Result<(), Error> {
-    let expected = count(expected_pages)?;
-    let read = prepare(
-        true,
-        gallery.tag_groups.is_some(),
-        expected,
-        Metadata::Unread,
-    )
-    .map_err(Error::Pages)?;
-    let stored = match read.action {
-        Action::ReadMetadata => observe(directory),
-        _ => None,
-    };
-    if let Some(write) = plan_and_encode(context, stored, gallery, expected).await? {
-        directory.write_file(COMIC_INFO_FILE, &write.xml)?;
-        if let Some(artists) = write.artists {
-            context
-                .downloads
-                .artists_written(gallery.summary.gallery_id, &artists);
-        }
-    }
-    Ok(())
-}
-
-/// Offloaded version of [`prepare_file`] for async archive creation.
-pub(super) async fn prepare_file_async(
-    context: Context<'_>,
-    directory: Arc<dyn Directory>,
+    directory: &Arc<dyn Directory>,
     gallery: &mut Gallery,
     expected_pages: usize,
 ) -> Result<(), Error> {
@@ -133,14 +104,15 @@ pub(super) async fn prepare_file_async(
     .map_err(Error::Pages)?;
     let stored = match read.action {
         Action::ReadMetadata => {
-            let dir = Arc::clone(&directory);
-            tokio::task::spawn_blocking(move || observe(dir.as_ref()))
+            let directory = Arc::clone(directory);
+            tokio::task::spawn_blocking(move || observe(directory.as_ref()))
                 .await
                 .map_err(|_| Error::Interrupted)?
         }
         _ => None,
     };
     if let Some(write) = plan_and_encode(context, stored, gallery, expected).await? {
+        let directory = Arc::clone(directory);
         let xml = write.xml;
         tokio::task::spawn_blocking(move || directory.write_file(COMIC_INFO_FILE, &xml))
             .await

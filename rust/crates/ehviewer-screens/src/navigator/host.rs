@@ -4,7 +4,8 @@
 //! shell reacts to.
 
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
@@ -17,12 +18,9 @@ use ehviewer_screen_rules::shell::{Action, Effect};
 use tokio::runtime::Handle;
 
 use super::{Navigator, Query};
-use crate::env::{Failure, Offer};
+use crate::env::{Configuration, Failure, Offer};
 use crate::root::Toast;
-use crate::scope::{Scope, Slot};
-
-/// How often the settings the shell follows are read.
-const SETTINGS_INTERVAL: Duration = Duration::from_millis(100);
+use crate::scope::{self, Scope, Slot};
 
 /// What a task of the root delivers.
 enum Message {
@@ -48,7 +46,10 @@ pub(super) struct Host {
     /// Why the last update check or install failed.
     update_failure: Option<Failure>,
     metered_warning: bool,
-    settings_read: Option<Instant>,
+    /// The settings the shell follows.
+    config: Arc<dyn Configuration>,
+    /// The settings revision they were last read at; `None` to read them.
+    settings_read: Option<u64>,
     /// The secure-screen setting is followed.
     observing_secure_screen: bool,
     /// The secure-screen value last reported.
@@ -56,10 +57,17 @@ pub(super) struct Host {
 }
 
 impl Host {
-    /// A host whose tasks run on `handle`; `metered_warning` is the setting
+    /// A host whose tasks run on `handle` and that follows the settings of
+    /// `config`, whose writes wake the pump; `metered_warning` is the setting
     /// the shell started with.
-    pub(super) fn new(handle: Handle, metered_warning: bool) -> Self {
+    pub(super) fn new(
+        handle: Handle,
+        config: Arc<dyn Configuration>,
+        metered_warning: bool,
+    ) -> Self {
+        config.on_change(scope::wake);
         Self {
+            config,
             scope: Scope::new(handle),
             location: Slot::default(),
             update: Slot::default(),
@@ -134,6 +142,7 @@ impl Navigator {
                 }
                 Effect::ObserveSecureScreen => {
                     self.host.observing_secure_screen = true;
+                    self.host.settings_read = None;
                 }
                 Effect::SetSecureScreen(secure) => {
                     self.perform(Request::SetSecureScreen(secure));
@@ -247,17 +256,14 @@ impl Navigator {
     }
 
     /// Reports the settings the shell follows when they changed; they are read
-    /// every `SETTINGS_INTERVAL` at most.
+    /// only after a setting was written.
     fn sync_settings(&mut self) -> bool {
-        if self
-            .host
-            .settings_read
-            .is_some_and(|read| read.elapsed() < SETTINGS_INTERVAL)
-        {
+        let config = Arc::clone(&self.host.config);
+        let revision = config.revision();
+        if self.host.settings_read == Some(revision) {
             return false;
         }
-        self.host.settings_read = Some(Instant::now());
-        let config = self.env.configuration();
+        self.host.settings_read = Some(revision);
         let mut moved = false;
         let metered = config.flag(catalog::METERED_NETWORK_WARNING);
         if metered != self.host.metered_warning {

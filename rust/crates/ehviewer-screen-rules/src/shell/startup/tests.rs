@@ -1,7 +1,7 @@
-use crate::shell::destination::Destination;
 use crate::shell::snackbar::{Message, Snackbar, SnackbarResult};
 use crate::shell::tests::{CONFIG, PLATFORM, composed, navigate, run};
 use crate::shell::{Action, Config, Effect, Platform};
+use ehviewer_domain::destination::Destination;
 
 const WITH_TIP_PENDING: Config = Config {
     app_link_verify_tip_shown: false,

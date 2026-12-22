@@ -9,7 +9,7 @@
 //! for the user's name and password, which never enter this module.
 
 use crate::gallery::GallerySite;
-use crate::gallery::request::{RequestKind, gallery_url};
+use crate::gallery::request::{add_favorites_url, detail_url, mpv_url, torrent_url};
 
 const PUBLIC_ORIGIN: &str = "https://e-hentai.org";
 const HOME: &str = "https://e-hentai.org/home.php";
@@ -140,11 +140,10 @@ pub struct Field {
 }
 
 impl Field {
-    fn text(name: &str, value: &str) -> Self {
-        Self {
-            name: name.to_owned(),
-            value: FieldValue::Text(value.to_owned()),
-        }
+    /// A field with a fixed value.
+    #[must_use]
+    pub fn text(name: &str, value: impl Into<String>) -> Self {
+        Self::new(name, FieldValue::Text(value.into()))
     }
 
     fn new(name: &str, value: FieldValue) -> Self {
@@ -177,16 +176,37 @@ pub struct Plan {
     pub accept: Option<String>,
 }
 
-fn get(url: &str, referer: Option<&str>) -> Plan {
-    Plan {
-        method: Method::Get,
-        url: url.to_owned(),
-        referer: referer.map(str::to_owned),
-        origin: None,
-        form: Vec::new(),
-        follow_redirects: true,
-        attempts: 1,
-        accept: None,
+impl Plan {
+    /// A `GET` of `url` that follows redirects, with an optional `Referer`.
+    #[must_use]
+    pub fn get(url: impl Into<String>, referer: Option<&str>) -> Self {
+        Self {
+            method: Method::Get,
+            url: url.into(),
+            referer: referer.map(str::to_owned),
+            origin: None,
+            form: Vec::new(),
+            follow_redirects: true,
+            attempts: 1,
+            accept: None,
+        }
+    }
+
+    /// A form `POST` of `url` that follows redirects (a `POST` redirect is
+    /// returned, not followed).
+    #[must_use]
+    pub fn post(
+        url: impl Into<String>,
+        referer: Option<&str>,
+        origin: Option<&str>,
+        form: Vec<Field>,
+    ) -> Self {
+        Self {
+            method: Method::Post,
+            origin: origin.map(str::to_owned),
+            form,
+            ..Self::get(url, referer)
+        }
     }
 }
 
@@ -195,42 +215,44 @@ impl Exchange {
     #[must_use]
     pub fn plan(&self, site: GallerySite) -> Plan {
         let site_origin = format!("https://{}", site.host());
-        let detail = |gid: i64, token: &str| gallery_url(site, RequestKind::DetailUrl, gid, token);
+        let detail = |gid: i64, token: &str| detail_url(&site_origin, gid, token, 0, false);
         match self {
             Self::OriginalImage { url, referer } => Plan {
                 follow_redirects: false,
-                ..get(url, referer.as_deref())
+                ..Plan::get(url.as_str(), referer.as_deref())
             },
-            Self::MultiPageViewer { gid, token } => get(
-                &gallery_url(site, RequestKind::MpvUrl, *gid, token),
-                Some(&site_origin),
-            ),
-            Self::TorrentList { gid, token } => get(
-                &gallery_url(site, RequestKind::TorrentUrl, *gid, token),
+            Self::MultiPageViewer { gid, token } => {
+                Plan::get(mpv_url(&site_origin, *gid, token), Some(&site_origin))
+            }
+            Self::TorrentList { gid, token } => Plan::get(
+                torrent_url(&site_origin, *gid, token),
                 Some(&detail(*gid, token)),
             ),
-            Self::FavoriteNote { gid, token } => get(
-                &gallery_url(site, RequestKind::AddFavoritesUrl, *gid, token),
+            Self::FavoriteNote { gid, token } => Plan::get(
+                add_favorites_url(&site_origin, *gid, token),
                 Some(&detail(*gid, token)),
             ),
-            Self::Home => get(HOME, None),
-            Self::Funds => get(FUNDS, None),
-            Self::News => get(NEWS, Some(PUBLIC_ORIGIN)),
-            Self::Forums => get(FORUMS, None),
-            Self::Profile { url } => get(url, Some(FORUMS)),
+            Self::Home => Plan::get(HOME, None),
+            Self::Funds => Plan::get(FUNDS, None),
+            Self::News => Plan::get(NEWS, Some(PUBLIC_ORIGIN)),
+            Self::Forums => Plan::get(FORUMS, None),
+            Self::Profile { url } => Plan::get(url.as_str(), Some(FORUMS)),
             Self::UserConfig => Plan {
                 attempts: if site == GallerySite::ExHentai { 2 } else { 1 },
-                ..get(&format!("{site_origin}/uconfig.php"), None)
+                ..Plan::get(site.user_config_url(), None)
             },
-            Self::GalleryPage { url, gid, token } => get(url, Some(&detail(*gid, token))),
+            Self::GalleryPage { url, gid, token } => {
+                Plan::get(url.as_str(), Some(&detail(*gid, token)))
+            }
             Self::GalleryList { url }
             | Self::GalleryDetail { url }
             | Self::Previews { url }
-            | Self::Favorites { url } => get(url, Some(&site_origin)),
-            Self::SignIn => Plan {
-                method: Method::Post,
-                origin: Some(FORUMS_ORIGIN.to_owned()),
-                form: vec![
+            | Self::Favorites { url } => Plan::get(url.as_str(), Some(&site_origin)),
+            Self::SignIn => Plan::post(
+                SIGN_IN,
+                Some(SIGN_IN_REFERER),
+                Some(FORUMS_ORIGIN),
+                vec![
                     Field::text("referer", SIGN_IN_REFERER),
                     Field::text("b", ""),
                     Field::text("bt", ""),
@@ -238,15 +260,15 @@ impl Exchange {
                     Field::new("PassWord", FieldValue::Password),
                     Field::text("CookieDate", "1"),
                 ],
-                ..get(SIGN_IN, Some(SIGN_IN_REFERER))
-            },
-            Self::ResetImageLimits => Plan {
-                method: Method::Post,
-                form: vec![Field::text("reset_imagelimit", "Reset Quota")],
-                ..get(HOME, None)
-            },
+            ),
+            Self::ResetImageLimits => Plan::post(
+                HOME,
+                None,
+                None,
+                vec![Field::text("reset_imagelimit", "Reset Quota")],
+            ),
             Self::CommentResult { url, location } => {
-                get(location.as_deref().unwrap_or(url), Some(url))
+                Plan::get(location.as_deref().unwrap_or(url), Some(url))
             }
         }
     }

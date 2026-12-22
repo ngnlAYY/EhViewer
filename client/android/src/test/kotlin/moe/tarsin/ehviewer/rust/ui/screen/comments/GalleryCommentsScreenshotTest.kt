@@ -11,6 +11,7 @@ import moe.tarsin.ehviewer.rust.ui.capture
 import moe.tarsin.ehviewer.rust.ui.screen.detail.card
 import moe.tarsin.ehviewer.rust.ui.screen.detail.run
 import moe.tarsin.ehviewer.rust.ui.show
+import moe.tarsin.ehviewer.rust.ui.wholeList
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -119,6 +120,7 @@ class GalleryCommentsScreenshotTest {
     val snapshot =
       CommentsSnapshot(
         thread,
+        wholeList(thread.size),
         false,
         "Click to load more comments",
         reply,
@@ -134,7 +136,7 @@ class GalleryCommentsScreenshotTest {
       )
     composeRule.show {
       GalleryCommentsScreen(
-        FakeCommentsSession(snapshot),
+        FakeCommentsScreen(snapshot).view,
         "Gallery Comments",
         DialogLabels("OK", "Cancel"),
         onBack = {},

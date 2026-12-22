@@ -6,7 +6,8 @@ SearchDatabase_Impl.kt (build outputs, not committed: their SHA-256 and the
 extracted data are frozen in delegates.json): the RoomOpenDelegate version and
 hashes, createAllTables, onCreate/onOpen/onPreMigrate/onPostMigrate,
 onValidateSchema's expected TableInfo/FtsTableInfo and the invalidation
-tracker's tables and shadow map. Any generated line the extractor does not
+tracker's tables and shadow map (frozen as evidence; the Rust data omits
+them, the application tracks no invalidation). Any generated line the extractor does not
 recognize fails closed.
 
   --check   verify frozen evidence and generated Rust (re-extracting when --build-root has KSP output)
@@ -367,9 +368,8 @@ def rust_data(delegates: dict) -> bytes:
     ]
     for database, constant in DATABASES:
         delegate = delegates[database]
-        shadows = ', '.join(f'({rust_string(a)}, {rust_string(b)})' for a, b in delegate['tracker']['shadows'])
         lines += [
-            f'/// `{database}_Impl`\'s open delegate and tracker arguments.',
+            f'/// `{database}_Impl`\'s open delegate.',
             f'pub(super) static {constant}: Delegate = Delegate {{',
             f"    version: {delegate['version']},",
             f"    identity_hash: {rust_string(delegate['identity_hash'])},",
@@ -379,8 +379,6 @@ def rust_data(delegates: dict) -> bytes:
             f"    drops_fts_sync_triggers: {str(delegate['drops_fts_sync_triggers']).lower()},",
             f"    post_migrate: {rust_strings(delegate['post_migrate'])},",
             f'    expected: {constant}_EXPECTED,',
-            f"    tracked_tables: {rust_strings(delegate['tracker']['tables'])},",
-            f'    shadow_tables: &[{shadows}],',
             '};',
             '',
             f'static {constant}_EXPECTED: &[Expected] = &[',

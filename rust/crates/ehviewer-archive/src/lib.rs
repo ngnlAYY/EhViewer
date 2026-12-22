@@ -21,6 +21,7 @@
 
 /// Bounded seekable views over nested gzip/XZ streams.
 pub mod archive_filters;
+mod bounded;
 pub mod image_archive;
 /// TAR extended/sparse metadata and streamed member extraction.
 pub mod production_tar;

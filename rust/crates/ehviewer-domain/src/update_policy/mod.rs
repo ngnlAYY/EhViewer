@@ -24,8 +24,6 @@ const SECONDS_PER_DAY: i128 = 86_400;
 pub enum Error {
     /// The clock reading is outside the supported instants.
     InvalidClock,
-    /// The observed predicate results do not form a valid evaluation prefix.
-    InvalidObservations,
     /// The release has no assets.
     EmptyRelease,
     /// The workflow run has no artifacts.
@@ -38,7 +36,6 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::InvalidClock => "Invalid update clock",
-            Self::InvalidObservations => "Invalid update predicate observations",
             Self::EmptyRelease => "No update release assets available",
             Self::EmptyArtifacts => "No update workflow artifacts available",
             Self::EmptyWorkflows => "No successful update workflow runs available",
@@ -135,7 +132,7 @@ impl<S: AsRef<str>> Build<'_, S> {
 ///
 /// # Errors
 /// Returns [`Error::EmptyRelease`] when there are no assets.
-pub fn release_order(count: usize) -> Result<Vec<usize>, Error> {
+fn release_order(count: usize) -> Result<Vec<usize>, Error> {
     if count == 0 {
         Err(Error::EmptyRelease)
     } else {
@@ -210,33 +207,6 @@ pub fn select_workflow(count: usize) -> Result<usize, Error> {
     } else {
         Ok(0)
     }
-}
-
-/// The selection after a caller-evaluated predicate ran lazily over `order`.
-///
-/// `observed` holds the predicate results for a prefix of `order`: evaluation
-/// stops at the first `true`, which selects that source; all `false` results
-/// must cover the whole order and select the first source.
-///
-/// # Errors
-/// Returns [`Error::InvalidObservations`] when `observed` is empty, longer than
-/// `order`, has a `true` before its last result, or ends in `false` without
-/// covering `order`.
-pub fn select_observed(order: &[usize], observed: &[bool]) -> Result<usize, Error> {
-    let Some((&last, earlier)) = observed.split_last() else {
-        return Err(Error::InvalidObservations);
-    };
-    if observed.len() > order.len()
-        || earlier.iter().any(|&value| value)
-        || (!last && observed.len() != order.len())
-    {
-        return Err(Error::InvalidObservations);
-    }
-    Ok(if last {
-        order[observed.len() - 1]
-    } else {
-        order[0]
-    })
 }
 
 /// Compares release strings; they are not parsed as versions.

@@ -12,18 +12,14 @@ fn every_small_move_and_finish_matches_the_list_operations() {
     for count in 1..10 {
         for from in 0..count {
             for to in 0..count {
-                for headers in [0, 2] {
-                    let m = move_slots(count, from + headers, to + headers, headers).unwrap();
-                    assert_eq!(m, Move { from, to });
-                    let p = finish_drag(count, from, to).unwrap();
-                    let expected: Vec<i32> = if from == to {
-                        vec![]
-                    } else {
-                        (from.min(to)..=from.max(to)).collect()
-                    };
-                    assert_eq!(p.indices, expected);
-                    assert_eq!(p.positions, expected);
-                }
+                let p = finish_drag(count, from, to).unwrap();
+                let expected: Vec<i32> = if from == to {
+                    vec![]
+                } else {
+                    (from.min(to)..=from.max(to)).collect()
+                };
+                assert_eq!(p.indices, expected);
+                assert_eq!(p.positions, expected);
             }
         }
     }
@@ -64,22 +60,6 @@ fn suffix_preserves_sparse_duplicate_and_wrapped_positions() {
 
 #[test]
 fn rejects_bounds_and_overflow_without_partial_results() {
-    for (count, from, to, headers) in [
-        (-1, 0, 2, 0),
-        (100_001, 0, 2, 0),
-        (3, 0, 2, -1),
-        (3, -1, 2, 0),
-        (3, 0, 3, 0),
-        (3, i32::MIN, 2, 2),
-        (3, 2, i32::MIN, 2),
-        (0, 0, 0, 0),
-    ] {
-        assert_eq!(
-            move_slots(count, from, to, headers),
-            Err(InvalidInput),
-            "{count} {from} {to} {headers}"
-        );
-    }
     for (count, from, to) in [(-1, 0, 1), (3, 0, 3), (3, 3, 0), (100_001, 0, 1)] {
         assert_eq!(
             finish_drag(count, from, to),

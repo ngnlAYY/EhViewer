@@ -1,6 +1,5 @@
 //! What the comments screen shows.
 
-use ehviewer_domain::contracts::GalleryComment;
 use ehviewer_domain::gallery_actions::{CommentAction, VoteFeedback};
 use ehviewer_domain::text_spans::TextSpan;
 
@@ -55,6 +54,8 @@ pub enum Notice {
     FilterAdded,
     /// The vote, or the reload after it, failed.
     VoteFailed,
+    /// No browser can open the link.
+    NoBrowser,
     /// What the vote did.
     Voted(VoteFeedback),
 }
@@ -66,8 +67,6 @@ pub enum Notice {
 )]
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
-    /// The comments, in order.
-    pub comments: Vec<GalleryComment>,
     /// Whether older comments can load: the more button shows.
     pub has_more: bool,
     /// Whether the reply button shows.

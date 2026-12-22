@@ -7,7 +7,7 @@ use super::ReaderModel;
 use super::tests::{body, lock_pages, reading_pages, target};
 use crate::navigator::{Context, EntryId, Model as _};
 use crate::testing::{Host, decoded, gallery, loader, opened, settle};
-use crate::view::Changes;
+use crate::view::{Changes, Since};
 
 #[tokio::test(start_paused = true)]
 async fn a_visible_page_is_requested_and_its_image_stays_pinned_until_released() {
@@ -29,7 +29,7 @@ async fn a_visible_page_is_requested_and_its_image_stays_pinned_until_released()
     model.page_released(2);
     assert_eq!(image.users(), 1);
     model.page_released(2);
-    assert!(matches!(body(&model).pages[2].status, PageStatus::Ready(_)));
+    assert!(matches!(model.pages()[2].status(), PageStatus::Ready(_)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -50,18 +50,21 @@ async fn a_page_decoded_ahead_changes_the_screen_and_asking_for_it_changes_nothi
     pages.store(&loader, 0);
     decoded(&loader, 0).await;
     settle().await;
+    model.pump();
     let shown = changes.revision();
 
     // The loader decodes the page after the shown one before the viewer asks.
     pages.store(&loader, 1);
     decoded(&loader, 1).await;
     settle().await;
+    model.pump();
     let ahead = changes.revision();
     assert!(ahead > shown);
-    assert!(matches!(body(&model).pages[1].status, PageStatus::Ready(_)));
+    assert!(matches!(model.pages()[1].status(), PageStatus::Ready(_)));
 
     model.page_visible(1);
     settle().await;
+    model.pump();
     assert_eq!(changes.revision(), ahead);
 }
 
@@ -113,7 +116,7 @@ async fn releasing_the_last_user_of_an_evicted_image_lets_the_page_wait_again() 
     let image = model.page_image(0).expect("decoded");
     pages.stored.lock().unwrap().clear();
     loader.restart();
-    assert!(matches!(body(&model).pages[0].status, PageStatus::Wait));
+    assert!(matches!(model.pages()[0].status(), PageStatus::Wait));
     assert_eq!(image.users(), 1);
     model.page_released(0);
     assert_eq!(image.users(), 0);
@@ -158,7 +161,7 @@ async fn a_page_that_left_the_viewer_is_decoded_when_it_returns() {
     model.page_released(3);
     // Nobody holds the page and the reader is not near it.
     pages.store(&loader, 3);
-    assert!(matches!(body(&model).pages[3].status, PageStatus::Wait));
+    assert!(matches!(model.pages()[3].status(), PageStatus::Wait));
     model.page_visible(3);
     decoded(&loader, 3).await;
     assert_eq!(
@@ -174,21 +177,44 @@ async fn a_page_that_left_the_viewer_is_decoded_when_it_returns() {
 async fn a_page_keeps_its_size_while_its_image_is_away_and_lends_it_to_the_pages_never_decoded() {
     let host = Host::new();
     let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
-    assert_eq!(body(&model).pages[1].size, None);
+    assert_eq!(model.page_size(1), None);
     model.page_visible(1);
     pages.store(&loader, 1);
     decoded(&loader, 1).await;
+    model.pump();
     let size = Some(Size {
         width: 1,
         height: 1,
     });
-    assert_eq!(body(&model).pages[1].size, size);
-    assert_eq!(body(&model).pages[0].size, size);
-    assert_eq!(body(&model).pages[2].size, size);
+    assert_eq!(model.page_size(1), size);
+    assert_eq!(model.page_size(0), size);
+    assert_eq!(model.page_size(2), size);
     pages.stored.lock().unwrap().clear();
     loader.restart();
-    assert!(matches!(body(&model).pages[1].status, PageStatus::Wait));
-    assert_eq!(body(&model).pages[1].size, size);
+    assert!(matches!(model.pages()[1].status(), PageStatus::Wait));
+    assert_eq!(model.page_size(1), size);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_page_change_marks_that_page_and_those_it_lends_its_size_to() {
+    let host = Host::new();
+    let (mut model, loader, pages) = reading_pages(&host, 4, 0).await;
+    model.pump();
+    let held = model.row_changes().revision();
+    loader.notify_percent(0, 0.5);
+    model.pump();
+    assert_eq!(model.row_changes().since(held), Since::Rows(vec![0]));
+
+    let held = model.row_changes().revision();
+    model.page_visible(1);
+    pages.store(&loader, 1);
+    decoded(&loader, 1).await;
+    model.pump();
+    // The first decoded size is every page's.
+    assert_eq!(
+        model.row_changes().since(held),
+        Since::Rows(vec![0, 1, 2, 3])
+    );
 }
 
 #[tokio::test(start_paused = true)]

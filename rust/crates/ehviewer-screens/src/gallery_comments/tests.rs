@@ -1,17 +1,18 @@
 use std::sync::Arc;
 
 use ehviewer_domain::bbcode::Format;
-use ehviewer_domain::contracts::{GalleryCommentVote, GalleryCommentsPage};
+use ehviewer_domain::contracts::{GalleryComment, GalleryCommentVote, GalleryCommentsPage};
 use ehviewer_domain::gallery_actions::{CommentAction, VoteFeedback};
 use ehviewer_domain::text_spans::TextSpan;
+use ehviewer_effects::port;
 use ehviewer_effects::request::Request as Platform;
 
 use super::{Dialog, GalleryCommentsModel, Notice, Padding, Voter};
 use crate::env::{Details as _, Failure};
 use crate::gallery_detail::open_reader;
-use crate::navigator::{Command, Context, EntryId, Model, Saved, Target};
+use crate::navigator::{Answer, Command, Context, EntryId, Model, Saved, Target};
 use crate::testing::{Host, comment, detail_page, gallery, previews, settle};
-use crate::view::Changes;
+use crate::view::{Changes, Since};
 
 fn context(host: &Arc<Host>) -> Context {
     Context {
@@ -39,7 +40,7 @@ fn host(has_more: bool) -> Arc<Host> {
     let host = Host::new();
     let mut page = detail_page(5, previews(0, 2), 2);
     page.comments = comments(has_more);
-    host.details.cache.lock().unwrap().insert(5, page);
+    host.details.cache.lock().unwrap().insert(5, Arc::new(page));
     host
 }
 
@@ -57,12 +58,7 @@ fn offline() -> Failure {
 }
 
 fn ids(model: &GalleryCommentsModel) -> Vec<i64> {
-    model
-        .view()
-        .comments
-        .iter()
-        .map(|comment| comment.id)
-        .collect()
+    model.comments().iter().map(|comment| comment.id).collect()
 }
 
 fn cached_ids(host: &Host) -> Vec<i64> {
@@ -290,7 +286,7 @@ async fn blocking_asks_stores_the_filter_and_hides_the_commenter() {
     anonymous.user = None;
     let mut page = detail_page(5, previews(0, 2), 2);
     page.comments.comments = vec![anonymous, comment(5, "e")];
-    host.details.cache(page);
+    host.details.cache(Arc::new(page));
     let mut model = super::tests::model(&host);
     model.comment_tapped(0);
     model.action_picked(CommentAction::Block);
@@ -330,7 +326,7 @@ async fn a_vote_reloads_every_comment_and_says_what_it_did() {
     voted.voted_down = true;
     let mut page = detail_page(5, previews(0, 2), 2);
     page.comments.comments = vec![voted];
-    host.details.cache(page);
+    host.details.cache(Arc::new(page));
     let mut model = super::tests::model(&host);
     model.comment_tapped(0);
     let vote = host.comments.votes.expect();
@@ -471,7 +467,7 @@ async fn a_link_scrolls_to_a_comment_opens_the_reader_the_app_or_the_browser() {
 async fn a_screen_without_its_page_shows_nothing_and_fails_what_it_cannot_do() {
     let host = Host::new();
     let mut model = GalleryCommentsModel::new(&context(&host), 5, None);
-    assert_eq!(model.view().comments, [] as [_; 0]);
+    assert_eq!(model.comments(), [] as [_; 0]);
     model.set_draft("hello");
     model.send();
     assert!(matches!(model.view().notice, Some(Notice::PostFailed(_))));
@@ -488,6 +484,84 @@ async fn a_screen_without_its_page_shows_nothing_and_fails_what_it_cannot_do() {
     model.action_picked(CommentAction::Copy);
 }
 
+/// The rows a renderer holds after reading what changed since `held`.
+fn patched(
+    model: &GalleryCommentsModel,
+    held: u64,
+    rows: &[GalleryComment],
+) -> Vec<GalleryComment> {
+    let now = model.comments();
+    match model.row_changes().since(held) {
+        Since::Same => rows.to_vec(),
+        Since::All => now.to_vec(),
+        Since::Rows(indices) => {
+            let mut rows = rows.to_vec();
+            rows.truncate(now.len());
+            for index in indices {
+                match rows.get_mut(index) {
+                    Some(row) => row.clone_from(&now[index]),
+                    None => rows.push(now[index].clone()),
+                }
+            }
+            rows
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_row_changes_bring_old_rows_up_to_date() {
+    let host = host(true);
+    let mut model = model(&host);
+    let mut rows = patched(&model, 0, &[]);
+    let mut held = model.row_changes().revision();
+
+    model.reply();
+    model.set_draft("hello");
+    model.format_draft(0, 5, Format::Bold);
+    model.composer_dismissed();
+    assert_eq!(model.row_changes().since(held), Since::Same);
+
+    model.comment_tapped(0);
+    let vote = host.comments.votes.expect();
+    model.action_picked(CommentAction::VoteUp);
+    vote.send(Ok(GalleryCommentVote {
+        id: 1,
+        score: 1,
+        vote: 1,
+    }))
+    .unwrap();
+    let reload = host.comments.loads.expect();
+    pumped(&mut model).await;
+    let mut voted = comments(false);
+    voted.comments[0].voted_up = true;
+    voted.comments.push(comment(4, "d"));
+    reload.send(Ok(voted)).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(model.row_changes().since(held), Since::Rows(vec![0, 3]));
+    rows = patched(&model, held, &rows);
+    assert_eq!(rows, model.comments());
+    held = model.row_changes().revision();
+
+    model.comment_tapped(0);
+    model.action_picked(CommentAction::Block);
+    model.confirm();
+    assert_eq!(model.row_changes().since(held), Since::All);
+    assert_eq!(patched(&model, held, &rows), model.comments());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_no_browser_takes_says_so() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.link_tapped("https://example.org/x");
+    let commands = model.pump();
+    let [Command::Platform { tag, .. }] = commands[..] else {
+        panic!("one request");
+    };
+    model.answered(tag, Answer::Failed(port::Error::NoHandler));
+    assert_eq!(model.view().notice, Some(Notice::NoBrowser));
+}
+
 #[tokio::test(start_paused = true)]
 async fn only_the_composer_survives_a_restart() {
     let host = host(false);
@@ -500,5 +574,5 @@ async fn only_the_composer_survives_a_restart() {
     assert!(restored.view().commenting);
     let fresh = GalleryCommentsModel::new(&context(&host), 5, Some(&Saved::Blank));
     assert!(!fresh.view().commenting);
-    model.answered(0, crate::navigator::Answer::Done);
+    model.answered(0, Answer::Done);
 }

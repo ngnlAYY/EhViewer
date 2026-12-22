@@ -6,10 +6,12 @@
 //! new task.
 
 use ehviewer_updater::install::{UnknownSources, View};
-use jni::objects::{JObject, JString};
+use jni::objects::JObject;
 use jni::{Env, JValue, jni_sig, jni_str};
 
+use crate::framework::{file_provider_uri, package_name, start_activity};
 use crate::runtime::{Error, Runtime};
+use crate::saf::parse;
 
 /// The calls of the installer, over the installed runtime.
 #[derive(Clone, Copy, Debug)]
@@ -29,18 +31,8 @@ impl Installer {
     /// # Errors
     /// [`Error`] when the call fails.
     pub fn package_name(self) -> Result<String, Error> {
-        self.runtime.with_env(|env, context| {
-            let name = env
-                .call_method(
-                    context,
-                    jni_str!("getPackageName"),
-                    jni_sig!(() -> JString),
-                    &[],
-                )?
-                .l()?;
-            let name = env.cast_local::<JString<'_>>(name)?;
-            Ok(name.try_to_string(env)?)
-        })
+        self.runtime
+            .with_env(|env, context| Ok(package_name(env, context)?.to_owned()))
     }
 
     /// Whether the application may request package installs
@@ -78,28 +70,7 @@ impl Installer {
     /// paths or no activity that installs packages.
     pub fn start(self, view: &View) -> Result<(), Error> {
         self.runtime.with_env(|env, context| {
-            let path = env.new_string(view.file.to_string_lossy())?;
-            let file = env.new_object(
-                jni_str!("java/io/File"),
-                jni_sig!((path: JString) -> void),
-                &[JValue::Object(&path)],
-            )?;
-            let authority = env.new_string(&view.authority)?;
-            let provider = self
-                .runtime
-                .load_class(env, jni_str!("androidx.core.content.FileProvider"))?;
-            let uri = env
-                .call_static_method(
-                    &provider,
-                    jni_str!("getUriForFile"),
-                    jni_sig!((context: android.content.Context, authority: JString, file: java.io.File) -> android.net.Uri),
-                    &[
-                        JValue::Object(context),
-                        JValue::Object(&authority),
-                        JValue::Object(&file),
-                    ],
-                )?
-                .l()?;
+            let uri = file_provider_uri(env, self.runtime, context, &view.authority, &view.file)?;
             let action = env.new_string(view.action())?;
             let intent = env.new_object(
                 jni_str!("android/content/Intent"),
@@ -114,7 +85,7 @@ impl Installer {
                 jni_sig!((uri: android.net.Uri, mime: JString) -> android.content.Intent),
                 &[JValue::Object(&uri), JValue::Object(&mime)],
             )?;
-            start_activity(env, context, &intent)
+            Ok(start_activity(env, context, &intent)?)
         })
     }
 
@@ -125,15 +96,7 @@ impl Installer {
     /// [`Error`] when a call fails.
     pub fn open_unknown_sources(self, settings: &UnknownSources) -> Result<(), Error> {
         self.runtime.with_env(|env, context| {
-            let data = env.new_string(&settings.data)?;
-            let uri = env
-                .call_static_method(
-                    jni_str!("android/net/Uri"),
-                    jni_str!("parse"),
-                    jni_sig!((uri: JString) -> android.net.Uri),
-                    &[JValue::Object(&data)],
-                )?
-                .l()?;
+            let uri = parse(env, &settings.data)?;
             let action = env.new_string(settings.action())?;
             let intent = env.new_object(
                 jni_str!("android/content/Intent"),
@@ -145,7 +108,7 @@ impl Installer {
                 &intent,
                 ehviewer_updater::install::FLAG_ACTIVITY_NEW_TASK,
             )?;
-            start_activity(env, context, &intent)
+            Ok(start_activity(env, context, &intent)?)
         })
     }
 }
@@ -157,21 +120,6 @@ fn add_flags(env: &mut Env<'_>, intent: &JObject<'_>, flags: u32) -> Result<(), 
         jni_str!("addFlags"),
         jni_sig!((flags: jint) -> android.content.Intent),
         &[JValue::Int(i32::from_ne_bytes(flags.to_ne_bytes()))],
-    )?;
-    Ok(())
-}
-
-/// `Context.startActivity`.
-fn start_activity(
-    env: &mut Env<'_>,
-    context: &JObject<'_>,
-    intent: &JObject<'_>,
-) -> Result<(), Error> {
-    env.call_method(
-        context,
-        jni_str!("startActivity"),
-        jni_sig!((intent: android.content.Intent) -> void),
-        &[JValue::Object(intent)],
     )?;
     Ok(())
 }

@@ -1,17 +1,17 @@
 [package]
 name = "ehviewer-image"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Image analysis and decoding for EhViewer"
-publish = false
+publish.workspace = true
 
 [dependencies]
-anyhow = "1.0"
 ehviewer-codec-limits.workspace = true
-half = { version = "2.6", default-features = false }
-image = { default-features = false, version = "0.25" }
+anyhow.workspace = true
+image.workspace = true
 image-webp = "=0.2.4"
 
 [dev-dependencies]

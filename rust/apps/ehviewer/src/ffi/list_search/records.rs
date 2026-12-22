@@ -194,7 +194,7 @@ pub enum SearchDialog {
         confirm: String,
     },
     /// Whether to delete a recorded search, answered with
-    /// `answer_search_delete`.
+    /// `EntrySearch::answer_delete`.
     DeleteSearch {
         /// The question.
         message: String,

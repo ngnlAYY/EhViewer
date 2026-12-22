@@ -1,4 +1,4 @@
-use super::{Action, Effect, Error, FavSlotSummary, Plan, plan};
+use super::{Action, Effect, Error, FavSlotSummary, Plan, update};
 
 use Action::{
     AccountTapped, FavSlotPicked, FavSlotShown, FavSlotTapped, IgneousCleared, NewsTimePicked,
@@ -12,7 +12,7 @@ use Effect::{
 const NEWS_TIME: i32 = 8 * 3600 + 30 * 60 + 15;
 
 fn only_effect(action: Action) -> Effect {
-    let plan = plan(action).expect("a plan");
+    let plan = update(action).expect("a plan");
     assert_eq!(plan.fav_slot, None);
     assert_eq!(plan.effects.len(), 1, "{action:?}");
     plan.effects[0]
@@ -24,7 +24,7 @@ const fn tapped(slot: i32, signed_in: bool) -> Action {
 
 #[test]
 fn the_summary_names_local_favourites_a_cloud_slot_or_warns() {
-    let summary = |slot| plan(FavSlotShown { slot });
+    let summary = |slot| update(FavSlotShown { slot });
     let says = |summary| {
         Ok(Plan {
             fav_slot: Some(summary),
@@ -70,8 +70,8 @@ fn the_favourites_picker_lists_the_cloud_slots_when_signed_in() {
     assert_eq!(only_effect(picked(0)), store(-2));
     assert_eq!(only_effect(picked(1)), store(-1));
     assert_eq!(only_effect(picked(11)), store(9));
-    assert_eq!(plan(picked(12)), Err(Error::FavSlotRow(12)));
-    assert_eq!(plan(picked(-1)), Err(Error::FavSlotRow(-1)));
+    assert_eq!(update(picked(12)), Err(Error::FavSlotRow(12)));
+    assert_eq!(update(picked(-1)), Err(Error::FavSlotRow(-1)));
 }
 
 #[test]
@@ -81,8 +81,8 @@ fn the_news_time_picks_hours_and_minutes_and_drops_the_seconds() {
     assert_eq!(only_effect(tapped(NEWS_TIME)), pick(8, 30));
     assert_eq!(only_effect(tapped(0)), pick(0, 0));
     assert_eq!(only_effect(tapped(86_399)), pick(23, 59));
-    assert_eq!(plan(tapped(86_400)), Err(Error::SecondOfDay(86_400)));
-    assert_eq!(plan(tapped(-1)), Err(Error::SecondOfDay(-1)));
+    assert_eq!(update(tapped(86_400)), Err(Error::SecondOfDay(86_400)));
+    assert_eq!(update(tapped(-1)), Err(Error::SecondOfDay(-1)));
     let store = |second_of_day| StoreNewsTime { second_of_day };
     let picked = |hour, minute| NewsTimePicked { hour, minute };
     assert_eq!(only_effect(picked(8, 30)), store(30_600));
@@ -90,7 +90,7 @@ fn the_news_time_picks_hours_and_minutes_and_drops_the_seconds() {
     assert_eq!(only_effect(picked(23, 59)), store(86_340));
     for (hour, minute) in [(24, 0), (-1, 0), (0, 60), (0, -1)] {
         assert_eq!(
-            plan(picked(hour, minute)),
+            update(picked(hour, minute)),
             Err(Error::Time { hour, minute })
         );
     }

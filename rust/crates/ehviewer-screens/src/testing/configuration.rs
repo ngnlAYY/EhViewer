@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::settings::catalog::{Default, Setting};
 use ehviewer_effects::request::Uri;
+use ehviewer_locks::Locked;
 
-use super::lock;
 use crate::env::{Backup, Build, Cleared, Configuration, Failure, FavoritesPage, Offer, Work};
 
 /// What the screens asked of the host, in order.
@@ -55,6 +55,8 @@ struct Inner {
     cleared: Cleared,
     offer: Option<Offer>,
     pages: VecDeque<FavoritesPage>,
+    revision: u64,
+    notify: Option<fn()>,
 }
 
 /// The stored settings and the account in memory; an operation named with
@@ -77,6 +79,8 @@ impl std::default::Default for ScriptedConfiguration {
             },
             offer: None,
             pages: VecDeque::new(),
+            revision: 0,
+            notify: None,
         })))
     }
 }
@@ -108,58 +112,66 @@ impl ScriptedConfiguration {
     }
 
     pub(crate) fn calls(&self) -> Vec<Call> {
-        lock(&self.0).calls.clone()
+        self.0.locked().calls.clone()
     }
 
     pub(crate) fn sign_in(&self, igneous: bool) {
-        let mut inner = lock(&self.0);
+        let mut inner = self.0.locked();
         inner.signed_in = true;
         inner.igneous = igneous;
     }
 
     pub(crate) fn translatable(&self) {
-        lock(&self.0).translatable = true;
+        self.0.locked().translatable = true;
     }
 
     pub(crate) fn old_platform(&self) {
-        lock(&self.0).old_platform = true;
+        self.0.locked().old_platform = true;
     }
 
     pub(crate) fn clear_result(&self, kept: bool, at_default: bool) {
-        lock(&self.0).cleared = Cleared { kept, at_default };
+        self.0.locked().cleared = Cleared { kept, at_default };
     }
 
     pub(crate) fn offer_release(&self) {
-        lock(&self.0).offer = Some(offer());
+        self.0.locked().offer = Some(offer());
     }
 
     pub(crate) fn push_page(&self, page: FavoritesPage) {
-        lock(&self.0).pages.push_back(page);
+        self.0.locked().pages.push_back(page);
     }
 
     /// Makes the operation `name` fail from now on.
     pub(crate) fn fail(&self, name: &'static str) {
-        lock(&self.0).failing.insert(name);
+        self.0.locked().failing.insert(name);
     }
 
     pub(crate) fn put_flag(&self, setting: Setting, value: bool) {
-        lock(&self.0)
-            .values
-            .insert(setting.key, Stored::Flag(value));
+        self.put(setting, Stored::Flag(value));
     }
 
     pub(crate) fn put_number(&self, setting: Setting, value: i32) {
-        lock(&self.0)
-            .values
-            .insert(setting.key, Stored::Number(value));
+        self.put(setting, Stored::Number(value));
+    }
+
+    fn put(&self, setting: Setting, value: Stored) {
+        let notify = {
+            let mut inner = self.0.locked();
+            inner.values.insert(setting.key, value);
+            inner.revision += 1;
+            inner.notify
+        };
+        if let Some(notify) = notify {
+            notify();
+        }
     }
 
     fn record(&self, call: Call) {
-        lock(&self.0).calls.push(call);
+        self.0.locked().calls.push(call);
     }
 
     fn outcome(&self, call: Call, name: &'static str) -> Result<(), Failure> {
-        let mut inner = lock(&self.0);
+        let mut inner = self.0.locked();
         inner.calls.push(call);
         if inner.failing.contains(name) {
             Err(Failure::new(name))
@@ -178,7 +190,7 @@ struct ScriptedBackup(Arc<Mutex<Inner>>);
 
 impl Backup for ScriptedBackup {
     fn load(&self, next: bool) -> Work<Result<FavoritesPage, Failure>> {
-        let mut inner = lock(&self.0);
+        let mut inner = self.0.locked();
         inner.calls.push(Call::Load(next));
         let result = if inner.failing.contains("load") {
             Err(Failure::new("load"))
@@ -192,7 +204,7 @@ impl Backup for ScriptedBackup {
     }
 
     fn store(&self) -> Work<Result<(), Failure>> {
-        let mut inner = lock(&self.0);
+        let mut inner = self.0.locked();
         inner.calls.push(Call::Store);
         let result = if inner.failing.contains("store") {
             Err(Failure::new("store"))
@@ -205,14 +217,14 @@ impl Backup for ScriptedBackup {
 
 impl Configuration for ScriptedConfiguration {
     fn flag(&self, setting: Setting) -> bool {
-        match lock(&self.0).values.get(setting.key) {
+        match self.0.locked().values.get(setting.key) {
             Some(Stored::Flag(value)) => *value,
             _ => matches!(setting.default, Default::Boolean(true)),
         }
     }
 
     fn number(&self, setting: Setting) -> i32 {
-        match lock(&self.0).values.get(setting.key) {
+        match self.0.locked().values.get(setting.key) {
             Some(Stored::Number(value)) => *value,
             _ => match setting.default {
                 Default::Integer(value) => value,
@@ -223,6 +235,14 @@ impl Configuration for ScriptedConfiguration {
 
     fn text(&self, setting: Setting) -> Option<String> {
         (setting.key == "display_name").then(|| "Name".to_owned())
+    }
+
+    fn revision(&self) -> u64 {
+        self.0.locked().revision
+    }
+
+    fn on_change(&self, notify: fn()) {
+        self.0.locked().notify.get_or_insert(notify);
     }
 
     fn set_flag(&self, setting: Setting, value: bool) -> Result<(), Failure> {
@@ -242,7 +262,7 @@ impl Configuration for ScriptedConfiguration {
     }
 
     fn signed_in(&self) -> bool {
-        lock(&self.0).signed_in
+        self.0.locked().signed_in
     }
 
     fn identity_cookies(&self) -> Vec<(String, String)> {
@@ -250,7 +270,7 @@ impl Configuration for ScriptedConfiguration {
     }
 
     fn has_igneous(&self) -> bool {
-        lock(&self.0).igneous
+        self.0.locked().igneous
     }
 
     fn sign_out(&self) -> Work<Result<(), Failure>> {
@@ -282,7 +302,7 @@ impl Configuration for ScriptedConfiguration {
     }
 
     fn tags_translatable(&self) -> bool {
-        lock(&self.0).translatable
+        self.0.locked().translatable
     }
 
     fn languages(&self) -> Vec<String> {
@@ -316,7 +336,7 @@ impl Configuration for ScriptedConfiguration {
     fn check_update(&self, force: bool) -> Work<Result<Option<Offer>, Failure>> {
         let result = self
             .outcome(Call::CheckUpdate(force), "check")
-            .map(|()| lock(&self.0).offer.clone());
+            .map(|()| self.0.locked().offer.clone());
         Box::pin(async move { result })
     }
 
@@ -343,11 +363,11 @@ impl Configuration for ScriptedConfiguration {
     }
 
     fn clear_default_directory(&self) -> Cleared {
-        lock(&self.0).cleared
+        self.0.locked().cleared
     }
 
     fn old_platform(&self) -> bool {
-        lock(&self.0).old_platform
+        self.0.locked().old_platform
     }
 
     fn use_tree(&self, tree: Uri) -> Work<Result<(), Failure>> {
@@ -362,7 +382,8 @@ impl Configuration for ScriptedConfiguration {
         self.record(Call::ReleasePermissions);
     }
 
-    fn use_default_directory(&self) {
+    fn use_default_directory(&self) -> Work<()> {
         self.record(Call::UseDefaultDirectory);
+        Box::pin(async {})
     }
 }

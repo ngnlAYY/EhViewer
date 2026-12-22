@@ -1,9 +1,12 @@
 //! The surface of the screen that resolves a link to a page of a gallery.
 
+use std::sync::Arc;
+
 use ehviewer_i18n::Str;
 use ehviewer_screens::progress::{Problem, ProgressModel};
 
-use super::access::Access;
+use super::access::{Access, text};
+use super::shell::Shell;
 
 /// What the progress screen shows.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
@@ -21,24 +24,24 @@ pub struct ProgressScreen {
     access: Access,
 }
 
-impl ProgressScreen {
-    pub(super) const fn new(access: Access) -> Self {
-        Self { access }
-    }
-}
-
 #[uniffi::export]
 impl ProgressScreen {
+    /// The handle of the progress screen at entry `entry` of `shell`'s stack.
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn open(shell: &Arc<Shell>, entry: u64) -> Arc<Self> {
+        Arc::new(Self {
+            access: shell.access(entry),
+        })
+    }
+
     /// The screen as it is now; `None` once the entry left the stack.
     #[must_use]
     pub fn snapshot(&self) -> Option<ProgressSnapshot> {
-        let catalog = self.access.catalog();
         self.access
-            .read::<ProgressModel, _>(|model| ProgressSnapshot {
+            .snapshot_with(|model: &ProgressModel, catalog, _| ProgressSnapshot {
                 error: model.view().error.map(|problem| match problem {
-                    Problem::InvalidLink => {
-                        catalog.text(Str::ErrorSomethingWrongHappened).to_owned()
-                    }
+                    Problem::InvalidLink => text(catalog, Str::ErrorSomethingWrongHappened),
                     Problem::Failed(failure) => failure.text(catalog),
                 }),
             })

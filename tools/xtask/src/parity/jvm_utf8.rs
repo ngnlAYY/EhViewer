@@ -202,10 +202,8 @@ pub fn parse_golden(data: &[u8], expected_cases: usize) -> Result<usize, String>
         ]));
         let canonical = take(&mut pos, canonical_len)?;
 
-        let mut u16s = Vec::with_capacity(units);
-        for chunk in utf16_bytes.chunks_exact(2) {
-            u16s.push(u16::from_be_bytes([chunk[0], chunk[1]]));
-        }
+        let pairs = utf16_bytes.as_chunks().0.iter();
+        let u16s: Vec<u16> = pairs.map(|pair| u16::from_be_bytes(*pair)).collect();
         let decoded =
             String::from_utf16(&u16s).map_err(|_| "invalid UTF-16 in record".to_owned())?;
         if decoded.as_bytes() != canonical {

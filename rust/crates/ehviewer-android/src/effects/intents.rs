@@ -2,12 +2,12 @@
 
 use ehviewer_effects::port::Error as EffectError;
 use ehviewer_effects::settings::Screen;
-use ehviewer_effects::share::SendIntent;
-use jni::objects::{JObject, JString};
-use jni::{Env, JValue, jni_sig, jni_str};
+use ehviewer_effects::share::{ChooserTitle, SendIntent};
+use ehviewer_i18n::Str;
+use jni::{JValue, jni_sig, jni_str};
 
-use super::{Android, provider, string_resource};
-use crate::runtime::Error;
+use super::{Android, provider};
+use crate::framework::{catalog, package_name, start_activity};
 use crate::saf::parse;
 
 /// `Intent.FLAG_GRANT_READ_URI_PERMISSION`.
@@ -71,7 +71,12 @@ pub(super) fn share(android: &Android, send: &SendIntent) -> Result<(), EffectEr
                 &[JValue::Object(&mime)],
             )?,
         };
-        let title = string_resource(env, activity, send.title.resource())?;
+        let title = match send.title {
+            ChooserTitle::Share => Str::Share,
+            ChooserTitle::ShareImage => Str::ShareImage,
+        };
+        let title = catalog(env, activity)?.text(title);
+        let title = env.new_string(title)?;
         let chooser = env
             .call_static_method(
                 jni_str!("android/content/Intent"),
@@ -83,7 +88,7 @@ pub(super) fn share(android: &Android, send: &SendIntent) -> Result<(), EffectEr
                 &[JValue::Object(&intent), JValue::Object(&title)],
             )?
             .l()?;
-        start(env, activity, &chooser)
+        Ok(start_activity(env, activity, &chooser)?)
     })
 }
 
@@ -94,18 +99,18 @@ pub(super) fn open_url(android: &Android, url: &str) -> Result<(), EffectError> 
             env,
             jni_str!("androidx.browser.customtabs.CustomTabsIntent$Builder"),
         )?;
-        let builder = env.new_object(&builder_class, jni_sig!("()V"), &[])?;
+        let builder = env.new_object(&builder_class, jni_sig!(() -> void), &[])?;
         env.call_method(
             &builder,
             jni_str!("setShowTitle"),
-            jni_sig!("(Z)Landroidx/browser/customtabs/CustomTabsIntent$Builder;"),
+            jni_sig!((value: boolean) -> androidx.browser.customtabs.CustomTabsIntent::Builder),
             &[JValue::Bool(true)],
         )?;
         let tab = env
             .call_method(
                 &builder,
                 jni_str!("build"),
-                jni_sig!("()Landroidx/browser/customtabs/CustomTabsIntent;"),
+                jni_sig!(() -> androidx.browser.customtabs.CustomTabsIntent),
                 &[],
             )?
             .l()?;
@@ -113,7 +118,7 @@ pub(super) fn open_url(android: &Android, url: &str) -> Result<(), EffectError> 
         env.call_method(
             &tab,
             jni_str!("launchUrl"),
-            jni_sig!("(Landroid/content/Context;Landroid/net/Uri;)V"),
+            jni_sig!((context: android.content.Context, uri: android.net.Uri) -> void),
             &[JValue::Object(activity), JValue::Object(&uri)],
         )?;
         Ok(())
@@ -143,7 +148,7 @@ pub(super) fn open_with(
                 &[JValue::Object(&uri), JValue::Object(&mime)],
             )?;
         }
-        start(env, activity, &intent)
+        Ok(start_activity(env, activity, &intent)?)
     })
 }
 
@@ -154,17 +159,9 @@ pub(super) fn open_settings(android: &Android, screen: Screen) -> Result<(), Eff
         return Err(EffectError::Unsupported);
     }
     android.activity("open settings", |env, activity| {
-        let package = env
-            .call_method(
-                activity,
-                jni_str!("getPackageName"),
-                jni_sig!(() -> JString),
-                &[],
-            )?
-            .l()?;
-        let package = env.cast_local::<JString<'_>>(package)?.try_to_string(env)?;
+        let package = package_name(env, activity)?;
         let action = env.new_string(screen.action())?;
-        let intent = match screen.data(&package) {
+        let intent = match screen.data(package) {
             Some(data) => {
                 let uri = parse(env, &data)?;
                 env.new_object(
@@ -179,17 +176,6 @@ pub(super) fn open_settings(android: &Android, screen: Screen) -> Result<(), Eff
                 &[JValue::Object(&action)],
             )?,
         };
-        start(env, activity, &intent)
+        Ok(start_activity(env, activity, &intent)?)
     })
-}
-
-/// `Activity.startActivity`.
-fn start(env: &mut Env<'_>, activity: &JObject<'_>, intent: &JObject<'_>) -> Result<(), Error> {
-    env.call_method(
-        activity,
-        jni_str!("startActivity"),
-        jni_sig!((intent: android.content.Intent) -> void),
-        &[JValue::Object(intent)],
-    )?;
-    Ok(())
 }

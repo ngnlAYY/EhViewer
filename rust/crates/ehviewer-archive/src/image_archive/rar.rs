@@ -6,20 +6,22 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::thread;
 
-use rars::{ArchiveReadOptions, ArchiveReader};
+use rars::{Archive, ArchiveReadOptions, ArchiveReader, rar15_40, rar50};
 
 use super::copy::copy_exact;
 use super::scan::{Candidate, check_member_count, image_entries};
-use super::{ImageArchiveError, Locator, MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Scan};
+use super::{
+    ContainerCache, ImageArchiveError, Locator, MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Scan,
+};
 
-/// Indexes the image members; with `validate`, decodes every member to prove
-/// the password.
+/// Indexes the image members and keeps the parsed headers; with `validate`,
+/// decodes every member to prove the password.
 pub(super) fn scan(
     file: &File,
     password: Option<&[u8]>,
     sort: bool,
     validate: bool,
-) -> Result<Scan, ImageArchiveError> {
+) -> Result<(Scan, ContainerCache), ImageArchiveError> {
     let options = read_options(password);
     let archive = match ArchiveReader::read_path_with_options(source_path(file), options) {
         Ok(archive) => archive,
@@ -42,7 +44,7 @@ pub(super) fn scan(
             locator: Locator::Rar(position),
         });
     }
-    let (entries, unsafe_path) = image_entries(candidates, sort)?;
+    let entries = image_entries(candidates, sort)?;
 
     if validate
         && password.is_some()
@@ -52,41 +54,41 @@ pub(super) fn scan(
         return rejected(error, "Failed to validate RAR password");
     }
 
-    Ok(Scan::Complete {
-        entries,
-        encrypted,
-        unsafe_path,
-    })
+    Ok((
+        Scan::Complete { entries, encrypted },
+        ContainerCache::Rar(Box::new(archive)),
+    ))
 }
 
 /// A missing or wrong password is a locked archive; any other failure is an
 /// error of the step.
-fn rejected(cause: rars::Error, context: &'static str) -> Result<Scan, ImageArchiveError> {
+fn rejected(
+    cause: rars::Error,
+    context: &'static str,
+) -> Result<(Scan, ContainerCache), ImageArchiveError> {
     if password_failure(&cause) {
-        Ok(Scan::PasswordRequired)
+        Ok((Scan::PasswordRequired, ContainerCache::None))
     } else {
         Err(ImageArchiveError::Rar { context, cause })
     }
 }
 
-/// Decodes member `position` into `output`. The decoder writes to a socket
-/// pair on its own thread while this thread copies, so the output needs no
-/// `'static` lifetime and nothing is buffered.
+/// Decodes member `position` into `output`. A member that stands alone is
+/// decoded without the others. The decoder writes to a socket pair on its own
+/// thread while this thread copies, so the output needs no `'static` lifetime
+/// and nothing is buffered.
 pub(super) fn extract(
-    file: &File,
+    archive: &Archive,
     password: Option<&[u8]>,
     position: usize,
     size: u64,
     output: &mut dyn Write,
 ) -> Result<u64, ImageArchiveError> {
     let options = read_options(password);
-    let archive =
-        ArchiveReader::read_path_with_options(source_path(file), options).map_err(|cause| {
-            ImageArchiveError::Rar {
-                context: "Failed to reopen RAR archive for extraction",
-                cause,
-            }
-        })?;
+    let alone = only_member(archive, position);
+    let (archive, position) = alone
+        .as_ref()
+        .map_or((archive, position), |alone| (alone, 0));
     let (mut read_stream, write_stream) = UnixStream::pair()?;
 
     thread::scope(|scope| {
@@ -118,6 +120,48 @@ pub(super) fn extract(
         })?;
         Ok(copied)
     })
+}
+
+/// The archive holding only member `position`, when that member decodes without
+/// the ones before it: the archive is not solid and no member continues in
+/// another volume, which fails the extraction of the whole set.
+pub(super) fn only_member(archive: &Archive, position: usize) -> Option<Archive> {
+    if archive
+        .members()
+        .any(|member| member.meta.is_split_before || member.meta.is_split_after)
+    {
+        return None;
+    }
+    match archive {
+        Archive::Rar13(parsed) if !parsed.main.is_solid() => {
+            let entry = parsed.entries.get(position)?.clone();
+            let mut alone = parsed.clone();
+            alone.entries = vec![entry];
+            Some(Archive::Rar13(alone))
+        }
+        Archive::Rar15To40(parsed) if !parsed.main.is_solid() => {
+            let block = parsed
+                .blocks
+                .iter()
+                .filter(|block| matches!(block, rar15_40::Block::File(_)))
+                .nth(position)?
+                .clone();
+            let mut alone = parsed.clone();
+            alone.blocks = vec![block];
+            Some(Archive::Rar15To40(alone))
+        }
+        Archive::Rar50Plus(parsed) if !parsed.main.is_solid() => {
+            let file = parsed.files().nth(position)?;
+            if file.decoded_compression_info().ok()?.solid {
+                return None;
+            }
+            let file = file.clone();
+            let mut alone = parsed.clone();
+            alone.blocks = vec![rar50::Block::File(file)];
+            Some(Archive::Rar50Plus(alone))
+        }
+        _ => None,
+    }
 }
 
 /// The options both parsing and extraction use: the password and the largest

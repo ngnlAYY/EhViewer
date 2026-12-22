@@ -2,6 +2,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
+use crate::error::Error;
 
 /// A manager that keeps the cookies by host, with the names and values of the
 /// headers it receives.
@@ -146,24 +147,6 @@ fn clearing_igneous_removes_it_for_the_exhentai_host_only() {
     jar.clear_igneous();
     assert_eq!(jar.identity_cookies().igneous, None);
     assert!(jar.has_signed_in());
-}
-
-#[test]
-fn captured_request_cookies_are_stored_raw_for_the_url() {
-    let jar = ManagedJar::new(Memory::default());
-    let here = url("https://exhentai.org/");
-    jar.capture_request_cookies(&here, "a=1; __utmp=2; b=x y")
-        .unwrap();
-    assert_eq!(jar.stored(&here).as_deref(), Some("a=1; b=x y"));
-}
-
-#[test]
-fn a_captured_cookie_that_does_not_render_fails_after_the_cookies_before_it() {
-    let jar = ManagedJar::new(Memory::default());
-    let here = url("https://exhentai.org/");
-    let error = jar.capture_request_cookies(&here, "a=1; \u{1f}b=2");
-    assert!(matches!(error, Err(Error::Cookie(_))));
-    assert_eq!(jar.stored(&here).as_deref(), Some("a=1"));
 }
 
 #[tokio::test]

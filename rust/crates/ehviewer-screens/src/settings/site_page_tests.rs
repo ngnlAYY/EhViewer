@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
 use ehviewer_domain::settings::catalog;
+use ehviewer_locks::Locked;
 use ehviewer_signin::web_page::{Area, Event, Failure as PageFailure, Loading};
 
 use super::site_page::{Notice, SitePage, SitePageModel};
 use super::support::context;
 use crate::navigator::{Answer, Command, Model, Saved};
-use crate::testing::{Host, Page, Surfaced, lock};
+use crate::testing::{Host, Page, Surfaced};
 
 const AREA: Area = Area {
     left: 0,
@@ -94,7 +95,7 @@ async fn the_tags_page_cannot_apply_and_leaves_without_flushing() {
     model.apply();
     assert_eq!(model.pump(), [] as [_; 0]);
     drop(model);
-    assert_eq!(lock(&page(&host).cookies).flushes, 0);
+    assert_eq!(page(&host).cookies.locked().flushes, 0);
     assert_eq!(page(&host).surfaced().last(), Some(&Surfaced::Remove));
 }
 
@@ -116,7 +117,7 @@ async fn the_configuration_page_tips_applies_and_flushes_on_leaving() {
         Some(Surfaced::Load(script)) if script.starts_with("javascript:") && script.contains("\"apply\"")
     ));
     drop(model);
-    assert_eq!(lock(&page(&host).cookies).flushes, 1);
+    assert_eq!(page(&host).cookies.locked().flushes, 1);
     assert_eq!(page(&host).surfaced().last(), Some(&Surfaced::Remove));
 }
 
@@ -128,7 +129,7 @@ async fn applying_before_the_page_shows_only_leaves() {
     assert_eq!(model.pump(), [Command::Pop]);
     drop(model);
     assert_eq!(page(&host).surfaced(), [] as [_; 0]);
-    assert_eq!(lock(&page(&host).cookies).flushes, 1);
+    assert_eq!(page(&host).cookies.locked().flushes, 1);
 }
 
 #[tokio::test(start_paused = true)]

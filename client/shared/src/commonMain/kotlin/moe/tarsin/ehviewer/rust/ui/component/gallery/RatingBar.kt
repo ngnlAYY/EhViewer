@@ -24,7 +24,7 @@ import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 private val StarColor = Color(0xfff9a825)
 
 /** The most half stars. */
-private const val HALF_STARS = 10
+internal const val HALF_STARS = 10
 
 private fun star(index: Int, halves: Int): ImageVector =
   when {

@@ -3,12 +3,13 @@
 use std::path::PathBuf;
 
 use jni::errors::Error as JniError;
-use jni::objects::{JObject, JObjectArray, JString};
+use jni::objects::{JObject, JObjectArray};
 use jni::{Env, JValue, jni_sig, jni_str};
 
 mod device;
 mod zone;
 
+use crate::framework::{java_string, sdk_int, system_service};
 use crate::runtime::{Error, Runtime};
 
 pub use zone::offset_seconds;
@@ -133,7 +134,7 @@ pub fn read(runtime: &Runtime) -> Result<Environment, Error> {
             package: device::package(env, context)?,
             build_fields: device::build_fields(env)?,
             webview_version: webview_version(runtime, env, context)?,
-            sdk: sdk(env)?,
+            sdk: sdk_int(env)?,
             screen_width,
             screen_height,
             max_memory,
@@ -145,11 +146,6 @@ pub fn read(runtime: &Runtime) -> Result<Environment, Error> {
     })
 }
 
-fn text(env: &mut Env<'_>, object: JObject<'_>) -> Result<String, JniError> {
-    let string = env.cast_local::<JString<'_>>(object)?;
-    string.try_to_string(env)
-}
-
 fn path_of(env: &mut Env<'_>, file: &JObject<'_>) -> Result<PathBuf, JniError> {
     let path = env
         .call_method(
@@ -159,7 +155,7 @@ fn path_of(env: &mut Env<'_>, file: &JObject<'_>) -> Result<PathBuf, JniError> {
             &[],
         )?
         .l()?;
-    Ok(PathBuf::from(text(env, path)?))
+    Ok(PathBuf::from(java_string(env, path)?))
 }
 
 fn absolute_path(
@@ -171,21 +167,6 @@ fn absolute_path(
         .call_method(context, getter, jni_sig!(() -> java.io.File), &[])?
         .l()?;
     path_of(env, &file)
-}
-
-fn system_service<'local>(
-    env: &mut Env<'local>,
-    context: &JObject<'_>,
-    name: &str,
-) -> Result<JObject<'local>, JniError> {
-    let name = env.new_string(name)?;
-    env.call_method(
-        context,
-        jni_str!("getSystemService"),
-        jni_sig!((name: JString) -> java.lang.Object),
-        &[JValue::Object(&name)],
-    )?
-    .l()
 }
 
 /// The version name of the current `WebView` package, through
@@ -215,7 +196,7 @@ fn webview_version(
     if version.is_null() {
         return Err(JniError::NullPtr("WebView version name").into());
     }
-    Ok(text(env, version)?)
+    Ok(java_string(env, version)?)
 }
 
 /// `Environment.getExternalStorageDirectory`.
@@ -262,7 +243,7 @@ fn external_storage_mounted(env: &mut Env<'_>) -> Result<bool, JniError> {
             &[],
         )?
         .l()?;
-    Ok(text(env, state)? == "mounted")
+    Ok(java_string(env, state)? == "mounted")
 }
 
 /// The path of `file`, or `None` when it is null.
@@ -272,17 +253,6 @@ fn optional_path(env: &mut Env<'_>, file: &JObject<'_>) -> Result<Option<PathBuf
     } else {
         path_of(env, file).map(Some)
     }
-}
-
-fn sdk(env: &mut Env<'_>) -> Result<u32, JniError> {
-    let level = env
-        .get_static_field(
-            jni_str!("android/os/Build$VERSION"),
-            jni_str!("SDK_INT"),
-            jni_sig!(jint),
-        )?
-        .i()?;
-    Ok(u32::try_from(level).unwrap_or_default())
 }
 
 fn screen(env: &mut Env<'_>, context: &JObject<'_>) -> Result<(u32, u32), JniError> {
@@ -353,5 +323,5 @@ fn locale(env: &mut Env<'_>) -> Result<String, JniError> {
     let name = env
         .call_method(&locale, jni_str!("toString"), jni_sig!(() -> JString), &[])?
         .l()?;
-    text(env, name)
+    java_string(env, name)
 }

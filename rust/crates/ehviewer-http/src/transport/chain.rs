@@ -3,15 +3,14 @@
 use std::time::Duration;
 
 use ehviewer_net::exchange::{Method, Plan};
-use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, SET_COOKIE};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, HeaderValue, LOCATION, SET_COOKIE};
 use url::Url;
 
 use super::Transport;
 use super::location::{MAX_REDIRECTS, is_redirect, parse_url, redirect_target};
-use super::request::{FORM_CONTENT_TYPE, JSON_CONTENT_TYPE, Prepared, prepare};
+use super::request::{FORM_CONTENT_TYPE, JSON_CONTENT_TYPE, Prepared, header_value, prepare};
 use crate::credentials::Credentials;
 use crate::error::Error;
-use crate::headers::request::RequestHeaders;
 
 /// The last response of an exchange and the URL it answers, which is the URL
 /// the plan or a redirect named, whatever route carried the request.
@@ -30,19 +29,18 @@ impl Transport {
     /// request, body included.
     pub(super) async fn chain(
         &self,
-        client: &reqwest::Client,
         plan: &Plan,
         credentials: Option<&Credentials>,
-        json: Option<&[u8]>,
+        json: Option<Vec<u8>>,
         per_request: Option<Duration>,
     ) -> Result<Exchanged, Error> {
         let Prepared {
             method,
             mut headers,
             form,
-        } = prepare(plan, credentials, &self.chrome_version, self.desktop_site())?;
+        } = prepare(plan, credentials, self.user_agent())?;
         let (mut form, content_type) = match json {
-            Some(body) => (Some(body.to_vec()), JSON_CONTENT_TYPE),
+            Some(body) => (Some(body), JSON_CONTENT_TYPE),
             None => (form, FORM_CONTENT_TYPE),
         };
         let can_redirect = plan.follow_redirects && method == Method::Get;
@@ -50,13 +48,17 @@ impl Transport {
         let origin_is_secure = url.scheme() == "https";
         let mut follows = 0;
         loop {
-            headers.set("Cookie", self.jar.request_header(&url).as_deref());
-            let mut request = client
+            let mut sent = headers.clone();
+            if let Some(cookie) = self.jar.request_header(&url) {
+                sent.insert(COOKIE, header_value(&cookie)?);
+            }
+            if form.is_some() {
+                sent.insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
+            }
+            let mut request = self
+                .client
                 .request(reqwest_method(method), self.routed(&url))
-                .headers(header_map(
-                    &headers,
-                    form.is_some().then_some(content_type),
-                )?);
+                .headers(sent);
             if let Some(body) = if can_redirect {
                 form.clone()
             } else {
@@ -84,14 +86,20 @@ impl Transport {
             follows += 1;
             let location = response
                 .headers()
-                .get(reqwest::header::LOCATION)
+                .get(LOCATION)
                 .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned());
             let next = redirect_target(&url, location.as_deref())?;
             if origin_is_secure && next.scheme() != "https" {
                 return Ok(Exchanged { response, url });
             }
             if next.origin() != url.origin() {
-                headers.remove("Authorization");
+                // Rebuilt rather than removed from, which would reorder the
+                // remaining headers.
+                headers = headers
+                    .iter()
+                    .filter(|(name, _)| **name != AUTHORIZATION)
+                    .map(|(name, value)| (name.clone(), value.clone()))
+                    .collect();
             }
             url = next;
         }
@@ -103,23 +111,6 @@ fn reqwest_method(method: Method) -> reqwest::Method {
         Method::Get => reqwest::Method::GET,
         Method::Post => reqwest::Method::POST,
     }
-}
-
-/// The header map in send order: the list, then the body's `Content-Type`.
-fn header_map(
-    headers: &RequestHeaders,
-    content_type: Option<&'static str>,
-) -> Result<HeaderMap, Error> {
-    let mut map = HeaderMap::new();
-    for (name, value) in headers.pairs() {
-        let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| Error::InvalidHeader)?;
-        let value = HeaderValue::from_bytes(value.as_bytes()).map_err(|_| Error::InvalidHeader)?;
-        map.append(name, value);
-    }
-    if let Some(content_type) = content_type {
-        map.append(CONTENT_TYPE, HeaderValue::from_static(content_type));
-    }
-    Ok(map)
 }
 
 #[cfg(test)]

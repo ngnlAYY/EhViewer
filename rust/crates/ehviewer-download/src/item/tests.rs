@@ -1,8 +1,9 @@
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::download::progress::DownloadProgressSnapshot;
 use ehviewer_storage::downloads::{Download, DownloadInfo};
+use ehviewer_storage::library::Gallery;
 
-use super::{Item, state_code, state_from_code, stored_gallery};
+use super::{Item, state_code, state_from_code};
 use crate::testing::summary;
 
 fn item() -> Item {
@@ -114,7 +115,7 @@ fn the_summary_carries_what_the_row_stores() {
     assert_eq!(summary.title, "Title");
     assert_eq!(summary.tags, ["female:glasses"]);
     assert_eq!(summary.page_count, 3);
-    assert_eq!(stored_gallery(&summary), item.gallery);
+    assert_eq!(Gallery::from(&summary), item.gallery);
     let mut bare = item.clone();
     bare.gallery.title = None;
     bare.gallery.simple_tags = None;

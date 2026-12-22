@@ -1,27 +1,8 @@
 //! A comment's body HTML as styled text runs.
 
-use std::collections::{HashMap, VecDeque};
-use std::sync::{LazyLock, Mutex, PoisonError};
-
-use ehviewer_domain::comment_display::display_size;
+use ehviewer_domain::comment_display::{display_size, links};
 
 use super::BodyRun;
-
-const BODY_CACHE_CAP: usize = 256;
-
-#[derive(Default)]
-struct BodyCache {
-    order: VecDeque<String>,
-    entries: HashMap<String, Vec<BodyRun>>,
-}
-
-static BODY_CACHE: LazyLock<Mutex<BodyCache>> = LazyLock::new(|| Mutex::new(BodyCache::default()));
-
-/// The schemes a bare address in the text starts with.
-const SCHEMES: [&str; 2] = ["https://", "http://"];
-
-/// What closes an address in the text.
-const ADDRESS_END: &[char] = &[',', '.', ';', ':', '!', '?', ')', ']', '}', '"', '\''];
 
 #[derive(Clone, Default)]
 #[allow(
@@ -39,52 +20,33 @@ struct Style {
 /// The runs of the body `html`: the bold, italic, underline and strikethrough
 /// tags and style declarations, links, images and line breaks; every other tag
 /// is dropped and the entities are decoded. Addresses written out in the text
-/// are links.
+/// are links, by the rule of [`links`].
 pub(super) fn runs(html: &str) -> Vec<BodyRun> {
-    {
-        let cache = BODY_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(cached) = cache.entries.get(html) {
-            return cached.clone();
-        }
-    }
-    let parsed = parse_runs(html);
-    let mut cache = BODY_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if !cache.entries.contains_key(html) {
-        if cache.order.len() >= BODY_CACHE_CAP
-            && let Some(evicted) = cache.order.pop_front()
-        {
-            cache.entries.remove(&evicted);
-        }
-        cache.order.push_back(html.to_owned());
-        cache.entries.insert(html.to_owned(), parsed.clone());
-    }
-    parsed
-}
-
-fn parse_runs(html: &str) -> Vec<BodyRun> {
     let mut out = Vec::new();
     let mut style = Style::default();
     let mut open: Vec<(String, Style)> = Vec::new();
     let mut rest = html;
     while let Some(at) = rest.find(['<', '&']) {
-        push_text(&mut out, &rest[..at], &style);
+        append(&mut out, &rest[..at], &style);
         rest = &rest[at..];
         if let Some(tag) = rest.strip_prefix('<') {
             let Some(end) = tag.find('>') else {
-                return out;
+                // An unterminated tag ends the body.
+                rest = "";
+                break;
             };
             apply(&mut out, &mut style, &mut open, &tag[..end]);
             rest = &tag[end + 1..];
         } else if let Some((decoded, length)) = entity(rest) {
-            push_text(&mut out, decoded.encode_utf8(&mut [0; 4]), &style);
+            append(&mut out, decoded.encode_utf8(&mut [0; 4]), &style);
             rest = &rest[length..];
         } else {
-            push_text(&mut out, "&", &style);
+            append(&mut out, "&", &style);
             rest = &rest[1..];
         }
     }
-    push_text(&mut out, rest, &style);
-    out
+    append(&mut out, rest, &style);
+    linkify(out)
 }
 
 fn apply(out: &mut Vec<BodyRun>, style: &mut Style, open: &mut Vec<(String, Style)>, tag: &str) {
@@ -106,7 +68,7 @@ fn apply(out: &mut Vec<BodyRun>, style: &mut Style, open: &mut Vec<(String, Styl
         return;
     }
     match name.as_str() {
-        "br" => push_text(out, "\n", style),
+        "br" => append(out, "\n", style),
         "img" => {
             if let Some(url) = attribute(tag, "src") {
                 let size = display_size(&url);
@@ -235,29 +197,86 @@ fn entity(text: &str) -> Option<(char, usize)> {
     Some((decoded, end + 1))
 }
 
-/// Appends `text` in `style`; the addresses in unlinked text become links.
-fn push_text(out: &mut Vec<BodyRun>, text: &str, style: &Style) {
-    if text.is_empty() {
+/// Links the addresses written out in the text. An address may run through
+/// several styles; an image ends it, and one that touches an explicit link
+/// stays as it is.
+fn linkify(runs: Vec<BodyRun>) -> Vec<BodyRun> {
+    let mut out = Vec::with_capacity(runs.len());
+    let mut texts = Vec::new();
+    for run in runs {
+        if matches!(run, BodyRun::Text { .. }) {
+            texts.push(run);
+        } else {
+            link_texts(&mut out, &mut texts);
+            out.push(run);
+        }
+    }
+    link_texts(&mut out, &mut texts);
+    out
+}
+
+/// Moves the adjacent text runs `texts` to `out`, linking their addresses.
+fn link_texts(out: &mut Vec<BodyRun>, texts: &mut Vec<BodyRun>) {
+    let mut whole = String::new();
+    let mut explicit = Vec::new();
+    for run in texts.iter() {
+        if let BodyRun::Text { text, link, .. } = run {
+            let start = whole.len();
+            whole.push_str(text);
+            if link.is_some() {
+                explicit.push(start..whole.len());
+            }
+        }
+    }
+    let mut found = links(&whole);
+    found.retain(|address| {
+        explicit
+            .iter()
+            .all(|taken| taken.end <= address.start || address.end <= taken.start)
+    });
+    if found.is_empty() {
+        out.append(texts);
         return;
     }
-    if style.link.is_some() {
-        append(out, text, style);
-        return;
-    }
-    let mut rest = text;
-    while let Some(start) = SCHEMES.iter().filter_map(|scheme| rest.find(scheme)).min() {
-        append(out, &rest[..start], style);
-        let tail = &rest[start..];
-        let stop = tail.find(char::is_whitespace).unwrap_or(tail.len());
-        let address = tail[..stop].trim_end_matches(ADDRESS_END);
-        let linked = Style {
-            link: Some(address.to_owned()),
-            ..style.clone()
+    let mut start = 0;
+    for run in texts.drain(..) {
+        let BodyRun::Text {
+            text,
+            bold,
+            italic,
+            underline,
+            strike,
+            link,
+        } = run
+        else {
+            continue;
         };
-        append(out, address, &linked);
-        rest = &tail[address.len()..];
+        let end = start + text.len();
+        let plain = Style {
+            bold,
+            italic,
+            underline,
+            strike,
+            link,
+        };
+        let mut at = start;
+        for address in &found {
+            if address.end <= at || address.start >= end {
+                continue;
+            }
+            let from = address.start.max(at);
+            let to = address.end.min(end);
+            append(out, &whole[at..from], &plain);
+            let linked = Style {
+                link: Some(whole[address.clone()].to_owned()),
+                ..plain.clone()
+            };
+            append(out, &whole[from..to], &linked);
+            at = to;
+        }
+        append(out, &whole[at..end], &plain);
+        start = end;
     }
-    append(out, rest, style);
 }
 
 /// Appends `text` to the last run when it has the same style.

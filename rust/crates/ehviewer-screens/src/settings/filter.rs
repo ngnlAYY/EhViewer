@@ -13,10 +13,10 @@ use std::sync::Arc;
 use ehviewer_domain::settings::catalog;
 use ehviewer_screen_rules::filter::{Action, AddError, Effect, Group, Mode, State, StoredFilter};
 
-use crate::env::{Configuration, Failure, Filters};
-use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use super::page::{Notices as _, PageBase};
+use crate::base::Base;
+use crate::env::{Failure, Filters};
+use crate::navigator::{Command, Context, Model, Saved};
 
 /// The add dialog.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -39,6 +39,12 @@ pub struct Confirm {
 pub enum Notice {
     /// A step failed, with the reason.
     Failed(Failure),
+}
+
+impl From<Failure> for Notice {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
 }
 
 /// What the page shows.
@@ -82,15 +88,13 @@ struct Subject {
 
 /// The model of the filter page.
 pub struct FilterModel {
+    base: Base<Message>,
+    page: PageBase<Option<Notice>>,
     store: Arc<dyn Filters>,
-    config: Arc<dyn Configuration>,
     state: State,
-    scope: Scope<Message>,
-    changes: Changes,
     adding: bool,
     confirm: Option<i64>,
     help: bool,
-    notice: Option<Notice>,
 }
 
 impl FilterModel {
@@ -98,15 +102,13 @@ impl FilterModel {
     #[must_use]
     pub fn new(context: &Context) -> Self {
         let mut model = Self {
+            base: Base::new(context),
+            page: PageBase::new(context),
             store: context.env.filters(),
-            config: context.env.configuration(),
             state: State::new(),
-            scope: Scope::new(context.env.handle()),
-            changes: context.changes.clone(),
             adding: false,
             confirm: None,
             help: false,
-            notice: None,
         };
         model.act(Action::Launched, &Subject::default());
         model
@@ -131,13 +133,13 @@ impl FilterModel {
             loaded: shown.loaded,
             show_tip: shown.show_tip,
             groups: shown.groups,
-            animate_items: self.config.flag(catalog::ANIMATE_ITEMS),
+            animate_items: self.page.config.flag(catalog::ANIMATE_ITEMS),
             add: self.adding.then_some(AddDialog {
                 error: shown.add_error,
             }),
             confirm,
             help: self.help,
-            notice: self.notice.clone(),
+            notice: self.page.notices.clone(),
         }
     }
 
@@ -185,25 +187,24 @@ impl FilterModel {
     /// The confirmation went away.
     pub fn cancel_delete(&mut self) {
         self.confirm = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The help button was tapped.
     pub fn show_help(&mut self) {
         self.help = true;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The help dialog went away.
     pub fn dismiss_help(&mut self) {
         self.help = false;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The message was read.
     pub fn dismiss_notice(&mut self) {
-        self.notice = None;
-        self.changes.bump();
+        self.page.dismiss_notice();
     }
 
     fn act(&mut self, action: Action, subject: &Subject) {
@@ -213,9 +214,9 @@ impl FilterModel {
                     self.run(effect, subject);
                 }
             }
-            Err(error) => self.notice = Some(Notice::Failed(Failure::new(error.to_string()))),
+            Err(error) => self.page.notices.failed(Failure::new(error.to_string())),
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn run(&mut self, effect: Effect, subject: &Subject) {
@@ -223,7 +224,7 @@ impl FilterModel {
         match (effect, subject) {
             (Effect::LoadFilters, _) => {
                 let work = store.load();
-                self.start(async move { Message::Loaded(work.await) });
+                self.base.detach(async move { Message::Loaded(work.await) });
             }
             (Effect::OpenAddDialog, _) => self.adding = true,
             (Effect::CloseAddDialog, _) => self.adding = false,
@@ -235,29 +236,25 @@ impl FilterModel {
                 },
             ) => {
                 let work = store.add(*mode, text.clone());
-                self.start(async move { Message::Added(work.await) });
+                self.base.detach(async move { Message::Added(work.await) });
             }
             (Effect::TriggerFilter, Subject { id: Some(id), .. }) => {
                 let (id, work) = (*id, store.toggle(*id));
-                self.start(async move { Message::Toggled(id, work.await) });
+                self.base
+                    .detach(async move { Message::Toggled(id, work.await) });
             }
             (Effect::ConfirmDelete, Subject { id, .. }) => self.confirm = *id,
             (Effect::ForgetFilter, Subject { id: Some(id), .. }) => {
                 let (id, work) = (*id, store.delete(*id));
-                self.start(async move { Message::Deleted(id, work.await) });
+                self.base
+                    .detach(async move { Message::Deleted(id, work.await) });
             }
             _ => {}
         }
     }
 
-    fn start(&mut self, work: impl Future<Output = Message> + Send + 'static) {
-        self.scope.spawn(&Slot::default(), work);
-    }
-
     fn finished(&mut self, message: Message) {
-        let fail = |model: &mut Self, failure: Failure| {
-            model.notice = Some(Notice::Failed(failure));
-        };
+        let fail = |model: &mut Self, failure: Failure| model.page.notices.failed(failure);
         match message {
             Message::Loaded(Ok(filters)) => {
                 self.act(Action::FiltersLoaded(filters), &Subject::default());
@@ -295,12 +292,10 @@ impl Model for FilterModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             self.finished(message);
-            self.changes.bump();
+            self.base.bump();
         }
-        Vec::new()
+        self.base.take_commands()
     }
-
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
 }

@@ -1,8 +1,7 @@
 //! Sorting, inserting and filtering the download list.
 
 use ehviewer_domain::download_catalog::{
-    DownloadFilter, DownloadFilterMode, DownloadSort, filter_download_catalog,
-    sort_download_catalog,
+    DownloadFilter, DownloadFilterMode, compare_downloads, download_matcher,
 };
 
 use super::Library;
@@ -13,29 +12,21 @@ use crate::settings::Settings;
 use crate::sort_mode::SortMode;
 
 /// Orders `items` by the sort mode of `settings`.
-pub(super) fn arrange(items: &mut Vec<Item>, settings: Settings) {
+pub(super) fn arrange(items: &mut [Item], settings: Settings) {
     arrange_by(items, settings.sort_mode, settings.japanese_title);
 }
 
-fn arrange_by(items: &mut Vec<Item>, mode: SortMode, prefer_japanese: bool) {
-    let entries: Vec<_> = items.iter().map(Item::catalog_entry).collect();
-    let order = sort_download_catalog(
-        &entries,
-        &DownloadSort {
-            field: mode.field,
-            order: mode.order,
-            group_by_download_label: mode.group,
-            prefer_japanese_title: prefer_japanese,
-        },
-    );
-    let mut pool = std::mem::take(items);
-    *items = order
-        .into_iter()
-        .filter_map(|gid| {
-            let at = pool.iter().position(|item| item.gid() == gid)?;
-            Some(pool.swap_remove(at))
-        })
-        .collect();
+/// A stable sort, so equal downloads keep their order; an ordered list costs
+/// one comparison per download.
+fn arrange_by(items: &mut [Item], mode: SortMode, prefer_japanese: bool) {
+    items.sort_by(|left, right| {
+        compare_downloads(
+            &left.catalog_entry(),
+            &right.catalog_entry(),
+            mode,
+            prefer_japanese,
+        )
+    });
 }
 
 impl Library {
@@ -85,15 +76,17 @@ impl Library {
         state: Option<i32>,
         keyword: &str,
     ) -> Vec<i64> {
-        let entries: Vec<_> = self.lists().items.iter().map(Item::catalog_entry).collect();
-        filter_download_catalog(
-            &entries,
-            &DownloadFilter {
-                mode: DownloadFilterMode::from(mode),
-                label: label.map(str::to_owned),
-                state: state.unwrap_or(-1),
-                keyword: keyword.to_owned(),
-            },
-        )
+        let matches = download_matcher(DownloadFilter {
+            mode: DownloadFilterMode::from(mode),
+            label,
+            state: state.unwrap_or(-1),
+            keyword,
+        });
+        self.lists()
+            .items
+            .iter()
+            .filter(|item| matches(&item.catalog_entry()))
+            .map(Item::gid)
+            .collect()
     }
 }

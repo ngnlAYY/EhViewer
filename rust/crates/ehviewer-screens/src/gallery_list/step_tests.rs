@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ehviewer_screen_rules::shell::destination::Destination;
+use ehviewer_domain::destination::Destination;
 
 use super::tests::{list, pumped};
 use super::{Body, Dialog, Fab, GalleryListModel, PageRejection, Title, query};
@@ -59,16 +59,16 @@ async fn the_shuffle_button_loads_from_a_random_range() {
 async fn the_action_buttons_redraw_only_when_they_change() {
     let host = Host::new();
     let mut list = loaded(&host, &Destination::HomePage, 0..5, None).await;
-    let drawn = list.changes.revision();
+    let drawn = list.base.changes().revision();
     list.set_fab_hidden(false);
     list.set_fab_expanded(false);
-    assert_eq!(list.changes.revision(), drawn);
+    assert_eq!(list.base.changes().revision(), drawn);
     list.set_fab_hidden(true);
     list.set_fab_expanded(true);
-    assert_eq!(list.changes.revision(), drawn + 2);
+    assert_eq!(list.base.changes().revision(), drawn + 2);
     list.set_fab_hidden(true);
     list.set_fab_expanded(true);
-    assert_eq!(list.changes.revision(), drawn + 2);
+    assert_eq!(list.base.changes().revision(), drawn + 2);
 }
 
 #[tokio::test(start_paused = true)]

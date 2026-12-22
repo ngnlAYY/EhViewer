@@ -232,7 +232,7 @@ impl Manager {
             } => (
                 DownloadProgressCommand::Estimate {
                     speed_bytes_per_second: bytes_per_second,
-                    transfers: transfers.into_iter().collect(),
+                    transfers,
                 },
                 true,
             ),
@@ -243,10 +243,10 @@ impl Manager {
                 return;
             };
             item.apply(&plan_download_progress(item.progress(), command).snapshot);
-            item.clone()
+            Arc::new(item.clone())
         };
         if listener {
-            self.library.emit(&Event::Progress(item.clone()));
+            self.library.emit(&Event::Progress(Arc::clone(&item)));
         }
         self.library.emit(&Event::Changed(item));
     }

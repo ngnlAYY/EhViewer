@@ -1,6 +1,5 @@
 package moe.tarsin.ehviewer.rust.ui.screen.downloads
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,36 +16,31 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemColors
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.component.DraggableRow
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.component.RestingElevation
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
-import moe.tarsin.ehviewer.rust.ui.component.Swipeable
-import moe.tarsin.ehviewer.rust.ui.component.draggedItemAnimation
+import moe.tarsin.ehviewer.rust.ui.component.SideSheetRow
 import moe.tarsin.ehviewer.rust.ui.component.drawerTopAppBarColors
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.rememberRowDrag
 import uniffi.ehviewer.DownloadsGroupKind
 import uniffi.ehviewer.DownloadsGroupRow
+import uniffi.ehviewer.DownloadsScreenInterface
 import uniffi.ehviewer.DownloadsSheet
 
 /** The test tag of the sheet's button that adds a label. */
@@ -67,26 +61,8 @@ fun groupEditTag(index: Int): String = "group-edit-$index"
 /** The test tag of the drag handle of the label at [index] of the sheet. */
 fun groupHandleTag(index: Int): String = "group-handle-$index"
 
-/** How high a dragged row is lifted, as the shadow elevation of its card. */
-private val DraggedElevation = 8.dp
-
-/** How high a resting row is lifted. */
-private val RestingElevation = 1.dp
-
 /** The rows before the labels: every download and the downloads without a group. */
 private const val HEADERS = 2
-
-@Composable
-private fun rowColors(selected: Boolean): ListItemColors =
-  if (selected) {
-    ListItemDefaults.colors(
-      containerColor = MaterialTheme.colorScheme.secondaryContainer,
-      headlineColor = MaterialTheme.colorScheme.onSecondaryContainer,
-      trailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    )
-  } else {
-    ListItemDefaults.colors(containerColor = DrawerDefaults.modalContainerColor)
-  }
 
 /**
  * The side sheet of the groups: a bar with the buttons that add a label, choose the default label
@@ -100,7 +76,7 @@ internal fun GroupSheet(
   sheet: DownloadsSheet,
   visible: Boolean,
   onDismiss: () -> Unit,
-  surface: DownloadsSurface,
+  downloads: DownloadsScreenInterface,
 ) {
   SideSheet(visible = visible, onDismissRequest = onDismiss) {
     TopAppBar(
@@ -108,14 +84,14 @@ internal fun GroupSheet(
       actions = {
         if (sheet.editable) {
           IconButton(
-            onClick = surface::newLabel,
+            onClick = downloads::newLabel,
             modifier = Modifier.testTag(LABEL_ADD_TAG),
             shapes = IconButtonDefaults.shapes(),
           ) {
             Icon(EhIcons.NewLabel, contentDescription = null)
           }
           IconButton(
-            onClick = surface::chooseDefaultLabel,
+            onClick = downloads::chooseDefaultLabel,
             modifier = Modifier.testTag(LABEL_DEFAULT_TAG),
             shapes = IconButtonDefaults.shapes(),
           ) {
@@ -123,7 +99,7 @@ internal fun GroupSheet(
           }
         }
         IconButton(
-          onClick = surface::chooseGrouping,
+          onClick = downloads::chooseGrouping,
           modifier = Modifier.testTag(LABEL_GROUPING_TAG),
           shapes = IconButtonDefaults.shapes(),
         ) {
@@ -133,13 +109,17 @@ internal fun GroupSheet(
       windowInsets = WindowInsets(),
       colors = drawerTopAppBarColors(),
     )
-    GroupRows(sheet, onDismiss, surface)
+    GroupRows(sheet, onDismiss, downloads)
   }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GroupRows(sheet: DownloadsSheet, onDismiss: () -> Unit, surface: DownloadsSurface) {
+private fun GroupRows(
+  sheet: DownloadsSheet,
+  onDismiss: () -> Unit,
+  downloads: DownloadsScreenInterface,
+) {
   val drag = rememberRowDrag()
   val named = sheet.rows.drop(HEADERS)
   LazyColumn(
@@ -150,12 +130,13 @@ private fun GroupRows(sheet: DownloadsSheet, onDismiss: () -> Unit, surface: Dow
     itemsIndexed(
       sheet.rows,
       key = { index, row -> if (index < HEADERS) row.kind.name else "group:" + row.name },
+      contentType = { index, _ -> if (index < HEADERS) "header" else "label" },
     ) { index, row ->
       val open = {
         when (row.kind) {
-          DownloadsGroupKind.ALL -> surface.showAll()
-          DownloadsGroupKind.UNGROUPED -> surface.showUngrouped()
-          DownloadsGroupKind.NAMED -> surface.showGroup(row.name)
+          DownloadsGroupKind.ALL -> downloads.showAll()
+          DownloadsGroupKind.UNGROUPED -> downloads.showUngrouped()
+          DownloadsGroupKind.NAMED -> downloads.showGroup(row.name)
         }
         onDismiss()
       }
@@ -165,20 +146,13 @@ private fun GroupRows(sheet: DownloadsSheet, onDismiss: () -> Unit, surface: Dow
         GroupRow(row, index, open, itemAnimation(), RestingElevation, null)
       } else {
         val label = index - HEADERS
-        Swipeable(onSwipe = { surface.deleteLabel(row.name) }, modifier = draggedItemAnimation()) {
-          val elevation by
-            animateDpAsState(if (label == drag.dragged) DraggedElevation else RestingElevation)
-          GroupRow(
-            row,
-            index,
-            open,
-            Modifier.onSizeChanged { drag.rowHeight = it.height.toFloat().coerceAtLeast(1f) }
-              .graphicsLayer { translationY = drag.shift(label, named.size) },
-            elevation,
-          ) {
+        DraggableRow(drag, label, named.size, onSwipe = { downloads.deleteLabel(row.name) }) {
+          dragged,
+          elevation ->
+          GroupRow(row, index, open, dragged, elevation) {
             Row {
               IconButton(
-                onClick = { surface.renameLabel(row.name) },
+                onClick = { downloads.renameLabel(row.name) },
                 modifier = Modifier.testTag(groupEditTag(index)),
                 shapes = IconButtonDefaults.shapes(),
               ) {
@@ -188,7 +162,11 @@ private fun GroupRows(sheet: DownloadsSheet, onDismiss: () -> Unit, surface: Dow
                 onClick = {},
                 modifier =
                   Modifier.testTag(groupHandleTag(index))
-                    .then(drag.handle(label, named.size, surface::moveLabel)),
+                    .then(
+                      drag.handle(label, named.size) { from, to ->
+                        downloads.moveLabel(from.toUInt(), to.toUInt())
+                      }
+                    ),
                 shapes = IconButtonDefaults.shapes(),
               ) {
                 Icon(EhIcons.Reorder, contentDescription = null)
@@ -207,15 +185,15 @@ private fun GroupRow(
   index: Int,
   onClick: () -> Unit,
   modifier: Modifier,
-  elevation: androidx.compose.ui.unit.Dp,
+  elevation: Dp,
   trailing: (@Composable () -> Unit)?,
 ) {
-  ListItem(
+  SideSheetRow(
+    text = row.text,
+    selected = row.selected,
     modifier =
       modifier.clip(CardDefaults.shape).clickable(onClick = onClick).testTag(groupTag(index)),
     shadowElevation = elevation,
-    headlineContent = { Text(row.text) },
-    trailingContent = trailing,
-    colors = rowColors(row.selected),
+    trailing = trailing,
   )
 }

@@ -1,6 +1,5 @@
 //! The requests that follow a sign-in, and the profile refresh.
 
-use ehviewer_domain::session::GallerySite as SessionSite;
 use ehviewer_domain::session::sign_in::{
     FollowUpPage, FollowUpStep, authentication, follow_up_steps,
     refresh_profile_after_avatar_failure,
@@ -108,11 +107,8 @@ async fn run(
             None
         }
         FollowUpPage::UserConfig => {
-            let site = match step.site {
-                Some(SessionSite::ExHentai) => GallerySite::ExHentai,
-                Some(SessionSite::Public) | None => GallerySite::Public,
-            };
-            data.user_config(site).await?;
+            data.user_config(step.site.unwrap_or(GallerySite::Public))
+                .await?;
             None
         }
     };

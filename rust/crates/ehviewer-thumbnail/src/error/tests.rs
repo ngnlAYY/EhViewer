@@ -9,13 +9,6 @@ fn only_an_http_status_has_a_status() {
 }
 
 #[test]
-fn only_a_missing_avatar_refreshes_the_profile() {
-    assert!(Error::Status(404).refreshes_profile());
-    assert!(!Error::Status(500).refreshes_profile());
-    assert!(!Error::Empty.refreshes_profile());
-}
-
-#[test]
 fn messages_state_what_failed() {
     let cases = [
         (Error::Http(ehviewer_http::Error::Timeout), "timeout"),
@@ -33,13 +26,6 @@ fn messages_state_what_failed() {
     for (error, message) in cases {
         assert_eq!(error.to_string(), message);
     }
-}
-
-#[test]
-fn a_failed_request_shows_the_failed_image() {
-    let failed = Failed::new(Error::Empty);
-    assert_eq!(failed.image, ErrorImage::ImageFailed);
-    assert_eq!(failed.to_string(), "the response has no body");
 }
 
 #[test]

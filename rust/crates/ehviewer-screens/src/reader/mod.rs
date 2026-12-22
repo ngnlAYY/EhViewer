@@ -8,13 +8,16 @@
 //!   with the steps of `ehviewer_screen_rules::reader`, and dismissing the
 //!   dialog leaves the screen. The first pages show the navigation overlay as
 //!   those steps say.
-//! - **Pages.** [`View::body`] holds every page with its state, its decoded
-//!   image and the size it was last decoded at. A page that enters the viewer
+//! - **Pages.** [`pages`](ReaderModel::pages) holds every page with its state
+//!   and its decoded image, [`page_size`](ReaderModel::page_size) the size it
+//!   takes, and [`row_changes`](ReaderModel::row_changes) which pages changed.
+//!   A page that enters the viewer
 //!   ([`page_visible`](ReaderModel::page_visible)) is requested, and so the
 //!   preload window around it, from the loader; a page that leaves it
 //!   ([`page_released`](ReaderModel::page_released)) gives its image back.
 //!   The screen changes with the status and the size of every page, those
-//!   the loader decodes ahead of the viewer included.
+//!   the loader decodes ahead of the viewer included; a change costs that page
+//!   alone.
 //! - **Slider.** [`slider_to`](ReaderModel::slider_to) moves the slider and asks
 //!   the viewer to show the page ([`take_moves`](ReaderModel::take_moves)); the
 //!   viewer's reports leave the slider alone until
@@ -39,6 +42,7 @@ mod actions;
 mod navigate;
 mod open;
 mod settings;
+mod sizes;
 mod view;
 
 use std::collections::{HashMap, VecDeque};
@@ -51,19 +55,21 @@ use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Request;
 use ehviewer_reader::loader::PageLoader;
 use ehviewer_reader::page::Page;
-use ehviewer_reader::picture::Pin;
+use ehviewer_reader::picture::{Pin, Size};
 use tokio::runtime::Handle;
 use tokio::task::JoinSet;
 
+use crate::base::Base;
 use crate::env::{Archive, Details, Failure, Locked, Opened, Readers};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag, Target};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::scope::Slot;
+use crate::view::RowChanges;
 use actions::{Run, Waiting};
 pub use settings::{Choice, Flag, ReaderSettings, Setting};
+use sizes::Sizes;
 pub use view::{
-    Blend, Body, ColorOverlay, Dialog, Move, Notice, PageView, PasswordError, Reading, Scroll,
-    SettingsPage, View, stand_in_sizes,
+    Blend, Body, ColorOverlay, Dialog, Move, Notice, PasswordError, Reading, Scroll, SettingsPage,
+    View,
 };
 
 enum Source {
@@ -102,6 +108,7 @@ struct Open {
     bars: bool,
     overlay: bool,
     pins: HashMap<usize, Pin>,
+    sizes: Sizes,
 }
 
 enum State {
@@ -127,16 +134,15 @@ pub struct ReaderModel {
     state: State,
     dialog: Option<Dialog>,
     notices: VecDeque<Notice>,
-    scope: Scope<Message>,
+    base: Base<Message>,
+    /// Which pages changed.
+    rows: RowChanges,
     slots: Slots,
     watchers: JoinSet<()>,
     run: Option<Run>,
     waiting: Option<(Tag, Waiting)>,
     moves: Vec<Move>,
     moved: u64,
-    commands: Vec<Command>,
-    next_tag: Tag,
-    changes: Changes,
     closed: bool,
 }
 
@@ -181,46 +187,28 @@ impl ReaderModel {
             state: State::Opening,
             dialog: None,
             notices: VecDeque::new(),
-            scope: Scope::new(context.env.handle()),
+            base: Base::new(context),
+            rows: RowChanges::default(),
             slots: Slots::default(),
             watchers: JoinSet::new(),
             run: None,
             waiting: None,
             moves: Vec::new(),
             moved: 0,
-            commands: Vec::new(),
-            next_tag: 0,
-            changes: context.changes.clone(),
             closed: false,
         };
         model.start();
         model
     }
 
-    /// What the screen shows.
+    /// What the screen shows beside the [`pages`](Self::pages).
     #[must_use]
     pub fn view(&self) -> View {
-        self.build_view(true)
-    }
-
-    /// Screen metadata without cloning `pages` (callers read [`Self::pages`]).
-    #[must_use]
-    pub fn meta_view(&self) -> View {
-        self.build_view(false)
-    }
-
-    /// The loaded pages of an open reader; empty before opening.
-    #[must_use]
-    pub fn pages(&self) -> &[ehviewer_reader::page::Page] {
-        self.reading_ref().map_or(&[], |open| open.loader.pages())
-    }
-
-    fn build_view(&self, include_pages: bool) -> View {
         let body = match &self.state {
             State::Opening => Body::Opening,
             State::Failed(failure) => Body::Failed(failure.clone()),
             State::Locked { .. } => Body::Locked,
-            State::Reading(open) => Body::Reading(Box::new(self.reading(open, include_pages))),
+            State::Reading(open) => Body::Reading(Box::new(self.reading(open))),
         };
         let dialog = match &self.state {
             State::Locked { error, busy, .. } => Some(Dialog::Password {
@@ -237,27 +225,52 @@ impl ReaderModel {
         }
     }
 
-    fn reading(&self, open: &Open, include_pages: bool) -> Reading {
+    /// The loaded pages of an open reader; empty before opening.
+    #[must_use]
+    pub fn pages(&self) -> &[Page] {
+        self.reading_ref().map_or(&[], |open| open.loader.pages())
+    }
+
+    /// The size page `index` takes on the screen while it has no image: that of
+    /// its image as last decoded, or that of the nearest page that has one,
+    /// the earlier of two as near. `None` while no page was decoded.
+    #[must_use]
+    pub fn page_size(&self, index: usize) -> Option<Size> {
+        let open = self.reading_ref()?;
+        let own = open.loader.pages().get(index)?.size();
+        own.or_else(|| open.sizes.get(index))
+    }
+
+    /// Which of the [`pages`](Self::pages) changed in state or size.
+    #[must_use]
+    pub const fn row_changes(&self) -> &RowChanges {
+        &self.rows
+    }
+
+    /// Marks the pages the loader changed since the last call.
+    fn follow(&mut self) {
+        let State::Reading(open) = &mut self.state else {
+            return;
+        };
+        let changed = open.loader.take_changed();
+        if changed.is_empty() {
+            return;
+        }
+        for &index in &changed {
+            self.rows.changed(index);
+            let size = open.loader.pages()[index].size();
+            open.sizes
+                .update(index, size, |other| self.rows.changed(other));
+        }
+        self.base.bump();
+    }
+
+    fn reading(&self, open: &Open) -> Reading {
         let settings = &self.settings;
         let brightness = settings.choice(Choice::BrightnessValue);
         Reading {
             title: open.loader.title().to_owned(),
             mode: open.mode,
-            pages: if include_pages {
-                let pages = open.loader.pages();
-                let decoded: Vec<_> = pages.iter().map(Page::size).collect();
-                pages
-                    .iter()
-                    .zip(stand_in_sizes(&decoded))
-                    .map(|(page, size)| PageView {
-                        index: page.index(),
-                        status: page.status(),
-                        size,
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            },
             slider: open.slider,
             moves: self.moved,
             reversed: open.mode.is_right_to_left(),
@@ -308,11 +321,6 @@ impl ReaderModel {
         }
     }
 
-    fn tag(&mut self) -> Tag {
-        self.next_tag += 1;
-        self.next_tag
-    }
-
     fn perform(&self, request: Request) {
         if let Err(error) = self.effects.perform(request) {
             log::debug!("the reader's window request failed: {error}");
@@ -322,7 +330,7 @@ impl ReaderModel {
     /// The message being shown was dismissed; the next one shows.
     pub fn dismiss_notice(&mut self) {
         self.notices.pop_front();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Stops the reader: closes the loader, stores the reading progress and
@@ -333,7 +341,7 @@ impl ReaderModel {
         }
         // A loader that was opened but never shown still holds its source,
         // whether or not a newer request superseded it.
-        for message in self.scope.finish() {
+        for message in self.base.finish() {
             let loader = match message {
                 Message::Gallery(Ok(opened)) => Some(opened.loader),
                 Message::Archive(Ok(Archive::Ready(loader))) | Message::Unlocked(Ok(loader)) => {
@@ -375,16 +383,17 @@ impl Model for ReaderModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             self.deliver(message);
-            self.changes.bump();
+            self.base.bump();
         }
-        std::mem::take(&mut self.commands)
+        self.follow();
+        self.base.take_commands()
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
         self.answer(tag, answer);
-        self.changes.bump();
+        self.base.bump();
     }
 }
 

@@ -10,6 +10,7 @@ use ehviewer_screen_rules::favorites::Category;
 use ehviewer_screens::favorites::{FabAction, FavoritesModel};
 
 use super::access::{Access, widen};
+use super::gallery_list::thumbnail;
 use super::images::ThumbnailKey;
 use super::shell::Shell;
 
@@ -40,13 +41,14 @@ impl FavoritesScreen {
         })
     }
 
-    /// What the screen shows; `None` when the entry left the stack or is not
+    /// What the screen shows to a caller that holds the rows at revision
+    /// `held`, 0 for none; `None` when the entry left the stack or is not
     /// the favorites screen.
     #[must_use]
-    pub fn snapshot(&self) -> Option<FavoritesSnapshot> {
+    pub fn snapshot(&self, held: u64) -> Option<FavoritesSnapshot> {
         self.access
-            .snapshot_with(|model: &FavoritesModel, catalog, clock| {
-                clock.map(|clock| convert::snapshot(model, catalog, clock.now_millis()))
+            .snapshot_rows(held, |model: &FavoritesModel, catalog, clock, held| {
+                clock.map(|clock| convert::snapshot(model, catalog, clock.now_millis(), held))
             })
             .flatten()
     }
@@ -58,18 +60,12 @@ impl FavoritesScreen {
         let index = widen(index);
         self.access
             .read(|model: &FavoritesModel| {
-                if index >= model.rows().len() {
-                    return Vec::new();
-                }
-                let keys = model.prefetch(index, model.display().grid);
+                let rows = model.rows();
                 model
-                    .rows()
-                    .iter()
-                    .filter(|row| keys.contains(&row.thumbnail))
-                    .map(|row| ThumbnailKey {
-                        key: row.gallery.thumbnail_key.clone(),
-                        gid: row.gallery.gallery_id,
-                    })
+                    .prefetch(index, model.display().grid)
+                    .into_iter()
+                    .filter_map(|index| rows.get(index))
+                    .map(|row| thumbnail(&row.gallery))
                     .collect()
             })
             .unwrap_or_default()
@@ -101,6 +97,11 @@ impl FavoritesScreen {
     /// The favorite with gallery `gid` was long-pressed: it is selected.
     pub fn long_press(&self, gid: i64) {
         self.write(|model| model.long_press(gid));
+    }
+
+    /// The category sheet opens: the names and counts are read again.
+    pub fn sheet_opened(&self) {
+        self.write(FavoritesModel::sheet_opened);
     }
 
     /// The category `category` (its number) was picked in the sheet.
@@ -136,43 +137,6 @@ impl FavoritesScreen {
         self.write(|model| model.toggle_menu(expanded));
     }
 
-    /// The search field's text changed.
-    pub fn set_search_text(&self, text: &str) {
-        self.write(|model| model.set_search_text(text));
-    }
-
-    /// The keyboard's search action with the field's text.
-    pub fn submit(&self, text: &str) {
-        self.write(|model| model.search_submitted(text));
-    }
-
-    /// The suggestion at `row` was tapped.
-    pub fn tap_suggestion(&self, row: u32) {
-        let row = widen(row);
-        self.write(|model| model.suggestion_tapped(row));
-    }
-
-    /// The delete button of the recorded search at `row` was tapped.
-    pub fn delete_suggestion(&self, row: u32) {
-        let row = widen(row);
-        self.write(|model| model.suggestion_delete_tapped(row));
-    }
-
-    /// The answer to the question whether to delete a recorded search.
-    pub fn answer_search_delete(&self, confirmed: bool) {
-        self.write(|model| model.answer_search_delete(confirmed));
-    }
-
-    /// The search bar opened or closed.
-    pub fn set_search_expanded(&self, expanded: bool) {
-        self.write(|model| model.search_bar_toggled(expanded));
-    }
-
-    /// The image search button of the search bar.
-    pub fn open_image_search(&self) {
-        self.write(FavoritesModel::open_image_search);
-    }
-
     /// The date dialog's pick, as `yyyy-MM-dd`.
     pub fn pick_date(&self, date: &str) {
         self.write(|model| model.pick_date(date));
@@ -197,48 +161,6 @@ impl FavoritesScreen {
     /// The message was shown.
     pub fn dismiss_notice(&self) {
         self.write(FavoritesModel::dismiss_notice);
-    }
-
-    /// The label of the selection's new downloads was picked: row `0` is
-    /// the default group.
-    pub fn pick_download_label(&self, row: u32, remember: bool) {
-        let row = widen(row);
-        self.write(|model| model.actions_mut().pick_download_label(row, remember));
-    }
-
-    /// The label question was dismissed.
-    pub fn dismiss_sheet(&self) {
-        self.write(|model| model.actions_mut().dismiss());
-    }
-
-    /// The message of the selection's download was shown.
-    pub fn dismiss_sheet_notice(&self) {
-        self.write(|model| model.actions_mut().dismiss_notice());
-    }
-
-    /// The account button was tapped.
-    pub fn account_tapped(&self) {
-        self.write(|model| model.account_mut().tapped());
-    }
-
-    /// The sign-in question's button.
-    pub fn sign_in_confirmed(&self) {
-        self.write(|model| model.account_mut().sign_in_confirmed());
-    }
-
-    /// The reset button of the limits dialog.
-    pub fn reset_limits(&self) {
-        self.write(|model| model.account_mut().reset_tapped());
-    }
-
-    /// The account dialog was dismissed.
-    pub fn dismiss_account_dialog(&self) {
-        self.write(|model| model.account_mut().dismiss_dialog());
-    }
-
-    /// The message of the account button was shown.
-    pub fn dismiss_account_notice(&self) {
-        self.write(|model| model.account_mut().dismiss_notice());
     }
 }
 

@@ -1,12 +1,23 @@
-//! The gallery action sheet a long press on a gallery opens.
+//! The gallery action sheet a long press on a gallery opens, and the
+//! favorite and download questions the screens share with it.
 //!
-//! [`GalleryActions`] is one reusable piece that the gallery list and the
-//! history hold. A long press ([`open`](GalleryActions::open)) offers the
-//! gallery's actions; each answer is one input and the model asks the next
-//! question as a [`Sheet`]. The detail screen's download button and the
-//! favorites' selection hand their galleries to
-//! [`download`](GalleryActions::download), which runs the same download. What is offered and the order of every step is
-//! decided by `ehviewer_screen_rules::common_operations`; the label of a
+//! [`GalleryActions`] is one reusable piece that the gallery list, the
+//! history, the favorites and the detail screen hold. A long press
+//! ([`open`](GalleryActions::open)) offers the gallery's actions; each answer
+//! is one input and the model asks the next question as a [`Sheet`]. A screen
+//! with its own buttons starts a flow without the menu:
+//!
+//! - [`favorite`](GalleryActions::favorite) is a favorite button: it adds the
+//!   gallery to the favorites or changes where it is, as the settings say or as
+//!   [`Sheet::FavoriteSlot`] answers. The message says what the change did.
+//! - [`remove`](GalleryActions::remove) asks to remove the gallery's download
+//!   ([`Sheet::ConfirmRemove`]).
+//! - [`download`](GalleryActions::download) downloads galleries.
+//!
+//! The outcome of each is a [`Notice`] in the [`view`](GalleryActions::view);
+//! [`gallery`](GalleryActions::gallery) is the gallery a flow is about, with
+//! the favorite note once it loaded. What is offered and the order of every step
+//! is decided by `ehviewer_screen_rules::common_operations`; the label of a
 //! new download and the favorite slot by `ehviewer_domain::entry_actions`.
 //!
 //! - **Read.** The visit is recorded, then the reader opens at once on the
@@ -31,29 +42,28 @@
 
 mod download;
 mod favorite;
+mod feed;
 mod view;
 
 use std::sync::Arc;
 
 use ehviewer_domain::InvalidInput;
 use ehviewer_domain::contracts::GalleryItemSummary;
-use ehviewer_domain::entry_actions::label_selection;
-use ehviewer_screen_rules::common_operations::{Action as Step, Effect, Moving, Removal, plan};
-use ehviewer_screen_rules::gallery_transfers::suitable_title;
+use ehviewer_domain::entry_actions::{NOT_FAVORITED, label_selection};
+use ehviewer_domain::gallery_rules::suitable_title;
+use ehviewer_screen_rules::common_operations::{Action as Step, Effect, Moving, Removal, update};
 
+pub(crate) use feed::{apply_favorite, feed_next};
 pub use view::{Choice, NOTE_LIMIT, Notice, Sheet, View};
 
+use crate::base::Base;
 use crate::env::{Details, Downloads, Failure};
 use crate::gallery_detail::open_reader;
 use crate::navigator::{Answer, Command, Context, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::scope::Slot;
 
 /// The tag of the notification permission request.
 pub const PERMISSION_TAG: Tag = Tag::MAX;
-
-/// The favorite slot that means no favorite.
-const NOT_FAVORITED: i32 = -2;
 
 /// The reading position that continues where the reader stopped.
 const CONTINUE: i32 = -1;
@@ -63,6 +73,8 @@ enum Message {
     Note(Result<String, Failure>),
     Favorite {
         adding: bool,
+        /// Whether the port's answer, not `adding`, says what happened.
+        direct: bool,
         result: Result<bool, Failure>,
     },
     Removed(Result<(), Failure>),
@@ -72,9 +84,13 @@ enum Message {
 pub struct GalleryActions {
     details: Arc<dyn Details>,
     downloads: Arc<dyn Downloads>,
-    scope: Scope<Message>,
-    changes: Changes,
-    commands: Vec<Command>,
+    base: Base<Message>,
+    /// The note load of a screen's button; a new one supersedes it.
+    notes: Slot,
+    /// The favorite change of a screen's button; a new one supersedes it.
+    changes: Slot,
+    /// Whether the flow started at a screen's button, not at the menu.
+    direct: bool,
     gallery: Option<GalleryItemSummary>,
     sheet: Option<Sheet>,
     /// Whether the favorite question has a remove row, while the note loads.
@@ -84,6 +100,8 @@ pub struct GalleryActions {
     /// Whether the download waits for the notification permission's answer.
     permission: bool,
     downloads_changed: bool,
+    /// The favorite note that arrived for a screen's button.
+    fetched_note: Option<String>,
     notice: Option<Notice>,
 }
 
@@ -94,21 +112,29 @@ impl GalleryActions {
         Self {
             details: context.env.details(),
             downloads: context.env.downloads(),
-            scope: Scope::new(context.env.handle()),
-            changes: context.changes.clone(),
-            commands: Vec::new(),
+            base: Base::new(context),
+            notes: Slot::default(),
+            changes: Slot::default(),
+            direct: false,
             gallery: None,
             sheet: None,
             favoring: None,
             downloading: Vec::new(),
             permission: false,
             downloads_changed: false,
+            fetched_note: None,
             notice: None,
         }
     }
 
     pub(crate) fn take_downloads_changed(&mut self) -> bool {
         std::mem::take(&mut self.downloads_changed)
+    }
+
+    /// The favorite note loaded for a screen's button since the last call; the
+    /// screen keeps it with its gallery, so that it loads once.
+    pub(crate) const fn take_fetched_note(&mut self) -> Option<String> {
+        self.fetched_note.take()
     }
 
     /// What the sheet shows.
@@ -120,32 +146,40 @@ impl GalleryActions {
         }
     }
 
-    /// Whether gallery `gallery_id` is in the download list.
-    #[must_use]
-    pub fn is_downloaded(&self, gallery_id: i64) -> bool {
-        self.details.has_download(gallery_id)
-    }
-
     pub(crate) fn details(&self) -> &Arc<dyn Details> {
         &self.details
     }
 
-    /// The page the reader stopped at in gallery `gallery_id`, counted from
-    /// one, once the gallery was read past its first page.
+    /// The gallery the last flow is about.
     #[must_use]
-    pub fn read_progress(&self, gallery_id: i64) -> Option<i32> {
-        Some(self.details.read_page(gallery_id))
-            .filter(|page| *page > 0)
-            .map(|page| page + 1)
+    pub const fn gallery(&self) -> Option<&GalleryItemSummary> {
+        self.gallery.as_ref()
+    }
+
+    /// The favorite button of a screen showing `gallery`.
+    pub fn favorite(&mut self, gallery: GalleryItemSummary) {
+        self.gallery = Some(gallery);
+        self.direct = true;
+        self.add_favorite();
+        self.base.bump();
+    }
+
+    /// The download button of a screen showing the downloaded `gallery`: asks
+    /// to remove the download.
+    pub fn remove(&mut self, gallery: GalleryItemSummary) {
+        self.gallery = Some(gallery);
+        self.direct = true;
+        self.ask_remove();
+        self.base.bump();
     }
 
     /// A long press on `gallery`: offers its actions.
     pub fn open(&mut self, gallery: GalleryItemSummary) {
-        let downloaded = self.is_downloaded(gallery.gallery_id);
+        let downloaded = self.details.has_download(gallery.gallery_id);
         let favorited = gallery.favorite_slot != NOT_FAVORITED;
         let mut actions = Vec::new();
         let mut sheet = None;
-        for effect in plan(Step::MenuOpened {
+        for effect in update(Step::MenuOpened {
             downloaded,
             favorited,
         }) {
@@ -166,8 +200,9 @@ impl GalleryActions {
             }
         }
         self.gallery = Some(gallery);
+        self.direct = false;
         self.sheet = sheet;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// An action of the menu was picked.
@@ -187,7 +222,7 @@ impl GalleryActions {
             Choice::Unfavorite => Step::UnfavouritePicked,
             Choice::Move => Step::MovePicked,
         };
-        for effect in plan(step) {
+        for effect in update(step) {
             if effect == Effect::RecordVisit {
                 if let Some(gallery) = self.gallery.clone() {
                     self.details.record_history(gallery);
@@ -206,7 +241,7 @@ impl GalleryActions {
                 self.ask_move();
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The removal was answered; `files` says whether the box to delete the
@@ -219,18 +254,16 @@ impl GalleryActions {
         let Some(gallery_id) = self.gallery.as_ref().map(|gallery| gallery.gallery_id) else {
             return;
         };
-        for effect in plan(Step::RemovalConfirmed(Removal::One)) {
+        for effect in update(Step::RemovalConfirmed(Removal::One)) {
             if effect == Effect::RememberRemoveFiles {
                 self.details.set_remove_files(files);
             } else if effect == Effect::DeleteDownload {
                 let work = self.details.remove_download(gallery_id, files);
-                self.scope.spawn(
-                    &Slot::default(),
-                    async move { Message::Removed(work.await) },
-                );
+                self.base
+                    .detach(async move { Message::Removed(work.await) });
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The label to move the download to: row `0` is the default group and
@@ -247,14 +280,14 @@ impl GalleryActions {
             return;
         };
         let found = self.details.download(gallery_id).is_some();
-        for effect in plan(Step::LabelChosen(Moving::One { found })) {
+        for effect in update(Step::LabelChosen(Moving::One { found })) {
             if effect == Effect::ChangeLabel
                 && let Err(failure) = self.downloads.change_label(&[gallery_id], label.as_deref())
             {
                 self.notice = Some(Notice::Failed(failure));
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The question was dismissed; nothing is said about it.
@@ -262,13 +295,13 @@ impl GalleryActions {
         self.sheet = None;
         self.favoring = None;
         self.downloading.clear();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Forgets the message shown.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The end of the permission request the sheet made under
@@ -279,17 +312,17 @@ impl GalleryActions {
         }
         self.permission = false;
         self.sort_entries();
-        self.changes.bump();
+        self.base.bump();
         true
     }
 
     /// Takes the results that arrived and returns what the sheet asks for.
     pub fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             self.deliver(message);
-            self.changes.bump();
+            self.base.bump();
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
     fn deliver(&mut self, message: Message) {
@@ -301,31 +334,43 @@ impl GalleryActions {
                 self.downloads_changed = true;
             }
             Message::Note(result) => self.note_fetched(result),
-            Message::Favorite { adding, result } => self.favorite_ended(adding, result.is_err()),
+            Message::Favorite {
+                adding,
+                direct,
+                result,
+            } => match result {
+                Ok(added) => self.favorite_ended(if direct { added } else { adding }, false),
+                Err(_) => self.favorite_ended(adding, true),
+            },
         }
     }
 
     /// The reader opens on the gallery the row holds, at the stored page.
     fn open_reader(&mut self) {
         if let Some(gallery) = &self.gallery {
-            self.commands.push(open_reader(gallery, CONTINUE));
+            self.base.command(open_reader(gallery, CONTINUE));
         }
     }
 
     fn title(&self, gallery: &GalleryItemSummary) -> String {
         suitable_title(
-            self.downloads.options().japanese_title,
-            &gallery.title,
+            Some(&gallery.title),
             gallery.title_japanese.as_deref(),
+            self.downloads.options().japanese_title,
         )
+        .to_owned()
     }
 
     fn ask_remove(&mut self) {
         let Some(gallery) = &self.gallery else { return };
-        for effect in plan(Step::RemoveRequested) {
+        for effect in update(Step::RemoveRequested) {
             if effect == Effect::ConfirmRemove {
                 self.sheet = Some(Sheet::ConfirmRemove {
-                    title: self.title(gallery),
+                    title: if self.direct {
+                        gallery.title.clone()
+                    } else {
+                        self.title(gallery)
+                    },
                     remove_files: self.details.remove_files(),
                 });
             }
@@ -333,7 +378,7 @@ impl GalleryActions {
     }
 
     fn ask_move(&mut self) {
-        for effect in plan(Step::MoveRequested) {
+        for effect in update(Step::MoveRequested) {
             if effect == Effect::PickLabel {
                 self.sheet = Some(Sheet::MoveLabel {
                     labels: self.downloads.labels(),

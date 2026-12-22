@@ -7,13 +7,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use ehviewer_domain::contracts::GalleryPreview;
 use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{Blob, BlobCache};
+use ehviewer_testing::Reply;
 use ehviewer_thumbnail::error::Error;
-use ehviewer_thumbnail::loader::Origin;
-use ehviewer_thumbnail::request::{CachePolicy, Request};
+use ehviewer_thumbnail::request::Request;
 use tokio::sync::{Barrier, Notify};
 
 use crate::rig::{Rig, fixture};
-use crate::server::Reply;
 
 /// A disk cache that counts the reads that reach it.
 struct Counting {
@@ -55,12 +54,8 @@ async fn warming_an_entry_the_disk_cache_holds_reads_nothing() {
     });
     let loader = rig.loader_over(Arc::clone(&counting) as Arc<dyn BlobCache>);
     let request = Request::gallery("ab/cd/page.png", false, None).just_download();
-    let first = loader.load(&request).await.unwrap();
-    assert_eq!(first.origin, Origin::Network);
-    let second = loader.load(&request).await.unwrap();
-    assert_eq!(second.origin, Origin::Disk);
-    assert_eq!(second.disk_key.as_deref(), Some("ab/cd/page.png"));
-    assert!(second.image.is_none());
+    loader.load(&request).await.unwrap();
+    assert!(loader.load(&request).await.unwrap().is_none());
     assert_eq!(counting.reads.load(Ordering::SeqCst), 1);
     assert_eq!(rig.server.hits("/ab/cd/page.png"), 1);
 }
@@ -70,8 +65,7 @@ async fn a_warm_and_a_visible_request_of_one_disk_key_share_one_fetch() {
     let gate = Arc::new(Notify::new());
     let rig = Arc::new(Rig::new(gated_png(&gate)).await);
     let warm = Request::gallery("ab/cd/page.png", false, None).just_download();
-    let mut visible = Request::gallery("ab/cd/page.png", false, None);
-    visible.memory_policy = CachePolicy::DISABLED;
+    let visible = Request::gallery("ab/cd/page.png", false, None);
     let first = {
         let rig = Arc::clone(&rig);
         tokio::spawn(async move { rig.thumbnails.load(&warm).await.unwrap() })
@@ -83,10 +77,8 @@ async fn a_warm_and_a_visible_request_of_one_disk_key_share_one_fetch() {
     };
     tokio::task::yield_now().await;
     gate.notify_one();
-    assert_eq!(first.await.unwrap().origin, Origin::Network);
-    let visible = second.await.unwrap();
-    assert_eq!(visible.origin, Origin::Disk);
-    assert!(visible.image.is_some());
+    assert!(first.await.unwrap().is_none());
+    assert!(second.await.unwrap().is_some());
     assert_eq!(rig.server.hits("/ab/cd/page.png"), 1);
 }
 
@@ -137,9 +129,8 @@ async fn the_requests_that_waited_for_a_fetch_without_an_answer_to_keep_fetch_to
     let load = || {
         let rig = Arc::clone(&rig);
         tokio::spawn(async move {
-            let mut request = Request::gallery("ab/cd/page.png", false, None);
-            request.memory_policy = CachePolicy::DISABLED;
-            rig.thumbnails.load(&request).await.unwrap_err().error
+            let request = Request::gallery("ab/cd/page.png", false, None);
+            rig.thumbnails.load(&request).await.unwrap_err()
         })
     };
     let first = load();

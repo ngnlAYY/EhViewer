@@ -105,15 +105,6 @@ fn tag_menu_uses_the_first_colon_raw_value_and_the_vote_status() {
     assert_eq!(tag_menu("", "", false, Some(Up)).actions.len(), 4);
 }
 
-#[test]
-fn tag_votes_send_one_and_withdrawals_send_the_opposite() {
-    assert_eq!(TagAction::Vote(Up).vote_value(), Some(1));
-    assert_eq!(TagAction::Vote(Down).vote_value(), Some(-1));
-    assert_eq!(TagAction::Withdraw(Up).vote_value(), Some(-1));
-    assert_eq!(TagAction::Withdraw(Down).vote_value(), Some(1));
-    assert_eq!(TagAction::Search.vote_value(), None);
-}
-
 fn rows(text: &str) -> Vec<(&str, &str)> {
     vote_status(text)
         .into_iter()

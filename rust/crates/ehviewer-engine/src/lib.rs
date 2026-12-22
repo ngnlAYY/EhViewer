@@ -17,8 +17,9 @@
 //! - Operations that wait (favorites added one by one, archive retries,
 //!   metadata waves) sleep the planned intervals.
 //!
-//! An [`Engine`] is a cheap, cloneable handle; its operations are async and
-//! share no state beyond the cookie jar the caller passes.
+//! An [`Engine`] is a cheap, cloneable handle; its operations are async, and
+//! clones share the transport with its connections and cookie jar, the
+//! parse-error sink and the source of the desktop `User-Agent` choice.
 
 pub mod account;
 pub mod catalog;
@@ -27,7 +28,6 @@ pub mod error;
 pub mod favorites;
 pub mod feedback;
 pub mod reader;
-mod requests;
 pub mod transfers;
 
 pub use engine::{Engine, ParseErrorSink};

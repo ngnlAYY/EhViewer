@@ -8,17 +8,20 @@ import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMen
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -34,6 +37,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.detail.card
 import moe.tarsin.ehviewer.rust.ui.screen.detail.run
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImages
 import moe.tarsin.ehviewer.rust.ui.show
+import moe.tarsin.ehviewer.rust.ui.wholeList
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -64,11 +68,11 @@ class GalleryCommentsScreenTest {
 
   private var backs = 0
 
-  private fun show(session: FakeCommentsSession) {
+  private fun show(session: FakeCommentsScreen) {
     composeRule.show {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(FakeImages())) {
         GalleryCommentsScreen(
-          session,
+          session.view,
           "Gallery Comments",
           DialogLabels("OK", "Cancel"),
           { backs++ },
@@ -92,6 +96,7 @@ class GalleryCommentsScreenTest {
   ) =
     CommentsSnapshot(
       comments,
+      wholeList(comments.size),
       hasMore,
       "Click to load more comments",
       offerReply,
@@ -108,7 +113,7 @@ class GalleryCommentsScreenTest {
 
   @Test
   fun theCardsShowTheCommenterTheTimeTheBodyTheScoreAndTheEdit() {
-    show(FakeCommentsSession(snapshot()))
+    show(FakeCommentsScreen(snapshot()))
     composeRule.onNodeWithText("Gallery Comments").assertIsDisplayed()
     composeRule.onNodeWithText("Sample uploader (Uploader)").assertIsDisplayed()
     composeRule.onNodeWithText("Mar 1, 2020").assertIsDisplayed()
@@ -120,7 +125,7 @@ class GalleryCommentsScreenTest {
 
   @Test
   fun aTapOnACardOrItsAuthorIsReported() {
-    val session = FakeCommentsSession(snapshot())
+    val session = FakeCommentsScreen(snapshot())
     show(session)
     composeRule.onNodeWithTag(commentTag(1)).performClick()
     composeRule.onNodeWithText("Reader one").performClick()
@@ -129,7 +134,7 @@ class GalleryCommentsScreenTest {
 
   @Test
   fun aTapOnALinkIsReported() {
-    val session = FakeCommentsSession(snapshot())
+    val session = FakeCommentsScreen(snapshot())
     show(session)
     composeRule.onNodeWithText("https://example.org/artist", useUnmergedTree = true).performClick()
     val image = commentImageTag("https://example.org/image.png")
@@ -143,14 +148,14 @@ class GalleryCommentsScreenTest {
 
   @Test
   fun theBackArrowGoesBack() {
-    show(FakeCommentsSession(snapshot()))
+    show(FakeCommentsScreen(snapshot()))
     composeRule.onNodeWithTag(BACK_TAG).performClick()
     assertEquals(1, backs)
   }
 
   @Test
   fun theReplyButtonOpensTheComposerAndIsHiddenWithoutTheOffer() {
-    val session = FakeCommentsSession(snapshot())
+    val session = FakeCommentsScreen(snapshot())
     show(session)
     composeRule.onNodeWithTag(REPLY_TAG).performClick()
     assertEquals(listOf("reply"), session.calls)
@@ -162,7 +167,7 @@ class GalleryCommentsScreenTest {
   @Test
   fun theComposerKeepsTheDraftAndSends() {
     val session =
-      FakeCommentsSession(
+      FakeCommentsScreen(
         snapshot(offerReply = false, commenting = true, padding = CommentsPadding.COMPOSER)
       )
     show(session)
@@ -184,7 +189,7 @@ class GalleryCommentsScreenTest {
   @Test
   fun backClosesTheComposerAndStaysOnTheScreen() {
     val session =
-      FakeCommentsSession(
+      FakeCommentsScreen(
         snapshot(offerReply = false, commenting = true, padding = CommentsPadding.COMPOSER)
       )
     show(session)
@@ -197,7 +202,7 @@ class GalleryCommentsScreenTest {
 
   @Test
   fun theMoreButtonLoadsOlderCommentsAndShowsProgressWhileItLoads() {
-    val session = FakeCommentsSession(snapshot(hasMore = true, padding = CommentsPadding.NONE))
+    val session = FakeCommentsScreen(snapshot(hasMore = true, padding = CommentsPadding.NONE))
     show(session)
     composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(COMMENTS_MORE_TAG))
     composeRule.onNodeWithText("Click to load more comments").performClick()
@@ -209,11 +214,38 @@ class GalleryCommentsScreenTest {
 
   @Test
   fun theListScrollsWhereRustAsks() {
-    val session = FakeCommentsSession(snapshot())
-    session.scroll = 2
+    val session = FakeCommentsScreen(snapshot())
+    session.scroll = 2u
     show(session)
     composeRule.onNodeWithTag(commentTag(2)).assertIsDisplayed()
     assertEquals(null, session.scroll)
+  }
+
+  @Test
+  fun aTouchThatStopsAScrollLeavesTheNextOneWorking() {
+    val comments = List(40) { card(it.toLong(), "user $it", listOf(run("comment $it"))) }
+    val session = FakeCommentsScreen(snapshot(comments))
+    show(session)
+    fun ask(index: UInt, draft: String) {
+      session.scroll = index
+      session.state.value = snapshot(comments, draft = draft)
+    }
+    composeRule.mainClock.autoAdvance = false
+    ask(39u, "first")
+    composeRule.mainClock.advanceTimeUntil {
+      composeRule.onAllNodesWithTag(commentTag(0)).fetchSemanticsNodes().isEmpty()
+    }
+    composeRule.onNodeWithTag(COMMENTS_LIST_TAG).performTouchInput {
+      down(center)
+      moveBy(Offset(0f, 200f))
+      up()
+    }
+    composeRule.mainClock.autoAdvance = true
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(commentTag(39)).assertDoesNotExist()
+    ask(39u, "second")
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(commentTag(39)).assertIsDisplayed()
   }
 
   @Test
@@ -223,7 +255,7 @@ class GalleryCommentsScreenTest {
         CommentActionRow(CommentAction.COPY, "Copy comment text"),
         CommentActionRow(CommentAction.VOTE_UP, "Vote up"),
       )
-    val session = FakeCommentsSession(snapshot(dialog = CommentsDialog.Actions(rows)))
+    val session = FakeCommentsScreen(snapshot(dialog = CommentsDialog.Actions(rows)))
     show(session)
     composeRule.onNodeWithTag(commentActionTag("VOTE_UP")).performClick()
     assertEquals(listOf("pickAction:VOTE_UP"), session.calls)
@@ -232,7 +264,7 @@ class GalleryCommentsScreenTest {
   @Test
   fun theBlockQuestionIsConfirmedOrCancelled() {
     val session =
-      FakeCommentsSession(snapshot(dialog = CommentsDialog.ConfirmBlock("Block Reader one?")))
+      FakeCommentsScreen(snapshot(dialog = CommentsDialog.ConfirmBlock("Block Reader one?")))
     show(session)
     composeRule.onNodeWithText("Block Reader one?").assertIsDisplayed()
     composeRule.onNodeWithText("OK").performClick()
@@ -243,14 +275,14 @@ class GalleryCommentsScreenTest {
   @Test
   fun theVoteDetailsListTheVoters() {
     val rows = listOf(VoterRow("alice", "+1"), VoterRow("bob", "-1"))
-    show(FakeCommentsSession(snapshot(dialog = CommentsDialog.VoteStatus(rows))))
+    show(FakeCommentsScreen(snapshot(dialog = CommentsDialog.VoteStatus(rows))))
     composeRule.onNodeWithText("alice").assertIsDisplayed()
     composeRule.onNodeWithText("-1").assertIsDisplayed()
   }
 
   @Test
   fun aNoticeShowsOnceAndIsDismissed() {
-    val session = FakeCommentsSession(snapshot(notice = "Comment posted"))
+    val session = FakeCommentsScreen(snapshot(notice = "Comment posted"))
     show(session)
     composeRule.onNodeWithText("Comment posted").assertIsDisplayed()
     composeRule.mainClock.advanceTimeBy(10_000)
@@ -260,7 +292,7 @@ class GalleryCommentsScreenTest {
 
   @Test
   fun aPullRefreshesTheList() {
-    val session = FakeCommentsSession(snapshot(refreshing = true))
+    val session = FakeCommentsScreen(snapshot(refreshing = true))
     show(session)
     composeRule.onNodeWithTag(COMMENTS_LIST_TAG).assertIsDisplayed()
   }
@@ -280,7 +312,7 @@ class GalleryCommentsScreenTest {
         FormatEntry(DraftFormat.PLAIN, "Plain"),
       )
     val session =
-      FakeCommentsSession(
+      FakeCommentsScreen(
         snapshot(
             offerReply = false,
             commenting = true,
@@ -314,7 +346,7 @@ class GalleryCommentsScreenTest {
         LocalTextContextMenuToolbarProvider provides menuProvider,
       ) {
         GalleryCommentsScreen(
-          session,
+          session.view,
           "Gallery Comments",
           DialogLabels("OK", "Cancel"),
           { backs++ },

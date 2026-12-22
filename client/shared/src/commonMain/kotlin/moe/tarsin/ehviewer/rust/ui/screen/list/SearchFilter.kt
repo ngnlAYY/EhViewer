@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.search.DropdownFilterChip
 import uniffi.ehviewer.AdvancedOption
+import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.SearchFilterSnapshot
 
 /** The test tag of the category chip of the category bit [category]. */
@@ -38,12 +39,12 @@ fun advancedChipTag(option: AdvancedOption): String = "filter-advanced-${option.
 /**
  * The search filter under the expanded search bar: the categories in a row of chips, the selected
  * ones first, and a scrolling row with the language, the minimum rating, the page range and the
- * advanced switches. The inputs go to [surface].
+ * advanced switches. The inputs go to [search].
  */
 @Composable
 internal fun SearchFilter(
   filter: SearchFilterSnapshot,
-  surface: ListSearchSurface,
+  search: ListSearchInterface,
   modifier: Modifier = Modifier,
 ) {
   Column(modifier) {
@@ -53,10 +54,10 @@ internal fun SearchFilter(
     ) {
       // An empty first item keeps the row at its start while the chips move.
       item {}
-      items(filter.categories, key = { it.category }) { chip ->
+      items(filter.categories, key = { it.category }, contentType = { "category" }) { chip ->
         FilterChip(
           selected = chip.selected,
-          onClick = { surface.toggleCategory(chip.category) },
+          onClick = { search.toggleCategory(chip.category) },
           label = { Text(chip.label) },
           modifier = itemAnimation().testTag(categoryChipTag(chip.category)),
         )
@@ -72,26 +73,26 @@ internal fun SearchFilter(
         label = filter.languages.label,
         menuItems = filter.languages.items,
         selectedItemIndex = filter.languages.selected.toInt(),
-        onSelectedItemIndexChange = { surface.setLanguage(it - 1) },
+        onSelectedItemIndexChange = { search.setLanguage(it - 1) },
         tag = LANGUAGE_CHIP_TAG,
       )
       DropdownFilterChip(
         label = filter.ratings.label,
         menuItems = filter.ratings.items,
         selectedItemIndex = filter.ratings.selected.toInt(),
-        onSelectedItemIndexChange = surface::setRating,
+        onSelectedItemIndexChange = search::setRating,
         tag = RATING_CHIP_TAG,
       )
       FilterChip(
         selected = filter.pagesSelected,
-        onClick = surface::openPageRange,
+        onClick = search::openPageRange,
         label = { Text(filter.pagesText) },
         modifier = Modifier.testTag(PAGES_CHIP_TAG),
       )
       for (choice in filter.advanced) {
         FilterChip(
           selected = choice.selected,
-          onClick = { surface.toggleAdvanced(choice.option) },
+          onClick = { search.toggleAdvanced(choice.option) },
           label = { Text(choice.label) },
           modifier = Modifier.testTag(advancedChipTag(choice.option)),
         )

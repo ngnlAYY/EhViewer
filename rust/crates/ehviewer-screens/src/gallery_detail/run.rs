@@ -9,18 +9,18 @@ use ehviewer_thumbnail::request::Request;
 
 use super::view::open_reader;
 use super::view::{Dialog, Notice};
-use super::{GalleryDetailModel, Message, Previews, Shown};
+use super::{GalleryDetailModel, Message, Shown};
 use crate::env::{Failure, Fetched};
 
-/// The media type of the exported archive.
-const ARCHIVE_MIME: &str = "application/vnd.comicbook+zip";
+/// The media type of the exported comic book archive.
+const EXPORT_CBZ_MIME: &str = "application/vnd.comicbook+zip";
 
 impl GalleryDetailModel {
     /// Runs one effect of the load or the toolbar.
     pub(super) fn run(&mut self, effect: Effect) {
         match (effect, &self.staged, &self.shown) {
             (Effect::FetchDetail, ..) => self.fetch(),
-            (Effect::CacheDetail, Some(page), _) => self.details.cache(page.clone()),
+            (Effect::CacheDetail, Some(page), _) => self.details.cache(Arc::clone(page)),
             (Effect::RecordHistory, Some(page), _) => self
                 .details
                 .record_history(page.detail.gallery_info.clone()),
@@ -31,13 +31,13 @@ impl GalleryDetailModel {
             (Effect::PreloadPreviews, ..) => self.preload_previews(),
             (Effect::ClearError, ..) => self.error = None,
             (Effect::ShareLink, ..) => {
-                self.command(Platform::ShareText(self.url.clone()));
+                self.base.ask(Platform::ShareText(self.url.clone()));
             }
             (Effect::RememberLink, ..) => self.details.remember_link(&self.url),
             (Effect::SaySignInFirst, ..) => self.notice = Some(Notice::SignInFirst),
             (Effect::AskTags, ..) => self.dialog = Some(Dialog::AddTags),
             (Effect::VoteTags, _, Shown::Detail(page)) => {
-                let page = (**page).clone();
+                let page = Arc::clone(page);
                 let tags = std::mem::take(&mut self.voting);
                 self.start_vote(page, tags, 1);
             }
@@ -45,28 +45,29 @@ impl GalleryDetailModel {
             (Effect::ForgetCached, ..) => self.details.forget(self.gallery_id),
             (Effect::ShowListed, _, Shown::Detail(page)) => {
                 self.shown = Shown::Listed(Box::new(page.detail.gallery_info.clone()));
+                self.page_revision += 1;
             }
             (Effect::ConfirmClear, ..) => self.dialog = Some(Dialog::ConfirmClearCache),
             (Effect::ClearCache, ..) => {
                 if let Some(gallery) = self.summary().cloned() {
                     let details = Arc::clone(&self.details);
-                    self.scope.spawn(&self.slots.clears, async move {
+                    self.base.spawn(&self.slots.clears, async move {
                         details.clear_image_cache(gallery).await;
                         Message::Cleared
                     });
                 }
             }
             (Effect::OpenBrowser, ..) => {
-                self.command(Platform::OpenUrl(self.url.clone()));
+                self.browse(self.url.clone());
             }
             (Effect::SayDownloadFirst, ..) => self.dialog = Some(Dialog::DownloadFirst),
             (Effect::AskDocument, ..) => {
                 let title = self
                     .summary()
                     .map_or_default(|gallery| gallery.title.clone());
-                let tag = self.command(Platform::CreateDocument {
+                let tag = self.base.ask(Platform::CreateDocument {
                     name: format!("{title}.cbz"),
-                    mime: ARCHIVE_MIME.to_owned(),
+                    mime: EXPORT_CBZ_MIME.to_owned(),
                 });
                 self.picking = Some(tag);
             }
@@ -77,7 +78,7 @@ impl GalleryDetailModel {
             }
             (Effect::OpenReader, ..) => {
                 if let Some(gallery) = self.summary().cloned() {
-                    self.commands.push(open_reader(&gallery, self.link_page));
+                    self.base.command(open_reader(&gallery, self.link_page));
                 }
             }
             _ => {}
@@ -86,7 +87,7 @@ impl GalleryDetailModel {
 
     fn fetch(&mut self) {
         let work = self.details.fetch(self.gallery_id, self.token.clone());
-        self.scope.spawn(
+        self.base.spawn(
             &self.slots.loads,
             async move { Message::Fetched(work.await) },
         );
@@ -119,10 +120,11 @@ impl GalleryDetailModel {
             return;
         };
         if !self.previews.is_of(&page.previews) {
-            self.previews = Previews::new(&page.previews);
+            self.previews.replace(&page.previews);
         }
         self.transfer.forget();
-        self.shown = Shown::Detail(Box::new(page));
+        self.shown = Shown::Detail(page);
+        self.page_revision += 1;
         let preload = self.details.preview_settings().aggressive;
         for effect in steps::update(Action::DetailShown { preload }) {
             self.run(effect);
@@ -145,14 +147,14 @@ impl GalleryDetailModel {
     }
 
     /// Votes `tags` of `page`'s gallery.
-    pub(super) fn start_vote(&mut self, page: GalleryDetailPage, tags: String, vote: i32) {
+    pub(super) fn start_vote(&mut self, page: Arc<GalleryDetailPage>, tags: String, vote: i32) {
         let work = self.details.vote_tags(page, tags, vote);
-        self.scope
+        self.base
             .spawn(&self.slots.votes, async move { Message::Voted(work.await) });
     }
 
     /// A vote ended.
-    pub(super) fn voted(&mut self, result: Result<GalleryDetailPage, Failure>) {
+    pub(super) fn voted(&mut self, result: Result<Arc<GalleryDetailPage>, Failure>) {
         let failed = result.is_err();
         match result {
             Ok(page) => self.staged = Some(page),
@@ -180,14 +182,14 @@ impl GalleryDetailModel {
             let work = self
                 .details
                 .export_archive(gallery, dirname, target.clone());
-            self.scope.spawn(&self.slots.exports, async move {
+            self.base.spawn(&self.slots.exports, async move {
                 Message::Exported {
                     target,
                     result: work.await,
                 }
             });
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The export ended.

@@ -9,7 +9,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use ehviewer_android::cookies::{WebViewCookies, WebViewJar};
-use ehviewer_android::daily;
+use ehviewer_android::daily::{self, Notifications, Notifier};
 use ehviewer_android::environment;
 use ehviewer_android::images::android_images;
 use ehviewer_android::location::display;
@@ -31,7 +31,7 @@ use tokio::runtime::Handle;
 
 use super::location::{Locations, Target};
 use super::system_log::SystemLog;
-use super::{DailyScheduler, Environment, Error, Host, Identity, Package};
+use super::{DailyScheduler, Environment, Error, EventNotices, Host, Identity, Package};
 
 /// The `WebView` cookie store as the account of the application.
 struct WebViewIdentity(Arc<WebViewJar>);
@@ -93,6 +93,18 @@ impl DailyScheduler for DailyJob {
             step: "daily check schedule",
             cause: error.cause(),
         })
+    }
+}
+
+/// The notification of an event pane, as the daily check worker posts it.
+struct Panes(Notifications);
+
+impl EventNotices for Panes {
+    fn post(&self, html: &str) {
+        let posted = self.0.parse(html).and_then(|notice| self.0.post(notice));
+        if let Err(error) = posted {
+            log::error!("daily check notification: {error}");
+        }
     }
 }
 
@@ -307,6 +319,10 @@ impl Host for Android {
 
     fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {
         Some(Arc::new(DailyJob(self.runtime)))
+    }
+
+    fn event_notices(&self) -> Option<Arc<dyn EventNotices>> {
+        Some(Arc::new(Panes(Notifications::new(self.runtime))))
     }
 
     fn effects(&self, sink: Sink) -> Arc<dyn Effects> {

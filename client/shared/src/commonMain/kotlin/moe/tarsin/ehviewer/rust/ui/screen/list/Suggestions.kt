@@ -5,7 +5,7 @@ import uniffi.ehviewer.SuggestionRow
 import uniffi.ehviewer.SuggestionSource
 
 /** The suggestion rows of Rust as the expanded search bar shows them. */
-internal fun List<SuggestionRow>.shown(): List<SearchSuggestion> = map {
+internal fun List<SuggestionRow>.toSuggestions(): List<SearchSuggestion> = map {
   SearchSuggestion(
     keyword = it.keyword,
     hint = it.hint,

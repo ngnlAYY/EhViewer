@@ -15,6 +15,7 @@ import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.EhTheme
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
+import moe.tarsin.ehviewer.rust.ui.WithTips
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -23,6 +24,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.PasswordIcon
+
+/** Longer than the tip of a notice stays. */
+private const val NOTICE_MILLIS = 6_000L
 
 /** The sign-in screen over a session whose snapshot the test sets and whose inputs it records. */
 @RunWith(RobolectricTestRunner::class)
@@ -34,7 +38,7 @@ class SignInScreenTest {
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
   private fun show(session: FakeSignInSession) {
-    composeRule.setContent { EhTheme { SignInScreen(session) } }
+    composeRule.setContent { EhTheme { WithTips { SignInScreen(session.view) } } }
     composeRule.waitForIdle()
   }
 
@@ -138,11 +142,21 @@ class SignInScreenTest {
   }
 
   @Test
-  fun anEntryThatLeftTheStackShowsNothing() {
+  fun anEntryThatLeftTheStackKeepsItsLastForm() {
     val session = FakeSignInSession()
     show(session)
     session.state.value = null
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag(USERNAME_TAG).assertDoesNotExist()
+    composeRule.onNodeWithTag(USERNAME_TAG).assertIsDisplayed()
+  }
+
+  @Test
+  fun aNoticeShowsOnceAndIsDismissed() {
+    val session = FakeSignInSession(signInSnapshot(notice = "Signed out"))
+    show(session)
+    composeRule.onNodeWithText("Signed out").assertIsDisplayed()
+    composeRule.mainClock.advanceTimeBy(NOTICE_MILLIS)
+    composeRule.waitForIdle()
+    assertEquals(listOf("dismiss-notice"), session.calls)
   }
 }

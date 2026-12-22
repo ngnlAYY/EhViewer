@@ -12,7 +12,8 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::controller::{Controller, Downloads};
 use super::intent::Request;
-use super::system::{System, application_class};
+use super::system::System;
+use crate::framework::register_natives;
 use crate::runtime::{Error, Runtime};
 
 #[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
@@ -88,17 +89,9 @@ pub fn install(
     Ok(Arc::clone(CONTROLLER.get_or_init(|| controller)))
 }
 
-#[allow(unsafe_code, reason = "registers native methods with the JVM")]
 fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
-    let class = application_class(
-        env,
-        runtime,
-        jni_str!("moe.tarsin.ehviewer.rust.DownloadService"),
-    )?;
-    // SAFETY: CREATE, COMMAND and DESTROY come from native_method!, which
-    // checks each Rust function against the signature declared in the class:
-    // `create()`, `command(String)` and `destroy()`, all returning void.
-    unsafe { env.register_native_methods(&class, &[CREATE, COMMAND, DESTROY])? };
+    let class = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.DownloadService"))?;
+    register_natives(env, &class, &[CREATE, COMMAND, DESTROY])?;
     Ok(())
 }
 

@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
@@ -49,18 +48,24 @@ private val FrameWidth = 280.dp
 
 /**
  * A dialog without buttons: Material 3's alert dialog surface, [FrameWidth] wide, or at least that
- * wide when [respectDefaultWidth] is false.
+ * wide when [respectDefaultWidth] is false. Back and a tap outside dismiss it while [dismissible].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EhDialogFrame(
   onDismissRequest: () -> Unit,
   respectDefaultWidth: Boolean = true,
+  dismissible: Boolean = true,
   content: @Composable () -> Unit,
 ) {
   BasicAlertDialog(
     onDismissRequest = onDismissRequest,
-    properties = DialogProperties(usePlatformDefaultWidth = respectDefaultWidth),
+    properties =
+      DialogProperties(
+        dismissOnBackPress = dismissible,
+        dismissOnClickOutside = dismissible,
+        usePlatformDefaultWidth = respectDefaultWidth,
+      ),
   ) {
     Surface(
       modifier =
@@ -74,8 +79,11 @@ fun EhDialogFrame(
   }
 }
 
-/** A dialog with a confirm button and, when [dismissText] is given, a dismiss button. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * A dialog with a confirm button and, when [dismissText] is given, a dismiss button, which calls
+ * [onDismiss]. [expressive] buttons change shape while pressed and have the wider padding that goes
+ * with it.
+ */
 @Composable
 fun EhAlertDialog(
   onDismissRequest: () -> Unit,
@@ -84,26 +92,97 @@ fun EhAlertDialog(
   dismissText: String?,
   title: String? = null,
   confirmModifier: Modifier = Modifier,
-  content: @Composable () -> Unit,
+  dismissModifier: Modifier = Modifier,
+  onDismiss: () -> Unit = onDismissRequest,
+  expressive: Boolean = true,
+  properties: DialogProperties = DialogProperties(),
+  confirmEnabled: Boolean = true,
+  content: (@Composable () -> Unit)?,
 ) {
   AlertDialog(
     onDismissRequest = onDismissRequest,
     confirmButton = {
-      TextButton(
-        onClick = onConfirm,
-        modifier = confirmModifier,
-        shapes = ButtonDefaults.shapes(),
-      ) {
-        Text(confirmText)
-      }
+      DialogButton(confirmText, onConfirm, confirmModifier, expressive, confirmEnabled)
     },
     dismissButton =
-      dismissText?.let {
-        { TextButton(onClick = onDismissRequest, shapes = ButtonDefaults.shapes()) { Text(it) } }
-      },
+      dismissText?.let { { DialogButton(it, onDismiss, dismissModifier, expressive) } },
     title = title?.let { { Text(it) } },
     text = content,
+    properties = properties,
   )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DialogButton(
+  text: String,
+  onClick: () -> Unit,
+  modifier: Modifier,
+  expressive: Boolean,
+  enabled: Boolean = true,
+) {
+  if (expressive) {
+    TextButton(
+      onClick = onClick,
+      modifier = modifier,
+      enabled = enabled,
+      shapes = ButtonDefaults.shapes(),
+    ) {
+      Text(text)
+    }
+  } else {
+    TextButton(onClick = onClick, modifier = modifier, enabled = enabled) { Text(text) }
+  }
+}
+
+/** An [EhAlertDialog] that asks [message]; dismissing it in any way calls [onDismiss]. */
+@Composable
+fun ConfirmDialog(
+  message: String,
+  confirmText: String,
+  dismissText: String,
+  onConfirm: () -> Unit,
+  onDismiss: () -> Unit,
+  title: String? = null,
+  confirmModifier: Modifier = Modifier,
+  dismissModifier: Modifier = Modifier,
+  expressive: Boolean = true,
+) {
+  EhAlertDialog(
+    onDismissRequest = onDismiss,
+    onConfirm = onConfirm,
+    confirmText = confirmText,
+    dismissText = dismissText,
+    title = title,
+    confirmModifier = confirmModifier,
+    dismissModifier = dismissModifier,
+    expressive = expressive,
+  ) {
+    Text(message)
+  }
+}
+
+/** An [EhAlertDialog] that tells [message]; its one button dismisses it. */
+@Composable
+fun NoticeDialog(
+  message: String,
+  confirmText: String,
+  onDismiss: () -> Unit,
+  title: String? = null,
+  confirmModifier: Modifier = Modifier,
+  expressive: Boolean = true,
+) {
+  EhAlertDialog(
+    onDismissRequest = onDismiss,
+    onConfirm = onDismiss,
+    confirmText = confirmText,
+    dismissText = null,
+    title = title,
+    confirmModifier = confirmModifier,
+    expressive = expressive,
+  ) {
+    Text(message)
+  }
 }
 
 /**
@@ -130,7 +209,7 @@ fun SelectItemDialog(
         )
       }
       FastScrollLazyColumn {
-        itemsIndexed(rows) { index, row ->
+        itemsIndexed(rows, contentType = { _, _ -> "choice" }) { index, row ->
           CheckableItem(
             text = row,
             checked = index == selected,
@@ -196,13 +275,13 @@ private val TransparentBrush = SolidColor(Color.Transparent)
 fun transparentCardBorder(): BorderStroke =
   CardDefaults.outlinedCardBorder().copy(brush = TransparentBrush)
 
-/** Default blur radius applied behind an open side sheet. */
-val SheetBlur = 10.dp
+/** The blur radius applied behind an open side sheet. */
+private val SheetBlur = 10.dp
 
-/** Applies an animated blur [radius] while [blurred] is true without recomposing on each frame. */
+/** Applies an animated blur while [blurred] is true without recomposing on each frame. */
 @Composable
-fun Modifier.animatedBlur(blurred: Boolean, radius: Dp = SheetBlur): Modifier {
-  val blur = animateDpAsState(if (blurred) radius else 0.dp)
+fun Modifier.animatedBlur(blurred: Boolean): Modifier {
+  val blur = animateDpAsState(if (blurred) SheetBlur else 0.dp)
   return graphicsLayer {
     val px = blur.value.toPx()
     if (px > 0f) {

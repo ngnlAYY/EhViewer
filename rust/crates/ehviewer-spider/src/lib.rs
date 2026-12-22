@@ -29,8 +29,6 @@ mod comic;
 mod den;
 mod hex;
 mod info;
-mod locks;
-mod speed;
 #[cfg(test)]
 mod testing;
 

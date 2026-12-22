@@ -1,7 +1,7 @@
 //! The clipboard check: the text a resume reads, its hash and the gallery it
 //! names.
 
-use super::destination::{GalleryRef, Links, PageRef};
+use ehviewer_domain::destination::{GalleryRef, Links, PageRef};
 
 /// What the clipboard holds when the check reads it.
 #[derive(Clone, Debug, PartialEq)]

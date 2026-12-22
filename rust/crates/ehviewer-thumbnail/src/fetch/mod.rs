@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use ehviewer_engine::Engine;
-use ehviewer_net::exchange::{Method, Plan};
+use ehviewer_net::exchange::Plan;
 
 use crate::error::Error;
 
@@ -25,27 +25,14 @@ pub(crate) async fn get(
     timeout: Option<Duration>,
     limit: usize,
 ) -> Result<Fetched, Error> {
-    let plan = Plan {
-        method: Method::Get,
-        url: url.to_owned(),
-        referer: None,
-        origin: None,
-        form: Vec::new(),
-        follow_redirects: true,
-        attempts: 1,
-        accept: None,
-    };
+    let plan = Plan::get(url, None);
     let exchange = async {
         let mut download = engine.transport().stream(&plan, None).await?;
-        let mut body = Vec::new();
-        let _ = body.try_reserve_exact(reserved(download.content_length(), limit));
-        while let Some(chunk) = download.chunk().await? {
-            if body.len() + chunk.len() > limit {
-                return Err(Error::TooLarge { limit });
-            }
-            body.extend_from_slice(&chunk);
-        }
-        Ok(Fetched {
+        let body = download.collect(limit).await.map_err(|error| match error {
+            ehviewer_http::Error::BodyTooLarge { limit } => Error::TooLarge { limit },
+            other => other.into(),
+        })?;
+        Ok::<_, Error>(Fetched {
             status: download.status,
             body,
         })
@@ -57,13 +44,3 @@ pub(crate) async fn get(
         None => exchange.await,
     }
 }
-
-/// The bytes to reserve for a body of the announced length, at most `limit`.
-fn reserved(announced: Option<u64>, limit: usize) -> usize {
-    announced.map_or(0, |length| {
-        usize::try_from(length).map_or(limit, |length| length.min(limit))
-    })
-}
-
-#[cfg(test)]
-mod tests;

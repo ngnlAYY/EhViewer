@@ -2,15 +2,14 @@
 //!
 //! The history and local favorites lists, with and without a `GALLERIES_FTS MATCH`
 //! title, page over verbatim SQL with room-paging's limit/offset arithmetic
-//! (`getLimit`, `getOffset`, the item count and the clipped refresh key): the
-//! first load counts and reads in one deferred read transaction, and later loads
-//! reuse the count the caller kept. `i32` arithmetic wraps and `SQLite` applies
-//! `LIMIT`/`OFFSET` (a negative limit is unbounded, a negative offset is zero).
-//! the `parity/room-paging` lane checks every case against the pinned jars.
+//! (`getLimit`, `getOffset` and the item count): the first load counts and reads
+//! in one deferred read transaction, and later loads reuse the count the caller
+//! kept. `i32` arithmetic wraps and `SQLite` applies `LIMIT`/`OFFSET` (a negative
+//! limit is unbounded, a negative offset is zero). The `tools/parity/room-paging`
+//! lane checks every case against the pinned jars.
 //!
-//! Invalidating a source after a write belongs to change notifications
-//! (`invalidation`): a caller that writes must start a new initial load. Errors and
-//! `Debug` never carry stored values or the search text.
+//! A caller that writes must start a new initial load. Errors and `Debug` never
+//! carry stored values or the search text.
 
 use crate::{
     library::{self, Gallery},
@@ -59,13 +58,6 @@ pub enum Load {
     Refresh {
         /// `key`.
         key: Option<i32>,
-        /// `loadSize`.
-        load_size: i32,
-    },
-    /// A load before the key.
-    Prepend {
-        /// `key`.
-        key: i32,
         /// `loadSize`.
         load_size: i32,
     },
@@ -143,14 +135,6 @@ impl From<query::Error> for Error {
 /// The limit and offset for `key` (`0` when absent).
 fn window(load: Load, item_count: i32) -> (i32, i32) {
     match load {
-        Load::Prepend { key, load_size } => (
-            key.min(load_size),
-            if key < load_size {
-                0
-            } else {
-                key.wrapping_sub(load_size)
-            },
-        ),
         Load::Append { key, load_size } => (load_size, key),
         Load::Refresh { key, load_size } => {
             let key = key.unwrap_or(0);
@@ -268,13 +252,6 @@ pub fn non_initial_load(
         item_count,
         library::gallery_row,
     )
-}
-
-/// The refresh key: start
-/// half an initial load before the anchor, never before 0.
-#[must_use]
-pub fn refresh_key(anchor_position: Option<i32>, initial_load_size: i32) -> Option<i32> {
-    anchor_position.map(|anchor| anchor.wrapping_sub(initial_load_size / 2).max(0))
 }
 
 #[cfg(test)]

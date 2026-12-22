@@ -63,7 +63,7 @@ fn dispatch() -> Result<(), String> {
         }
         Some("parity") => {
             let Some(lane) = args.get(1) else {
-                return Err("usage: cargo xtask parity <lane> [--update] [--coverage]".to_owned());
+                return Err("usage: cargo xtask parity <lane> [--update]".to_owned());
             };
             parity::run(&root, lane, &args[2..])
         }

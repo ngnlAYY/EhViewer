@@ -140,7 +140,7 @@ impl Engine {
 /// site's.
 pub(crate) fn unparsed_message(error: ehviewer_net::Error) -> Rejection {
     match error {
-        ehviewer_net::Error::Failed(message) => Rejection::Unparsed(message),
+        ehviewer_net::Error::Invalid(message) => Rejection::Unparsed(message),
         other => other.into(),
     }
 }

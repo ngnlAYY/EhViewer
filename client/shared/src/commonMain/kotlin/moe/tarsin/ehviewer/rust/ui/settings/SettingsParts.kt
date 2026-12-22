@@ -7,15 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,7 +21,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -34,12 +29,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -49,6 +38,8 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.component.BackButton
+import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
+import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
 import uniffi.ehviewer.SettingsDialog
@@ -71,20 +62,6 @@ const val DIALOG_COPY_TAG = "dialog-copy"
 
 /** The test tag of the item [index] of a choice dialog. */
 fun dialogItemTag(index: Int): String = "dialog-item-$index"
-
-/**
- * Follows the view data of the entry [entry]: [read] gives it again after every change notice of
- * the entry, and [null] once the entry left the stack keeps the last value.
- */
-@Composable
-fun <T : Any> rememberSnapshot(session: ShellSession, entry: ULong, read: () -> T?): T? {
-  val reader by rememberUpdatedState(read)
-  var value by remember(entry) { mutableStateOf(read()) }
-  LaunchedEffect(session, entry) {
-    session.entryChanges(entry).collect { reader()?.let { value = it } }
-  }
-  return value
-}
 
 /**
  * The top bar of a page: the menu button opens the drawer on the page at the bottom of the stack,
@@ -119,24 +96,14 @@ fun PageTopBar(
 }
 
 /** The progress dialog of a step that runs, with Rust's [text]. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BusyDialog(text: String) {
-  BasicAlertDialog(
-    onDismissRequest = {},
-    properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-  ) {
-    Surface(
-      modifier = Modifier.width(280.dp),
-      shape = AlertDialogDefaults.shape,
-      color = AlertDialogDefaults.containerColor,
-      tonalElevation = AlertDialogDefaults.TonalElevation,
-    ) {
-      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(18.dp)) {
-        CircularWavyProgressIndicator(Modifier.testTag(SETTINGS_BUSY_TAG))
-        Spacer(Modifier.size(18.dp))
-        Text(text)
-      }
+  EhDialogFrame(onDismissRequest = {}, dismissible = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(18.dp)) {
+      CircularWavyProgressIndicator(Modifier.testTag(SETTINGS_BUSY_TAG))
+      Spacer(Modifier.size(18.dp))
+      Text(text)
     }
   }
 }
@@ -166,36 +133,21 @@ fun SignOutBody(dialog: SettingsDialog.SignOut, page: SettingsPageInterface) {
 }
 
 /** The dialog Rust shows on a page. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsDialogs(dialog: SettingsDialog, page: SettingsPageInterface, labels: DialogLabels) {
   when (dialog) {
     is SettingsDialog.Confirm ->
-      AlertDialog(
+      EhAlertDialog(
         onDismissRequest = page::dismissDialog,
-        confirmButton = {
-          TextButton(
-            onClick = page::confirmDialog,
-            modifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
-            shapes = ButtonDefaults.shapes(),
-          ) {
-            Text(dialog.confirm)
-          }
-        },
-        dismissButton =
-          dialog.other?.let { other ->
-            {
-              TextButton(
-                onClick = if (other.acts) page::otherDialog else page::dismissDialog,
-                modifier = Modifier.testTag(DIALOG_OTHER_TAG),
-                shapes = ButtonDefaults.shapes(),
-              ) {
-                Text(other.label ?: labels.dismiss)
-              }
-            }
-          },
-        title = dialog.title?.let { { Text(it) } },
-        text =
+        onConfirm = page::confirmDialog,
+        confirmText = dialog.confirm,
+        dismissText = dialog.other?.let { it.label ?: labels.dismiss },
+        title = dialog.title,
+        confirmModifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
+        dismissModifier = Modifier.testTag(DIALOG_OTHER_TAG),
+        onDismiss = if (dialog.other?.acts == true) page::otherDialog else page::dismissDialog,
+        content =
           if (dialog.heading == null && dialog.text.isEmpty()) {
             null
           } else {
@@ -211,32 +163,18 @@ fun SettingsDialogs(dialog: SettingsDialog, page: SettingsPageInterface, labels:
           },
       )
     is SettingsDialog.SignOut ->
-      AlertDialog(
+      EhAlertDialog(
         onDismissRequest = page::dismissDialog,
-        confirmButton = {
-          TextButton(
-            onClick = page::confirmDialog,
-            modifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
-            shapes = ButtonDefaults.shapes(),
-          ) {
-            Text(dialog.confirm)
-          }
-        },
-        dismissButton =
-          dialog.clearIgneous?.let { label ->
-            {
-              TextButton(
-                onClick = page::otherDialog,
-                modifier = Modifier.testTag(DIALOG_OTHER_TAG),
-                shapes = ButtonDefaults.shapes(),
-              ) {
-                Text(label)
-              }
-            }
-          },
-        text = { SignOutBody(dialog, page) },
+        onConfirm = page::confirmDialog,
+        confirmText = dialog.confirm,
+        dismissText = dialog.clearIgneous,
+        confirmModifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
+        dismissModifier = Modifier.testTag(DIALOG_OTHER_TAG),
+        onDismiss = page::otherDialog,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-      )
+      ) {
+        SignOutBody(dialog, page)
+      }
     is SettingsDialog.Choose ->
       SelectItemDialog(
         rows = dialog.items,

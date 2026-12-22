@@ -176,7 +176,7 @@ fn hex(text: &str) -> Vec<u8> {
         .collect()
 }
 
-/// Cases produced by `parity/icu-like/verify.py` from `SQLite` 3.55.0's
+/// Cases produced by `tools/parity/icu-like/verify.py` from `SQLite` 3.55.0's
 /// own `icuLikeCompare` linked against ICU 76.
 #[test]
 fn matches_the_c_icu_like_compare() {

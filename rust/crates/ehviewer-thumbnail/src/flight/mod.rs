@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::OwnedMutexGuard;
 
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 struct Line {
     turn: Arc<tokio::sync::Mutex<()>>,

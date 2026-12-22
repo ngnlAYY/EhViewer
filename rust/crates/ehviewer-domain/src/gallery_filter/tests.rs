@@ -1,4 +1,5 @@
 use super::*;
+use std::borrow::Cow;
 
 fn filter(mode: Mode, text: &str, enabled: bool) -> Filter {
     Filter {
@@ -8,19 +9,27 @@ fn filter(mode: Mode, text: &str, enabled: bool) -> Filter {
     }
 }
 
-fn gallery(title: Option<&str>, uploader: Option<&str>, tags: Option<Vec<&str>>) -> Gallery {
-    Gallery {
-        title: title.map(str::to_owned),
-        uploader: uploader.map(str::to_owned),
-        tags: tags.map(|tags| tags.into_iter().map(str::to_owned).collect()),
+fn gallery<'a>(
+    title: Option<&'a str>,
+    uploader: Option<&'a str>,
+    tags: Option<&'a [String]>,
+) -> GalleryView<'a> {
+    GalleryView {
+        title,
+        uploader,
+        tags,
     }
 }
 
-fn comment(score: i32, uploader: bool, commenter: Option<&str>) -> Comment {
-    Comment {
+fn tag(tag: &str) -> [String; 1] {
+    [tag.to_owned()]
+}
+
+fn comment(score: i32, uploader: bool, commenter: Option<&str>) -> CommentView<'_> {
+    CommentView {
         score,
         uploader,
-        commenter: commenter.map(str::to_owned),
+        commenter,
     }
 }
 
@@ -37,7 +46,7 @@ fn before_enrichment_owns_title_uploader_and_needs_tags() {
         gallery(None, Some("blocked"), None),
         gallery(Some("kept"), None, None),
     ]
-    .iter()
+    .into_iter()
     .map(|gallery| keep_before_enrichment(&filters, gallery))
     .collect();
 
@@ -55,7 +64,7 @@ fn before_enrichment_preserves_empty_and_unicode_ignore_case_quirks() {
 
     assert!(!keep_before_enrichment(
         &[filter(Mode::Title, "", true)],
-        &gallery(None, None, None)
+        gallery(None, None, None)
     ));
 }
 
@@ -76,12 +85,12 @@ fn after_enrichment_rechecks_uploader_and_preserves_tag_semantics() {
     ];
     let keep: Vec<bool> = [
         gallery(None, Some("blocked"), None),
-        gallery(None, None, Some(vec!["female:tag"])),
-        gallery(None, None, Some(vec!["group:other"])),
-        gallery(None, None, Some(vec!["GROUP:other"])),
-        gallery(None, None, Some(vec!["other:tag"])),
+        gallery(None, None, Some(&tag("female:tag"))),
+        gallery(None, None, Some(&tag("group:other"))),
+        gallery(None, None, Some(&tag("GROUP:other"))),
+        gallery(None, None, Some(&tag("other:tag"))),
     ]
-    .iter()
+    .into_iter()
     .map(|gallery| keep_after_enrichment(&filters, gallery))
     .collect();
 
@@ -106,7 +115,7 @@ fn comment_keeps_uploader_then_applies_threshold_commenter_and_content() {
     ];
     let mut evaluated = Vec::new();
     let keep: Vec<bool> = comments
-        .iter()
+        .into_iter()
         .enumerate()
         .map(|(index, comment)| {
             keep_comment(&filters, comment, 10, |text| {
@@ -129,20 +138,20 @@ fn content_matching_stops_at_the_first_match_and_runs_in_source_order() {
     ];
     let comment = comment(1, false, Some("user"));
     let mut seen = Vec::new();
-    assert!(!keep_comment(&filters, &comment, 0, |text| {
+    assert!(!keep_comment(&filters, comment, 0, |text| {
         seen.push(text.to_owned());
         text == "second"
     }));
     assert_eq!(seen, ["first", "second"]);
 
-    assert!(keep_comment(&filters, &comment, 0, |_| false));
+    assert!(keep_comment(&filters, comment, 0, |_| false));
 }
 
 #[test]
 fn commenter_empty_text_matches_an_absent_commenter() {
     assert!(!keep_comment(
         &[filter(Mode::Commenter, "", true)],
-        &comment(1, false, None),
+        comment(1, false, None),
         0,
         |_| false
     ));
@@ -156,11 +165,11 @@ fn disabled_filters_and_empty_batches_keep_every_subject() {
     ];
     assert!(keep_before_enrichment(
         &disabled,
-        &gallery(Some("drop"), None, None)
+        gallery(Some("drop"), None, None)
     ));
     assert!(!needs_tags(&disabled));
     assert!(!needs_tags(&[]));
-    assert!(keep_after_enrichment(&[], &gallery(None, None, None)));
+    assert!(keep_after_enrichment(&[], gallery(None, None, None)));
 }
 
 #[test]
@@ -186,4 +195,10 @@ fn stored_mode_numbers_map_to_modes_and_others_are_invalid() {
     );
     assert_eq!(Mode::try_from(99), Err(InvalidInput));
     assert_eq!(Mode::try_from(-1), Err(InvalidInput));
+}
+
+#[test]
+fn a_lower_case_tag_filter_is_borrowed() {
+    assert!(matches!(lowercased("female:tag"), Cow::Borrowed(_)));
+    assert_eq!(lowercased("Female:ΣΑΣ"), "female:σας");
 }

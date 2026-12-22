@@ -51,7 +51,7 @@ impl MemoryPolicy {
 ///
 /// # Errors
 /// The error of the last attempt.
-pub fn retry_after_trim<T, E>(
+pub(crate) fn retry_after_trim<T, E>(
     attempts: usize,
     is_memory: impl Fn(&E) -> bool,
     mut trim: impl FnMut(),

@@ -1,23 +1,24 @@
 [package]
 name = "ehviewer-net"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Request building and response parsing for EhViewer"
-publish = false
+publish.workspace = true
 
 [dependencies]
-chrono = { version = "0.4", default-features = false, features = ["std"] }
 ehviewer-domain.workspace = true
-percent-encoding = "2.3"
-quick-xml = { version = "0.41", default-features = false }
-regex-lite = "0.1"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-sha1 = "0.11"
+chrono.workspace = true
+percent-encoding.workspace = true
+quick-xml.workspace = true
+regex-lite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
 tl = { git = "https://github.com/FooIbar/tl.git" }
-url = "2.5"
+url.workspace = true
 
 [lints]
 workspace = true

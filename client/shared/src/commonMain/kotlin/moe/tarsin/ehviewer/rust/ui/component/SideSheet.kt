@@ -24,8 +24,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.DrawerDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.LocalSideSheetSettled
@@ -148,4 +152,31 @@ fun SideSheet(
       }
     }
   }
+}
+
+/** A row of a side sheet's list on the sheet's color, or on the secondary container if selected. */
+@Composable
+fun SideSheetRow(
+  text: String,
+  selected: Boolean,
+  modifier: Modifier = Modifier,
+  shadowElevation: Dp = ListItemDefaults.Elevation,
+  trailing: (@Composable () -> Unit)? = null,
+) {
+  ListItem(
+    modifier = modifier,
+    shadowElevation = shadowElevation,
+    headlineContent = { Text(text) },
+    trailingContent = trailing,
+    colors =
+      if (selected) {
+        ListItemDefaults.colors(
+          containerColor = MaterialTheme.colorScheme.secondaryContainer,
+          headlineColor = MaterialTheme.colorScheme.onSecondaryContainer,
+          trailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+      } else {
+        ListItemDefaults.colors(containerColor = DrawerDefaults.modalContainerColor)
+      },
+  )
 }

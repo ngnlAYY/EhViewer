@@ -18,14 +18,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
@@ -35,12 +33,10 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,6 +61,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
+import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
 import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInScreen
@@ -341,14 +338,6 @@ private fun Destination?.ownsTopBar(): Boolean =
     else -> false
   }
 
-/** Remembers a screen handle and closes it when it leaves the composition. */
-@Composable
-private fun <T> rememberHandle(key1: Any?, key2: Any?, create: () -> T): T {
-  val handle = remember(key1, key2) { create() }
-  DisposableEffect(handle) { onDispose { (handle as? AutoCloseable)?.close() } }
-  return handle
-}
-
 /** The screen of the top entry. */
 @Composable
 private fun EntryScreen(
@@ -358,24 +347,25 @@ private fun EntryScreen(
   onMenu: () -> Unit,
 ) {
   key(entry.id) {
+    val id = entry.id
     when (entry.destination) {
-      Destination.SignIn ->
-        SignInScreen(rememberHandle(entry.id, session) { session.signIn(entry.id) })
+      Destination.SignIn -> SignInScreen(remember(session) { session.signIn(id) })
       Destination.WebViewSignIn ->
-        WebViewSignInScreen(rememberHandle(entry.id, session) { session.webViewSignIn(entry.id) })
+        WebViewSignInScreen(remember(session) { session.webViewSignIn(id) })
       Destination.Downloads ->
         DownloadsScreen(
-          rememberHandle(entry.id, session) { session.downloads(entry.id) },
+          remember(session) { session.downloads(id) },
+          remember(session) { session.entrySearch(id) },
           labels,
           onMenu,
         )
-      Destination.ImageSearch ->
-        ImageSearchScreen(rememberHandle(entry.id, session) { session.imageSearch(entry.id) })
+      Destination.ImageSearch -> ImageSearchScreen(remember(session) { session.imageSearch(id) })
       Destination.MyTags,
       Destination.UserConfig ->
         SitePageScreen(
-          rememberHandle(entry.id, session) { session.sitePage(entry.id) },
+          remember(session) { session.sitePage(id) },
           entry.title,
+          onBack = { session.back() },
         )
       Destination.Settings -> SettingsScreen(entry, SettingsKind.HUB, session, labels)
       Destination.EhSettings -> SettingsScreen(entry, SettingsKind.EH, session, labels)
@@ -387,42 +377,50 @@ private fun EntryScreen(
       Destination.Licenses -> LicensesScreen(entry, session)
       Destination.History ->
         HistoryScreen(
-          rememberHandle(entry.id, session) { session.history(entry.id) },
+          remember(session) { session.history(id) },
+          remember(session) { session.entrySearch(id) },
+          remember(session) { session.entryActions(id) },
           labels,
           onMenu,
         )
       Destination.Favourites ->
         FavoritesScreen(
-          rememberHandle(entry.id, session) { session.favorites(entry.id) },
+          remember(session) { session.favorites(id) },
+          remember(session) { session.entrySearch(id) },
+          remember(session) { session.entryAccount(id) },
+          remember(session) { session.entryActions(id) },
           labels,
           onMenu = onMenu,
         )
-      is Destination.Progress ->
-        ProgressScreen(rememberHandle(entry.id, session) { session.progress(entry.id) })
+      is Destination.Progress -> ProgressScreen(remember(session) { session.progress(id) })
       is Destination.GalleryDetail ->
         GalleryDetailScreen(
-          rememberHandle(entry.id, session) { session.galleryDetail(entry.id) },
+          remember(session) { session.galleryDetail(id) },
+          remember(session) { session.entryActions(id) },
           labels,
           onBack = { session.back() },
         )
       is Destination.GalleryComments ->
         GalleryCommentsScreen(
-          rememberHandle(entry.id, session) { session.comments(entry.id) },
+          remember(session) { session.comments(id) },
           title = entry.title,
           labels = labels,
           onBack = { session.back() },
         )
       is Destination.Reader,
       is Destination.ReaderArchive ->
-        ReaderScreen(rememberHandle(entry.id, session) { session.reader(entry.id) }, labels)
+        ReaderScreen(remember(session) { session.reader(id) }, labels, onBack = { session.back() })
       Destination.HomePage,
       Destination.Subscription,
       Destination.Whatshot,
       Destination.Toplist,
       is Destination.GalleryList ->
         GalleryListScreen(
-          rememberHandle(entry.id, session) { session.galleryList(entry.id) },
-          rememberHandle(entry.id, session) { session.listSearch(entry.id) },
+          remember(session) { session.galleryList(id) },
+          remember(session) { session.listSearch(id) },
+          remember(session) { session.entrySearch(id) },
+          remember(session) { session.entryAccount(id) },
+          remember(session) { session.entryActions(id) },
           labels,
           onMenu = onMenu,
         )
@@ -464,24 +462,19 @@ private fun drawerFraction(offset: Float?, width: Float): Float =
 @Composable
 private fun UrlPromptDialog(prompt: UrlPrompt, labels: DialogLabels, session: ShellSession) {
   var text by remember(prompt.text) { mutableStateOf(prompt.text) }
-  AlertDialog(
+  EhAlertDialog(
     onDismissRequest = session::dismissDialog,
-    title = { Text(prompt.title, style = MaterialTheme.typography.headlineSmall) },
-    text = {
-      OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        modifier = Modifier.fillMaxWidth().testTag(PROMPT_FIELD_TAG),
-      )
-    },
-    confirmButton = {
-      TextButton(
-        onClick = { session.confirmUrlText(text) },
-        modifier = Modifier.testTag(PROMPT_CONFIRM_TAG),
-      ) {
-        Text(labels.confirm)
-      }
-    },
-    dismissButton = { TextButton(onClick = session::dismissDialog) { Text(labels.dismiss) } },
-  )
+    onConfirm = { session.confirmUrlText(text) },
+    confirmText = labels.confirm,
+    dismissText = labels.dismiss,
+    title = prompt.title,
+    confirmModifier = Modifier.testTag(PROMPT_CONFIRM_TAG),
+    expressive = false,
+  ) {
+    OutlinedTextField(
+      value = text,
+      onValueChange = { text = it },
+      modifier = Modifier.fillMaxWidth().testTag(PROMPT_FIELD_TAG),
+    )
+  }
 }

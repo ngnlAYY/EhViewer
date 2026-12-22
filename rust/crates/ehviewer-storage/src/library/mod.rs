@@ -11,7 +11,8 @@ use crate::{
     room_values::{self, Corrupt},
 };
 use ehviewer_database::schema::Database;
-use rusqlite::{Params, Row, params_from_iter};
+use ehviewer_domain::contracts::GalleryItemSummary;
+use rusqlite::{Params, Row};
 use std::collections::{HashMap, HashSet};
 
 const GALLERY_LOAD: &str = "SELECT * FROM GALLERIES WHERE GID = ?";
@@ -81,17 +82,65 @@ pub struct Progress {
 redacted_debug!(Gallery, TimeRecord, Progress);
 
 mod writes;
+pub(crate) use writes::try_delete_galleries;
 pub use writes::{
-    clear_history, clear_progress, delete_all_history, delete_gallery, delete_gallery_by_key,
-    delete_history, delete_history_by_key, delete_local_favorite_by_key,
+    clear_history, clear_progress, delete_all_history, delete_history, delete_history_by_key,
     insert_or_ignore_galleries, insert_or_ignore_history, insert_or_ignore_local_favorites,
     insert_or_ignore_progress, put_gallery, put_history, put_local_favorite, put_local_favorites,
-    put_read_progress, remove_local_favorite, remove_local_favorites, update_favorite_slot,
-    update_galleries, update_gallery, upsert_history, upsert_local_favorite,
+    put_read_progress, remove_local_favorites, update_favorite_slot, update_galleries,
+    update_gallery, upsert_history, upsert_local_favorite,
 };
-pub(crate) use writes::{try_delete_galleries, try_delete_gallery};
 
-/// Maps a `GALLERIES` row, shared with the download relation loader.
+/// The listed form of a stored gallery. What the row does not hold is absent:
+/// no disowned or rated mark, thumbnail size, favorite name or note.
+impl From<Gallery> for GalleryItemSummary {
+    fn from(gallery: Gallery) -> Self {
+        Self {
+            gallery_id: gallery.gid,
+            title: gallery.title.unwrap_or_default(),
+            token: gallery.token,
+            title_japanese: gallery.title_jpn,
+            thumbnail_key: gallery.thumb_key.unwrap_or_default(),
+            category: gallery.category,
+            posted: gallery.posted.unwrap_or_default(),
+            uploader: gallery.uploader,
+            disowned: false,
+            rating: gallery.rating,
+            rated: false,
+            tags: gallery.simple_tags.unwrap_or_default(),
+            page_count: gallery.pages,
+            thumbnail_width: 0,
+            thumbnail_height: 0,
+            language: gallery.simple_language,
+            favorite_slot: gallery.favorite_slot,
+            favorite_name: None,
+            favorite_note: None,
+        }
+    }
+}
+
+/// The stored form of a listed gallery.
+impl From<&GalleryItemSummary> for Gallery {
+    fn from(gallery: &GalleryItemSummary) -> Self {
+        Self {
+            gid: gallery.gallery_id,
+            token: gallery.token.clone(),
+            title: Some(gallery.title.clone()),
+            title_jpn: gallery.title_japanese.clone(),
+            thumb_key: Some(gallery.thumbnail_key.clone()),
+            category: gallery.category,
+            posted: Some(gallery.posted.clone()),
+            uploader: gallery.uploader.clone(),
+            rating: gallery.rating,
+            simple_tags: Some(gallery.tags.clone()),
+            pages: gallery.page_count,
+            simple_language: gallery.language.clone(),
+            favorite_slot: gallery.favorite_slot,
+        }
+    }
+}
+
+/// Maps a `GALLERIES` row, shared with the download list.
 pub(crate) fn gallery_row(row: &Row<'_>) -> Result<Gallery, Corrupt> {
     Ok(Gallery {
         gid: room_values::long(row, "GID")?,
@@ -204,26 +253,13 @@ pub fn is_local_favorite(store: &Store, gid: i64) -> Result<bool, Error> {
 ///
 /// A redacted [`Error`]; no partial set is returned.
 pub fn local_favorite_ids(store: &Store, gids: &[i64]) -> Result<HashSet<i64>, Error> {
-    if gids.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let connection = query::current(store, Database::Eh)?;
-    let transaction = connection
-        .unchecked_transaction()
-        .map_err(|_| Error::Unreadable)?;
-    let mut found = HashSet::new();
-    for batch in gids.chunks(999) {
-        let sql = query::in_clause_sql(
-            "SELECT GID FROM LOCAL_FAVORITES WHERE GID IN (",
-            batch.len(),
-        );
-        for gid in query::collect(&transaction, &sql, params_from_iter(batch), |row| {
-            room_values::long(row, 0)
-        })? {
-            found.insert(gid);
-        }
-    }
-    Ok(found)
+    let found = query::batched(
+        store,
+        "SELECT GID FROM LOCAL_FAVORITES WHERE GID IN (",
+        gids,
+        |row| room_values::long(row, 0),
+    )?;
+    Ok(found.into_iter().collect())
 }
 
 /// One favorited gallery chosen by `RANDOM()`.
@@ -251,26 +287,13 @@ pub fn progress_page(store: &Store, gid: i64) -> Result<i32, Error> {
 ///
 /// A redacted [`Error`]; no partial map is returned.
 pub fn read_pages(store: &Store, gids: &[i64]) -> Result<HashMap<i64, i32>, Error> {
-    if gids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let connection = query::current(store, Database::Eh)?;
-    let transaction = connection
-        .unchecked_transaction()
-        .map_err(|_| Error::Unreadable)?;
-    let mut pages = HashMap::new();
-    for batch in gids.chunks(999) {
-        let sql = query::in_clause_sql(
-            "SELECT GID, IFNULL(PAGE, 0) FROM PROGRESS WHERE GID IN (",
-            batch.len(),
-        );
-        for (gid, page) in query::collect(&transaction, &sql, params_from_iter(batch), |row| {
-            Ok((room_values::long(row, 0)?, room_values::int(row, 1)?))
-        })? {
-            pages.insert(gid, page);
-        }
-    }
-    Ok(pages)
+    let found = query::batched(
+        store,
+        "SELECT GID, IFNULL(PAGE, 0) FROM PROGRESS WHERE GID IN (",
+        gids,
+        |row| Ok((room_values::long(row, 0)?, room_values::int(row, 1)?)),
+    )?;
+    Ok(found.into_iter().collect())
 }
 
 /// All `PROGRESS` rows; there is no `ORDER BY`, so rows follow `SQLite`'s table scan.

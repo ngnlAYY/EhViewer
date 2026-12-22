@@ -15,7 +15,7 @@ use super::{COMIC_INFO_FILE, Error};
 const TEMP_SUFFIX: &str = ".tmp";
 
 /// The file name of page `index` (from zero) with `extension`.
-fn page_name(index: usize, extension: &str) -> String {
+pub(super) fn page_name(index: usize, extension: &str) -> String {
     let index = i32::try_from(index).unwrap_or(i32::MAX);
     page_filename(index, '0', extension).expect("ASCII digits are valid characters")
 }
@@ -75,16 +75,29 @@ pub(super) fn validate(directory: &dyn Directory, name: &str, pages: usize) -> R
         .map_err(Error::Validate)
 }
 
-/// Whether a file name is a stored page: eight digits, a dot and an extension
-/// of three or four word characters.
+/// Splits a page file name, eight digits, a dot and an extension, into its
+/// one-based number and everything after the dot.
+pub(super) fn split_page_name(name: &str) -> Option<(usize, &str)> {
+    let (number, extension) = name.split_once('.')?;
+    if number.len() != 8 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some((number.parse().ok()?, extension))
+}
+
+/// Whether `extension` is one to sixteen word characters.
+pub(crate) fn is_extension(extension: &str) -> bool {
+    !extension.is_empty() && extension.len() <= 16 && is_word(extension)
+}
+
+fn is_word(text: &str) -> bool {
+    text.bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// Whether a file name is a stored page: a page name with an extension of
+/// three or four word characters.
 pub(super) fn is_page_file(name: &str) -> bool {
-    let Some((number, extension)) = name.split_once('.') else {
-        return false;
-    };
-    number.len() == 8
-        && number.bytes().all(|byte| byte.is_ascii_digit())
-        && (3..=4).contains(&extension.len())
-        && extension
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    split_page_name(name)
+        .is_some_and(|(_, extension)| (3..=4).contains(&extension.len()) && is_word(extension))
 }

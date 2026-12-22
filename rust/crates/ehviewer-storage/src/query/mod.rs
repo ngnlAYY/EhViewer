@@ -1,21 +1,20 @@
 //! Runs statements on identified stores of the current schema.
 //!
-//! A [`Store`] is an identified connection: a read-only copy from
-//! `inspection` or a `writer`. Every query requires the store to be the current
-//! version of its database. Multi-row queries return every mapped row or an
+//! A [`Store`] is the identified connection of a `writer`. Every query requires
+//! the store to be the database it targets. Multi-row queries return every mapped row or an
 //! error, never a partial list; single-row queries map the first row and leave
 //! the caller to pick the default for no row. Errors never carry stored values
 //! or paths.
 
 use crate::room_values::Corrupt;
-use ehviewer_database::schema::{Database, Schema, schemas};
-use rusqlite::{Connection, Params, Row, Rows};
+use ehviewer_database::schema::Database;
+use rusqlite::{Connection, Params, Row, Rows, params_from_iter};
 use std::fmt;
 
 /// Redacted failures shared by every reader and writer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
-    /// The store is not the current schema of the database the query targets.
+    /// The store is not the database the query targets.
     UnsupportedSchema,
     /// `SQLite` could not run the query (missing table, corrupt page, I/O).
     Unreadable,
@@ -42,27 +41,21 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// An identified connection to a database; readers run on it.
+/// An identified connection to a database at its current version; readers run
+/// on it.
 ///
-/// Obtained by dereferencing an `inspection::ReadOnlyCopy` or a `writer::Writer`.
+/// Obtained by dereferencing a `writer::Writer`.
 pub struct Store {
     connection: Connection,
-    schema: &'static Schema,
+    database: Database,
 }
 
 impl Store {
-    pub(crate) fn new(connection: Connection, schema: &'static Schema) -> Self {
-        Self { connection, schema }
-    }
-
-    /// The exact supported descriptor this store was identified as.
-    #[must_use]
-    pub fn schema(&self) -> &'static Schema {
-        self.schema
-    }
-
-    pub(crate) fn connection(&self) -> &Connection {
-        &self.connection
+    pub(crate) fn new(connection: Connection, database: Database) -> Self {
+        Self {
+            connection,
+            database,
+        }
     }
 }
 
@@ -72,10 +65,9 @@ impl fmt::Debug for Store {
     }
 }
 
-/// The store's connection, once the store is the current schema of `database`.
+/// The store's connection, once the store is `database`.
 pub(crate) fn current(store: &Store, database: Database) -> Result<&Connection, Error> {
-    let current = schemas(database).last();
-    if current.is_some_and(|schema| std::ptr::eq(schema, store.schema)) {
+    if store.database == database {
         Ok(&store.connection)
     } else {
         Err(Error::UnsupportedSchema)
@@ -90,20 +82,6 @@ fn run<T>(
 ) -> Result<T, Error> {
     let mut statement = connection.prepare(sql).map_err(|_| Error::Unreadable)?;
     read(statement.query(params).map_err(|_| Error::Unreadable)?)
-}
-
-/// Builds `"{prefix}?,?,...)"` for `count` bound parameters.
-pub(crate) fn in_clause_sql(prefix: &str, count: usize) -> String {
-    let mut sql = String::with_capacity(prefix.len() + count.saturating_mul(2) + 1);
-    sql.push_str(prefix);
-    for index in 0..count {
-        if index > 0 {
-            sql.push(',');
-        }
-        sql.push('?');
-    }
-    sql.push(')');
-    sql
 }
 
 /// Every row of `sql` on an already checked connection, mapped in `SQLite` order.
@@ -131,6 +109,38 @@ pub(crate) fn rows<T>(
     map: impl FnMut(&Row<'_>) -> Result<T, Corrupt>,
 ) -> Result<Vec<T>, Error> {
     collect(current(store, database)?, sql, params, map)
+}
+
+/// Every row of `"{prefix}?,…,?)"` over `keys` of `EhDatabase`, in batches of
+/// 999 parameters inside one read transaction.
+pub(crate) fn batched<T>(
+    store: &Store,
+    prefix: &str,
+    keys: &[i64],
+    mut map: impl FnMut(&Row<'_>) -> Result<T, Corrupt>,
+) -> Result<Vec<T>, Error> {
+    if keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    let connection = current(store, Database::Eh)?;
+    let transaction = connection
+        .unchecked_transaction()
+        .map_err(|_| Error::Unreadable)?;
+    let mut found = Vec::new();
+    for batch in keys.chunks(999) {
+        let mut sql = String::with_capacity(prefix.len() + batch.len() * 2 + 1);
+        sql.push_str(prefix);
+        sql.push('?');
+        sql.push_str(&",?".repeat(batch.len() - 1));
+        sql.push(')');
+        found.append(&mut collect(
+            &transaction,
+            &sql,
+            params_from_iter(batch),
+            &mut map,
+        )?);
+    }
+    Ok(found)
 }
 
 /// The first row of `sql` on an already checked connection; `None` when the

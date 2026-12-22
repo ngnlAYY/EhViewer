@@ -4,7 +4,7 @@
 //! auto-migrations, with their post-migration statements expanded where a
 //! migration runs them, and the manual `Schema17to18`. [`path`] finds the
 //! migration path from a stored version to the current one, following the rules
-//! Room applies when it opens a database. The `parity/room-migrations` lane
+//! Room applies when it opens a database. The `tools/parity/room-migrations` lane
 //! generates the data and `--check` rejects drift. Nothing here runs SQL.
 
 use crate::schema::Database;

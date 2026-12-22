@@ -1,9 +1,8 @@
-//! Why a request fails, and what a failed request shows.
+//! Why a request fails.
 
 use std::fmt;
 use std::io;
 
-use ehviewer_domain::session::sign_in::refresh_profile_after_avatar_failure;
 use ehviewer_reader::decode;
 
 /// Why an image could not be loaded.
@@ -41,13 +40,6 @@ impl Error {
             _ => None,
         }
     }
-
-    /// Whether this failure of an avatar refreshes the profile: only a missing
-    /// avatar (HTTP 404) does.
-    #[must_use]
-    pub fn refreshes_profile(&self) -> bool {
-        refresh_profile_after_avatar_failure(self.status())
-    }
 }
 
 impl fmt::Display for Error {
@@ -78,39 +70,6 @@ impl From<decode::Error> for Error {
         Self::Decode(error)
     }
 }
-
-/// The image a renderer shows in place of one that failed to load.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ErrorImage {
-    /// The "image failed" drawable.
-    ImageFailed,
-}
-
-/// A request that failed, with the image its target shows.
-#[derive(Debug)]
-pub struct Failed {
-    /// Why the request failed.
-    pub error: Error,
-    /// What the target shows instead of the image.
-    pub image: ErrorImage,
-}
-
-impl Failed {
-    pub(crate) fn new(error: Error) -> Self {
-        Self {
-            error,
-            image: ErrorImage::ImageFailed,
-        }
-    }
-}
-
-impl fmt::Display for Failed {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.error.fmt(f)
-    }
-}
-
-impl std::error::Error for Failed {}
 
 #[cfg(test)]
 mod tests;

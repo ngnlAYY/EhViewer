@@ -1,7 +1,7 @@
 use ehviewer_spider::Fatal;
 
 use super::{Event, Events};
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 #[test]
 fn every_subscriber_gets_the_events_after_it_subscribed() {

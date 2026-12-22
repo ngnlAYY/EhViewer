@@ -61,13 +61,11 @@ pub enum Notice {
     Failed(Failure),
 }
 
-/// What the screen shows.
+/// What the screen shows, apart from the rows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
     /// The body.
     pub body: Body,
-    /// The galleries, newest visit first.
-    pub rows: Vec<Row>,
     /// The keyword the list searches for; `None` pages the whole history.
     pub keyword: Option<String>,
     /// Whether another page is being read at the end of the list.

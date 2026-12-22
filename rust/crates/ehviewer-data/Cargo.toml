@@ -8,22 +8,24 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ciborium = "0.2.2"
 ehviewer-domain.workspace = true
 ehviewer-engine.workspace = true
+ehviewer-locks.workspace = true
 ehviewer-net.workspace = true
 ehviewer-preferences.workspace = true
 ehviewer-storage.workspace = true
+ciborium.workspace = true
 fancy-regex = "0.21.0"
-futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+futures-util.workspace = true
 log.workspace = true
-serde = { version = "1.0", features = ["derive"] }
-tokio = { version = "1", default-features = false, features = ["rt", "sync"] }
+serde.workspace = true
+tokio = { workspace = true, features = ["rt", "sync"] }
 
 [dev-dependencies]
 ehviewer-database.workspace = true
 ehviewer-http.workspace = true
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+ehviewer-testing.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [lints]
 workspace = true

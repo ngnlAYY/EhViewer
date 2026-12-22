@@ -105,7 +105,7 @@ async fn the_selection_is_taken_and_downloads_as_the_action_sheet_does() {
             labels: vec!["a".to_owned()]
         })
     );
-    model.actions_mut().pick_download_label(1, false);
+    model.actions().unwrap().pick_download_label(1, false);
     let order: Vec<i64> = ids(&model)
         .into_iter()
         .filter(|gid| [2, 4].contains(gid))
@@ -122,11 +122,11 @@ async fn the_selection_is_taken_and_downloads_as_the_action_sheet_does() {
 
     *host.downloads.asks_notifications.lock().unwrap() = false;
     *host.downloads.failure.lock().unwrap() = Some(offline());
-    model.actions_mut().dismiss_notice();
+    model.actions().unwrap().dismiss_notice();
     model.long_press(5);
     model.long_press(6);
     model.fab_tapped(FabAction::Download);
-    model.actions_mut().pick_download_label(0, false);
+    model.actions().unwrap().pick_download_label(0, false);
     pumped(&mut model).await;
     assert_eq!(
         model.view().actions.notice,

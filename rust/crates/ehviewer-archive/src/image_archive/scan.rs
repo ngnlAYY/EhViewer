@@ -6,10 +6,11 @@ use std::io::{Read, Seek, SeekFrom};
 use zip::ZipArchive;
 
 use crate::archive_filters::DecodedSource;
+use crate::bounded;
 use crate::production_tar;
 use crate::production_zip::{self, ZipMember, ZipScan};
 
-use super::names::{is_unsafe_path, natural_compare, playable_extension};
+use super::names::{natural_compare, playable_extension};
 use super::{
     ContainerCache, ContainerSource, ImageArchiveError, ImageEntry, Kind, Locator,
     MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Member, Scan, rar, seven_zip,
@@ -22,9 +23,9 @@ const SEVEN_ZIP_SIGNATURE: &[u8] = b"7z\xbc\xaf\x27\x1c";
 /// The kind of archive in `file`, read from its first bytes by content, never
 /// by name. The file's position is unchanged.
 pub(super) fn detect(file: &mut File) -> Result<Kind, ImageArchiveError> {
-    with_position(file, |file| {
+    bounded::with_position(file, |file| {
         let mut head = Vec::with_capacity(512);
-        file.take(512).read_to_end(&mut head)?;
+        file.by_ref().take(512).read_to_end(&mut head)?;
         Ok(
             if head.starts_with(RAR4_SIGNATURE) || head.starts_with(RAR5_SIGNATURE) {
                 Kind::Rar
@@ -47,20 +48,6 @@ pub(super) fn detect(file: &mut File) -> Result<Kind, ImageArchiveError> {
     })
 }
 
-/// Runs `operation` with the file positioned at its start and restores the
-/// position afterwards.
-pub(super) fn with_position<T>(
-    file: &File,
-    operation: impl FnOnce(&File) -> Result<T, ImageArchiveError>,
-) -> Result<T, ImageArchiveError> {
-    let mut handle = file;
-    let position = handle.stream_position()?;
-    handle.seek(SeekFrom::Start(0))?;
-    let result = operation(file);
-    handle.seek(SeekFrom::Start(position))?;
-    result
-}
-
 /// Indexes the image members of `file`; with `validate` and a password, a
 /// wrong password is `Scan::PasswordRequired`.
 pub(super) fn scan(
@@ -70,7 +57,7 @@ pub(super) fn scan(
     sort: bool,
     validate: bool,
 ) -> Result<(Scan, ContainerCache), ImageArchiveError> {
-    with_position(file, |file| match kind {
+    bounded::with_position(&mut &*file, |file| match kind {
         Kind::Zip => scan_zip(
             ContainerSource::File(file.try_clone()?),
             password,
@@ -78,14 +65,8 @@ pub(super) fn scan(
             validate,
         ),
         Kind::Tar => scan_tar(ContainerSource::File(file.try_clone()?), sort),
-        Kind::Rar => Ok((
-            rar::scan(file, password, sort, validate)?,
-            ContainerCache::None,
-        )),
-        Kind::SevenZip => Ok((
-            seven_zip::scan(file, password, sort, validate)?,
-            ContainerCache::None,
-        )),
+        Kind::Rar => rar::scan(file, password, sort, validate),
+        Kind::SevenZip => seven_zip::scan(file, password, sort, validate),
         Kind::Filtered => {
             let mut input = DecodedSource::new(file.try_clone()?)?;
             let budget = input.allocation_budget();
@@ -151,12 +132,8 @@ fn zip_scan_from_members(members: Vec<ZipMember>, sort: bool) -> Result<Scan, Im
             }
         })
         .collect();
-    let (entries, unsafe_path) = image_entries(candidates, sort)?;
-    Ok(Scan::Complete {
-        entries,
-        encrypted,
-        unsafe_path,
-    })
+    let entries = image_entries(candidates, sort)?;
+    Ok(Scan::Complete { entries, encrypted })
 }
 
 fn scan_tar(
@@ -178,12 +155,11 @@ fn scan_tar(
             }
         })
         .collect();
-    let (entries, unsafe_path) = image_entries(candidates, sort)?;
+    let entries = image_entries(candidates, sort)?;
     Ok((
         Scan::Complete {
             entries,
             encrypted: false,
-            unsafe_path,
         },
         ContainerCache::Tar(input),
     ))
@@ -205,16 +181,13 @@ pub(super) struct Candidate {
     pub(super) locator: Locator,
 }
 
-/// The regular members with an image extension, sorted by name when asked, and
-/// whether any member name is unsafe.
+/// The regular members with an image extension, sorted by name when asked.
 pub(super) fn image_entries(
     members: Vec<Candidate>,
     sort: bool,
-) -> Result<(Vec<ImageEntry>, bool), ImageArchiveError> {
+) -> Result<Vec<ImageEntry>, ImageArchiveError> {
     let mut entries = Vec::new();
-    let mut unsafe_path = false;
     for member in members {
-        unsafe_path |= is_unsafe_path(&member.name);
         let Some(extension) = playable_extension(&member.name).filter(|_| member.regular) else {
             continue;
         };
@@ -232,7 +205,7 @@ pub(super) fn image_entries(
         });
     }
     sort_entries(&mut entries, sort);
-    Ok((entries, unsafe_path))
+    Ok(entries)
 }
 
 /// Orders image members by natural name when `sort` is set.

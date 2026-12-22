@@ -4,9 +4,9 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use ehviewer_archive::update_package::MAX_PACKAGE_BYTES;
-use ehviewer_domain::reader_policy::speed_kib_per_second;
 use ehviewer_domain::update_policy::Instant;
 use ehviewer_engine::Engine;
+use ehviewer_http::pace;
 use ehviewer_preferences::shared::SharedPreferences;
 
 use crate::check;
@@ -104,7 +104,7 @@ impl Updater {
             target,
             package: &self.installed.package,
             limit: MAX_PACKAGE_BYTES,
-            min_speed: i64::from(speed_kib_per_second(self.settings.timeout_speed_level()?)) * 1024,
+            min_speed: pace::min_speed(self.settings.timeout_speed_level()?),
             timing: self.timing,
         };
         download::fetch(

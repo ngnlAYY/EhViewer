@@ -1,2 +1,5 @@
 kotlin_multiplatform = true
+# Records are values the UI never writes; with `val` fields Compose infers them
+# stable.
+generate_immutable_records = true
 kotlin_targets = ["android", "native"]

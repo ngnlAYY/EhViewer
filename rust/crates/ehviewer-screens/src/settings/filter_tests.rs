@@ -1,11 +1,12 @@
 use ehviewer_domain::settings::catalog;
+use ehviewer_locks::Locked;
 use ehviewer_screen_rules::filter::{AddError, Mode};
 
 use super::filter::{AddDialog, Confirm, FilterModel, Notice};
 use super::support::context;
 use crate::env::Failure;
 use crate::navigator::{Answer, Model, Saved};
-use crate::testing::{FilterCall, Host, lock, settle};
+use crate::testing::{FilterCall, Host, settle};
 
 async fn opened(host: &std::sync::Arc<Host>) -> FilterModel {
     let mut model = FilterModel::new(&context(host));
@@ -65,7 +66,7 @@ async fn the_filters_load_grouped_by_mode_and_an_empty_store_shows_the_tip() {
 #[tokio::test(start_paused = true)]
 async fn a_failed_load_is_reported_and_the_list_stays_hidden() {
     let host = Host::new();
-    *lock(&host.filters.failure) = Some(Failure::new("disk"));
+    *host.filters.failure.locked() = Some(Failure::new("disk"));
     let mut model = opened(&host).await;
     let view = model.view();
     assert!(!view.loaded);
@@ -125,7 +126,7 @@ async fn a_failed_add_keeps_the_dialog_for_another_try() {
     let host = Host::new();
     let mut model = opened(&host).await;
     model.add_tapped();
-    *lock(&host.filters.failure) = Some(Failure::new("full"));
+    *host.filters.failure.locked() = Some(Failure::new("full"));
     model.submit_add(Mode::Tag, "a:b".to_owned());
     settle().await;
     model.pump();
@@ -152,7 +153,7 @@ async fn a_tap_flips_a_filter_and_a_failure_changes_nothing() {
     model.pump();
     assert!(!model.view().groups[0].filters[0].enable);
 
-    *lock(&host.filters.failure) = Some(Failure::new("busy"));
+    *host.filters.failure.locked() = Some(Failure::new("busy"));
     model.toggle(1);
     settle().await;
     model.pump();
@@ -192,7 +193,7 @@ async fn a_deletion_asks_first_and_names_the_filter() {
     assert_eq!(host.filters.calls()[1], FilterCall::Delete(4));
 
     host.filters.put(5, Mode::Tag, "x:y", true);
-    *lock(&host.filters.failure) = Some(Failure::new("locked"));
+    *host.filters.failure.locked() = Some(Failure::new("locked"));
     let mut model = opened(&host).await;
     assert!(!model.view().loaded);
     model.pump();

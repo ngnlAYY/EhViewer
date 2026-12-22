@@ -1,18 +1,19 @@
 //! The settings hub: the list of settings pages.
 
-use ehviewer_screen_rules::shell::destination::Destination;
+use std::convert::Infallible;
+
+use ehviewer_domain::destination::Destination;
 
 use super::rows::{Id, Kind, Row};
-use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::view::Changes;
+use crate::base::Base;
+use crate::navigator::{Command, Context, Model, Saved};
 
 /// The pages the hub lists, in order.
 const PAGES: [Id; 5] = [Id::Eh, Id::Download, Id::Privacy, Id::Advanced, Id::About];
 
 /// The model of the settings hub.
 pub struct SettingsModel {
-    changes: Changes,
-    commands: Vec<Command>,
+    base: Base<Infallible>,
 }
 
 impl SettingsModel {
@@ -20,8 +21,7 @@ impl SettingsModel {
     #[must_use]
     pub fn new(context: &Context) -> Self {
         Self {
-            changes: context.changes.clone(),
-            commands: Vec::new(),
+            base: Base::new(context),
         }
     }
 
@@ -41,11 +41,8 @@ impl SettingsModel {
             Id::About => Destination::AboutSettings,
             _ => return,
         };
-        self.commands.push(Command::Navigate {
-            destination,
-            single_top: false,
-        });
-        self.changes.bump();
+        self.base.navigate(destination);
+        self.base.bump();
     }
 }
 
@@ -55,8 +52,6 @@ impl Model for SettingsModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
-
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
 }

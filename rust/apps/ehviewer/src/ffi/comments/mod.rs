@@ -6,15 +6,16 @@ mod records;
 
 use std::sync::Arc;
 
+use ehviewer_domain::contracts::GalleryComment;
 use ehviewer_domain::gallery_actions::CommentAction as DomainAction;
 use ehviewer_domain::readable_time::{Local, TimeAgo, time_ago};
 use ehviewer_i18n::{Arg, Catalog, Plural, Str};
 use ehviewer_screens::gallery_comments::{Dialog, GalleryCommentsModel, Notice, Padding, View};
 
-use super::access::text;
 use ehviewer_data::clock::Clock;
 
-use super::access::Access;
+use super::access::{Access, narrow, text, widen};
+use super::rows::Held;
 use super::shell::Shell;
 
 pub use records::{
@@ -38,7 +39,7 @@ fn ago(catalog: Catalog, now: Local, millis: i64, offset: i32) -> String {
             .unwrap_or_default()
     };
     match time_ago(now, time) {
-        TimeAgo::FromFuture => String::new(),
+        TimeAgo::FromFuture => text(catalog, Str::FromTheFuture),
         TimeAgo::JustNow => text(catalog, Str::JustNow),
         TimeAgo::MinutesAgo(minutes) => count(Plural::SomeMinutesAgo, minutes),
         TimeAgo::HoursAgo(hours) => count(Plural::SomeHoursAgo, hours),
@@ -52,61 +53,80 @@ fn ago(catalog: Catalog, now: Local, millis: i64, offset: i32) -> String {
     }
 }
 
-/// The cards of `comments` in the catalog's texts.
-pub(super) fn cards(
+/// Makes the cards of comments in the catalog's texts, dated from now.
+pub(super) struct Cards<'a> {
     catalog: Catalog,
-    clock: Option<&Arc<dyn Clock>>,
-    comments: &[ehviewer_domain::contracts::GalleryComment],
-) -> Vec<CommentCard> {
-    let now_millis = clock.map_or(0, |clock| clock.now_millis());
-    let offset_at =
-        |millis: i64| clock.map_or(0, |clock| clock.utc_offset_seconds(millis.div_euclid(1000)));
-    let now = Local {
-        millis: now_millis,
-        offset_seconds: offset_at(now_millis),
-    };
-    comments
-        .iter()
-        .map(|comment| {
-            let user = comment.user.clone().unwrap_or_default();
-            CommentCard {
-                id: comment.id,
-                user: if comment.uploader {
-                    catalog
-                        .format(Str::CommentUserUploader, &[Arg::Text(&user)])
-                        .unwrap_or(user)
-                } else {
-                    user
-                },
-                time: ago(
-                    catalog,
-                    now,
-                    comment.posted_at,
-                    offset_at(comment.posted_at),
-                ),
-                body: body::runs(&comment.body_html),
-                score: match comment.score {
-                    _ if comment.id == 0 => String::new(),
-                    0 => String::new(),
-                    score if score > 0 => format!("+{score}"),
-                    score => score.to_string(),
-                },
-                edited: if comment.last_edited_at == 0 {
-                    String::new()
-                } else {
-                    let ago = ago(
-                        catalog,
-                        now,
-                        comment.last_edited_at,
-                        offset_at(comment.last_edited_at),
-                    );
-                    catalog
-                        .format(Str::LastEdited, &[Arg::Text(&ago)])
-                        .unwrap_or(ago)
-                },
-            }
-        })
-        .collect()
+    clock: Option<&'a Arc<dyn Clock>>,
+    now: Local,
+}
+
+impl<'a> Cards<'a> {
+    pub(super) fn new(catalog: Catalog, clock: Option<&'a Arc<dyn Clock>>) -> Self {
+        let millis = clock.map_or(0, |clock| clock.now_millis());
+        Self {
+            catalog,
+            clock,
+            now: Local {
+                millis,
+                offset_seconds: offset_at(clock, millis),
+            },
+        }
+    }
+
+    /// How long before now `millis` was.
+    fn ago(&self, millis: i64) -> String {
+        ago(
+            self.catalog,
+            self.now,
+            millis,
+            offset_at(self.clock, millis),
+        )
+    }
+
+    /// The card of `comment` with its score and the time of its last edit.
+    pub(super) fn full(&self, comment: &GalleryComment) -> CommentCard {
+        CommentCard {
+            score: match comment.score {
+                _ if comment.id == 0 => String::new(),
+                0 => String::new(),
+                score if score > 0 => format!("+{score}"),
+                score => score.to_string(),
+            },
+            edited: if comment.last_edited_at == 0 {
+                String::new()
+            } else {
+                let ago = self.ago(comment.last_edited_at);
+                self.catalog
+                    .format(Str::LastEdited, &[Arg::Text(&ago)])
+                    .unwrap_or(ago)
+            },
+            ..self.preview(comment)
+        }
+    }
+
+    /// The card of `comment` without them, as the detail's preview shows it.
+    pub(super) fn preview(&self, comment: &GalleryComment) -> CommentCard {
+        let user = comment.user.as_deref().unwrap_or_default();
+        CommentCard {
+            id: comment.id,
+            user: if comment.uploader {
+                self.catalog
+                    .format(Str::CommentUserUploader, &[Arg::Text(user)])
+                    .unwrap_or_else(|_| user.to_owned())
+            } else {
+                user.to_owned()
+            },
+            time: self.ago(comment.posted_at),
+            body: body::runs(&comment.body_html),
+            score: String::new(),
+            edited: String::new(),
+        }
+    }
+}
+
+/// The offset of local time from UTC at `millis`; zero without a clock.
+fn offset_at(clock: Option<&Arc<dyn Clock>>, millis: i64) -> i32 {
+    clock.map_or(0, |clock| clock.utc_offset_seconds(millis.div_euclid(1000)))
 }
 
 /// The text of a comment's or an event's markup.
@@ -135,6 +155,7 @@ pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
         Notice::EditFailed(failure) => with(Str::EditCommentFailed, failure),
         Notice::FilterAdded => text(catalog, Str::FilterAdded),
         Notice::VoteFailed => text(catalog, Str::VoteFailed),
+        Notice::NoBrowser => text(catalog, Str::NoBrowserInstalled),
         Notice::Voted(VoteFeedback::VotedUp) => text(catalog, Str::VoteUpSuccessfully),
         Notice::Voted(VoteFeedback::CancelledUp) => text(catalog, Str::CancelVoteUpSuccessfully),
         Notice::Voted(VoteFeedback::VotedDown) => text(catalog, Str::VoteDownSuccessfully),
@@ -165,6 +186,7 @@ fn snapshot(
     model: &GalleryCommentsModel,
     catalog: Catalog,
     clock: Option<&Arc<dyn Clock>>,
+    held: Held,
 ) -> CommentsSnapshot {
     let View {
         has_more,
@@ -177,10 +199,16 @@ fn snapshot(
         dialog,
         notice: shown,
         ..
-    } = model.meta_view();
+    } = model.view();
     let draft_spans = draft::styles(model.draft());
+    let cards = Cards::new(catalog, clock);
+    let comments = model.comments();
+    let (patch, comments) = held.patch(model.row_changes(), comments.len(), |index| {
+        cards.full(&comments[index])
+    });
     CommentsSnapshot {
-        comments: cards(catalog, clock, model.comments()),
+        comments,
+        patch,
         has_more,
         more_text: text(catalog, Str::ClickMoreComments),
         offer_reply,
@@ -230,37 +258,39 @@ pub struct CommentsScreen {
 }
 
 impl CommentsScreen {
-    pub(super) const fn new(access: Access) -> Self {
-        Self { access }
-    }
-
     fn write<R>(&self, input: impl FnOnce(&mut GalleryCommentsModel) -> R) -> Option<R> {
         self.access.write(input)
     }
 }
 
-impl Shell {
-    pub(super) fn comments_handle(&self, entry: u64) -> Arc<CommentsScreen> {
-        Arc::new(CommentsScreen::new(self.access(entry)))
-    }
-}
-
 #[uniffi::export]
 impl CommentsScreen {
-    /// The screen as it is now; `None` once the entry left the stack.
+    /// The handle of the comments at entry `entry` of `shell`'s stack.
+    #[uniffi::constructor]
     #[must_use]
-    pub fn snapshot(&self) -> Option<CommentsSnapshot> {
-        self.access
-            .snapshot_with(|model: &GalleryCommentsModel, catalog, clock| {
-                snapshot(model, catalog, clock)
-            })
+    pub fn open(shell: &Arc<Shell>, entry: u64) -> Arc<Self> {
+        Arc::new(Self {
+            access: shell.access(entry),
+        })
+    }
+
+    /// The screen as it is now for a caller that holds the comments at
+    /// revision `held`, 0 for none; `None` once the entry left the stack.
+    #[must_use]
+    pub fn snapshot(&self, held: u64) -> Option<CommentsSnapshot> {
+        self.access.snapshot_rows(
+            held,
+            |model: &GalleryCommentsModel, catalog, clock, held| {
+                snapshot(model, catalog, clock, held)
+            },
+        )
     }
 
     /// The index of the comment the list scrolls to, once.
     pub fn take_scroll(&self) -> Option<u32> {
         self.write(GalleryCommentsModel::take_scroll)
             .flatten()
-            .and_then(|index| u32::try_from(index).ok())
+            .map(narrow)
     }
 
     /// The renderer's draft text is now `text`; answers the draft's styles.
@@ -308,14 +338,12 @@ impl CommentsScreen {
 
     /// The comment at `index` was tapped.
     pub fn comment_tapped(&self, index: u32) {
-        let index = usize::try_from(index).unwrap_or(usize::MAX);
-        self.write(|model| model.comment_tapped(index));
+        self.write(|model| model.comment_tapped(widen(index)));
     }
 
     /// The commenter of the comment at `index` was tapped.
     pub fn author_tapped(&self, index: u32) {
-        let index = usize::try_from(index).unwrap_or(usize::MAX);
-        self.write(|model| model.author_tapped(index));
+        self.write(|model| model.author_tapped(widen(index)));
     }
 
     /// An action of the comment's menu was picked.

@@ -8,21 +8,21 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-bytes = "1"
 ehviewer-archive.workspace = true
 ehviewer-domain.workspace = true
 ehviewer-engine.workspace = true
 ehviewer-http.workspace = true
 ehviewer-net.workspace = true
 ehviewer-preferences.workspace = true
-percent-encoding = "2.3"
-tempfile = "3"
-tokio = { version = "1", default-features = false, features = ["macros", "rt", "time"] }
+percent-encoding.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
 
 [dev-dependencies]
 ehviewer-engine.workspace = true
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
-zip = { version = "=8.6.0", default-features = false, features = ["deflate"] }
+ehviewer-testing.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "test-util", "time"] }
+zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
 workspace = true

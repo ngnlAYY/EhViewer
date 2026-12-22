@@ -9,7 +9,8 @@ use ehviewer_data::Data;
 use ehviewer_data::clock::{Clock, format_file_time, format_posted};
 use ehviewer_data::search_history::SearchHistory;
 use ehviewer_data::session::SessionController;
-use ehviewer_domain::settings::catalog::{self, Default as Fallback, Setting};
+use ehviewer_data::settings::TypedRead;
+use ehviewer_domain::settings::catalog::{self, Setting};
 use ehviewer_download::{Location, Manager};
 use ehviewer_effects::port::{Effects, Error as EffectError};
 use ehviewer_effects::request::{Request, Uri};
@@ -29,8 +30,9 @@ use crate::services::crash::Info;
 use crate::services::{Layout, Locations, Moving, SystemLog, TagDatabase, Target};
 use ehviewer_storage::writer::Platform;
 
-use super::blocking::try_blocking;
+use super::blocking::{blocking, try_blocking};
 use super::failure::failure;
+use super::settings_read;
 
 mod database;
 mod favorites;
@@ -90,18 +92,15 @@ fn apply_location(
 }
 
 impl Configured {
-    fn stored<T>(&self, pick: impl FnOnce(&Preferences) -> Option<T>) -> Option<T> {
-        super::settings_read::read_option(&self.settings, pick)
-    }
-
     fn write(&self, edit: impl FnOnce(&mut Preferences)) -> Result<(), Failure> {
         self.settings.change(edit).map(drop).map_err(failure)
     }
 
     fn target(&self) -> Option<Target> {
-        self.stored(|preferences| {
+        let target = self.settings.with(|preferences| {
             Target::from_preferences(preferences, &self.default_downloads).ok()
-        })
+        });
+        target.ok().flatten()
     }
 
     fn cookies(&self, site: &str) -> ehviewer_net::cookie::store::SiteCookies {
@@ -125,29 +124,26 @@ impl Configuration for Configured {
         if setting.key == CI_CHANNEL {
             return self.updater.settings().ci_channel().unwrap_or(false);
         }
-        self.stored(|preferences| match preferences.get(setting.key) {
-            Some(Value::Boolean(value)) => Some(*value),
-            _ => None,
-        })
-        .unwrap_or(matches!(setting.default, Fallback::Boolean(true)))
+        settings_read::read(&self.settings, |preferences| preferences.flag(setting))
     }
 
     fn number(&self, setting: Setting) -> i32 {
-        self.stored(|preferences| match preferences.get(setting.key) {
-            Some(Value::Integer(value)) => Some(*value),
-            _ => None,
-        })
-        .unwrap_or(match setting.default {
-            Fallback::Integer(value) => value,
-            _ => 0,
-        })
+        settings_read::read(&self.settings, |preferences| preferences.number(setting))
     }
 
     fn text(&self, setting: Setting) -> Option<String> {
-        self.stored(|preferences| match preferences.get(setting.key) {
-            Some(Value::String(value)) => Some(value.clone()),
-            _ => None,
+        settings_read::read(&self.settings, |preferences| {
+            let stored = preferences.stored_text(setting).ok().flatten();
+            stored.map(str::to_owned)
         })
+    }
+
+    fn revision(&self) -> u64 {
+        self.settings.revision()
+    }
+
+    fn on_change(&self, notify: fn()) {
+        self.settings.on_change(notify);
     }
 
     fn set_flag(&self, setting: Setting, value: bool) -> Result<(), Failure> {
@@ -166,10 +162,7 @@ impl Configuration for Configured {
     }
 
     fn signed_in(&self) -> bool {
-        self.session
-            .store()
-            .snapshot()
-            .is_ok_and(|snapshot| snapshot.has_auth_cookies)
+        self.session.store().has_auth_cookies()
     }
 
     fn identity_cookies(&self) -> Vec<(String, String)> {
@@ -427,23 +420,27 @@ impl Configuration for Configured {
         }
     }
 
-    fn use_default_directory(&self) {
-        if let Err(error) = self.write(Target::reset) {
-            log::error!("resetting the download location: {error}");
-            return;
-        }
-        match self
-            .locations
-            .reach(&Target::Directory(self.default_downloads.clone()))
-        {
-            Ok(location) => {
-                self.moving.move_to(location);
-                if let Err(error) = self.downloads.library().import_existing_downloads() {
-                    log::warn!("Download import failed: {error}");
-                }
+    fn use_default_directory(&self) -> Work<()> {
+        let locations = Arc::clone(&self.locations);
+        let settings = self.settings.clone();
+        let moving = Arc::clone(&self.moving);
+        let library = Arc::clone(self.downloads.library());
+        let default_downloads = self.default_downloads.clone();
+        blocking(move || {
+            if let Err(error) = settings.change(Target::reset) {
+                log::error!("resetting the download location: {error}");
+                return;
             }
-            Err(error) => log::error!("reaching the default download location: {error}"),
-        }
+            match locations.reach(&Target::Directory(default_downloads)) {
+                Ok(location) => {
+                    moving.move_to(location);
+                    if let Err(error) = library.import_existing_downloads() {
+                        log::warn!("Download import failed: {error}");
+                    }
+                }
+                Err(error) => log::error!("reaching the default download location: {error}"),
+            }
+        })
     }
 }
 

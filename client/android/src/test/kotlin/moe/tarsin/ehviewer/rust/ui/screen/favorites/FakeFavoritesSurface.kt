@@ -1,14 +1,19 @@
 package moe.tarsin.ehviewer.rust.ui.screen.favorites
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeEntryAccount
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeEntryActions
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeEntrySearch
 import moe.tarsin.ehviewer.rust.ui.screen.list.fakeGallery
+import moe.tarsin.ehviewer.rust.ui.viewOf
+import moe.tarsin.ehviewer.rust.ui.wholeList
 import uniffi.ehviewer.AccountSnapshot
 import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.BarSnapshot
 import uniffi.ehviewer.FavoritesDialog
 import uniffi.ehviewer.FavoritesFab
 import uniffi.ehviewer.FavoritesItem
+import uniffi.ehviewer.FavoritesScreenInterface
 import uniffi.ehviewer.FavoritesSheetRow
 import uniffi.ehviewer.FavoritesSnapshot
 import uniffi.ehviewer.ListBody
@@ -64,6 +69,7 @@ fun fakeFavoritesSnapshot(
     body = body,
     footer = footer,
     items = List(count) { fakeFavoriteItem(it) },
+    patch = wholeList(count),
     refreshing = refreshing,
     keepOnRefresh = false,
     scrollResets = 0uL,
@@ -81,22 +87,25 @@ fun fakeFavoritesSnapshot(
     account = account,
   )
 
-/** A favorites surface whose snapshot a test sets and whose inputs it records. */
+/** A favorites screen whose snapshot a test sets and whose inputs it records. */
 class FakeFavoritesSurface(initial: FavoritesSnapshot? = fakeFavoritesSnapshot()) :
-  FavoritesSurface {
+  FavoritesScreenInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()
   var prefetched: List<ThumbnailKey> = emptyList()
+  val view = viewOf<FavoritesScreenInterface, FavoritesSnapshot>(this, state)
+  val bar = FakeEntrySearch(calls, prefix = "search-")
+  val actions = FakeEntryActions(calls, notice = "dismiss-sheet-notice")
+  val account = FakeEntryAccount(calls, reset = "reset-limits", dialog = "dismiss-account-dialog")
 
-  override val snapshot: Flow<FavoritesSnapshot?>
-    get() = state
+  override fun snapshot(held: ULong) = state.value
 
-  override fun prefetch(index: Int): List<ThumbnailKey> {
+  override fun prefetch(index: UInt): List<ThumbnailKey> {
     calls += "prefetch:$index"
     return prefetched
   }
 
-  override fun itemShown(index: Int) {
+  override fun itemShown(index: UInt) {
     calls += "shown:$index"
   }
 
@@ -116,6 +125,10 @@ class FakeFavoritesSurface(initial: FavoritesSnapshot? = fakeFavoritesSnapshot()
     calls += "long:$gid"
   }
 
+  override fun sheetOpened() {
+    calls += "sheet-opened"
+  }
+
   override fun pickCategory(category: Int) {
     calls += "category:$category"
   }
@@ -132,34 +145,6 @@ class FakeFavoritesSurface(initial: FavoritesSnapshot? = fakeFavoritesSnapshot()
     calls += "fabs-expanded:$expanded"
   }
 
-  override fun setSearchExpanded(expanded: Boolean) {
-    calls += "search-expanded:$expanded"
-  }
-
-  override fun setSearchText(text: String) {
-    calls += "search-text:$text"
-  }
-
-  override fun submit(text: String) {
-    calls += "submit:$text"
-  }
-
-  override fun tapSuggestion(row: Int) {
-    calls += "suggestion:$row"
-  }
-
-  override fun deleteSuggestion(row: Int) {
-    calls += "delete-suggestion:$row"
-  }
-
-  override fun answerSearchDelete(confirmed: Boolean) {
-    calls += "search-delete:$confirmed"
-  }
-
-  override fun openImageSearch() {
-    calls += "image-search"
-  }
-
   override fun pickDate(date: String) {
     calls += "date:$date"
   }
@@ -168,28 +153,8 @@ class FakeFavoritesSurface(initial: FavoritesSnapshot? = fakeFavoritesSnapshot()
     calls += "confirm-delete"
   }
 
-  override fun moveTo(row: Int) {
+  override fun moveTo(row: UInt) {
     calls += "move-to:$row"
-  }
-
-  override fun accountTapped() {
-    calls += "account"
-  }
-
-  override fun signInConfirmed() {
-    calls += "sign-in"
-  }
-
-  override fun resetLimits() {
-    calls += "reset-limits"
-  }
-
-  override fun dismissAccountDialog() {
-    calls += "dismiss-account-dialog"
-  }
-
-  override fun dismissAccountNotice() {
-    calls += "dismiss-account-notice"
   }
 
   override fun cancelDialog() {
@@ -198,17 +163,5 @@ class FakeFavoritesSurface(initial: FavoritesSnapshot? = fakeFavoritesSnapshot()
 
   override fun dismissNotice() {
     calls += "dismiss-notice"
-  }
-
-  override fun dismissSheetNotice() {
-    calls += "dismiss-sheet-notice"
-  }
-
-  override fun pickDownloadLabel(row: Int, remember: Boolean) {
-    calls += "download-label:$row:$remember"
-  }
-
-  override fun dismissSheet() {
-    calls += "dismiss-sheet"
   }
 }

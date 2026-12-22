@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use super::previews::Landed;
 use super::{Drawn, GalleryDetailModel, Message, Notice};
-use crate::env::{DownloadEvent, DownloadFeed, FavoriteChange, FavoriteFeed};
+use crate::env::{DownloadEvent, DownloadFeed, FavoriteChange, FavoriteFeed, ReadFeed};
+use crate::gallery_actions::{apply_favorite, feed_next};
 
 impl GalleryDetailModel {
     /// Takes a message of the screen's work; `true` when it changed what the
@@ -19,16 +20,7 @@ impl GalleryDetailModel {
             Message::Cleared => self.notice = Some(Notice::CacheCleared),
             Message::Exported { target, result } => self.exported(&target, result.is_err()),
             Message::Previews(landed) => self.previews_landed(landed),
-            Message::Note(result) => self.note_fetched(result),
-            Message::FavoriteChanged { adding, result } => match result {
-                Ok(added) => self.favorite_ended(added, false),
-                Err(_) => self.favorite_ended(adding, true),
-            },
-            Message::Removed(result) => {
-                if let Err(failure) = result {
-                    self.notice = Some(Notice::RemoveFailed(failure));
-                }
-            }
+            Message::Read(feed, read) => changed = self.read_feed(feed, read),
             Message::Favorite(feed, change) => self.favorite_feed(feed, change),
             Message::Download(feed, event) => changed = self.download_feed(feed, event),
             Message::Warmed => changed = false,
@@ -49,12 +41,11 @@ impl GalleryDetailModel {
         event: Option<Box<DownloadEvent>>,
     ) -> bool {
         let Some(event) = event else { return false };
-        self.scope
-            .spawn(&self.slots.download_events, download_next(feed));
+        self.base
+            .spawn(&self.slots.download_events, feed_next(feed, downloaded));
         let download: Drawn = match *event {
             DownloadEvent::Removed(item) if item.gid() == self.gallery_id => None,
             DownloadEvent::Started(item)
-            | DownloadEvent::Progress(item)
             | DownloadEvent::Finished(item)
             | DownloadEvent::Cancelled(item)
             | DownloadEvent::Changed(item)
@@ -69,6 +60,19 @@ impl GalleryDetailModel {
         changed
     }
 
+    /// Follows the reading positions on; `true` when the gallery's moved.
+    fn read_feed(&mut self, feed: Box<dyn ReadFeed>, read: Option<(i64, i32)>) -> bool {
+        let Some((gallery_id, page)) = read else {
+            return false;
+        };
+        self.base.spawn(&self.slots.reads, read_next(feed));
+        if gallery_id != self.gallery_id || page == self.read_page {
+            return false;
+        }
+        self.read_page = page;
+        true
+    }
+
     fn previews_landed(&mut self, landed: Landed) {
         let fresh = self.previews.landed(landed);
         if self.details.preview_settings().aggressive {
@@ -80,7 +84,7 @@ impl GalleryDetailModel {
 
     pub(super) fn warm(&mut self, request: Request) {
         let details = Arc::clone(&self.details);
-        self.scope.spawn(&self.slots.warms, async move {
+        self.base.spawn(&self.slots.warms, async move {
             details.warm(request).await;
             Message::Warmed
         });
@@ -91,23 +95,21 @@ impl GalleryDetailModel {
         if change.gallery_id == self.gallery_id
             && let Some(gallery) = self.summary_mut()
         {
-            gallery.favorite_slot = change.slot;
-            gallery.favorite_name = change.name;
-            gallery.favorite_note = change.note;
+            apply_favorite(gallery, &change);
         }
-        self.scope.spawn(&self.slots.favorites, feed_next(feed));
+        self.base
+            .spawn(&self.slots.favorites, feed_next(feed, Message::Favorite));
     }
 }
 
-/// Waits for the next favorite change; the feed goes on with the message.
-pub(super) async fn feed_next(mut feed: Box<dyn FavoriteFeed>) -> Message {
-    let change = feed.next().await;
-    Message::Favorite(feed, change)
+/// The message of an event of the download manager.
+pub(super) fn downloaded(feed: Box<dyn DownloadFeed>, event: Option<DownloadEvent>) -> Message {
+    Message::Download(feed, event.map(Box::new))
 }
 
-/// Waits for the next event of the download manager; the feed goes on with
-/// the message.
-pub(super) async fn download_next(mut feed: Box<dyn DownloadFeed>) -> Message {
-    let event = feed.next().await.map(Box::new);
-    Message::Download(feed, event)
+/// Waits for the next stored reading position; the feed goes on with the
+/// message.
+pub(super) async fn read_next(mut feed: Box<dyn ReadFeed>) -> Message {
+    let read = feed.next().await;
+    Message::Read(feed, read)
 }

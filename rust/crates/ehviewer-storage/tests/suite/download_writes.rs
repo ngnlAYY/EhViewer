@@ -124,22 +124,9 @@ fn download_writes_bind_every_column() {
     let mut writer = current();
     library::insert_or_ignore_galleries(&mut writer, &[gallery(1), gallery(2), gallery(3)])
         .unwrap();
-    downloads::insert_downloads(
-        &mut writer,
-        &[download(1, 1, 10, None), download(2, 2, 20, None)],
-    )
-    .unwrap();
-    assert_eq!(
-        downloads::insert_downloads(
-            &mut writer,
-            &[download(3, 0, 30, None), download(1, 0, 40, None)]
-        ),
-        Err(Error::Constraint)
-    );
-    assert_eq!(
-        downloads::insert_downloads(&mut writer, &[download(9, 0, 30, None)]),
-        Err(Error::Constraint)
-    );
+    for row in [download(1, 1, 10, None), download(2, 2, 20, None)] {
+        downloads::upsert_download(&mut writer, &row).unwrap();
+    }
     assert_eq!(
         downloads::upsert_download(&mut writer, &download(9, 0, 30, None)),
         Err(Error::Constraint)
@@ -163,7 +150,7 @@ fn download_writes_bind_every_column() {
             .collect::<Vec<_>>(),
         [(2, 4, 7, 5), (1, 1, 0, 10)]
     );
-    downloads::insert_downloads(&mut writer, &[download(3, 0, 30, None)]).unwrap();
+    downloads::upsert_download(&mut writer, &download(3, 0, 30, None)).unwrap();
     downloads::insert_or_ignore_artists(
         &mut writer,
         &[
@@ -178,15 +165,18 @@ fn download_writes_bind_every_column() {
         downloads::insert_or_ignore_artists(&mut writer, &[artist(9, "x")]),
         Err(Error::Constraint)
     );
-    downloads::delete_downloads(
+    downloads::remove_download_infos(
         &mut writer,
-        &[download(1, 0, 0, None), download(7, 0, 0, None)],
+        &[
+            info(1, 0, 0, None),
+            info(2, 0, 0, None),
+            info(7, 0, 0, None),
+        ],
     )
     .unwrap();
-    downloads::delete_download(&mut writer, &download(2, 0, 0, None)).unwrap();
-    // Artists cascade with their download; galleries stay.
+    // Artists cascade with their download; unreferenced galleries go too.
     assert_eq!(artists(&writer), [(3, vec!["c".to_owned()])]);
-    assert_eq!(library::galleries(&writer).unwrap().len(), 3);
+    assert_eq!(library::galleries(&writer).unwrap().len(), 1);
 }
 
 #[test]
@@ -215,9 +205,15 @@ fn download_operations_keep_their_step_sequence() {
     assert!(artists(&writer).iter().all(|(_, names)| names.is_empty()));
 
     library::put_history(&mut writer, &gallery(2), 1).unwrap();
-    downloads::remove_download_info(&mut writer, &info(1, 0, 0, None)).unwrap();
-    downloads::remove_download_infos(&mut writer, &[info(2, 0, 0, None), info(3, 0, 0, None)])
-        .unwrap();
+    downloads::remove_download_infos(
+        &mut writer,
+        &[
+            info(1, 0, 0, None),
+            info(2, 0, 0, None),
+            info(3, 0, 0, None),
+        ],
+    )
+    .unwrap();
     assert_eq!(rows(&writer), [] as [_; 0]);
     // Gallery 2 is still in history, so the gallery delete keeps it.
     let galleries: Vec<_> = library::galleries(&writer)
@@ -279,7 +275,7 @@ fn download_writes_require_the_current_eh_database() {
         unsupported
     );
     assert_eq!(
-        downloads::remove_download_info(&mut writer, &info(1, 0, 0, None)),
+        downloads::remove_download_infos(&mut writer, &[info(1, 0, 0, None)]),
         unsupported
     );
     assert_eq!(

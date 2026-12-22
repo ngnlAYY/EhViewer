@@ -5,14 +5,13 @@ mod location;
 mod request;
 mod routes;
 
-use std::sync::Arc;
-use std::sync::{PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 use ehviewer_net::engine_decision::{self, OriginalImage};
 use ehviewer_net::exchange::Plan;
-use ehviewer_net::http_defaults::Timeouts;
-use reqwest::header::{HeaderMap, LOCATION};
+use ehviewer_net::http_defaults::{Timeouts, user_agent};
+use reqwest::header::{HeaderValue, LOCATION};
 use url::Url;
 
 use chain::Exchanged;
@@ -26,52 +25,59 @@ use crate::jar::CookieJar;
 use crate::response::{Download, Head, Response};
 
 /// Where the desktop `User-Agent` choice comes from.
-enum DesktopSite {
-    Fixed(bool),
-    Following(Arc<dyn Fn() -> bool + Send + Sync>),
-}
+type DesktopSite = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// Sends [`Plan`]s.
 ///
-/// A plan's `follow_redirects` selects between the client that follows
-/// redirects and the one that does not. Both clients speak HTTP/1.1 and
-/// HTTP/2 over rustls, decode `gzip`, `deflate` and `br` bodies, and resolve
-/// names with the system resolver, which looks up both IPv4 and IPv6
-/// addresses. The same clients serve every task; a `Transport` is cheap to
-/// share behind an `Arc`.
+/// The client speaks HTTP/1.1 and HTTP/2 over rustls, decodes `gzip`,
+/// `deflate` and `br` bodies, and resolves names with the system resolver,
+/// which looks up both IPv4 and IPv6 addresses. Page reads and transfers share
+/// its connections; redirects are followed here, for the plans that ask for it.
+/// A `Transport` is cheap to share behind an `Arc`.
 ///
 /// Trust comes from the platform's verifier plus [`Config::extra_roots`]. On
 /// Android the platform verifier must be initialized first; see the crate
 /// README.
 pub struct Transport {
     client: reqwest::Client,
-    transfer_client: reqwest::Client,
     jar: Arc<dyn CookieJar>,
     routes: Vec<(String, Url)>,
-    chrome_version: String,
+    /// The mobile and the desktop `User-Agent`; `None` when the Chrome
+    /// version cannot be sent in a header.
+    user_agents: [Option<HeaderValue>; 2],
     desktop_site: RwLock<DesktopSite>,
-    timeouts: Timeouts,
-    transfer_timeouts: Timeouts,
+    request_timeout: Option<Duration>,
+    transfer_timeout: Option<Duration>,
     body_limit: usize,
 }
 
 impl Transport {
-    /// Builds the clients of `config`, with `jar` as the cookie store.
+    /// Builds the client of `config`, with `jar` as the cookie store.
     ///
     /// # Errors
     /// [`Error::Client`] when the TLS configuration or a root certificate is
     /// rejected.
     pub fn new(config: Config, jar: Arc<dyn CookieJar>) -> Result<Self, Error> {
+        let Config {
+            timeouts,
+            transfer_timeout,
+            extra_roots,
+            routes,
+            chrome_version,
+            desktop_site,
+            body_limit,
+        } = config;
         Ok(Self {
-            client: build_client(config.timeouts, &config.extra_roots)?,
-            transfer_client: build_client(config.transfer_timeouts, &config.extra_roots)?,
+            client: build_client(timeouts, &extra_roots)?,
             jar,
-            routes: routes::parse(&config.routes)?,
-            chrome_version: config.chrome_version,
-            desktop_site: RwLock::new(DesktopSite::Fixed(config.desktop_site)),
-            timeouts: config.timeouts,
-            transfer_timeouts: config.transfer_timeouts,
-            body_limit: config.body_limit,
+            routes: routes::parse(&routes)?,
+            user_agents: [false, true].map(|desktop| {
+                HeaderValue::from_bytes(user_agent(&chrome_version, desktop).as_bytes()).ok()
+            }),
+            desktop_site: RwLock::new(Arc::new(move || desktop_site)),
+            request_timeout: timeouts.request_millis.map(Duration::from_millis),
+            transfer_timeout,
+            body_limit,
         })
     }
 
@@ -81,19 +87,17 @@ impl Transport {
         *self
             .desktop_site
             .write()
-            .unwrap_or_else(PoisonError::into_inner) = DesktopSite::Following(source);
+            .unwrap_or_else(PoisonError::into_inner) = source;
     }
 
-    fn desktop_site(&self) -> bool {
-        let source = match &*self
-            .desktop_site
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-        {
-            DesktopSite::Fixed(value) => return *value,
-            DesktopSite::Following(source) => Arc::clone(source),
-        };
-        source()
+    fn user_agent(&self) -> Option<&HeaderValue> {
+        let source = Arc::clone(
+            &self
+                .desktop_site
+                .read()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        self.user_agents[usize::from(source())].as_ref()
     }
 
     /// Sends the plan and reads the response body, whatever the status.
@@ -122,13 +126,11 @@ impl Transport {
         credentials: Option<&Credentials>,
     ) -> Result<Head, Error> {
         self.within(async {
-            let Exchanged { response, url } = self
-                .chain(&self.client, plan, credentials, None, None)
-                .await?;
+            let Exchanged { mut response, url } = self.chain(plan, credentials, None, None).await?;
             Ok(Head {
                 status: response.status().as_u16(),
                 url,
-                headers: headers_of(response.headers()),
+                headers: Headers::new(std::mem::take(response.headers_mut())),
             })
         })
         .await
@@ -163,7 +165,7 @@ impl Transport {
         key: Option<&ApiKey>,
     ) -> Result<Response, Error> {
         let body = request.body(key)?;
-        self.read_page(&request.plan(), None, Some(&body), true)
+        self.read_page(&request.plan(), None, Some(body), true)
             .await
     }
 
@@ -176,8 +178,7 @@ impl Transport {
     /// those of [`Transport::send`].
     pub async fn original_image_location(&self, plan: &Plan) -> Result<String, Error> {
         self.within(async {
-            let Exchanged { response, url } =
-                self.chain(&self.client, plan, None, None, None).await?;
+            let Exchanged { response, url } = self.chain(plan, None, None, None).await?;
             let location = response
                 .headers()
                 .get(LOCATION)
@@ -200,8 +201,8 @@ impl Transport {
     /// Sends the plan for a large transfer and returns the response whose body
     /// the caller drains.
     ///
-    /// The transfer timeouts apply, which are none: the caller's own
-    /// watchdogs time the transfer out.
+    /// The transfer timeout applies to each request, which is none for the
+    /// application: the caller's own watchdogs time the transfer out.
     ///
     /// # Errors
     /// Request failures before the response head, and [`Error::Cookie`].
@@ -210,32 +211,21 @@ impl Transport {
         plan: &Plan,
         credentials: Option<&Credentials>,
     ) -> Result<Download, Error> {
-        let per_request = self
-            .transfer_timeouts
-            .request_millis
-            .map(Duration::from_millis);
         let Exchanged { response, url } = self
-            .chain(&self.transfer_client, plan, credentials, None, per_request)
+            .chain(plan, credentials, None, self.transfer_timeout)
             .await?;
-        Ok(Download::new(
-            response.status().as_u16(),
-            url,
-            headers_of(response.headers()),
-            response,
-        ))
+        Ok(Download::new(url, response))
     }
 
     async fn read_page(
         &self,
         plan: &Plan,
         credentials: Option<&Credentials>,
-        json: Option<&[u8]>,
+        json: Option<Vec<u8>>,
         check_login: bool,
     ) -> Result<Response, Error> {
         self.within(async {
-            let Exchanged { response, url } = self
-                .chain(&self.client, plan, credentials, json, None)
-                .await?;
+            let Exchanged { response, url } = self.chain(plan, credentials, json, None).await?;
             let segment = location::first_segment(url.as_str());
             if check_login
                 && engine_decision::response(Some(&segment))
@@ -253,31 +243,23 @@ impl Transport {
         &self,
         exchange: impl Future<Output = Result<T, Error>>,
     ) -> Result<T, Error> {
-        match self.timeouts.request_millis {
-            Some(millis) => tokio::time::timeout(Duration::from_millis(millis), exchange)
+        match self.request_timeout {
+            Some(limit) => tokio::time::timeout(limit, exchange)
                 .await
                 .map_err(|_| Error::Timeout)?,
             None => exchange.await,
         }
     }
 
-    async fn read(&self, mut response: reqwest::Response, url: Url) -> Result<Response, Error> {
-        let status = response.status().as_u16();
-        let headers = headers_of(response.headers());
-        let capacity = response
-            .content_length()
-            .and_then(|len| usize::try_from(len).ok())
-            .map_or(0, |len| len.min(self.body_limit));
-        let mut body = Vec::with_capacity(capacity);
-        while let Some(chunk) = response.chunk().await.map_err(Error::from_reqwest)? {
-            if body.len() + chunk.len() > self.body_limit {
-                return Err(Error::BodyTooLarge {
-                    limit: self.body_limit,
-                });
-            }
-            body.extend_from_slice(&chunk);
-        }
-        Ok(Response::new(status, url, headers, body))
+    async fn read(&self, response: reqwest::Response, url: Url) -> Result<Response, Error> {
+        let mut download = Download::new(url, response);
+        let body = download.collect(self.body_limit).await?;
+        Ok(Response::new(
+            download.status,
+            download.url,
+            download.headers,
+            body,
+        ))
     }
 }
 
@@ -303,19 +285,6 @@ fn build_client(timeouts: Timeouts, extra_roots: &[Vec<u8>]) -> Result<reqwest::
 
 fn client_error(error: reqwest::Error) -> Error {
     Error::Client(error.without_url().to_string())
-}
-
-fn headers_of(map: &HeaderMap) -> Headers {
-    Headers::from_pairs(
-        map.iter()
-            .map(|(name, value)| {
-                (
-                    name.as_str().to_owned(),
-                    String::from_utf8_lossy(value.as_bytes()).into_owned(),
-                )
-            })
-            .collect(),
-    )
 }
 
 #[cfg(test)]

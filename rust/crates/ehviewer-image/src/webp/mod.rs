@@ -116,14 +116,6 @@ impl AnimationDecoder {
         Ok(PreparedAnimation { data, info, frames })
     }
 
-    /// Validate RIFF/frame headers, resource bounds, and allocate the canvas.
-    ///
-    /// # Errors
-    /// Rejects malformed containers, mismatched codec dimensions and resource limits.
-    pub fn new(data: Vec<u8>) -> Result<Self> {
-        Self::prepare(data)?.into_decoder()
-    }
-
     /// Return checked metadata without decoding a frame.
     #[must_use]
     pub fn info(&self) -> ImageInfo {
@@ -158,15 +150,11 @@ impl AnimationDecoder {
             let source = FrameSource::new(payload, frame.width, frame.height)?;
             let mut decoder = WebPDecoder::new(BufReader::new(source))
                 .context("Rust WebP codec rejected frame")?;
-            ensure!(
-                decoder.dimensions() == (frame.width, frame.height),
-                "WebP codec dimensions changed"
-            );
             decoder.set_memory_limit(MAX_CODEC_BYTES);
             decoder
                 .read_rgba(&mut self.raster[..size])
                 .context("Rust WebP frame decode failed")?;
-            Ok(())
+            anyhow::Ok(())
         })?;
         if self.next > 0 && self.frames[self.next - 1].dispose {
             clear_rect(

@@ -15,7 +15,7 @@ other crates depend on this one, never the reverse.
   names, URL hash, archive page selection), `thumbnail_flow`,
   `transfer_speed`.
 - Reader: `reader` (page scheduling and image fetch), `reader_policy`,
-  `reader_navigation` (open source, reading mode, taps, keys), `preview_tokens`.
+  `reader_navigation` (start page, reading mode, taps, keys), `preview_tokens`.
 - Entries: `entry_actions` (download partition and default label, favourite
   entry and menu rows), `favorite_batch` (delete and move across stores).
 - Session: `session` (lifecycle plans, sign-in follow-up, failure
@@ -30,10 +30,10 @@ other crates depend on this one, never the reverse.
   `settings::language`: the stored application language), `update_policy`.
 - Gallery display: `gallery_actions` (comment and tag menus, vote feedback,
   comment anchors), `comment_display` (comment links, image sizes),
-  `display_rules` (rating buckets, archive labels, download sort flags),
+  `display_rules` (rating buckets and archive labels),
   `preview_paging` (detail preview windows).
 - Text and files: `bbcode` (the export, the edit plan and the styled text of
-  a draft), `text_spans`, `file_rules` (file names, the
+  a draft), `text_spans` (span normalization and the trimmed whitespace), `file_rules` (file names, the
   archive download name and path), `readable_time` (time ago, spans, dates).
 
 Rule violations in the input are reported as `InvalidInput` or a
@@ -44,4 +44,4 @@ module-specific error enum.
 Unit tests sit beside each module in `tests.rs`. They are offline and
 deterministic. Fixture tables used by tests live in `test_data/` next to the
 module that reads them. Every coverage owner needs 95% line and function
-coverage (`scripts/check_coverage.py`).
+coverage (`cargo xtask coverage --run`).

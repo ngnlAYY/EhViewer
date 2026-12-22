@@ -1,19 +1,18 @@
 //! The EH settings page: the account, the site, the lists' look, the
 //! comments and the daily event check.
 
-use std::sync::Arc;
-
+use ehviewer_domain::destination::Destination;
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
-use ehviewer_screen_rules::eh_settings::{Action, Effect, plan};
-use ehviewer_screen_rules::shell::destination::Destination;
+use ehviewer_screen_rules::eh_settings::{Action, Effect, update};
 
+use super::page::{Notices as _, PageBase, StoredRows};
 use super::rows::{Id, Kind, Row, Summary};
 use super::store;
-use crate::env::{Configuration, Failure, Work};
+use crate::base::Base;
+use crate::env::{Failure, Work};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::scope::Slot;
 
 /// A dialog the page shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -49,6 +48,12 @@ pub enum Notice {
     Failed(Failure),
 }
 
+impl From<Failure> for Notice {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
 /// What the page shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
@@ -70,14 +75,11 @@ enum Message {
 
 /// The model of the EH settings page.
 pub struct EhModel {
-    config: Arc<dyn Configuration>,
-    scope: Scope<Message>,
+    base: Base<Message>,
+    page: PageBase<Option<Notice>>,
     sign_out: Slot,
     site: Slot,
-    changes: Changes,
-    commands: Vec<Command>,
     dialog: Option<Dialog>,
-    notice: Option<Notice>,
 }
 
 impl EhModel {
@@ -85,14 +87,11 @@ impl EhModel {
     #[must_use]
     pub fn new(context: &Context) -> Self {
         Self {
-            config: context.env.configuration(),
-            scope: Scope::new(context.env.handle()),
+            base: Base::new(context),
+            page: PageBase::new(context),
             sign_out: Slot::default(),
             site: Slot::default(),
-            changes: context.changes.clone(),
-            commands: Vec::new(),
             dialog: None,
-            notice: None,
         }
     }
 
@@ -102,13 +101,13 @@ impl EhModel {
         View {
             rows: self.rows(),
             dialog: self.dialog.clone(),
-            notice: self.notice.clone(),
-            favorites: self.config.favorite_names(),
+            notice: self.page.notices.clone(),
+            favorites: self.page.config.favorite_names(),
         }
     }
 
     fn rows(&self) -> Vec<Row> {
-        let config = &*self.config;
+        let config = &*self.page.config;
         let signed_in = config.signed_in();
         let row = |id| store::row(config, id);
         let fixed = |id| row(id).with(Summary::Fixed);
@@ -121,7 +120,7 @@ impl EhModel {
             rows.push(Row::new(Id::MyTags, Kind::Action).with(Summary::Fixed));
         }
         let slot = config.number(catalog::DEFAULT_FAVORITE_SLOT);
-        let slot = plan(Action::FavSlotShown { slot })
+        let slot = update(Action::FavSlotShown { slot })
             .ok()
             .and_then(|plan| plan.fav_slot);
         rows.push(
@@ -175,23 +174,20 @@ impl EhModel {
             _ => None,
         };
         if let Some(destination) = page {
-            self.commands.push(Command::Navigate {
-                destination,
-                single_top: false,
-            });
-            self.changes.bump();
+            self.base.navigate(destination);
+            self.base.bump();
             return;
         }
         let action = match id {
             Id::Account => Action::AccountTapped {
-                igneous: self.config.has_igneous(),
+                igneous: self.page.config.has_igneous(),
             },
             Id::DefaultFavoriteSlot => Action::FavSlotTapped {
-                slot: self.config.number(catalog::DEFAULT_FAVORITE_SLOT),
-                signed_in: self.config.signed_in(),
+                slot: self.page.config.number(catalog::DEFAULT_FAVORITE_SLOT),
+                signed_in: self.page.config.signed_in(),
             },
             Id::RequestNewsTime => Action::NewsTimeTapped {
-                second_of_day: self.config.number(catalog::REQUEST_NEWS_TIME),
+                second_of_day: self.page.config.number(catalog::REQUEST_NEWS_TIME),
             },
             _ => return,
         };
@@ -200,41 +196,7 @@ impl EhModel {
 
     /// A link row was tapped: opens `url` in the browser.
     pub fn open_link(&mut self, url: String) {
-        self.commands.push(Command::Platform {
-            request: Request::OpenUrl(url),
-            tag: 0,
-        });
-    }
-
-    /// A switch was set.
-    pub fn set_switch(&mut self, id: Id, on: bool) {
-        let stored = if id == Id::RequestNews {
-            let time = self.config.number(catalog::REQUEST_NEWS_TIME);
-            self.config.request_news(on, time)
-        } else {
-            store::flip(&*self.config, id, on)
-        };
-        self.stored(stored);
-    }
-
-    /// An entry of a choice was picked. A new gallery site is stored and its
-    /// settings page read.
-    pub fn choose(&mut self, id: Id, value: i32) {
-        if id == Id::GallerySite && store::offers(id, value) {
-            let work: Work<_> = self.config.set_gallery_site(value);
-            self.scope
-                .spawn(&self.site, async move { Message::SiteSet(work.await) });
-            self.changes.bump();
-        } else {
-            let stored = store::choose(&*self.config, id, value);
-            self.stored(stored);
-        }
-    }
-
-    /// A slider was moved to `value`.
-    pub fn slide(&mut self, id: Id, value: i32) {
-        let stored = store::slide(&*self.config, id, value).map(drop);
-        self.stored(stored);
+        self.base.ask(Request::OpenUrl(url));
     }
 
     /// The sign-out dialog's confirm button.
@@ -271,85 +233,102 @@ impl EhModel {
                 .map(|(name, value)| format!("{name}: {value}"))
                 .collect::<Vec<_>>()
                 .join("\n");
-            self.commands.push(Command::Platform {
-                request: Request::CopyText {
-                    text,
-                    sensitive: true,
-                },
-                tag: 0,
+            self.base.ask(Request::CopyText {
+                text,
+                sensitive: true,
             });
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
     /// A dialog was dismissed.
     pub fn dismiss(&mut self) {
         self.dialog = None;
-        self.changes.bump();
-    }
-
-    /// The message was read.
-    pub fn dismiss_notice(&mut self) {
-        self.notice = None;
-        self.changes.bump();
-    }
-
-    fn stored(&mut self, result: Result<(), Failure>) {
-        if let Err(failure) = result {
-            self.notice = Some(Notice::Failed(failure));
-        }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn act(&mut self, action: Action) {
-        match plan(action) {
+        match update(action) {
             Ok(plan) => {
                 for effect in plan.effects {
                     self.run(effect);
                 }
             }
-            Err(error) => self.notice = Some(Notice::Failed(Failure::new(error.to_string()))),
+            Err(error) => self.page.notices.failed(Failure::new(error.to_string())),
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn run(&mut self, effect: Effect) {
         match effect {
             Effect::ConfirmSignOut { clear_igneous } => {
                 self.dialog = Some(Dialog::SignOut {
-                    cookies: self.config.identity_cookies(),
+                    cookies: self.page.config.identity_cookies(),
                     clear_igneous,
                 });
             }
             Effect::SignOut => {
-                let work = self.config.sign_out();
-                self.scope.spawn(
+                let work = self.page.config.sign_out();
+                self.base.spawn(
                     &self.sign_out,
                     async move { Message::SignedOut(work.await) },
                 );
             }
-            Effect::ClearIgneous => self.config.clear_igneous(),
+            Effect::ClearIgneous => self.page.config.clear_igneous(),
             Effect::PickFavSlot {
                 favorites,
                 selected,
             } => {
                 let count = usize::try_from(favorites).unwrap_or_default();
-                let mut names = self.config.favorite_names();
+                let mut names = self.page.config.favorite_names();
                 names.truncate(count);
                 self.dialog = Some(Dialog::FavoriteSlot { names, selected });
             }
             Effect::StoreFavSlot { slot } => {
-                let stored = self.config.set_number(catalog::DEFAULT_FAVORITE_SLOT, slot);
-                self.stored(stored);
+                let stored = self
+                    .page
+                    .config
+                    .set_number(catalog::DEFAULT_FAVORITE_SLOT, slot);
+                self.page.stored(stored);
             }
             Effect::PickNewsTime { hour, minute } => {
                 self.dialog = Some(Dialog::NewsTime { hour, minute });
             }
             Effect::StoreNewsTime { second_of_day } => {
-                let enabled = self.config.flag(catalog::REQUEST_NEWS);
-                let stored = self.config.request_news(enabled, second_of_day);
-                self.stored(stored);
+                let enabled = self.page.config.flag(catalog::REQUEST_NEWS);
+                let stored = self.page.config.request_news(enabled, second_of_day);
+                self.page.stored(stored);
             }
+        }
+    }
+}
+
+impl StoredRows for EhModel {
+    type Notices = Option<Notice>;
+
+    fn page(&mut self) -> &mut PageBase<Option<Notice>> {
+        &mut self.page
+    }
+
+    fn set_switch(&mut self, id: Id, on: bool) {
+        if id == Id::RequestNews {
+            let time = self.page.config.number(catalog::REQUEST_NEWS_TIME);
+            let stored = self.page.config.request_news(on, time);
+            self.page.stored(stored);
+        } else {
+            self.page.set_switch(id, on);
+        }
+    }
+
+    /// A new gallery site is stored and its settings page read.
+    fn choose(&mut self, id: Id, value: i32) {
+        if id == Id::GallerySite && store::offers(id, value) {
+            let work: Work<_> = self.page.config.set_gallery_site(value);
+            self.base
+                .spawn(&self.site, async move { Message::SiteSet(work.await) });
+            self.base.bump();
+        } else {
+            self.page.choose(id, value);
         }
     }
 }
@@ -360,16 +339,14 @@ impl Model for EhModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(Message::SignedOut(result) | Message::SiteSet(result)) =
-            self.scope.try_next()
+        while let Some(Message::SignedOut(result) | Message::SiteSet(result)) = self.base.message()
         {
-            if let Err(failure) = result {
-                self.notice = Some(Notice::Failed(failure));
-            }
-            self.changes.bump();
+            self.page.stored(result);
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+    fn answered(&mut self, _tag: Tag, answer: Answer) {
+        self.page.link_answered(&answer);
+    }
 }

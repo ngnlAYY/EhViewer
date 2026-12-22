@@ -1,14 +1,14 @@
 //! Export of the library database over synthetic copies of the current `EhDatabase`.
 
-use super::support::{copy_with, platform, scratch};
+use super::support::{copy_with, open_eh, platform, query};
 use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     backup::{self, ExportError},
-    inspection,
     library::{self, Gallery},
     query::Error,
     writer::{self, JournalMode, Writer},
 };
+use ehviewer_testing::scratch;
 use rusqlite::Connection;
 use std::{fs, io};
 
@@ -44,7 +44,7 @@ impl io::Write for Broken {
 
 #[test]
 fn export_checkpoints_vacuums_and_copies_an_identified_file() {
-    let directory = scratch("backup");
+    let directory = scratch();
     let path = copy_with(Database::Eh, 25, "", true);
     let wal_dir = path.parent().unwrap().to_path_buf();
     let mut writer: Writer = writer::open(
@@ -67,8 +67,8 @@ fn export_checkpoints_vacuums_and_copies_an_identified_file() {
     // main file holds the same rows whether or not an automatic checkpoint ran.
     let target = directory.join("exported.db");
     fs::write(&target, &exported).unwrap();
-    let copy = inspection::open(&target, Database::Eh).unwrap();
-    assert_eq!(copy.schema().version, 25);
+    assert_eq!(query::<i64>(&target, "PRAGMA user_version"), [[25]]);
+    let copy = open_eh(&target);
     let gids: Vec<_> = library::history(&copy)
         .unwrap()
         .into_iter()

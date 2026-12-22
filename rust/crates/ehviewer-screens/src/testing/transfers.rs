@@ -5,9 +5,10 @@ use std::sync::Mutex;
 use ehviewer_domain::contracts::{
     ArchiveFunds, ArchiveListPage, ArchiveOption, GalleryItemSummary, GalleryTagGroup, TorrentEntry,
 };
+use ehviewer_locks::Locked;
 
+use super::Queue;
 use super::details::answer;
-use super::{Queue, lock};
 use crate::env::{Failure, Torrents, Transfers, Work};
 
 /// A torrent named `name` with the info hash `hash`.
@@ -61,12 +62,12 @@ pub(crate) struct ScriptedTransfers {
 
 impl Transfers for ScriptedTransfers {
     fn torrents(&self, _gallery_id: i64, _token: String) -> Work<Result<Torrents, Failure>> {
-        *lock(&self.reads) += 1;
+        *self.reads.locked() += 1;
         answer(&self.torrents)
     }
 
     fn archives(&self, _gallery_id: i64, _token: String) -> Work<Result<ArchiveListPage, Failure>> {
-        *lock(&self.reads) += 1;
+        *self.reads.locked() += 1;
         answer(&self.archives)
     }
 
@@ -76,16 +77,16 @@ impl Transfers for ScriptedTransfers {
         _token: String,
         option: ArchiveOption,
     ) -> Work<Result<Option<String>, Failure>> {
-        lock(&self.requested).push(option.resolution);
+        self.requested.locked().push(option.resolution);
         answer(&self.requests)
     }
 
     fn prefers_japanese_title(&self) -> bool {
-        *lock(&self.japanese)
+        *self.japanese.locked()
     }
 
     fn archive_metadata(&self) -> bool {
-        *lock(&self.metadata)
+        *self.metadata.locked()
     }
 
     fn write_archive_metadata(
@@ -93,7 +94,7 @@ impl Transfers for ScriptedTransfers {
         gallery: GalleryItemSummary,
         tag_groups: Vec<GalleryTagGroup>,
     ) -> Work<Result<(), Failure>> {
-        lock(&self.written).push((gallery.gallery_id, tag_groups));
+        self.written.locked().push((gallery.gallery_id, tag_groups));
         answer(&self.writes)
     }
 }

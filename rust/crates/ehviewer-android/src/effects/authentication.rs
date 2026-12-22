@@ -32,7 +32,7 @@ pub(super) fn supported(android: &Android) -> bool {
                 .call_static_method(
                     &class,
                     jni_str!("from"),
-                    jni_sig!("(Landroid/content/Context;)Landroidx/biometric/BiometricManager;"),
+                    jni_sig!((context: android.content.Context) -> androidx.biometric.BiometricManager),
                     &[JValue::Object(context)],
                 )?
                 .l()?;
@@ -84,14 +84,14 @@ fn prompt(
         .call_static_method(
             &compat,
             jni_str!("getMainExecutor"),
-            jni_sig!("(Landroid/content/Context;)Ljava/util/concurrent/Executor;"),
+            jni_sig!((context: android.content.Context) -> java.util.concurrent.Executor),
             &[JValue::Object(activity)],
         )?
         .l()?;
     let prompt_class = runtime.load_class(env, jni_str!("androidx.biometric.BiometricPrompt"))?;
     let prompt = env.new_object(
         &prompt_class,
-        jni_sig!("(Landroidx/fragment/app/FragmentActivity;Ljava/util/concurrent/Executor;Landroidx/biometric/BiometricPrompt$AuthenticationCallback;)V"),
+        jni_sig!((fragment_activity: androidx.fragment.app.FragmentActivity, executor: java.util.concurrent.Executor, authentication_callback: androidx.biometric.BiometricPrompt::AuthenticationCallback) -> void),
         &[
             JValue::Object(activity),
             JValue::Object(&executor),
@@ -102,34 +102,32 @@ fn prompt(
         env,
         jni_str!("androidx.biometric.BiometricPrompt$PromptInfo$Builder"),
     )?;
-    let builder = env.new_object(&builder_class, jni_sig!("()V"), &[])?;
+    let builder = env.new_object(&builder_class, jni_sig!(() -> void), &[])?;
     let title: JString<'_> = env.new_string(title)?;
     env.call_method(
         &builder,
         jni_str!("setTitle"),
-        jni_sig!(
-            "(Ljava/lang/CharSequence;)Landroidx/biometric/BiometricPrompt$PromptInfo$Builder;"
-        ),
+        jni_sig!((char_sequence: java.lang.CharSequence) -> androidx.biometric.BiometricPrompt::PromptInfo::Builder),
         &[JValue::Object(&title)],
     )?;
     env.call_method(
         &builder,
         jni_str!("setAllowedAuthenticators"),
-        jni_sig!("(I)Landroidx/biometric/BiometricPrompt$PromptInfo$Builder;"),
+        jni_sig!((value: jint) -> androidx.biometric.BiometricPrompt::PromptInfo::Builder),
         &[JValue::Int(ALLOWED)],
     )?;
     let info = env
         .call_method(
             &builder,
             jni_str!("build"),
-            jni_sig!("()Landroidx/biometric/BiometricPrompt$PromptInfo;"),
+            jni_sig!(() -> androidx.biometric.BiometricPrompt::PromptInfo),
             &[],
         )?
         .l()?;
     env.call_method(
         &prompt,
         jni_str!("authenticate"),
-        jni_sig!("(Landroidx/biometric/BiometricPrompt$PromptInfo;)V"),
+        jni_sig!((prompt_info: androidx.biometric.BiometricPrompt::PromptInfo) -> void),
         &[JValue::Object(&info)],
     )?;
     Ok(())

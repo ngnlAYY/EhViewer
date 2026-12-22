@@ -1,13 +1,18 @@
 package moe.tarsin.ehviewer.rust.ui.screen.list
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import moe.tarsin.ehviewer.rust.ui.screen.search.ImageSearchSurface
+import moe.tarsin.ehviewer.rust.ui.viewOf
 import uniffi.ehviewer.AccountSnapshot
 import uniffi.ehviewer.AdvancedChoice
 import uniffi.ehviewer.AdvancedOption
 import uniffi.ehviewer.CategoryChoice
+import uniffi.ehviewer.EntryAccountInterface
+import uniffi.ehviewer.EntryActionsInterface
+import uniffi.ehviewer.EntrySearchInterface
+import uniffi.ehviewer.GalleryAction
+import uniffi.ehviewer.ImageSearchScreenInterface
 import uniffi.ehviewer.ImageSearchSnapshot
+import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.ListSearchSnapshot
 import uniffi.ehviewer.MenuChoice
 import uniffi.ehviewer.QuickChoice
@@ -88,42 +93,115 @@ fun fakeSearch(
     account = account,
   )
 
-/** A surface whose snapshot a test sets and whose inputs it records. */
-class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearchSurface {
-  val state = MutableStateFlow(initial)
-  val calls = mutableListOf<String>()
-
-  override val snapshot: Flow<ListSearchSnapshot?>
-    get() = state
-
+/** The search field's inputs, recorded in [calls]; [prefix] starts the names of the field's own. */
+class FakeEntrySearch(
+  private val calls: MutableList<String>,
+  private val prefix: String = "",
+  private val expand: (Boolean) -> Unit = {},
+) : EntrySearchInterface {
   override fun setExpanded(expanded: Boolean) {
-    calls += "expanded:$expanded"
-    state.value = state.value?.let { it.copy(bar = it.bar.copy(expanded = expanded)) }
+    calls += "${prefix}expanded:$expanded"
+    expand(expanded)
   }
 
-  override fun textChanged(text: String) {
-    calls += "text:$text"
+  override fun setText(text: String) {
+    calls += "${prefix}text:$text"
   }
 
   override fun submit(text: String) {
     calls += "submit:$text"
   }
 
-  override fun tapSuggestion(row: Int) {
+  override fun tapSuggestion(row: UInt) {
     calls += "suggestion:$row"
   }
 
-  override fun deleteSuggestion(row: Int) {
+  override fun deleteSuggestion(row: UInt) {
     calls += "delete-suggestion:$row"
   }
 
-  override fun answerSearchDelete(confirmed: Boolean) {
+  override fun answerDelete(confirmed: Boolean) {
     calls += "search-delete:$confirmed"
   }
 
   override fun openImageSearch() {
     calls += "image-search"
   }
+}
+
+/** The action sheet's inputs, recorded in [calls]; [notice] names the dismissal of its message. */
+class FakeEntryActions(
+  private val calls: MutableList<String>,
+  private val notice: String = "dismiss-notice",
+) : EntryActionsInterface {
+  override fun pick(action: GalleryAction) {
+    calls += "action:$action"
+  }
+
+  override fun pickDownloadLabel(row: UInt, remember: Boolean) {
+    calls += "download-label:$row:$remember"
+  }
+
+  override fun pickFavoriteSlot(row: UInt, note: String) {
+    calls += "favorite-slot:$row:$note"
+  }
+
+  override fun confirmRemove(files: Boolean) {
+    calls += "remove:$files"
+  }
+
+  override fun pickMoveLabel(row: UInt) {
+    calls += "move:$row"
+  }
+
+  override fun dismiss() {
+    calls += "dismiss-sheet"
+  }
+
+  override fun dismissNotice() {
+    calls += notice
+  }
+}
+
+/** The account's inputs, recorded in [calls] under the given names. */
+class FakeEntryAccount(
+  private val calls: MutableList<String>,
+  private val reset: String = "reset",
+  private val dialog: String = "dismiss-account",
+) : EntryAccountInterface {
+  override fun tapped() {
+    calls += "account"
+  }
+
+  override fun signInConfirmed() {
+    calls += "sign-in"
+  }
+
+  override fun resetLimits() {
+    calls += reset
+  }
+
+  override fun dismissDialog() {
+    calls += dialog
+  }
+
+  override fun dismissNotice() {
+    calls += "dismiss-account-notice"
+  }
+}
+
+/** A list search whose snapshot a test sets and whose inputs it records, its field's too. */
+class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearchInterface {
+  val state = MutableStateFlow(initial)
+  val calls = mutableListOf<String>()
+  val view = viewOf<ListSearchInterface, ListSearchSnapshot>(this, state)
+  val bar =
+    FakeEntrySearch(calls) { expanded ->
+      state.value = state.value?.let { it.copy(bar = it.bar.copy(expanded = expanded)) }
+    }
+  val account = FakeEntryAccount(calls)
+
+  override fun snapshot() = state.value
 
   override fun toggleCategory(category: Int) {
     calls += "category:$category"
@@ -161,7 +239,7 @@ class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearc
     calls += "quick-help"
   }
 
-  override fun quickAdd(firstVisible: Int) {
+  override fun quickAdd(firstVisible: UInt) {
     calls += "quick-add:$firstVisible"
   }
 
@@ -169,7 +247,7 @@ class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearc
     calls += "quick-name:$input:$saveProgress"
   }
 
-  override fun quickSwiped(index: Int) {
+  override fun quickSwiped(index: UInt) {
     calls += "quick-swiped:$index"
   }
 
@@ -177,11 +255,11 @@ class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearc
     calls += "quick-delete:$confirmed"
   }
 
-  override fun quickTapped(index: Int) {
+  override fun quickTapped(index: UInt) {
     calls += "quick-tapped:$index"
   }
 
-  override fun quickMoved(from: Int, to: Int) {
+  override fun quickMoved(from: UInt, to: UInt) {
     calls += "quick-moved:$from:$to"
   }
 
@@ -192,38 +270,18 @@ class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearc
   override fun dismissNotice() {
     calls += "dismiss-notice"
   }
-
-  override fun accountTapped() {
-    calls += "account"
-  }
-
-  override fun signInConfirmed() {
-    calls += "sign-in"
-  }
-
-  override fun resetLimits() {
-    calls += "reset"
-  }
-
-  override fun dismissAccountDialog() {
-    calls += "dismiss-account"
-  }
-
-  override fun dismissAccountNotice() {
-    calls += "dismiss-account-notice"
-  }
 }
 
-/** An image search surface whose snapshot a test sets and whose inputs it records. */
+/** An image search whose snapshot a test sets and whose inputs it records. */
 class FakeImageSearchSurface(
   initial: ImageSearchSnapshot? =
     ImageSearchSnapshot("Image Search", null, "Select image", false, null)
-) : ImageSearchSurface {
+) : ImageSearchScreenInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()
+  val view = viewOf<ImageSearchScreenInterface, ImageSearchSnapshot>(this, state)
 
-  override val snapshot: Flow<ImageSearchSnapshot?>
-    get() = state
+  override fun snapshot() = state.value
 
   override fun selectImage() {
     calls += "select"

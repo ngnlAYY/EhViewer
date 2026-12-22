@@ -5,23 +5,22 @@ use std::time::Duration;
 use ehviewer_domain::contracts::{ArchiveListPage, TorrentListPage};
 use ehviewer_domain::session::Failure;
 use ehviewer_net::cookie::store::site_cookies;
-use ehviewer_net::engine_decision::{archive_list_needs_funds, torrent_key_prefix};
+use ehviewer_net::engine_decision::{
+    ARCHIVE_RETRY_DELAY_MILLIS, archive_list_needs_funds, torrent_key_prefix,
+};
 use ehviewer_net::exchange::Exchange;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::archive::{parse_list, parse_target};
 use ehviewer_net::gallery::archive_request::{
     ArchiveRequestKind, GalleryArchiveRequest, plan as archive_plan,
 };
-use ehviewer_net::gallery::network_policy::{
-    GalleryArchiveNullOutcome, GalleryArchiveParsedOutcome, plan_archive_download,
-};
 use ehviewer_net::{home, torrent};
+use futures_util::future::join;
 use url::Url;
 
 use crate::account::unparsed_message;
 use crate::engine::Engine;
 use crate::error::Error;
-use crate::requests;
 
 /// The message of an archive the site does not hand out.
 const ARCHIVE_UNAVAILABLE: &str = "Archive unavailable";
@@ -77,33 +76,30 @@ impl Engine {
 
     /// Reads the archive options of a gallery with the account's funds: the
     /// archive page names them on `e-hentai.org`, and `exhentai.org` has them
-    /// read from the funds page first.
+    /// read from the funds page, which is requested alongside.
     ///
     /// # Errors
-    /// The errors of page reads.
+    /// The errors of page reads; the funds page's when both fail.
     pub async fn archive_list(
         &self,
         site: GallerySite,
         gid: i64,
         token: &str,
     ) -> Result<ArchiveListPage, Error> {
-        let plan = archive_plan(&GalleryArchiveRequest {
+        let request = archive_plan(&GalleryArchiveRequest {
             site,
             kind: ArchiveRequestKind::List,
             gid,
             token: token.to_owned(),
         });
-        let funds = if archive_list_needs_funds(site) {
-            Some(self.funds().await?)
+        let needs_funds = archive_list_needs_funds(site);
+        let page = self.page(&request, None, |text| Ok(parse_list(text, !needs_funds)?));
+        let (funds, page) = if needs_funds {
+            let (funds, page) = join(self.funds(), page).await;
+            (Some(funds?), page?)
         } else {
-            None
+            (None, page.await?)
         };
-        let request = requests::get(&plan.url, Some(&plan.referer));
-        let page = self
-            .page(&request, None, |text| {
-                Ok(parse_list(text, funds.is_none())?)
-            })
-            .await?;
         Ok(ArchiveListPage {
             funds: funds.or(page.funds),
             options: page.options,
@@ -129,7 +125,7 @@ impl Engine {
         resolution: &str,
         is_hath: bool,
     ) -> Result<Option<String>, Error> {
-        let plan = archive_plan(&GalleryArchiveRequest {
+        let request = archive_plan(&GalleryArchiveRequest {
             site,
             kind: ArchiveRequestKind::Download {
                 resolution: resolution.to_owned(),
@@ -138,33 +134,18 @@ impl Engine {
             gid,
             token: token.to_owned(),
         });
-        let request = requests::form_post(
-            &plan.url,
-            Some(&plan.referer),
-            plan.origin.as_deref(),
-            plan.form,
-        );
-        let policy = plan_archive_download(is_hath);
-        for attempt in &policy.attempts {
-            let delay = u64::try_from(attempt.delay_before_millis).unwrap_or(0);
-            if delay != 0 {
-                tokio::time::sleep(Duration::from_millis(delay)).await;
-            }
-            let target = self
-                .page(&request, None, |text| Ok(parse_target(text)?))
-                .await?;
-            if let Some(url) = target.url {
-                return Ok(match policy.parsed_outcome {
-                    GalleryArchiveParsedOutcome::ReturnUrl => Some(url),
-                    GalleryArchiveParsedOutcome::ReturnNull => None,
-                });
-            }
+        let read = || self.page(&request, None, |text| Ok(parse_target(text)?));
+        if is_hath {
+            read().await?;
+            return Ok(None);
         }
-        match policy.exhausted_null_outcome {
-            GalleryArchiveNullOutcome::ReturnNull => Ok(None),
-            GalleryArchiveNullOutcome::ArchiveUnavailable => {
-                Err(Failure::Other(ARCHIVE_UNAVAILABLE.to_owned()).into())
-            }
+        if let Some(url) = read().await?.url {
+            return Ok(Some(url));
+        }
+        tokio::time::sleep(Duration::from_millis(ARCHIVE_RETRY_DELAY_MILLIS)).await;
+        match read().await?.url {
+            Some(url) => Ok(Some(url)),
+            None => Err(Failure::Other(ARCHIVE_UNAVAILABLE.to_owned()).into()),
         }
     }
 }

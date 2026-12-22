@@ -1,7 +1,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use ehviewer_domain::session::lifecycle::SessionMode;
+use ehviewer_locks::Locked;
 use tokio::sync::{Notify, oneshot};
 
 use super::*;
@@ -65,7 +66,7 @@ impl Fake {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.locked()
     }
 }
 
@@ -83,6 +84,10 @@ impl SessionStore for Fake {
             username: state.name.clone(),
             site: state.site,
         })
+    }
+
+    fn has_auth_cookies(&self) -> bool {
+        self.state().has_cookies
     }
 
     fn clear_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {

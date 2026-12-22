@@ -1,15 +1,15 @@
 use ehviewer_http::Error;
 use ehviewer_net::exchange::Exchange;
 use ehviewer_net::gallery::GallerySite;
+use ehviewer_testing::{Reply, Server};
 
-use crate::loopback::{Reply, Server};
 use crate::support::{default_transport, get};
 
 #[tokio::test]
 async fn a_redirect_to_the_login_bounce_is_not_logged_in() {
     let server = Server::start(|request| match request.path() {
         "/bounce_login.php" => Reply::ok("log in"),
-        _ => Reply::redirect(302, "/bounce_login.php?r=1"),
+        _ => Reply::redirect("/bounce_login.php?r=1"),
     })
     .await;
     let (transport, _) = default_transport();
@@ -25,7 +25,7 @@ async fn a_redirect_to_the_login_bounce_is_not_logged_in() {
 async fn only_the_first_path_segment_is_the_bounce() {
     let server = Server::start(|request| match request.path() {
         "/g/bounce_login.php" => Reply::ok("page"),
-        _ => Reply::redirect(302, "/g/bounce_login.php"),
+        _ => Reply::redirect("/g/bounce_login.php"),
     })
     .await;
     let (transport, _) = default_transport();
@@ -48,7 +48,7 @@ fn original(server: &Server) -> ehviewer_net::exchange::Plan {
 async fn the_original_image_location_is_returned_without_following_it() {
     let server = Server::start(|request| {
         let host = request.header("host").unwrap().to_owned();
-        Reply::redirect(302, &format!("http://{host}/image.jpg"))
+        Reply::redirect(&format!("http://{host}/image.jpg"))
     })
     .await;
     let (transport, _) = default_transport();
@@ -67,7 +67,7 @@ async fn the_original_image_location_is_returned_without_following_it() {
 
 #[tokio::test]
 async fn a_relative_location_is_returned_as_sent() {
-    let server = Server::start(|_| Reply::redirect(302, "/image.jpg")).await;
+    let server = Server::start(|_| Reply::redirect("/image.jpg")).await;
     let (transport, _) = default_transport();
     let location = transport
         .original_image_location(&original(&server))
@@ -82,7 +82,7 @@ async fn a_bounce_location_means_insufficient_gp() {
         "/bounce_login.php",
         "https://forums.e-hentai.org/bounce_login.php?x=1",
     ] {
-        let server = Server::start(move |_| Reply::redirect(302, location)).await;
+        let server = Server::start(move |_| Reply::redirect(location)).await;
         let (transport, _) = default_transport();
         let error = transport.original_image_location(&original(&server)).await;
         assert!(
@@ -106,7 +106,10 @@ async fn a_missing_location_returns_the_response_for_classification() {
         panic!("expected a missing location");
     };
     assert_eq!(response.status, 403);
-    assert_eq!(response.headers.get("cf-mitigated"), Some("challenge"));
+    assert_eq!(
+        response.headers.get("cf-mitigated").as_deref(),
+        Some("challenge")
+    );
     assert_eq!(
         response.text(),
         "You have exceeded your image viewing limits."

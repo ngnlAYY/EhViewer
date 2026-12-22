@@ -43,9 +43,9 @@ class ReaderScreenshotTest {
   private fun show(
     snapshot: uniffi.ehviewer.ReaderSnapshot,
     drawn: List<Int> = listOf(0),
-  ): FakeReaderSession {
-    val session = FakeReaderSession(snapshot)
-    composeRule.show { ReaderScreen(session, labels) }
+  ): FakeReader {
+    val session = FakeReader(snapshot)
+    composeRule.show { ReaderScreen(session.view, labels, onBack = {}) }
     for (index in drawn) {
       composeRule.waitUntil(LOAD_TIMEOUT) {
         composeRule.mainClock.advanceTimeBy(50)

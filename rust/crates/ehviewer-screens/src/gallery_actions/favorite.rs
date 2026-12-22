@@ -1,11 +1,10 @@
 //! Adding the gallery to the favorites or removing it.
 
 use ehviewer_domain::entry_actions::{FavoriteEntry, Slot, favorite_entry, favorite_selection};
-use ehviewer_screen_rules::common_operations::{Action as Step, Effect, Placement, plan};
+use ehviewer_screen_rules::common_operations::{Action as Step, Effect, Placement, update};
 
-use super::{GalleryActions, Message, NOT_FAVORITED, NOTE_LIMIT, Notice, Sheet};
+use super::{GalleryActions, Message, NOT_FAVORITED, Notice, Sheet};
 use crate::env::Failure;
-use crate::scope::Slot as Work;
 
 impl GalleryActions {
     /// Adds the gallery to the favorites where the settings decide the slot,
@@ -24,7 +23,7 @@ impl GalleryActions {
             FavoriteEntry::Decided(_) => Placement::Decided,
             FavoriteEntry::Ask { fetch_note, .. } => Placement::Ask { fetch_note },
         };
-        let effects = plan(Step::FavouriteRequested(placement));
+        let effects = update(Step::FavouriteRequested(placement));
         match entry {
             FavoriteEntry::Decided(slot) => {
                 if effects.contains(&Effect::ApplyChosen) {
@@ -37,8 +36,12 @@ impl GalleryActions {
                     let work = self
                         .details
                         .favorite_note(gallery.gallery_id, gallery.token.clone());
-                    self.scope
-                        .spawn(&Work::default(), async move { Message::Note(work.await) });
+                    let message = async move { Message::Note(work.await) };
+                    if self.direct {
+                        self.base.spawn(&self.notes, message);
+                    } else {
+                        self.base.detach(message);
+                    }
                 } else if effects.contains(&Effect::AskSlot) {
                     self.ask_slot(remove_row);
                 }
@@ -57,9 +60,8 @@ impl GalleryActions {
             return;
         };
         self.sheet = None;
-        let note: String = note.chars().take(NOTE_LIMIT).collect();
-        self.change_favorite(slot.map_or(NOT_FAVORITED, Slot::id), &note, true);
-        self.changes.bump();
+        self.change_favorite(slot.map_or(NOT_FAVORITED, Slot::id), note, true);
+        self.base.bump();
     }
 
     pub(super) fn ask_slot(&mut self, remove_row: bool) {
@@ -68,29 +70,36 @@ impl GalleryActions {
             names: self.details.favorite_categories(),
             remove_row,
             current: gallery.favorite_slot,
-            note: gallery
-                .favorite_note
-                .as_deref()
-                .unwrap_or_default()
-                .chars()
-                .take(NOTE_LIMIT)
-                .collect(),
+            note: gallery.favorite_note.clone().unwrap_or_default(),
         });
     }
 
     /// Moves the gallery to `slot` with `note`; `adding` names the message
-    /// that follows.
+    /// that follows a change picked in the menu. The message of a screen's
+    /// button follows the slot and the answer.
     pub(super) fn change_favorite(&mut self, slot: i32, note: &str, adding: bool) {
         let Some(gallery) = self.gallery.clone() else {
             return;
         };
         let work = self.details.change_favorite(gallery, slot, note.to_owned());
-        self.scope.spawn(&Work::default(), async move {
+        let direct = self.direct;
+        let adding = if direct {
+            slot != NOT_FAVORITED
+        } else {
+            adding
+        };
+        let message = async move {
             Message::Favorite {
                 adding,
+                direct,
                 result: work.await,
             }
-        });
+        };
+        if direct {
+            self.base.spawn(&self.changes, message);
+        } else {
+            self.base.detach(message);
+        }
     }
 
     /// The note of the cloud favorite arrived; a dismissed question ignores
@@ -101,6 +110,7 @@ impl GalleryActions {
         };
         match result {
             Ok(note) => {
+                self.fetched_note = self.direct.then(|| note.clone());
                 if let Some(gallery) = &mut self.gallery {
                     gallery.favorite_note = Some(note);
                 }
@@ -112,7 +122,7 @@ impl GalleryActions {
 
     /// A favorite change ended.
     pub(super) fn favorite_ended(&mut self, adding: bool, failed: bool) {
-        let effects = plan(Step::FavouriteChanged { adding, failed });
+        let effects = update(Step::FavouriteChanged { adding, failed });
         self.notice = match effects.first() {
             Some(Effect::SayFavourited) => Some(Notice::Favorited),
             Some(Effect::SayFavouriteFailed) => Some(Notice::FavoriteFailed),

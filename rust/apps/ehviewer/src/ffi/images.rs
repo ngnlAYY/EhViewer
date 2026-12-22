@@ -2,16 +2,19 @@
 //!
 //! The Rust core fetches, caches on disk and decodes every thumbnail; the UI
 //! asks for one by its key and the listener answers with the decoded pixels
-//! or the reason it failed. The decoded image is not kept in the core's memory
-//! cache: the UI keeps the pixels it shows in its own cache, of the size
-//! [`ImageLoader::memory_budget`] reports.
+//! or the reason it failed. The pixels are lent, not copied: a
+//! [`PixelBuffer`] names them in the memory of the process until the call
+//! that carries it returns, and the UI builds its bitmap inside that call.
+//! The core keeps no decoded image: the UI keeps the bitmaps it shows in its
+//! own cache, of the size [`ImageLoader::memory_budget`] reports.
 
 use std::future::Future;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind};
+use ehviewer_locks::Locked;
 use ehviewer_reader::picture::{Content, Image};
-use ehviewer_thumbnail::request::CachePolicy;
+use ehviewer_thumbnail::error::Error;
 use tokio::task::JoinHandle;
 
 use super::inner::Inner;
@@ -79,16 +82,29 @@ impl PreviewKey {
     }
 }
 
-/// Decoded pixels: four bytes per pixel, red, green, blue and alpha with the
-/// colors multiplied by the alpha, row by row.
-#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
-pub struct DecodedImage {
+/// Decoded pixels in the memory of the process: `width` by `height` pixels of
+/// four bytes each (red, green, blue and alpha, the colors multiplied by the
+/// alpha), row by row, `width * height * 4` bytes in all.
+///
+/// The bytes at `address` are readable only until the call that received the
+/// buffer returns, on the thread it is made on: the receiver copies them into
+/// its own bitmap inside the call and keeps no address.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct PixelBuffer {
     /// The width in pixels.
     pub width: u32,
     /// The height in pixels.
     pub height: u32,
-    /// The pixels.
-    pub rgba: Vec<u8>,
+    /// The address of the first byte.
+    pub address: u64,
+}
+
+/// The receiver of pixels the reader lends while the call that asked for them
+/// runs.
+#[uniffi::export(callback_interface)]
+pub trait PixelSink: Send + Sync {
+    /// Takes the pixels; `pixels` is readable until this call returns.
+    fn pixels(&self, pixels: PixelBuffer);
 }
 
 /// Why an image did not load.
@@ -107,8 +123,8 @@ pub enum ImageFailure {
 /// thread, unless the request is cancelled first.
 #[uniffi::export(callback_interface)]
 pub trait ImageListener: Send + Sync {
-    /// The image loaded.
-    fn loaded(&self, image: DecodedImage);
+    /// The image loaded; `pixels` is readable until this call returns.
+    fn loaded(&self, pixels: PixelBuffer);
 
     /// The image did not load.
     fn failed(&self, failure: ImageFailure);
@@ -124,12 +140,7 @@ pub struct ImageTicket {
 impl ImageTicket {
     /// Stops the request; its listener is not called.
     pub fn cancel(&self) {
-        if let Some(task) = self
-            .task
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()
-        {
+        if let Some(task) = self.task.locked().take() {
             task.abort();
         }
     }
@@ -150,15 +161,12 @@ impl ImageLoader {
     fn spawn<F, Fut>(&self, listener: Box<dyn ImageListener>, load: F) -> Arc<ImageTicket>
     where
         F: FnOnce(Arc<Services>) -> Fut + Send + 'static,
-        Fut: Future<Output = Result<DecodedImage, ImageFailure>> + Send + 'static,
+        Fut: Future<Output = Result<Option<Arc<Image>>, Error>> + Send + 'static,
     {
         let task = if let Some(services) = self.services() {
             let work = Arc::clone(&services);
             Some(services.handle().spawn(async move {
-                match load(work).await {
-                    Ok(image) => listener.loaded(image),
-                    Err(failure) => listener.failed(failure),
-                }
+                deliver(load(work).await, listener.as_ref());
             }))
         } else {
             listener.failed(ImageFailure::Unavailable);
@@ -180,7 +188,8 @@ impl ImageLoader {
     #[must_use]
     pub fn request(&self, key: ThumbnailKey, listener: Box<dyn ImageListener>) -> Arc<ImageTicket> {
         self.spawn(listener, move |services| async move {
-            decode(&services, &cover(&services, &key)).await
+            let request = cover(&services, &key);
+            services.images.loader().load(&request).await
         })
     }
 
@@ -193,9 +202,7 @@ impl ImageLoader {
         listener: Box<dyn ImageListener>,
     ) -> Arc<ImageTicket> {
         self.spawn(listener, move |services| async move {
-            let mut request = ehviewer_thumbnail::request::Request::url(address);
-            request.memory_policy = CachePolicy::DISABLED;
-            decode(&services, &request).await
+            services.picture(address).await
         })
     }
 
@@ -207,9 +214,7 @@ impl ImageLoader {
         listener: Box<dyn ImageListener>,
     ) -> Arc<ImageTicket> {
         self.spawn(listener, move |services| async move {
-            let mut request = key.request();
-            request.memory_policy = CachePolicy::DISABLED;
-            decode(&services, &request).await
+            services.images.loader().load(&key.request()).await
         })
     }
 
@@ -254,13 +259,6 @@ impl ImageLoader {
         self.services()
             .map_or(0, |services| services.images.memory_budget().bytes)
     }
-
-    /// The platform's memory pressure at Android trim `level`.
-    pub fn trim_memory(&self, level: u32) {
-        if let Some(services) = self.services() {
-            services.images.loader().trim_memory(level);
-        }
-    }
 }
 
 fn cover(services: &Services, key: &ThumbnailKey) -> ehviewer_thumbnail::request::Request {
@@ -268,60 +266,42 @@ fn cover(services: &Services, key: &ThumbnailKey) -> ehviewer_thumbnail::request
         services.data.settings().gallery_site(),
         Ok(ehviewer_net::gallery::GallerySite::ExHentai)
     );
-    let mut request = services.images.cover(&key.key, key.gid, ex_hentai);
-    request.memory_policy = CachePolicy::DISABLED;
-    request
+    services.images.cover(&key.key, key.gid, ex_hentai)
 }
 
-async fn decode(
-    services: &Services,
-    request: &ehviewer_thumbnail::request::Request,
-) -> Result<DecodedImage, ImageFailure> {
-    let loaded = services
-        .images
-        .loader()
-        .load(request)
-        .await
-        .map_err(|failed| ImageFailure::Failed {
-            message: failed.to_string(),
-        })?;
-    let Some(decoded) = loaded.image.and_then(|image| owned_pixels(image, 0)) else {
-        return Err(ImageFailure::Failed {
-            message: "the image has no pixels".to_owned(),
-        });
+/// Lends the pixels of a load to `listener`, or tells it why there are none.
+fn deliver(loaded: Result<Option<Arc<Image>>, Error>, listener: &dyn ImageListener) {
+    let message = match loaded {
+        Ok(Some(image)) if lend(&image, 0, |pixels| listener.loaded(pixels)) => return,
+        Ok(_) => "the image has no pixels".to_owned(),
+        Err(error) => error.to_string(),
     };
-    Ok(decoded)
+    listener.failed(ImageFailure::Failed { message });
 }
 
-/// The pixels of frame `frame` of `image`, copied.
-pub(super) fn pixels(image: &Image, frame: usize) -> Option<DecodedImage> {
-    let content = image.content()?;
-    copied(&content, frame)
+/// Calls `take` with the pixels of frame `frame` of `image`, which stay
+/// readable while it runs; false, without the call, when the image holds no
+/// such frame.
+pub(super) fn lend(image: &Image, frame: usize, take: impl FnOnce(PixelBuffer)) -> bool {
+    let Some(content) = image.content() else {
+        return false;
+    };
+    let Some(pixels) = buffer(&content, frame) else {
+        return false;
+    };
+    take(pixels);
+    true
 }
 
-/// The pixels of frame `frame` of `image`, moved out of the image when nothing
-/// else holds it and copied otherwise.
-pub(super) fn owned_pixels(image: Arc<Image>, frame: usize) -> Option<DecodedImage> {
-    let content = image.content()?;
-    drop(image);
-    match Arc::try_unwrap(content) {
-        Ok(content) => {
-            let (width, height) = (content.width, content.height);
-            let rgba = content.frames.into_iter().nth(frame)?.rgba;
-            Some(DecodedImage {
-                width,
-                height,
-                rgba,
-            })
-        }
-        Err(shared) => copied(&shared, frame),
-    }
-}
-
-fn copied(content: &Content, frame: usize) -> Option<DecodedImage> {
-    Some(DecodedImage {
+/// Where frame `frame` of `content` is, valid while `content` is borrowed;
+/// `None` for a missing frame and for one whose bytes do not match the size,
+/// which the platform reads by.
+pub(super) fn buffer(content: &Content, frame: usize) -> Option<PixelBuffer> {
+    let rgba = &content.frames.get(frame)?.rgba;
+    let bytes = u64::from(content.width) * u64::from(content.height) * 4;
+    (bytes > 0 && u64::try_from(rgba.len()).ok() == Some(bytes)).then(|| PixelBuffer {
         width: content.width,
         height: content.height,
-        rgba: content.frames.get(frame)?.rgba.clone(),
+        address: rgba.as_ptr().addr() as u64,
     })
 }

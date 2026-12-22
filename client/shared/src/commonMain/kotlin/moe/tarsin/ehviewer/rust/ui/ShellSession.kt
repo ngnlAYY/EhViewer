@@ -1,29 +1,47 @@
 package moe.tarsin.ehviewer.rust.ui
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
-import moe.tarsin.ehviewer.rust.ui.login.SignInSession
-import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
-import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
-import moe.tarsin.ehviewer.rust.ui.screen.comments.CommentsSession
-import moe.tarsin.ehviewer.rust.ui.screen.detail.GalleryDetailSession
-import moe.tarsin.ehviewer.rust.ui.screen.downloads.DownloadsSurface
-import moe.tarsin.ehviewer.rust.ui.screen.favorites.FavoritesSurface
-import moe.tarsin.ehviewer.rust.ui.screen.history.HistorySurface
-import moe.tarsin.ehviewer.rust.ui.screen.list.GalleryListSurface
-import moe.tarsin.ehviewer.rust.ui.screen.list.ListSearchSurface
-import moe.tarsin.ehviewer.rust.ui.screen.progress.ProgressSession
-import moe.tarsin.ehviewer.rust.ui.screen.search.ImageSearchSurface
-import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
+import moe.tarsin.ehviewer.rust.ui.reader.ReaderView
+import uniffi.ehviewer.CommentsScreenInterface
+import uniffi.ehviewer.CommentsSnapshot
+import uniffi.ehviewer.DetailSnapshot
+import uniffi.ehviewer.DownloadsScreenInterface
+import uniffi.ehviewer.DownloadsSnapshot
 import uniffi.ehviewer.DrawerDestination
+import uniffi.ehviewer.EntryAccountInterface
+import uniffi.ehviewer.EntryActionsInterface
+import uniffi.ehviewer.EntrySearchInterface
+import uniffi.ehviewer.FavoritesScreenInterface
+import uniffi.ehviewer.FavoritesSnapshot
 import uniffi.ehviewer.FilterPageInterface
+import uniffi.ehviewer.FilterSnapshot
+import uniffi.ehviewer.GalleryDetailScreenInterface
+import uniffi.ehviewer.GalleryListInterface
+import uniffi.ehviewer.GalleryListSnapshot
+import uniffi.ehviewer.HistoryScreenInterface
+import uniffi.ehviewer.HistorySnapshot
+import uniffi.ehviewer.ImageSearchScreenInterface
+import uniffi.ehviewer.ImageSearchSnapshot
 import uniffi.ehviewer.LicensesPageInterface
+import uniffi.ehviewer.LicensesSnapshot
+import uniffi.ehviewer.ListSearchInterface
+import uniffi.ehviewer.ListSearchSnapshot
+import uniffi.ehviewer.ProgressScreenInterface
+import uniffi.ehviewer.ProgressSnapshot
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.SettingsKind
 import uniffi.ehviewer.SettingsPageInterface
+import uniffi.ehviewer.SettingsSnapshot
 import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.SignInScreenInterface
+import uniffi.ehviewer.SignInSnapshot
+import uniffi.ehviewer.SitePageScreenInterface
+import uniffi.ehviewer.SitePageSnapshot
 import uniffi.ehviewer.ThemeSnapshot
+import uniffi.ehviewer.WebViewSignInScreenInterface
+import uniffi.ehviewer.WebViewSignInSnapshot
 
 /**
  * What the UI reads of the application root and the inputs it sends. The snapshot is Rust's; every
@@ -81,24 +99,6 @@ interface ShellSession {
   /** The window gained focus while the application lock covers the application. */
   fun lockFocused()
 
-  /** The sign-in screen of the stack entry [entry]. */
-  fun signIn(entry: ULong): SignInSession
-
-  /** The WebView sign-in screen of the stack entry [entry]. */
-  fun webViewSignIn(entry: ULong): WebViewSignInSession
-
-  /** The site page (my tags or the user configuration) of the stack entry [entry]. */
-  fun sitePage(entry: ULong): SitePageSession
-
-  /** The gallery detail screen of the stack entry [entry]. */
-  fun galleryDetail(entry: ULong): GalleryDetailSession
-
-  /** The comments screen of the stack entry [entry]. */
-  fun comments(entry: ULong): CommentsSession
-
-  /** The progress screen of the stack entry [entry]. */
-  fun progress(entry: ULong): ProgressSession
-
   /** The back stack for the platform's saved state; null until the services run. */
   fun saveStack(): SavedStack?
 
@@ -111,36 +111,63 @@ interface ShellSession {
   /** The loader of the thumbnails the lists show. */
   val thumbnails: ThumbnailLoader
 
-  /** The handle of the gallery list at entry [entry] of the stack. */
-  fun galleryList(entry: ULong): GalleryListSurface
+  /** The sign-in screen of the stack entry [entry]. */
+  fun signIn(entry: ULong): EntryView<SignInScreenInterface, SignInSnapshot>
 
-  /** The handle of the favorites screen at entry [entry] of the stack. */
-  fun favorites(entry: ULong): FavoritesSurface
+  /** The WebView sign-in screen of the stack entry [entry]. */
+  fun webViewSignIn(entry: ULong): EntryView<WebViewSignInScreenInterface, WebViewSignInSnapshot>
 
-  /** Emits each time the view data of the entry [entry] changed; a screen reads its snapshot. */
-  fun entryChanges(entry: ULong): Flow<ULong>
+  /** The site page (my tags or the user configuration) of the stack entry [entry]. */
+  fun sitePage(entry: ULong): EntryView<SitePageScreenInterface, SitePageSnapshot>
 
-  /** The handle of the settings page [kind] of the entry [entry]. */
-  fun settingsPage(entry: ULong, kind: SettingsKind): SettingsPageInterface
+  /** The gallery detail screen of the stack entry [entry]. */
+  fun galleryDetail(entry: ULong): EntryView<GalleryDetailScreenInterface, DetailSnapshot>
 
-  /** The handle of the filter page of the entry [entry]. */
-  fun filterPage(entry: ULong): FilterPageInterface
+  /** The comments screen of the stack entry [entry]. */
+  fun comments(entry: ULong): EntryView<CommentsScreenInterface, CommentsSnapshot>
 
-  /** The handle of the licenses page of the entry [entry]. */
-  fun licensesPage(entry: ULong): LicensesPageInterface
+  /** The progress screen of the stack entry [entry]. */
+  fun progress(entry: ULong): EntryView<ProgressScreenInterface, ProgressSnapshot>
 
-  /** The handle of the search of the gallery list at entry [entry] of the stack. */
-  fun listSearch(entry: ULong): ListSearchSurface
+  /** The gallery list of the stack entry [entry]. */
+  fun galleryList(entry: ULong): EntryView<GalleryListInterface, GalleryListSnapshot>
 
-  /** The handle of the history at entry [entry] of the stack. */
-  fun history(entry: ULong): HistorySurface
+  /** The search of the gallery list of the stack entry [entry]. */
+  fun listSearch(entry: ULong): EntryView<ListSearchInterface, ListSearchSnapshot>
 
-  /** The handle of the image search at entry [entry] of the stack. */
-  fun imageSearch(entry: ULong): ImageSearchSurface
+  /** The favorites of the stack entry [entry]. */
+  fun favorites(entry: ULong): EntryView<FavoritesScreenInterface, FavoritesSnapshot>
+
+  /** The history of the stack entry [entry]. */
+  fun history(entry: ULong): EntryView<HistoryScreenInterface, HistorySnapshot>
+
+  /** The downloads screen of the stack entry [entry]. */
+  fun downloads(entry: ULong): EntryView<DownloadsScreenInterface, DownloadsSnapshot>
+
+  /** The image search of the stack entry [entry]. */
+  fun imageSearch(entry: ULong): EntryView<ImageSearchScreenInterface, ImageSearchSnapshot>
+
+  /** The settings page [kind] of the stack entry [entry]. */
+  fun settingsPage(
+    entry: ULong,
+    kind: SettingsKind,
+  ): EntryView<SettingsPageInterface, SettingsSnapshot>
+
+  /** The filter page of the stack entry [entry]. */
+  fun filterPage(entry: ULong): EntryView<FilterPageInterface, FilterSnapshot>
+
+  /** The licenses page of the stack entry [entry]. */
+  fun licensesPage(entry: ULong): EntryView<LicensesPageInterface, LicensesSnapshot>
 
   /** The reader (a gallery or an archive) of the stack entry [entry]. */
-  fun reader(entry: ULong): ReaderSession
+  fun reader(entry: ULong): EntryView<ReaderInterface, ReaderView>
 
-  /** The handle of the downloads screen at entry [entry] of the stack. */
-  fun downloads(entry: ULong): DownloadsSurface
+  /** The action sheet of the stack entry [entry]. */
+  fun entryActions(entry: ULong): EntryActionsInterface
+
+  /** The search bar of the stack entry [entry]. */
+  fun entrySearch(entry: ULong): EntrySearchInterface
+
+  /** The account button of the stack entry [entry]. */
+  fun entryAccount(entry: ULong): EntryAccountInterface
 }

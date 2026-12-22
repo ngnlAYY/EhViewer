@@ -119,7 +119,7 @@ async fn an_action_that_was_not_offered_is_ignored_and_dismissing_closes_the_men
 #[tokio::test(start_paused = true)]
 async fn reading_records_the_visit_and_opens_the_reader() {
     let host = Host::new();
-    host.details.cache(detail_page(1, Vec::new(), 0));
+    host.details.cache(Arc::new(detail_page(1, Vec::new(), 0)));
     let mut actions = actions(&host);
     actions.open(gallery(1));
     actions.pick(Choice::Read);

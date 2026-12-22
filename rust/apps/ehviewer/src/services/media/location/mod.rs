@@ -2,10 +2,11 @@
 
 use ehviewer_domain::settings::catalog;
 use ehviewer_download::{HostLocation, Location};
+use ehviewer_locks::Locked;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, Mutex};
 
 use ehviewer_preferences::preferences::{Preferences, Value};
 use url::Url;
@@ -150,7 +151,7 @@ pub trait Locations: Send + Sync {
 /// The download location the running download manager reads; it can be
 /// replaced while downloads run, and the next access reaches the new one.
 pub struct Moving {
-    current: RwLock<Arc<dyn Location>>,
+    current: Mutex<Arc<dyn Location>>,
 }
 
 impl Moving {
@@ -158,17 +159,17 @@ impl Moving {
     #[must_use]
     pub fn new(first: Arc<dyn Location>) -> Self {
         Self {
-            current: RwLock::new(first),
+            current: Mutex::new(first),
         }
     }
 
     /// Makes `next` the location from now on.
     pub fn move_to(&self, next: Arc<dyn Location>) {
-        *self.current.write().unwrap_or_else(PoisonError::into_inner) = next;
+        *self.current.locked() = next;
     }
 
     fn now(&self) -> Arc<dyn Location> {
-        Arc::clone(&self.current.read().unwrap_or_else(PoisonError::into_inner))
+        Arc::clone(&self.current.locked())
     }
 }
 

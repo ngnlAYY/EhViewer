@@ -189,7 +189,6 @@
     <string name="format_italic"><i>斜體</i></string>
     <string name="format_underline"><u>底線</u></string>
     <string name="format_strikethrough"><strike>刪除線</strike></string>
-    <string name="format_url">連結</string>
     <string name="format_plain">純文字</string>
     <!-- Gallery Previews -->
     <string name="go_to">跳到</string>

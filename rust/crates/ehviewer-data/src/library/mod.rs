@@ -6,10 +6,11 @@
 mod history;
 
 use std::collections::HashMap;
-use std::sync::PoisonError;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_locks::Locked;
 use ehviewer_storage::library::{self, Gallery, Progress};
+use tokio::sync::broadcast;
 
 use crate::data::Data;
 use crate::error::Error;
@@ -18,30 +19,6 @@ mod local;
 
 pub use history::HistoryPage;
 pub use local::LocalFavoritesPage;
-
-/// The favorite slot of a gallery that is not a favorite.
-pub(crate) const NOT_FAVORITED: i32 = -2;
-/// The favorite slot of a local favorite.
-pub(crate) const LOCAL_FAVORITED: i32 = -1;
-
-/// The stored form of a listed gallery.
-pub(crate) fn stored(gallery: &GalleryItemSummary) -> Gallery {
-    Gallery {
-        gid: gallery.gallery_id,
-        token: gallery.token.clone(),
-        title: Some(gallery.title.clone()),
-        title_jpn: gallery.title_japanese.clone(),
-        thumb_key: Some(gallery.thumbnail_key.clone()),
-        category: gallery.category,
-        posted: Some(gallery.posted.clone()),
-        uploader: gallery.uploader.clone(),
-        rating: gallery.rating,
-        simple_tags: Some(gallery.tags.clone()),
-        pages: gallery.page_count,
-        simple_language: gallery.language.clone(),
-        favorite_slot: gallery.favorite_slot,
-    }
-}
 
 impl Data {
     /// Records a visit to `gallery` in the history at the current time: the
@@ -53,25 +30,26 @@ impl Data {
     pub fn record_history(&self, gallery: &GalleryItemSummary) -> Result<(), Error> {
         library::put_history(
             &mut self.database(),
-            &stored(gallery),
+            &Gallery::from(gallery),
             self.clock.now_millis(),
         )?;
-        self.listed
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .put(gallery.gallery_id, gallery.clone());
+        self.note_listed(gallery);
         Ok(())
     }
 
-    /// The summary of the gallery as it was last recorded in the history, for
-    /// a gallery visited since the application started.
+    /// Keeps the summary of `gallery` for [`listed`](Self::listed), ahead of a
+    /// visit that is recorded later.
+    pub fn note_listed(&self, gallery: &GalleryItemSummary) {
+        self.listed
+            .locked()
+            .put(gallery.gallery_id, gallery.clone());
+    }
+
+    /// The summary of the gallery as it was last noted or recorded in the
+    /// history, for a gallery visited since the application started.
     #[must_use]
     pub fn listed(&self, gallery_id: i64) -> Option<GalleryItemSummary> {
-        self.listed
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&gallery_id)
-            .cloned()
+        self.listed.locked().get(&gallery_id).cloned()
     }
 
     /// The page the reader stopped at in the gallery; `0` when it was not
@@ -103,7 +81,16 @@ impl Data {
                 page,
             },
         )?;
+        // No receiver means no screen waits for the position.
+        let _ = self.reads.send((gallery_id, page));
         Ok(())
+    }
+
+    /// Subscribes to the reading positions stored from now on, as
+    /// `(gallery, page)`.
+    #[must_use]
+    pub fn read_events(&self) -> broadcast::Receiver<(i64, i32)> {
+        self.reads.subscribe()
     }
 
     /// Whether the gallery is a local favorite.
@@ -120,7 +107,7 @@ impl Data {
     /// # Errors
     /// The first error of the database writes; earlier galleries stay added.
     pub fn add_local_favorites(&self, galleries: &[GalleryItemSummary]) -> Result<(), Error> {
-        let rows: Vec<Gallery> = galleries.iter().map(stored).collect();
+        let rows: Vec<Gallery> = galleries.iter().map(Gallery::from).collect();
         library::put_local_favorites(&mut self.database(), &rows, || self.clock.now_millis())?;
         Ok(())
     }

@@ -1,13 +1,15 @@
 //! Limit/offset paging of the lazy gallery lists over
 //! synthetic current copies.
 
-use super::support::{copy_with as eh_copy_with, forged_eh_ro as forged, open_ro as open};
+use super::support::{
+    copy_with as eh_copy_with, forged_eh as forged, open_eh as open, search_store,
+};
 use ehviewer_database::schema::Database;
 use ehviewer_storage::{
-    inspection::ReadOnlyCopy,
     library::Gallery,
     paging::{self, Error, GalleryList, InitialPage, Load, Page},
     query,
+    writer::Writer,
 };
 use rusqlite::Connection;
 use std::path::PathBuf;
@@ -28,7 +30,7 @@ const LIBRARY: &str =
     INSERT INTO HISTORY (GID,TIME) VALUES (1,10),(2,50),(3,30),(4,40),(5,20),(99,60);
     INSERT INTO LOCAL_FAVORITES (GID,TIME) VALUES (1,5),(4,9),(3,1),(98,7);";
 
-fn library() -> ReadOnlyCopy {
+fn library() -> Writer {
     open(&copy_with(25, LIBRARY))
 }
 
@@ -49,11 +51,11 @@ fn shape(page: &Page<Gallery>) -> Shape {
     )
 }
 
-fn later(copy: &ReadOnlyCopy, title: Option<&str>, load: Load, item_count: i32) -> Shape {
+fn later(copy: &Writer, title: Option<&str>, load: Load, item_count: i32) -> Shape {
     shape(&paging::non_initial_load(copy, GalleryList::History, title, load, item_count).unwrap())
 }
 
-fn titled(copy: &ReadOnlyCopy, list: GalleryList, title: &str) -> Vec<i64> {
+fn titled(copy: &Writer, list: GalleryList, title: &str) -> Vec<i64> {
     let load = Load::Refresh {
         key: None,
         load_size: 30,
@@ -85,14 +87,6 @@ fn history_pages_by_limit_and_offset() {
         later(&copy, None, append(4), 5),
         (vec![1], Some(4), None, 4, 0)
     );
-    let prepend = Load::Prepend {
-        key: 2,
-        load_size: 2,
-    };
-    assert_eq!(
-        later(&copy, None, prepend, 5),
-        (vec![2, 4], None, Some(2), 0, 3)
-    );
     // A refresh key past the last full page is pulled back to it.
     assert_eq!(
         later(&copy, None, refresh(Some(4)), 5),
@@ -107,8 +101,6 @@ fn history_pages_by_limit_and_offset() {
         paging::non_initial_load(&copy, GalleryList::History, None, append(-1), 5),
         Err(Error::NegativeItemsBefore)
     );
-    assert_eq!(paging::refresh_key(Some(3), 2), Some(2));
-    assert_eq!(paging::refresh_key(None, 2), None);
 }
 
 #[test]
@@ -167,7 +159,7 @@ fn reads_fail_closed() {
         key: None,
         load_size: 2,
     };
-    let previous = open(&copy_with(24, ""));
+    let previous = search_store();
     let unsupported = Error::Read(query::Error::UnsupportedSchema);
     assert_eq!(
         paging::initial_load(&previous, GalleryList::History, None, load),

@@ -1,15 +1,4 @@
-//! Lowercase hexadecimal text.
-
-use std::fmt::Write as _;
-
-/// The lowercase hexadecimal digits of `bytes`.
-pub(crate) fn encode(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        write!(text, "{byte:02x}").expect("writing to a String cannot fail");
-    }
-    text
-}
+//! Reading hexadecimal text.
 
 /// The bytes of hexadecimal `text`, in either case; `None` when it is not
 /// pairs of hexadecimal digits.

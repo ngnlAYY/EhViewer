@@ -1,20 +1,20 @@
 use std::sync::Arc;
 
 use ehviewer_domain::catalog_state::Navigation;
+use ehviewer_domain::destination::Destination;
 use ehviewer_screen_rules::favorites::Category;
-use ehviewer_screen_rules::shell::destination::Destination;
 use ehviewer_thumbnail::request::Request;
 
 use super::{
     Dialog, FabAction, FavoritesModel, FavoritesSaved, Name, Notice, Search, SheetRow, Title,
 };
-use crate::env::{CloudQuery, Details, Failure, LoadError};
+use crate::env::{CloudQuery, Details, Failure, FavoriteChange, LoadError};
 use crate::gallery_detail::open_reader;
 use crate::gallery_list::{Body, Footer};
 use crate::navigator::{Command, Context, EntryId, Model, Saved};
-use crate::search_bar::{SearchBar, Suggestion, SuggestionKind};
+use crate::search_bar::{SearchBar, Searching as _, Suggestion, SuggestionKind};
 use crate::testing::{FavoriteCall as Call, Host, Wrote, cloud_page, gallery, settle};
-use crate::view::Changes;
+use crate::view::{Changes, Since};
 
 pub(super) fn context(host: &Arc<Host>) -> Context {
     Context {
@@ -63,12 +63,9 @@ pub(super) fn ids(model: &FavoritesModel) -> Vec<i64> {
 }
 
 pub(super) fn checked(model: &FavoritesModel) -> Vec<i64> {
-    model
-        .view()
-        .entries
-        .iter()
-        .filter(|entry| entry.checked)
-        .map(|entry| entry.row.gallery.gallery_id)
+    ids(model)
+        .into_iter()
+        .filter(|&gid| model.is_selected(gid))
         .collect()
 }
 
@@ -301,7 +298,7 @@ async fn a_gallery_an_earlier_page_listed_is_dropped() {
 #[tokio::test(start_paused = true)]
 async fn the_category_sheet_lists_the_places_with_their_counts() {
     let host = host();
-    let model = local(&host).await;
+    let mut model = local(&host).await;
     let sheet = model.view().sheet;
     assert_eq!(sheet.len(), 12);
     assert_eq!(
@@ -329,12 +326,16 @@ async fn the_category_sheet_lists_the_places_with_their_counts() {
     *host.favorites.signed_in.lock().unwrap() = false;
     host.favorites.names.lock().unwrap().clear();
     host.favorites.counts.lock().unwrap().clear();
+    assert_eq!(model.view().sheet.len(), 12);
+    model.sheet_opened();
     assert_eq!(model.view().sheet.len(), 1);
     *host.favorites.signed_in.lock().unwrap() = true;
+    model.sheet_opened();
     let sheet = model.view().sheet;
     assert_eq!(sheet[2].name, Name::Category(String::new()));
     assert_eq!(sheet[2].count, 0);
     *host.favorites.cloud_count.lock().unwrap() = -4;
+    model.sheet_opened();
     assert_eq!(model.view().sheet[1].count, 0);
 }
 
@@ -343,10 +344,10 @@ async fn picking_a_category_loads_it_remembers_it_and_closes_the_sheet() {
     let host = host();
     let mut model = local(&host).await;
     model.set_fab_hidden(true);
-    let drawn = model.changes.revision();
+    let drawn = model.base.changes().revision();
     model.set_fab_hidden(true);
-    assert_eq!(model.changes.revision(), drawn);
-    model.set_search_text("old");
+    assert_eq!(model.base.changes().revision(), drawn);
+    model.search_text_changed("old");
     assert!(model.view().fab.hidden);
     assert_eq!(model.view().search.text, "old");
     let first = host.favorites.cloud.expect();
@@ -468,14 +469,14 @@ async fn the_search_bar_hides_the_buttons_and_clears_the_selection() {
     let mut model = local(&host).await;
     model.long_press(2);
     assert_eq!(checked(&model), [2]);
-    model.search_bar_toggled(true);
+    model.set_search_expanded(true);
     let view = model.view();
     assert!(view.search.bar.expanded && !view.drawer_swipe);
     assert!(!view.selecting);
     model.set_fab_hidden(false);
-    model.search_bar_toggled(true);
+    model.set_search_expanded(true);
     assert!(model.view().fab.hidden);
-    model.search_bar_toggled(false);
+    model.set_search_expanded(false);
     let view = model.view();
     assert!(!view.fab.hidden && view.drawer_swipe);
 }
@@ -485,7 +486,7 @@ async fn the_search_bar_suggests_the_recorded_searches_and_records_a_search() {
     let host = host();
     *host.searches.history.lock().unwrap() = vec!["gallery".to_owned()];
     let mut model = local(&host).await;
-    model.search_bar_toggled(true);
+    model.set_search_expanded(true);
     pumped(&mut model).await;
     assert_eq!(
         model.view().search.bar.suggestions,
@@ -524,9 +525,9 @@ async fn the_shuffle_button_opens_a_random_local_favorite() {
 async fn the_prefetch_names_the_covers_around_a_row() {
     let host = host();
     let model = local(&host).await;
-    let requests = model.prefetch(0, false);
-    assert!(requests.contains(&Request::gallery("key1", false, None)));
-    assert!(model.prefetch(10, true).len() >= requests.len());
+    let places = model.prefetch(0, false);
+    assert!(places.contains(&0));
+    assert!(model.prefetch(10, true).len() >= places.len());
 }
 
 #[tokio::test(start_paused = true)]
@@ -534,7 +535,7 @@ async fn the_category_and_query_survive_a_restart() {
     let host = host();
     let mut model = cloud(&host, 5).await;
     let search = host.favorites.cloud.expect();
-    model.set_search_text("tag");
+    model.search_text_changed("tag");
     model.search_applied("tag");
     search.send(Ok(cloud_page(1..2, None, Some("c9")))).unwrap();
     pumped(&mut model).await;
@@ -615,32 +616,28 @@ async fn accessors_search_bar_and_pull_retry_cover_remaining_favorites_paths() {
     *host.details.read.lock().unwrap() = 2;
     let mut model = cloud(&host, 3).await;
 
-    assert_eq!(model.meta_view().entries, [] as [_; 0]);
-    let _ = model.account();
-    let _ = model.account_mut();
-    let _ = model.actions_mut();
+    assert!(model.account().is_some() && model.actions().is_some());
+    assert!(model.search().is_some());
     assert!(!model.display().grid);
     assert!(!model.downloaded(1));
-    assert!(!model.downloaded_cached(1));
     assert_eq!(model.read_progress(1), Some(3));
-    assert_eq!(model.read_progress_cached(1), Some(3));
     assert!(!model.is_selected(1));
     model.long_press(1);
     assert!(model.is_selected(1));
     model.tap(1);
     assert!(!model.is_selected(1));
 
-    // Search bar expand, text change, tap, delete confirm/cancel, search_view.
-    model.search_bar_toggled(true);
+    // Search bar expand, text change, tap, delete confirm/cancel.
+    model.set_search_expanded(true);
     pumped(&mut model).await;
-    assert!(model.search_view().expanded);
-    model.set_search_text("a");
+    assert!(model.view().search.bar.expanded);
+    model.search_text_changed("a");
     pumped(&mut model).await;
     model.suggestion_tapped(0);
     pumped(&mut model).await;
 
-    model.search_bar_toggled(true);
-    model.set_search_text("");
+    model.set_search_expanded(true);
+    model.search_text_changed("");
     pumped(&mut model).await;
     model.suggestion_delete_tapped(1);
     assert!(matches!(
@@ -652,7 +649,7 @@ async fn accessors_search_bar_and_pull_retry_cover_remaining_favorites_paths() {
     model.suggestion_delete_tapped(1);
     model.answer_search_delete(true);
     pumped(&mut model).await;
-    model.search_bar_toggled(false);
+    model.set_search_expanded(false);
 
     // Pull refresh with failed page triggers RetryFailed and then HideRefreshing.
     let fail = host.favorites.cloud.expect();
@@ -668,7 +665,7 @@ async fn accessors_search_bar_and_pull_retry_cover_remaining_favorites_paths() {
     // Cover handles_back / back for search bar, expanded FAB, and default false, plus read_pages on_resume.
     assert!(!model.handles_back());
     assert!(!model.back());
-    model.search_bar_toggled(true);
+    model.set_search_expanded(true);
     assert!(model.handles_back());
     assert!(model.back());
     model.toggle_menu(true);
@@ -678,4 +675,34 @@ async fn accessors_search_bar_and_pull_retry_cover_remaining_favorites_paths() {
     *host.details.read.lock().unwrap() = 5;
     model.on_resume();
     assert_eq!(model.read_progress(1), Some(6));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_selection_marks_only_the_rows_it_flips() {
+    let host = host();
+    let mut model = local(&host).await;
+    let held = model.row_changes().revision();
+    model.long_press(2);
+    assert_eq!(model.row_changes().since(held), Since::Rows(vec![1]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_favorite_change_elsewhere_reloads_the_loaded_local_list() {
+    let host = host();
+    let mut model = local(&host).await;
+    model.item_shown(19);
+    pumped(&mut model).await;
+    host.favorites.fill_local(2..46);
+    host.details.publish(&FavoriteChange {
+        gallery_id: 1,
+        slot: -2,
+        name: None,
+        note: None,
+    });
+    pumped(&mut model).await;
+    assert_eq!(model.view().body, Body::Rows);
+    pumped(&mut model).await;
+    assert_eq!(ids(&model), (2..42).collect::<Vec<_>>());
+    assert_eq!(host.favorites.limits.lock().unwrap().last(), Some(&40));
+    assert_eq!(model.view().position.scroll_resets, 0);
 }

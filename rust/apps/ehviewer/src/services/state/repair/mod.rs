@@ -1,5 +1,6 @@
 //! The repairs of the stored settings, which run before any setting is read.
 
+use ehviewer_data::settings::TypedRead;
 use ehviewer_domain::reader_options::Orientation;
 use ehviewer_domain::settings::catalog;
 use ehviewer_domain::settings::{RepairFacts, plan_repair};
@@ -7,22 +8,15 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 
 use crate::services::Error;
-use crate::services::stored::{integer, optional_text};
 
 const SHOW_TAG_TRANSLATIONS: &str = catalog::SHOW_TAG_TRANSLATIONS.key;
-const DOWNLOAD_FILTER_MODE: &str = catalog::DOWNLOAD_FILTER_MODE.key;
 const RECENT_DOWNLOAD_LABEL: &str = catalog::RECENT_DOWNLOAD_LABEL.key;
 const ORIENTATION_MODE: &str = catalog::ORIENTATION_MODE.key;
-
-/// The orientation mode a setting that was never stored reads as.
-const DEFAULT_ORIENTATION_MODE: i32 = Orientation::Default.preference();
-/// The download filter mode a setting that was never stored reads as.
-const DEFAULT_FILTER_MODE: i32 = 1;
 
 /// The country whose locale turns tag translations on until the user chooses.
 const TRANSLATION_COUNTRY: &str = "CN";
 
-/// The switches the application no longer has; each is removed when stored.
+/// Keys of switches that nothing reads; each is removed when stored.
 const RETIRED: [&str; 33] = [
     "use_rust_core",
     "use_rust_core_auth",
@@ -69,16 +63,19 @@ const RETIRED: [&str; 33] = [
 /// [`Error::Setting`] when a setting the repairs read holds a value of
 /// another type.
 pub fn initialize(settings: &SharedPreferences, country: &str) -> Result<(), Error> {
-    let preferences = settings.read()?;
-    let plan = plan_repair(&RepairFacts {
-        chinese_locale: country == TRANSLATION_COUNTRY,
-        show_tag_translations_absent: preferences.get(SHOW_TAG_TRANSLATIONS).is_none(),
-        download_filter_mode: integer(&preferences, DOWNLOAD_FILTER_MODE, DEFAULT_FILTER_MODE)?,
-        recent_download_label: optional_text(&preferences, RECENT_DOWNLOAD_LABEL)?,
-        orientation_mode: integer(&preferences, ORIENTATION_MODE, DEFAULT_ORIENTATION_MODE)?,
-        valid_orientation_modes: Orientation::ALL.map(Orientation::preference).to_vec(),
-    });
-    settings.change(|preferences| {
+    let plan = settings.with(|preferences| -> Result<_, Error> {
+        Ok(plan_repair(&RepairFacts {
+            chinese_locale: country == TRANSLATION_COUNTRY,
+            show_tag_translations_absent: preferences.get(SHOW_TAG_TRANSLATIONS).is_none(),
+            download_filter_mode: preferences.try_number(catalog::DOWNLOAD_FILTER_MODE)?,
+            recent_download_label: preferences
+                .stored_text(catalog::RECENT_DOWNLOAD_LABEL)?
+                .map(str::to_owned),
+            orientation_mode: preferences.try_number(catalog::ORIENTATION_MODE)?,
+            valid_orientation_modes: Orientation::ALL.map(Orientation::preference).to_vec(),
+        }))
+    })??;
+    settings.commit(|preferences| {
         for key in RETIRED {
             preferences.remove(key);
         }

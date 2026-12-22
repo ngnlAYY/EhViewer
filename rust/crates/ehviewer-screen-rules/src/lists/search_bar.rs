@@ -15,6 +15,7 @@
 //! the dialog stay with the caller. The [`State`] it owns lives as long as
 //! the bar does.
 
+use ehviewer_domain::text_spans::is_text_whitespace;
 use std::fmt;
 
 use ehviewer_domain::search::{normalize_query, wrap_tag_keyword};
@@ -363,12 +364,6 @@ fn picked_tag(text: &str, tag: &str, local: bool) -> String {
             text[..=index].trim_end_matches(is_text_whitespace)
         ),
     }
-}
-
-/// The whitespace the search field's text is trimmed with: Unicode's
-/// `White_Space` without U+0085, and with U+001C to U+001F.
-fn is_text_whitespace(character: char) -> bool {
-    matches!(character, '\u{1c}'..='\u{1f}') || (character.is_whitespace() && character != '\u{85}')
 }
 
 #[cfg(test)]

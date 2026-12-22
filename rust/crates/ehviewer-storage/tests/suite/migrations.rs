@@ -3,16 +3,11 @@
 use super::support::{copy_with, database_path, platform, query};
 use ehviewer_database::schema::{Database, schema, schemas};
 use ehviewer_storage::{
-    inspection,
     validation::Mismatch,
     writer::{self, JournalMode, OpenError},
 };
 use rusqlite::Connection;
 use std::{fs, path::Path};
-
-fn scratch() -> std::path::PathBuf {
-    database_path("migrations")
-}
 
 /// A copy of `database` at `version` (its DDL and identity), then `rows`.
 fn copy(database: Database, version: u32, rows: &str) -> std::path::PathBuf {
@@ -27,6 +22,15 @@ fn version(path: &Path) -> i64 {
     query::<i64>(path, "PRAGMA user_version")[0][0]
 }
 
+fn identity(path: &Path) -> String {
+    query::<String>(
+        path,
+        "SELECT identity_hash FROM room_master_table WHERE id = 42",
+    )
+    .remove(0)
+    .remove(0)
+}
+
 #[test]
 fn every_supported_version_migrates_to_the_current_schema() {
     for database in [Database::Eh, Database::Search] {
@@ -35,10 +39,7 @@ fn every_supported_version_migrates_to_the_current_schema() {
             let path = copy(database, supported.version, "");
             open(&path, database).unwrap();
             assert_eq!(version(&path), i64::from(current.version));
-            assert!(std::ptr::eq(
-                inspection::inspect(&path, database).unwrap(),
-                current
-            ));
+            assert_eq!(identity(&path), current.identity_hash);
         }
     }
 }
@@ -124,10 +125,10 @@ fn foreign_key_violations_roll_the_whole_migration_back() {
         "migration left foreign key violations in DOWNLOADS"
     );
     assert_eq!(version(&orphan), 13);
-    assert!(std::ptr::eq(
-        inspection::inspect(&orphan, Database::Eh).unwrap(),
-        schema(Database::Eh, 13).unwrap()
-    ));
+    assert_eq!(
+        identity(&orphan),
+        schema(Database::Eh, 13).unwrap().identity_hash
+    );
     // Schema17to18 drops galleries without a token; a download of one then
     // fails 18 -> 19's check, while an unreferenced one just disappears.
     let galleries = "INSERT INTO GALLERIES (GID, TOKEN, CATEGORY, RATING, FAVORITE_SLOT)
@@ -169,20 +170,17 @@ fn failing_statements_roll_back() {
 #[test]
 fn version_zero_is_created_and_conflicting_tables_are_refused() {
     let current = schemas(Database::Eh).last().unwrap();
-    let empty = scratch();
+    let empty = database_path();
     fs::File::create(&empty).unwrap();
     open(&empty, Database::Eh).unwrap();
-    assert!(std::ptr::eq(
-        inspection::inspect(&empty, Database::Eh).unwrap(),
-        current
-    ));
+    assert_eq!(identity(&empty), current.identity_hash);
     let triggers: i64 = query(
         &empty,
         "SELECT count(*) FROM sqlite_master WHERE type = 'trigger'",
     )[0][0];
     assert_eq!(triggers, 4);
 
-    let conflicting = scratch();
+    let conflicting = database_path();
     Connection::open(&conflicting)
         .unwrap()
         .execute_batch("CREATE TABLE FILTER (x)")

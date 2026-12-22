@@ -114,7 +114,15 @@ class GalleryListScreenTest {
   private fun show(surface: FakeSurface, theme: uniffi.ehviewer.ThemeSnapshot = light) {
     composeRule.show(theme) {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
-        GalleryListScreen(surface, search, labels, onMenu = { menus++ })
+        GalleryListScreen(
+          surface.view,
+          search.view,
+          search.bar,
+          search.account,
+          surface.actions,
+          labels,
+          onMenu = { menus++ },
+        )
       }
     }
   }
@@ -202,7 +210,15 @@ class GalleryListScreenTest {
     val surface = FakeSurface(fakeList(count = 60, grid = true))
     composeRule.show(light) {
       CompositionLocalProvider(LocalThumbnailLoader provides loader) {
-        GalleryListScreen(surface, search, labels, onMenu = {})
+        GalleryListScreen(
+          surface.view,
+          search.view,
+          search.bar,
+          search.account,
+          surface.actions,
+          labels,
+          onMenu = {},
+        )
       }
     }
     composeRule.waitForIdle()

@@ -1,7 +1,8 @@
 use std::io::{self, Cursor, Read, Seek, Write};
 use std::sync::Arc;
 
-use ehviewer_domain::comic_info::{ComicInfoTag, ComicInfoTagGroup, ComicInfoTagPower, decode_xml};
+use ehviewer_domain::comic_info::decode_xml;
+use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config as HttpConfig, MemoryJar};
 use ehviewer_net::gallery::GallerySite;
@@ -35,6 +36,10 @@ impl Rig {
             .unwrap(),
             temp,
         }
+    }
+
+    fn shared(&self) -> Arc<dyn Directory> {
+        self.directory.clone()
     }
 
     fn context(&self) -> Context<'_> {
@@ -73,11 +78,12 @@ impl Rig {
 fn gallery(pages: i32) -> Gallery {
     let mut gallery = Gallery {
         summary: summary(42, "Title"),
-        tag_groups: Some(vec![ComicInfoTagGroup {
+        tag_groups: Some(vec![GalleryTagGroup {
             namespace: "artist".to_owned(),
-            tags: vec![ComicInfoTag {
+            tags: vec![GalleryTag {
                 text: "someone".to_owned(),
-                power: ComicInfoTagPower::Solid,
+                power: GalleryTagPower::Solid,
+                vote: GalleryTagVote::None,
             }],
         }]),
     };
@@ -439,14 +445,9 @@ async fn an_export_copies_the_archive_or_archives_the_pages_on_the_way() {
     rig.pages(2);
     let mut gallery = gallery(2);
     let mut out = Vec::new();
-    export_as_cbz(
-        rig.context(),
-        rig.directory.as_ref(),
-        &mut gallery,
-        &mut out,
-    )
-    .await
-    .unwrap();
+    export_as_cbz(rig.context(), &rig.shared(), &mut gallery, &mut out)
+        .await
+        .unwrap();
     let names: Vec<String> = ZipArchive::new(Cursor::new(out))
         .unwrap()
         .file_names()
@@ -456,14 +457,9 @@ async fn an_export_copies_the_archive_or_archives_the_pages_on_the_way() {
 
     rig.directory.write_file("42.cbz", b"the archive").unwrap();
     let mut copy = Vec::new();
-    export_as_cbz(
-        rig.context(),
-        rig.directory.as_ref(),
-        &mut gallery,
-        &mut copy,
-    )
-    .await
-    .unwrap();
+    export_as_cbz(rig.context(), &rig.shared(), &mut gallery, &mut copy)
+        .await
+        .unwrap();
     assert_eq!(copy, b"the archive");
 }
 
@@ -479,14 +475,9 @@ async fn an_export_takes_its_page_count_from_comic_info_when_the_gallery_has_non
         .unwrap();
     let mut gallery = gallery(0);
     let mut out = Vec::new();
-    export_as_cbz(
-        rig.context(),
-        rig.directory.as_ref(),
-        &mut gallery,
-        &mut out,
-    )
-    .await
-    .unwrap();
+    export_as_cbz(rig.context(), &rig.shared(), &mut gallery, &mut out)
+        .await
+        .unwrap();
     assert_eq!(gallery.summary.page_count, 2);
     assert_eq!(ZipArchive::new(Cursor::new(out)).unwrap().len(), 3);
 
@@ -496,14 +487,9 @@ async fn an_export_takes_its_page_count_from_comic_info_when_the_gallery_has_non
         tag_groups: None,
     };
     empty.summary.page_count = 0;
-    let error = export_as_cbz(
-        rig.context(),
-        rig.directory.as_ref(),
-        &mut empty,
-        &mut Vec::new(),
-    )
-    .await
-    .unwrap_err();
+    let error = export_as_cbz(rig.context(), &rig.shared(), &mut empty, &mut Vec::new())
+        .await
+        .unwrap_err();
     assert!(matches!(error, Error::Pages(_)), "{error}");
 }
 

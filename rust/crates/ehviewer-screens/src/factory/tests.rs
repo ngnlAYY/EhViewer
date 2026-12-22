@@ -1,7 +1,7 @@
+use ehviewer_domain::destination::Screen;
 use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::request::{Request, Uri};
 use ehviewer_screen_rules::shell::back::BackTarget;
-use ehviewer_screen_rules::shell::destination::Screen;
 use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screen_rules::shell::{Action, Config, Platform};
 
@@ -13,6 +13,7 @@ use crate::gallery_list::GalleryListModel;
 use crate::history::HistoryModel;
 use crate::image_search::ImageSearchModel;
 use crate::navigator::{Navigator, Target};
+use crate::search_bar::Searching as _;
 use crate::settings::{FilterModel, LicensesModel, SitePageModel};
 use crate::sign_in::{REGISTRATION_URL, SignInModel};
 use crate::testing::{Call, Host, gallery, page, settle};
@@ -145,7 +146,7 @@ async fn the_gallery_list_destinations_have_the_list_model() {
     host.lists.pages.expect();
     navigator.navigate(
         Target::GalleryList(
-            ehviewer_net::gallery::list_url_text::parse("https://e-hentai.org/tag/female%3Acat")
+            ehviewer_net::gallery::list_url_parser::parse("https://e-hentai.org/tag/female%3Acat")
                 .unwrap()
                 .unwrap(),
         ),
@@ -279,7 +280,7 @@ async fn a_linked_page_and_the_comments_have_their_models() {
         .cache
         .lock()
         .unwrap()
-        .insert(5, detail_page(5, previews(0, 2), 2));
+        .insert(5, std::sync::Arc::new(detail_page(5, previews(0, 2), 2)));
     let mut navigator = start(&host, false);
     navigator.navigate(
         Target::GalleryDetail {
@@ -318,7 +319,7 @@ async fn reading_a_gallery_opens_the_reader_and_leaving_it_stores_the_progress()
         .cache
         .lock()
         .unwrap()
-        .insert(5, detail_page(5, previews(0, 2), 2));
+        .insert(5, std::sync::Arc::new(detail_page(5, previews(0, 2), 2)));
     let (pages, probe) = loader(4, Some(5), 0);
     let answer = host.readers.galleries.expect();
     let mut navigator = start(&host, false);

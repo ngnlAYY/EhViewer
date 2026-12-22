@@ -29,8 +29,8 @@ use tokio::task::JoinHandle;
 
 use crate::error::Error;
 use crate::library::Library;
-use crate::locks::Locked;
 use crate::sort_mode;
+use ehviewer_locks::Locked;
 
 /// How often the speed is measured and reported.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -133,22 +133,6 @@ impl Manager {
     pub fn is_idle(&self) -> bool {
         let queue = self.queue.locked();
         queue.current.is_none() && !queue.starting && queue.waiting.is_empty()
-    }
-
-    /// The galleries waiting to start, in start order.
-    #[must_use]
-    pub fn waiting(&self) -> Vec<i64> {
-        self.queue.locked().waiting.iter().copied().collect()
-    }
-
-    /// The gallery that is downloading.
-    #[must_use]
-    pub fn current(&self) -> Option<i64> {
-        self.queue
-            .locked()
-            .current
-            .as_ref()
-            .map(|current| current.gallery_id)
     }
 }
 

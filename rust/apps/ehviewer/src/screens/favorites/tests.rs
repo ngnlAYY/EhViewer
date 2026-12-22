@@ -4,7 +4,7 @@ use ehviewer_domain::catalog_state::Navigation;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::favorite_batch::{Action, Plan};
 use ehviewer_preferences::preferences::Value;
-use ehviewer_screens::env::{CloudQuery, Env};
+use ehviewer_screens::env::{CloudQuery, Env, LOCAL_PAGE_SIZE};
 use tokio::runtime::Runtime;
 
 use crate::services::testing::{Reply, Server, closed_origin, routes};
@@ -38,7 +38,8 @@ fn rig_over(origin: impl FnOnce(&Runtime) -> Server) -> Rig {
 
 fn rig() -> Rig {
     rig_over(|runtime| {
-        runtime.block_on(Server::start(|target| {
+        runtime.block_on(Server::start(|request| {
+            let target = request.target.as_str();
             if target.starts_with("/favorites.php") {
                 Reply::ok(FAVORITES.replace("ir irr", "ir"))
             } else {
@@ -68,7 +69,11 @@ fn the_remembered_category_starts_on_the_local_favorites_and_is_stored() {
     favorites.set_recent_category(4);
     assert_eq!(favorites.recent_category(), 4);
     assert_eq!(
-        rig.services.settings.read().unwrap().get("recent_fav_cat"),
+        rig.services
+            .settings
+            .with(Clone::clone)
+            .unwrap()
+            .get("recent_fav_cat"),
         Some(&Value::Integer(4))
     );
     rig.services
@@ -146,7 +151,10 @@ fn local_favorites_page_search_and_shuffle() {
     let listed = galleries();
     rig.services.data.add_local_favorites(&listed).unwrap();
     assert_eq!(favorites.local_count(), listed.len());
-    let page = rig.runtime.block_on(favorites.local(None, 0)).unwrap();
+    let page = rig
+        .runtime
+        .block_on(favorites.local(None, 0, LOCAL_PAGE_SIZE))
+        .unwrap();
     assert_eq!(page.galleries.len(), listed.len().min(20));
     assert!(favorites.random_local().is_some());
     let word = listed[0]
@@ -156,12 +164,12 @@ fn local_favorites_page_search_and_shuffle() {
         .unwrap();
     let found = rig
         .runtime
-        .block_on(favorites.local(Some(word.to_owned()), 0))
+        .block_on(favorites.local(Some(word.to_owned()), 0, LOCAL_PAGE_SIZE))
         .unwrap();
     assert_ne!(found.galleries, [] as [_; 0]);
     let broken = rig
         .runtime
-        .block_on(favorites.local(Some("\"".to_owned()), 0));
+        .block_on(favorites.local(Some("\"".to_owned()), 0, LOCAL_PAGE_SIZE));
     assert!(broken.is_err());
 }
 

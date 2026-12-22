@@ -26,7 +26,7 @@ fn opened(gid: i64, token: &str, locales: &[&str]) -> (Rig, std::sync::Arc<Progr
     };
     let rig = Rig::restored(false, locales, Some(stack));
     let snapshot = until(&rig.shell, &rig.notices, ready);
-    let screen = rig.shell.progress(snapshot.stack.last().unwrap().id);
+    let screen = ProgressScreen::open(&rig.shell, snapshot.stack.last().unwrap().id);
     (rig, screen)
 }
 

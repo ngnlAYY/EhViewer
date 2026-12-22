@@ -1,7 +1,7 @@
 //! The JVM and the application `Context`.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::{fmt, io};
 
 use jni::errors::Error as JniError;
@@ -10,6 +10,8 @@ use jni::refs::{Global, LoaderContext};
 use jni::strings::JNIStr;
 use jni::sys::jlong;
 use jni::{Env, JValue, JavaVM, NativeMethod, jni_sig, jni_str, native_method};
+
+use ehviewer_locks::Locked;
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 
@@ -103,10 +105,7 @@ impl fmt::Debug for Runtime {
 pub fn install(env: &mut Env<'_>, activity: &JObject<'_>) -> Result<&'static Runtime, Error> {
     let runtime = install_context(env, activity)?;
     let reference = Arc::new(env.new_global_ref(activity)?);
-    *runtime
-        .activity
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = Some(reference);
+    *runtime.activity.locked() = Some(reference);
     Ok(runtime)
 }
 
@@ -120,10 +119,7 @@ pub fn release(env: &mut Env<'_>, activity: &JObject<'_>) -> Result<(), Error> {
     let Some(runtime) = RUNTIME.get() else {
         return Ok(());
     };
-    let mut current = runtime
-        .activity
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let mut current = runtime.activity.locked();
     if let Some(held) = current.as_ref()
         && env.is_same_object(held.as_ref(), activity)?
     {
@@ -206,10 +202,7 @@ impl Runtime {
 
     /// The main activity, if there is one.
     fn activity(&self) -> Option<Arc<Global<JObject<'static>>>> {
-        self.activity
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.activity.locked().clone()
     }
 
     /// The intent the main activity holds: the one that started it, or the
@@ -249,12 +242,6 @@ impl Runtime {
         call(env, activity.as_ref()).map(Some)
     }
 
-    /// The class loader of the application's classes.
-    #[must_use]
-    pub const fn class_loader(&self) -> &Global<JClassLoader<'static>> {
-        &self.loader
-    }
-
     /// Loads the application class `name`: threads that Java did not create
     /// find only framework classes by name.
     ///
@@ -287,23 +274,10 @@ impl Runtime {
             jni_sig!((token: jlong) -> void),
             &[JValue::Long(token)],
         )?;
-        let looper = env
-            .call_static_method(
-                jni_str!("android/os/Looper"),
-                jni_str!("getMainLooper"),
-                jni_sig!(() -> android.os.Looper),
-                &[],
-            )?
-            .l()?;
-        let handler_class = env.find_class(jni_str!("android/os/Handler"))?;
-        let handler = env.new_object(
-            &handler_class,
-            jni_sig!((looper: android.os.Looper) -> void),
-            &[JValue::Object(&looper)],
-        )?;
+        let handler = main_handler(env)?;
         let posted = env
             .call_method(
-                &handler,
+                handler.as_ref(),
                 jni_str!("post"),
                 jni_sig!((job: java.lang.Runnable) -> boolean),
                 &[JValue::Object(&job)],
@@ -317,12 +291,35 @@ impl Runtime {
     }
 }
 
+/// The `Handler` of the main `Looper`, made once per process.
+fn main_handler(env: &mut Env<'_>) -> Result<&'static Global<JObject<'static>>, Error> {
+    static HANDLER: OnceLock<Global<JObject<'static>>> = OnceLock::new();
+    if let Some(handler) = HANDLER.get() {
+        return Ok(handler);
+    }
+    let looper = env
+        .call_static_method(
+            jni_str!("android/os/Looper"),
+            jni_str!("getMainLooper"),
+            jni_sig!(() -> android.os.Looper),
+            &[],
+        )?
+        .l()?;
+    let handler_class = env.find_class(jni_str!("android/os/Handler"))?;
+    let handler = env.new_object(
+        &handler_class,
+        jni_sig!((looper: android.os.Looper) -> void),
+        &[JValue::Object(&looper)],
+    )?;
+    let handler = env.new_global_ref(&handler)?;
+    Ok(HANDLER.get_or_init(|| handler))
+}
+
 /// The jobs queued for the main thread, by the token their Java `Runnable`
 /// carries.
 mod jobs {
     use super::{
-        BTreeMap, Env, Error, JClass, Mutex, NativeMethod, OnceLock, PoisonError, jlong,
-        native_method,
+        BTreeMap, Env, Error, JClass, Locked, Mutex, NativeMethod, OnceLock, jlong, native_method,
     };
 
     type Job = Box<dyn FnOnce() + Send>;
@@ -346,7 +343,7 @@ mod jobs {
 
     /// Keeps `job` and returns its token.
     pub(super) fn store(job: Job) -> jlong {
-        let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut queue = QUEUE.locked();
         let token = queue.next;
         queue.next += 1;
         queue.pending.insert(token, job);
@@ -355,23 +352,15 @@ mod jobs {
 
     /// Takes the job of `token` out of the queue.
     pub(super) fn take(token: jlong) -> Option<Job> {
-        QUEUE
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .pending
-            .remove(&token)
+        QUEUE.locked().pending.remove(&token)
     }
 
     /// Registers the native method of `MainThreadJob` once.
-    #[allow(unsafe_code, reason = "registers a native method with the JVM")]
     pub(super) fn register(env: &mut Env<'_>, class: &JClass<'_>) -> Result<(), Error> {
         if REGISTERED.get().is_some() {
             return Ok(());
         }
-        // SAFETY: RUN comes from native_method!, which checks the Rust
-        // function against the static `(J)V` signature of `run` declared in
-        // MainThreadJob.
-        unsafe { env.register_native_methods(class, &[RUN])? };
+        crate::framework::register_natives(env, class, &[RUN])?;
         let _ = REGISTERED.set(());
         Ok(())
     }

@@ -3,14 +3,15 @@
 
 use std::sync::Arc;
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_domain::library::QuickSearchSnapshot;
 use ehviewer_domain::list_order::{delete_positions, finish_drag};
 use ehviewer_domain::quick_search::{
     self, Created, NameError, Saved as SavedSearch, saved_progress,
 };
 use ehviewer_screen_rules::quick_searches::{self as steps, Action, Effect, NameCheck};
-use ehviewer_screen_rules::shell::destination::Destination;
 
+use super::pager::PagedScreen;
 use super::search::SearchMessage;
 use super::view::{Dialog, NameRejection, Notice, QuickRow, QuickSheet, Title};
 use super::{GalleryListModel, Message, query};
@@ -53,7 +54,7 @@ impl GalleryListModel {
                 })
                 .collect(),
             loaded: quick.loaded,
-            add_enabled: !self.pages.refresh_state().is_loading(),
+            add_enabled: !self.pager.pages.refresh_state().is_loading(),
         }
     }
 
@@ -195,7 +196,7 @@ impl GalleryListModel {
     /// The message was read.
     pub fn dismiss_notice(&mut self) {
         self.search.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     pub(super) fn quick_loaded(&mut self, rows: Vec<QuickSearch>) {
@@ -227,7 +228,7 @@ impl GalleryListModel {
                 }
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Runs one effect; a report of what it found is the next action.
@@ -235,7 +236,7 @@ impl GalleryListModel {
         match effect {
             Effect::LoadQuickSearches => {
                 let searches = Arc::clone(&self.search.searches);
-                self.scope.spawn(&self.search.quick_load, async move {
+                self.base.spawn(&self.search.quick_load, async move {
                     Message::Search(SearchMessage::QuickLoaded(searches.quick_searches().await))
                 });
             }
@@ -292,10 +293,7 @@ impl GalleryListModel {
             }
             Effect::OpenList => {
                 if let Some(query) = self.quick_query(facts.index) {
-                    self.commands.push(Command::Navigate {
-                        destination: Destination::GalleryList(query),
-                        single_top: false,
-                    });
+                    self.base.navigate(Destination::GalleryList(query));
                 }
             }
             Effect::ReplaceList => {
@@ -305,7 +303,7 @@ impl GalleryListModel {
             }
             Effect::RefreshList => self.refresh(),
             Effect::ShowFab => self.fab_hidden = false,
-            Effect::CloseSheet => self.commands.push(Command::CloseSideSheet),
+            Effect::CloseSheet => self.base.command(Command::CloseSideSheet),
             Effect::SaveOrder => {
                 let rows: Vec<QuickSearch> = facts
                     .moved
@@ -324,7 +322,7 @@ impl GalleryListModel {
     fn check_duplicate(&mut self, facts: &mut Facts) -> Option<Action> {
         let first = facts
             .first_visible
-            .and_then(|index| self.pages.rows().get(index))?
+            .and_then(|index| self.pager.pages.rows().get(index))?
             .gallery
             .gallery_id;
         let saved: Vec<SavedSearch> = self
@@ -355,7 +353,7 @@ impl GalleryListModel {
             self.snapshot(),
             self.search.quick.next,
         );
-        self.scope.spawn(&self.search.quick_add, async move {
+        self.base.spawn(&self.search.quick_add, async move {
             let added = searches
                 .add_quick_search(snapshot, input, save_progress, next)
                 .await;
@@ -392,7 +390,7 @@ impl GalleryListModel {
 
     /// A write of the stores that nothing waits for.
     fn write(&mut self, work: impl std::future::Future<Output = ()> + Send + 'static) {
-        self.scope.spawn(&self.search.writes, async move {
+        self.base.spawn(&self.search.writes, async move {
             work.await;
             Message::Search(SearchMessage::Written)
         });

@@ -1,4 +1,4 @@
-//! Which archive members are pages, in what order, and which paths are unsafe.
+//! Which archive members are pages, and in what order.
 
 use std::cmp::Ordering;
 
@@ -14,15 +14,6 @@ pub(super) fn playable_extension(name: &str) -> Option<&'static str> {
     PLAYABLE_EXTENSIONS
         .into_iter()
         .find(|candidate| extension.eq_ignore_ascii_case(candidate))
-}
-
-/// Whether a member name is absolute, names a drive or climbs out of its
-/// directory.
-pub(super) fn is_unsafe_path(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    name.starts_with(['/', '\\'])
-        || (bytes.len() > 1 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
-        || name.split(['/', '\\']).any(|component| component == "..")
 }
 
 /// Orders names with runs of digits compared as numbers: shorter numbers
@@ -84,22 +75,6 @@ mod tests {
         assert_eq!(playable_extension("cover.WebP"), Some("webp"));
         assert_eq!(playable_extension("notes.txt"), None);
         assert_eq!(playable_extension("png"), None);
-    }
-
-    #[test]
-    fn unsafe_paths_are_absolute_drive_or_parent_names() {
-        for name in [
-            "/etc/a.png",
-            "\\share\\a.png",
-            "C:a.png",
-            "a/../b.png",
-            "..\\b.png",
-        ] {
-            assert!(is_unsafe_path(name), "{name}");
-        }
-        for name in ["a/b.png", "a..b/c.png", "1:a.png", "x"] {
-            assert!(!is_unsafe_path(name), "{name}");
-        }
     }
 
     #[test]

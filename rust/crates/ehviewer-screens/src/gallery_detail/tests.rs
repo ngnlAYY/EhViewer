@@ -3,11 +3,14 @@ use std::sync::Arc;
 use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
 use ehviewer_domain::download::DownloadState;
 use ehviewer_effects::event::{Event, Ticket};
+use ehviewer_effects::port;
 use ehviewer_effects::request::{Request as Platform, Uri};
+use ehviewer_thumbnail::request::Decode;
 
 use super::{Body, Detail, Dialog, GalleryDetailModel, Notice, open_reader};
 use crate::env::Details as _;
 use crate::env::{Download, Failure, FavoriteChange, Fetched};
+use crate::gallery_actions::Sheet;
 use crate::navigator::{Answer, Command, Context, EntryId, Model, Saved};
 use crate::testing::{Host, detail_page, gallery, previews, settle};
 use crate::view::Changes;
@@ -31,7 +34,7 @@ pub(super) async fn pumped(model: &mut GalleryDetailModel) -> Vec<Command> {
 
 pub(super) fn fetched() -> Fetched {
     Fetched {
-        page: detail_page(5, previews(0, 4), 10),
+        page: Arc::new(detail_page(5, previews(0, 4), 10)),
         notice: None,
     }
 }
@@ -81,7 +84,7 @@ async fn the_page_loads_is_cached_and_recorded() {
     let content = content(&model);
     assert!(matches!(content.detail, Detail::Loaded(_)));
     assert_eq!(content.gallery.gallery_id, 5);
-    assert_eq!(content.cover.memory_key.as_deref(), Some("key5"));
+    assert_eq!(content.cover.disk_key.as_deref(), Some("key5"));
     assert!(host.details.cached(5).is_some());
     assert_eq!(*host.details.history.lock().unwrap(), [5]);
     assert_eq!(
@@ -171,7 +174,7 @@ async fn refresh_forgets_the_cached_page_and_loads_again() {
     assert!(matches!(content(&model).detail, Detail::Loading));
     answer
         .send(Ok(Fetched {
-            page: detail_page(5, previews(0, 4), 10),
+            page: Arc::new(detail_page(5, previews(0, 4), 10)),
             notice: None,
         }))
         .unwrap();
@@ -210,7 +213,7 @@ async fn adding_tags_asks_a_guest_to_sign_in_and_votes_for_anyone_else() {
     model.add_tag();
     assert_eq!(model.view().dialog, None);
     let mut guest = fetched();
-    guest.page.detail.api_uid = -1;
+    Arc::make_mut(&mut guest.page).detail.api_uid = -1;
     answer.send(Ok(guest)).unwrap();
     pumped(&mut model).await;
     model.add_tag();
@@ -232,14 +235,22 @@ async fn adding_tags_asks_a_guest_to_sign_in_and_votes_for_anyone_else() {
             vote: GalleryTagVote::None,
         }],
     }];
-    host.details.votes.expect().send(Ok(voted)).unwrap();
+    host.details
+        .votes
+        .expect()
+        .send(Ok(Arc::new(voted)))
+        .unwrap();
+    let drawn = model.page_revision();
     model.tags_chosen(&["glasses".to_owned(), "x".to_owned()]);
     pumped(&mut model).await;
     assert_eq!(model.view().notice, Some(Notice::TagsVoted));
-    let Detail::Loaded(loaded) = content(&model).detail else {
-        panic!("loaded")
-    };
-    assert_eq!(loaded.tags.len(), 1);
+    assert!(model.page_revision() > drawn);
+    assert_eq!(model.tag_groups().len(), 1);
+    assert_eq!(
+        model.vote_of("female", "glasses"),
+        Some(GalleryTagVote::None)
+    );
+    assert_eq!(model.vote_of("female", "x"), None);
     assert_eq!(host.details.cached(5).unwrap().tag_groups.len(), 1);
 
     host.details.votes.expect().send(Err(offline())).unwrap();
@@ -409,6 +420,32 @@ async fn favorite_changes_update_the_shown_gallery() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_note_the_favorite_button_asks_for_loads_once() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    host.details.publish(&FavoriteChange {
+        gallery_id: 5,
+        slot: 2,
+        name: None,
+        note: None,
+    });
+    pumped(&mut model).await;
+    let note = host.details.notes.expect();
+    model.favorite();
+    note.send(Ok("kept".to_owned())).unwrap();
+    pumped(&mut model).await;
+    // No answer is scripted for a second load.
+    for _ in 0..2 {
+        let Some(Sheet::FavoriteSlot { note, .. }) = model.view().actions.sheet else {
+            panic!("the question")
+        };
+        assert_eq!(note, "kept");
+        model.actions.dismiss();
+        model.favorite();
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn aggressive_preloading_stores_the_first_previews_when_the_page_shows() {
     let host = Host::new();
     host.details.settings.lock().unwrap().aggressive = true;
@@ -419,8 +456,36 @@ async fn aggressive_preloading_stores_the_first_previews_when_the_page_shows() {
     assert!(
         warmed
             .iter()
-            .all(|request| request.memory_cache_key().is_none())
+            .all(|request| request.decode == Decode::Discard)
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stored_reading_position_moves_the_read_button() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    host.details.store_read(6, 3);
+    pumped(&mut model).await;
+    assert_eq!(content(&model).read_page, 0);
+    host.details.store_read(5, 7);
+    pumped(&mut model).await;
+    assert_eq!(content(&model).read_page, 7);
+
+    *host.details.read.lock().unwrap() = 8;
+    let drawn = model.page_revision();
+    model.on_resume();
+    assert_eq!(content(&model).read_page, 8);
+    assert!(model.page_revision() > drawn);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_no_browser_takes_says_so() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    model.open_browser();
+    model.pump();
+    model.answered(0, Answer::Failed(port::Error::NoHandler));
+    assert_eq!(model.view().notice, Some(Notice::NoBrowser));
 }
 
 #[tokio::test(start_paused = true)]

@@ -1,6 +1,7 @@
 //! The application lock: it covers the application until the user
 //! authenticates.
 
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use ehviewer_domain::settings::catalog;
@@ -8,9 +9,9 @@ use ehviewer_effects::event::Event;
 use ehviewer_effects::request::Request;
 use ehviewer_screen_rules::security::{Action, Effect, State};
 
+use crate::base::Base;
 use crate::env::Configuration;
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::view::Changes;
 
 /// The lock's state, with the requests it makes of the platform: the
 /// authentication, and the move of the application to the background when
@@ -23,9 +24,7 @@ pub struct Lock {
     config: Arc<dyn Configuration>,
     state: State,
     title: String,
-    changes: Changes,
-    commands: Vec<Command>,
-    next_tag: Tag,
+    base: Base<Infallible>,
     /// The tag of the authentication under way.
     prompt: Option<Tag>,
 }
@@ -40,9 +39,7 @@ impl Lock {
             state: State::new(config.flag(catalog::SECURITY), now),
             config,
             title: String::new(),
-            changes: context.changes.clone(),
-            commands: Vec::new(),
-            next_tag: 0,
+            base: Base::new(context),
             prompt: None,
         }
     }
@@ -75,26 +72,19 @@ impl Lock {
         self.act(Action::WindowFocused);
     }
 
-    fn request(&mut self, request: Request) -> Tag {
-        let tag = self.next_tag;
-        self.next_tag += 1;
-        self.commands.push(Command::Platform { request, tag });
-        tag
-    }
-
     fn act(&mut self, action: Action) {
         for effect in self.state.update(action) {
             match effect {
                 Effect::LaunchAuthentication => {
                     let title = self.title.clone();
-                    self.prompt = Some(self.request(Request::Authenticate { title }));
+                    self.prompt = Some(self.base.ask(Request::Authenticate { title }));
                 }
                 Effect::ReportError => {
-                    self.request(Request::MoveTaskToBack);
+                    self.base.ask(Request::MoveTaskToBack);
                 }
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 }
 
@@ -104,7 +94,7 @@ impl Model for Lock {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {

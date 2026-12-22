@@ -32,7 +32,7 @@ fn opened(
     };
     let rig = Rig::restored(with_page, locales, Some(stack));
     let snapshot = until(&rig.shell, &rig.notices, ready);
-    let screen = rig.shell.site_page(snapshot.stack.last().unwrap().id);
+    let screen = SitePageScreen::open(&rig.shell, snapshot.stack.last().unwrap().id);
     (rig, screen)
 }
 

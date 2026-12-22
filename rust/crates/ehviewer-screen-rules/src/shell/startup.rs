@@ -6,9 +6,9 @@
 //! shows at a time: a new dialog replaces the one on screen, and the replaced
 //! dialog's flow ends as if it were dismissed.
 
-use super::destination::Destination;
 use super::snackbar::{Message, Owner, Snackbar};
 use super::{Effect, State};
+use ehviewer_domain::destination::Destination;
 
 /// Where the startup checks are.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

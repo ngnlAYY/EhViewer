@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use ehviewer_effects::event::{Event, Events, Ticket};
 
 use crate::navigator::{EntryId, Tag};
+use crate::scope;
 
 /// An answer and who it is for.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -27,9 +28,10 @@ pub struct Router {
 }
 
 impl Router {
-    /// A router over `events`.
+    /// A router over `events`, each of which wakes the pump.
     #[must_use]
     pub fn new(events: Events) -> Self {
+        events.on_send(scope::wake);
         Self {
             events,
             waiting: HashMap::new(),
@@ -47,8 +49,8 @@ impl Router {
     }
 
     /// How many requests wait for an answer.
-    #[must_use]
-    pub fn waiting(&self) -> usize {
+    #[cfg(test)]
+    fn waiting(&self) -> usize {
         self.waiting.len()
     }
 

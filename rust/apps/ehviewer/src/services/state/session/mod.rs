@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use ehviewer_data::Error;
 use ehviewer_data::session::{Profile, SessionStore};
+use ehviewer_data::settings::TypedRead;
 use ehviewer_domain::session::GallerySite;
 use ehviewer_domain::session::lifecycle::{SessionLifecycleSnapshot, SessionMode};
 use ehviewer_domain::settings::catalog;
@@ -53,19 +54,28 @@ impl Store {
 
 impl SessionStore for Store {
     fn snapshot(&self) -> Result<SessionLifecycleSnapshot, Error> {
-        let preferences = self.settings.read()?;
         let has_auth_cookies = self.identity.has_signed_in();
-        Ok(SessionLifecycleSnapshot {
-            has_auth_cookies,
-            stored_signed_in: boolean(&preferences, HAS_SIGNED_IN, has_auth_cookies)?,
-            sign_in_required: boolean(&preferences, NEED_SIGN_IN, true)?,
-            username: optional_text(&preferences, DISPLAY_NAME)?,
-            site: if integer(&preferences, GALLERY_SITE, SITE_PUBLIC)? == SITE_EX {
-                GallerySite::ExHentai
-            } else {
-                GallerySite::Public
-            },
-        })
+        self.settings.with(|preferences| -> Result<_, Error> {
+            Ok(SessionLifecycleSnapshot {
+                has_auth_cookies,
+                stored_signed_in: preferences
+                    .stored_flag(catalog::HAS_SIGNED_IN)?
+                    .unwrap_or(has_auth_cookies),
+                sign_in_required: preferences.try_flag(catalog::NEED_SIGN_IN)?,
+                username: preferences
+                    .stored_text(catalog::DISPLAY_NAME)?
+                    .map(str::to_owned),
+                site: if preferences.try_number(catalog::GALLERY_SITE)? == SITE_EX {
+                    GallerySite::ExHentai
+                } else {
+                    GallerySite::Public
+                },
+            })
+        })?
+    }
+
+    fn has_auth_cookies(&self) -> bool {
+        self.identity.has_signed_in()
     }
 
     fn clear_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
@@ -112,30 +122,6 @@ fn put(preferences: &mut Preferences, key: &str, text: Option<String>) {
         preferences.set(key.to_owned(), Value::String(text));
     } else {
         preferences.remove(key);
-    }
-}
-
-fn integer(preferences: &Preferences, key: &str, default: i32) -> Result<i32, Error> {
-    match preferences.get(key) {
-        None => Ok(default),
-        Some(Value::Integer(value)) => Ok(*value),
-        Some(_) => Err(Error::SettingType(key.to_owned())),
-    }
-}
-
-fn boolean(preferences: &Preferences, key: &str, default: bool) -> Result<bool, Error> {
-    match preferences.get(key) {
-        None => Ok(default),
-        Some(Value::Boolean(value)) => Ok(*value),
-        Some(_) => Err(Error::SettingType(key.to_owned())),
-    }
-}
-
-fn optional_text(preferences: &Preferences, key: &str) -> Result<Option<String>, Error> {
-    match preferences.get(key) {
-        None => Ok(None),
-        Some(Value::String(value)) => Ok(Some(value.clone())),
-        Some(_) => Err(Error::SettingType(key.to_owned())),
     }
 }
 

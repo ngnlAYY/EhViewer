@@ -29,7 +29,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.ActionSheet
+import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.DetailDialog
+import uniffi.ehviewer.DetailSnapshot
 
 /** The dialogs of the gallery detail screen and the answers they send. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,11 +42,21 @@ class GalleryDetailDialogsTest {
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
-  private fun open(dialog: DetailDialog): FakeGalleryDetailSession {
-    val session = FakeGalleryDetailSession(detail(dialog = dialog))
+  private fun open(dialog: DetailDialog): FakeDetailScreen = open(detail(dialog = dialog))
+
+  private fun open(sheet: ActionSheet): FakeDetailScreen =
+    open(detail(actions = ActionsSnapshot(sheet, null)))
+
+  private fun open(snapshot: DetailSnapshot): FakeDetailScreen {
+    val session = FakeDetailScreen(snapshot)
     composeRule.show {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(FakeImages())) {
-        GalleryDetailScreen(session, DialogLabels("OK", "Cancel"), onBack = {})
+        GalleryDetailScreen(
+          session.view,
+          session.actions,
+          DialogLabels("OK", "Cancel"),
+          onBack = {},
+        )
       }
     }
     return session
@@ -143,7 +155,7 @@ class GalleryDetailDialogsTest {
 
   @Test
   fun theFavoriteQuestionPicksASlotWithTheNote() {
-    val session = open(DetailDialog.Sheet(favoriteSheet()))
+    val session = open(favoriteSheet())
     composeRule.onNodeWithTag(choiceTag(1)).performClick()
     assertEquals(listOf("pickFavoriteSlot:1:note"), session.calls)
   }
@@ -151,16 +163,10 @@ class GalleryDetailDialogsTest {
   @Test
   fun theRemovalIsConfirmedWithTheFilesBox() {
     val sheet = ActionSheet.ConfirmRemove("Delete download", "Remove it?", "Delete the files", true)
-    val session = open(DetailDialog.Sheet(sheet))
+    val session = open(sheet)
     composeRule.onNodeWithTag(FILES_TAG).performClick()
     click("OK")
     assertEquals(listOf("confirmRemove:false"), session.calls)
-  }
-
-  @Test
-  fun anotherSheetShowsNothing() {
-    val session = open(DetailDialog.Sheet(ActionSheet.MoveLabel("Move", listOf("a"))))
-    assertEquals(emptyList(), session.calls)
   }
 
   @Test

@@ -191,7 +191,6 @@
     <string name="format_italic"><i>斜体</i></string>
     <string name="format_underline"><u>下划线</u></string>
     <string name="format_strikethrough"><strike>删除线</strike></string>
-    <string name="format_url">链接</string>
     <string name="format_plain">纯文本</string>
     <!-- Gallery Previews -->
     <string name="go_to">跳页</string>
@@ -359,7 +358,6 @@
     <string name="settings_about_version">版本号</string>
     <string name="settings_about_commit_time">于 %s 提交</string>
     <string name="settings_about_check_for_updates">检查更新</string>
-    <string name="settings_restart">重启以应用更改？</string>
     <!-- ExcludedLanguagesScene -->
     <string name="please_wait">请稍候</string>
     <string name="cant_read_the_file">无法读取文件</string>

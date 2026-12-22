@@ -11,7 +11,8 @@ use super::records::{
     AddFilterDialog, DeleteFilterDialog, FilterEntry, FilterGroup, FilterMode, FilterModeEntry,
     FilterSnapshot, HelpDialog,
 };
-use super::text::{format, plain};
+use super::text::format;
+use crate::ffi::access::text as plain;
 use crate::ffi::{Access, Shell};
 
 impl From<Mode> for FilterMode {
@@ -146,9 +147,8 @@ impl FilterPage {
     /// What the page shows; `None` once the entry left the stack.
     #[must_use]
     pub fn snapshot(&self) -> Option<FilterSnapshot> {
-        let catalog = self.access.catalog();
         self.access
-            .read::<FilterModel, _>(|model| snapshot(catalog, model))
+            .snapshot_with(|model: &FilterModel, catalog, _| snapshot(catalog, model))
     }
 
     /// The add button was tapped.

@@ -2,13 +2,10 @@
 
 use std::future::Future;
 
-use ehviewer_net::cookie::store::{
-    CLEAR_IGNEOUS, CookieWrites, SiteCookies, capture_writes, site_cookies,
-};
+use ehviewer_net::cookie::store::{CLEAR_IGNEOUS, SiteCookies, site_cookies};
 use url::Url;
 
 use super::CookieJar;
-use crate::error::Error;
 
 const E_HENTAI: &str = "https://e-hentai.org";
 const EX_HENTAI: &str = "https://exhentai.org";
@@ -110,26 +107,8 @@ impl<M: CookieManager> ManagedJar<M> {
         self.manager.set_cookie(EX_HENTAI, CLEAR_IGNEOUS);
     }
 
-    /// Stores the `Cookie` header a request already carries for `url`.
-    ///
-    /// # Errors
-    /// [`Error::Cookie`] when a cookie does not render, after the cookies
-    /// before it are stored.
-    pub fn capture_request_cookies(&self, url: &Url, header: &str) -> Result<(), Error> {
-        self.write(url, capture_writes(header))
-    }
-
     fn site(&self, url: &str) -> SiteCookies {
         site_cookies(self.manager.cookie(url).as_deref())
-    }
-
-    fn write(&self, url: &Url, writes: CookieWrites) -> Result<(), Error> {
-        for header in &writes.headers {
-            self.manager.set_cookie(url.as_str(), header);
-        }
-        writes
-            .failure
-            .map_or(Ok(()), |failure| Err(Error::Cookie(failure)))
     }
 }
 

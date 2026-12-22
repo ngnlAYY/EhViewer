@@ -1,18 +1,18 @@
-use super::{Action, Effect, plan};
+use super::{Action, Effect, update};
 
 use Action::{PullShown, Pulled};
 use Effect::{AwaitLoads, HideRefreshing, OfferPull, Reload, RetryFailed, ShowRefreshing};
 
 #[test]
 fn a_pull_is_offered_only_once_the_reload_settles() {
-    assert_eq!(plan(PullShown { settled: true }), vec![OfferPull]);
-    assert_eq!(plan(PullShown { settled: false }), Vec::new());
+    assert_eq!(update(PullShown { settled: true }), vec![OfferPull]);
+    assert_eq!(update(PullShown { settled: false }), Vec::new());
 }
 
 #[test]
 fn a_pull_at_the_start_reloads_the_list() {
     assert_eq!(
-        plan(Pulled { at_start: true }),
+        update(Pulled { at_start: true }),
         vec![ShowRefreshing, Reload, AwaitLoads, HideRefreshing]
     );
 }
@@ -20,7 +20,7 @@ fn a_pull_at_the_start_reloads_the_list() {
 #[test]
 fn a_pull_elsewhere_loads_again_what_failed() {
     assert_eq!(
-        plan(Pulled { at_start: false }),
+        update(Pulled { at_start: false }),
         vec![ShowRefreshing, RetryFailed, AwaitLoads, HideRefreshing]
     );
 }

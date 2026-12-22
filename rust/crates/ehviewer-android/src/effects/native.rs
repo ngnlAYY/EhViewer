@@ -9,6 +9,7 @@ use jni::objects::{JClass, JString};
 use jni::sys::jlong;
 use jni::{Env, NativeMethod, jni_str, native_method};
 
+use crate::framework::register_natives;
 use crate::runtime::{Error, Runtime};
 
 #[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
@@ -52,25 +53,12 @@ fn ticket_of(number: jlong) -> Ticket {
 /// Registers the natives of both callback classes.
 pub(super) fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
     let result = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.EffectResult"))?;
-    register_class(env, &result, &[PICKED, PERMISSION])?;
+    register_natives(env, &result, &[PICKED, PERMISSION])?;
     let authentication = runtime.load_class(
         env,
         jni_str!("moe.tarsin.ehviewer.rust.AuthenticationResult"),
     )?;
-    register_class(env, &authentication, &[FINISHED])
-}
-
-#[allow(unsafe_code, reason = "registers native methods with the JVM")]
-fn register_class(
-    env: &mut Env<'_>,
-    class: &JClass<'_>,
-    methods: &[NativeMethod<'static>],
-) -> Result<(), Error> {
-    // SAFETY: PICKED, PERMISSION and FINISHED come from native_method!, which
-    // checks each Rust function against the static signature declared in its
-    // class: `picked(long, String)`, `permission(long, boolean)` and
-    // `finished(long, boolean)`, all returning void.
-    unsafe { env.register_native_methods(class, methods)? };
+    register_natives(env, &authentication, &[FINISHED])?;
     Ok(())
 }
 

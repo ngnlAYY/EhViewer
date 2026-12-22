@@ -32,6 +32,10 @@ pub trait Histories: Send + Sync {
     /// The settings of the screen.
     fn options(&self) -> Options;
 
+    /// How many visits have been stored since the application started: a list
+    /// read before the number moved misses the newest visits.
+    fn generation(&self) -> u64;
+
     /// The first `size` galleries of the history, or of the galleries whose
     /// title matches `keyword`.
     fn first(&self, keyword: Option<String>, size: i32) -> Work<Result<Page, Failure>>;

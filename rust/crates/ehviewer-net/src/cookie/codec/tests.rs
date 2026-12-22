@@ -1,4 +1,4 @@
-use super::{is_whitespace, trim};
+use super::{is_text_whitespace, trim};
 use crate::cookie::corpus;
 
 #[test]
@@ -20,7 +20,7 @@ fn whitespace_is_ktors_set() {
         .collect();
     let actual: Vec<u32> = (0..=0xffff)
         .filter_map(char::from_u32)
-        .filter(|&c| is_whitespace(c))
+        .filter(|&c| is_text_whitespace(c))
         .map(u32::from)
         .collect();
     assert_eq!(actual, expected);

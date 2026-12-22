@@ -3,23 +3,20 @@
 use std::sync::Arc;
 
 use ehviewer_data::Data;
-use ehviewer_domain::comic_info::{ComicInfoTag, ComicInfoTagGroup, ComicInfoTagPower};
+use ehviewer_data::settings::TypedRead;
 use ehviewer_domain::contracts::{
-    ArchiveListPage, ArchiveOption, GalleryItemSummary, GalleryTagGroup, GalleryTagPower,
+    ArchiveListPage, ArchiveOption, GalleryItemSummary, GalleryTagGroup,
 };
-use ehviewer_domain::settings::catalog;
+use ehviewer_domain::settings::catalog::{self, Setting};
 use ehviewer_download::Library;
 use ehviewer_download::archive::write_comic_info;
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::{Failure, Torrents, Transfers, Work};
 use ehviewer_spider::Gallery;
 
 use super::failure::failure;
-
-const SHOW_JPN_TITLE: &str = catalog::SHOW_JPN_TITLE.key;
-const ARCHIVE_METADATA: &str = catalog::ARCHIVE_METADATA.key;
+use super::settings_read;
 
 /// The torrents and archives of a gallery over the data services.
 pub(super) struct Offers {
@@ -28,43 +25,13 @@ pub(super) struct Offers {
     pub library: Arc<Library>,
 }
 
-fn comic_groups(groups: Vec<GalleryTagGroup>) -> Vec<ComicInfoTagGroup> {
-    groups
-        .into_iter()
-        .map(|group| ComicInfoTagGroup {
-            namespace: group.namespace,
-            tags: group
-                .tags
-                .into_iter()
-                .map(|tag| ComicInfoTag {
-                    text: tag.text,
-                    power: match tag.power {
-                        GalleryTagPower::Solid => ComicInfoTagPower::Solid,
-                        GalleryTagPower::Active => ComicInfoTagPower::Active,
-                        GalleryTagPower::Weak => ComicInfoTagPower::Weak,
-                    },
-                })
-                .collect(),
-        })
-        .collect()
-}
-
 impl Offers {
-    fn read_boolean(&self, key: &str) -> Option<bool> {
-        self.settings
-            .with(|preferences| match preferences.get(key) {
-                Some(Value::Boolean(shown)) => Some(*shown),
-                _ => None,
-            })
-            .ok()
-            .flatten()
+    fn flag(&self, setting: Setting) -> bool {
+        settings_read::read(&self.settings, |preferences| preferences.flag(setting))
     }
 
     fn site(&self) -> GallerySite {
-        self.data
-            .settings()
-            .gallery_site()
-            .unwrap_or(GallerySite::Public)
+        self.data.settings().gallery_site_or_default()
     }
 }
 
@@ -115,11 +82,11 @@ impl Transfers for Offers {
     }
 
     fn prefers_japanese_title(&self) -> bool {
-        self.read_boolean(SHOW_JPN_TITLE).unwrap_or(false)
+        self.flag(catalog::SHOW_JPN_TITLE)
     }
 
     fn archive_metadata(&self) -> bool {
-        self.read_boolean(ARCHIVE_METADATA).unwrap_or(true)
+        self.flag(catalog::ARCHIVE_METADATA)
     }
 
     fn write_archive_metadata(
@@ -132,7 +99,7 @@ impl Transfers for Offers {
         Box::pin(async move {
             let gallery = Gallery {
                 summary: gallery,
-                tag_groups: Some(comic_groups(tag_groups)),
+                tag_groups: Some(tag_groups),
             };
             tokio::task::spawn_blocking(move || {
                 write_comic_info(library.as_ref(), site, &gallery).map_err(failure)

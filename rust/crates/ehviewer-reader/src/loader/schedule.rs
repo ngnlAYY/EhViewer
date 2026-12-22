@@ -6,22 +6,25 @@ use ehviewer_domain::reader::{
 };
 
 use super::{Inner, PageLoader};
-use crate::locks::Locked;
 use crate::page::{Page, PageStatus};
 use crate::picture::{Image, Pin};
+use ehviewer_locks::Locked;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 impl Inner {
-    fn snapshot(&self) -> ReaderScheduleSnapshot {
-        ReaderScheduleSnapshot {
-            page_states: self
-                .pages
-                .iter()
-                .map(|page| page.status().schedule_state())
-                .collect(),
+    /// Plans `command` against the pages as they are now.
+    fn plan(
+        &self,
+        command: ReaderScheduleCommand,
+    ) -> Result<ReaderSchedulePlan, ReaderScheduleError> {
+        let snapshot = ReaderScheduleSnapshot {
+            page_count: self.pages.len(),
             previous_index: u32::try_from(self.previous.load(Ordering::SeqCst)).ok(),
-        }
+        };
+        plan_reader_schedule(&snapshot, command, |index| {
+            self.pages[index].schedule_state()
+        })
     }
 }
 
@@ -55,14 +58,11 @@ impl PageLoader {
             PageStatus::Ready(image) => image.pin(),
             _ => None,
         });
-        let plan = plan_reader_schedule(
-            &self.inner.snapshot(),
-            ReaderScheduleCommand::Request {
-                index: page_number(index),
-                cached: cached.is_some(),
-                prefetch_page_count: self.inner.prefetch_pages,
-            },
-        )?;
+        let plan = self.inner.plan(ReaderScheduleCommand::Request {
+            index: page_number(index),
+            cached: cached.is_some(),
+            prefetch_page_count: self.inner.prefetch_pages,
+        })?;
         self.apply(&plan, cached.as_ref());
         if let Some(pin) = cached {
             // The last user of an image the cache does not hold frees it and
@@ -80,13 +80,10 @@ impl PageLoader {
     /// [`ReaderScheduleError`] when `index` is outside the pages.
     pub fn retry_page(&self, index: usize, original: bool) -> Result<(), ReaderScheduleError> {
         let _schedule = self.inner.schedule.locked();
-        let plan = plan_reader_schedule(
-            &self.inner.snapshot(),
-            ReaderScheduleCommand::Retry {
-                index: page_number(index),
-                original_image: original,
-            },
-        )?;
+        let plan = self.inner.plan(ReaderScheduleCommand::Retry {
+            index: page_number(index),
+            original_image: original,
+        })?;
         self.inner.desk.locked().refetch(index);
         self.apply(&plan, None);
         self.inner.desk.locked().resume();
@@ -106,9 +103,7 @@ impl PageLoader {
     pub fn restart(&self) {
         let _schedule = self.inner.schedule.locked();
         // A loader always has pages and a valid previous index, so planning succeeds.
-        if let Ok(plan) =
-            plan_reader_schedule(&self.inner.snapshot(), ReaderScheduleCommand::Restart)
-        {
+        if let Ok(plan) = self.inner.plan(ReaderScheduleCommand::Restart) {
             self.inner.desk.locked().outdate_all();
             self.apply(&plan, None);
             self.inner.dispatch();

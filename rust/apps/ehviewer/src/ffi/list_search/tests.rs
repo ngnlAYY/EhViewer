@@ -5,9 +5,9 @@ use std::time::Duration;
 use ehviewer_http::Route;
 use ehviewer_screens::env::Env;
 
-use super::super::images::{DecodedImage, ImageFailure, ImageListener};
+use super::super::images::{ImageFailure, ImageListener, PixelBuffer};
 use super::super::tests::{FACTS, Notice, signed_in, started, until};
-use super::super::{Destination, Phase, Shell};
+use super::super::{Destination, EntryAccount, EntrySearch, Phase, Shell};
 use super::{
     AccountDialog, AdvancedOption, ImageSearchScreen, LimitsBody, LimitsSummary, ListSearch,
     ListSearchSnapshot, SearchDialog, SuggestionSource,
@@ -39,7 +39,8 @@ struct Rig {
 /// galleries, reports the image limits and refuses the rest.
 fn rig(limits: impl Fn() -> Reply + Send + Sync + 'static, guest: bool) -> Rig {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(move |target| {
+    let server = runtime.block_on(Server::start(move |request| {
+        let target = request.target.as_str();
         if target.starts_with("/home.php") {
             limits()
         } else if target == "/avatar.png" {
@@ -266,9 +267,10 @@ fn the_page_range_dialog_checks_what_it_is_given() {
 fn a_typed_link_is_suggested_and_opens_its_gallery() {
     let rig = rig(home, false);
     let search = open(&rig);
-    search.set_expanded(true);
+    let bar = EntrySearch::open(&rig.shell, search_entry(&rig));
+    bar.set_expanded(true);
     assert!(search.snapshot().unwrap().bar.expanded);
-    search.text_changed("https://e-hentai.org/g/123/abcdef0123/");
+    bar.set_text("https://e-hentai.org/g/123/abcdef0123/");
     let snapshot = shown(&rig, &search, |snapshot| {
         !snapshot.bar.suggestions.is_empty()
     });
@@ -277,7 +279,7 @@ fn a_typed_link_is_suggested_and_opens_its_gallery() {
     let row = &snapshot.bar.suggestions[0];
     assert_eq!(row.source, SuggestionSource::OpenGallery);
     assert_eq!(row.keyword, "Open the gallery");
-    search.tap_suggestion(0);
+    bar.tap_suggestion(0);
     let after = until(&rig.shell, &rig.notices, |shell| shell.stack.len() == 2);
     assert!(matches!(
         after.stack[1].destination,
@@ -289,14 +291,15 @@ fn a_typed_link_is_suggested_and_opens_its_gallery() {
 fn a_submitted_search_is_recorded_and_its_history_can_be_deleted() {
     let rig = rig(home, false);
     let search = open(&rig);
-    search.set_expanded(true);
-    search.submit("rustacean");
+    let bar = EntrySearch::open(&rig.shell, search_entry(&rig));
+    bar.set_expanded(true);
+    bar.submit("rustacean");
     until(&rig.shell, &rig.notices, |shell| {
         shell.stack.len() == 2 || shell.stack.len() == 1
     });
     recorded(&rig, "rustacean");
-    search.set_expanded(true);
-    search.text_changed("rust");
+    bar.set_expanded(true);
+    bar.set_text("rust");
     let snapshot = shown(&rig, &search, |snapshot| {
         snapshot
             .bar
@@ -311,14 +314,14 @@ fn a_submitted_search_is_recorded_and_its_history_can_be_deleted() {
         .position(|row| row.source == SuggestionSource::History)
         .unwrap();
     let row = u32::try_from(row).unwrap();
-    search.delete_suggestion(row);
+    bar.delete_suggestion(row);
     let Some(SearchDialog::DeleteSearch { message, confirm }) = search.snapshot().unwrap().dialog
     else {
         panic!("the question is not asked");
     };
     assert_eq!(message, "Delete \"rustacean\" from search history?");
     assert_eq!(confirm, "Delete");
-    search.answer_search_delete(true);
+    bar.answer_delete(true);
     shown(&rig, &search, |snapshot| {
         snapshot.dialog.is_none()
             && snapshot
@@ -332,8 +335,9 @@ fn a_submitted_search_is_recorded_and_its_history_can_be_deleted() {
 #[test]
 fn the_image_search_button_opens_the_screen_and_a_search_needs_an_image() {
     let rig = rig(home, false);
-    let search = open(&rig);
-    search.open_image_search();
+    let _search = open(&rig);
+    let bar = EntrySearch::open(&rig.shell, search_entry(&rig));
+    bar.open_image_search();
     let after = until(&rig.shell, &rig.notices, |shell| shell.stack.len() == 2);
     assert_eq!(after.stack[1].destination, Destination::ImageSearch);
     let screen = ImageSearchScreen::open(&rig.shell, after.stack[1].id);
@@ -363,7 +367,7 @@ fn the_quick_search_sheet_saves_names_reorders_and_deletes() {
     let list = super::super::GalleryList::open(&rig.shell, search_entry(&rig));
     loop {
         if list
-            .snapshot()
+            .snapshot(0)
             .is_some_and(|snapshot| !snapshot.items.is_empty())
         {
             break;
@@ -435,7 +439,8 @@ fn search_entry(rig: &Rig) -> u64 {
 fn a_signed_in_tap_shows_the_limits_and_resets_them() {
     let rig = rig(home, false);
     let search = open_signed_in(&rig);
-    search.account_tapped();
+    let account = EntryAccount::open(&rig.shell, search_entry(&rig));
+    account.tapped();
     let snapshot = shown(&rig, &search, |snapshot| {
         matches!(
             snapshot.account.dialog,
@@ -472,12 +477,12 @@ fn a_signed_in_tap_shows_the_limits_and_resets_them() {
     assert_eq!(funds_text, "Current Funds:");
     assert!(!refreshing);
     assert_eq!(reset.unwrap().text, "Spend 12345 GP to reset");
-    search.reset_limits();
-    search.dismiss_account_notice();
+    account.reset_limits();
+    account.dismiss_notice();
     shown(&rig, &search, |snapshot| {
         snapshot.account.notice.is_some() || rig.server.targets().len() > 3
     });
-    search.dismiss_account_dialog();
+    account.dismiss_dialog();
     assert!(search.snapshot().unwrap().account.dialog.is_none());
 }
 
@@ -485,7 +490,8 @@ fn a_signed_in_tap_shows_the_limits_and_resets_them() {
 fn limits_the_site_does_not_give_show_their_failure() {
     let rig = rig(|| Reply::status(500, ""), false);
     let search = open_signed_in(&rig);
-    search.account_tapped();
+    let account = EntryAccount::open(&rig.shell, search_entry(&rig));
+    account.tapped();
     let snapshot = shown(&rig, &search, |snapshot| {
         matches!(
             snapshot.account.dialog,
@@ -502,10 +508,11 @@ fn limits_the_site_does_not_give_show_their_failure() {
 fn a_guest_is_asked_to_sign_in_and_signs_out_to_the_sign_in_screen() {
     let rig = rig(home, true);
     let search = open(&rig);
+    let account = EntryAccount::open(&rig.shell, search_entry(&rig));
     let snapshot = search.snapshot().unwrap();
     assert!(!snapshot.account.signed_in);
     assert!(snapshot.account.avatar.is_none());
-    search.account_tapped();
+    account.tapped();
     let Some(AccountDialog::SignIn { message, confirm }) =
         search.snapshot().unwrap().account.dialog
     else {
@@ -513,7 +520,7 @@ fn a_guest_is_asked_to_sign_in_and_signs_out_to_the_sign_in_screen() {
     };
     assert_ne!(message, "");
     assert_eq!(confirm, "Sign in");
-    search.sign_in_confirmed();
+    account.sign_in_confirmed();
     until(&rig.shell, &rig.notices, |shell| {
         shell
             .stack
@@ -522,10 +529,10 @@ fn a_guest_is_asked_to_sign_in_and_signs_out_to_the_sign_in_screen() {
     });
 }
 
-struct Listener(std::sync::mpsc::Sender<Result<DecodedImage, ImageFailure>>);
+struct Listener(std::sync::mpsc::Sender<Result<PixelBuffer, ImageFailure>>);
 
 impl ImageListener for Listener {
-    fn loaded(&self, image: DecodedImage) {
+    fn loaded(&self, image: PixelBuffer) {
         self.0.send(Ok(image)).unwrap();
     }
 

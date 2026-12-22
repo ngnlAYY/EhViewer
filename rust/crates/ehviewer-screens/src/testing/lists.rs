@@ -3,9 +3,10 @@
 use std::sync::Mutex;
 
 use ehviewer_domain::contracts::GalleryPage;
+use ehviewer_locks::Locked;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 
-use super::{Queue, lock};
+use super::Queue;
 use crate::env::{ListDisplay, Lists, LoadError, SearchOptions, Work};
 
 /// The lists of the host: the pages a test releases one by one, the queries
@@ -39,55 +40,51 @@ impl Default for ScriptedLists {
 impl ScriptedLists {
     /// The search options now stored.
     pub(crate) fn search_options_now(&self) -> SearchOptions {
-        *lock(&self.options)
+        *self.options.locked()
     }
 
     /// The queries the lists loaded, in order.
     pub(crate) fn queries(&self) -> Vec<GalleryListUrlState> {
-        lock(&self.queries).clone()
+        self.queries.locked().clone()
     }
 }
 
 impl Lists for ScriptedLists {
     fn load(&self, query: GalleryListUrlState) -> Work<Result<GalleryPage, LoadError>> {
-        lock(&self.queries).push(query);
+        self.queries.locked().push(query);
         let answer = self.pages.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
 
     fn ex_hentai(&self) -> bool {
-        *lock(&self.ex_hentai)
+        *self.ex_hentai.locked()
     }
 
     fn recent_toplist(&self) -> String {
-        lock(&self.toplist).clone()
+        self.toplist.locked().clone()
     }
 
     fn set_recent_toplist(&self, keyword: &str) {
-        keyword.clone_into(&mut lock(&self.toplist));
+        keyword.clone_into(&mut self.toplist.locked());
     }
 
     fn search_options(&self) -> SearchOptions {
-        *lock(&self.options)
+        *self.options.locked()
     }
 
     fn set_search_options(&self, options: SearchOptions) {
-        *lock(&self.options) = options;
+        *self.options.locked() = options;
     }
 
     fn translate_tag(&self, _keyword: &str) -> Option<(String, String)> {
-        lock(&self.translation).clone()
+        self.translation.locked().clone()
     }
 
     fn random_range(&self) -> i32 {
-        *lock(&self.range)
+        *self.range.locked()
     }
 
     fn display(&self) -> ListDisplay {
-        *lock(&self.display)
-    }
-
-    fn set_grid(&self, grid: bool) {
-        lock(&self.display).grid = grid;
+        *self.display.locked()
     }
 }

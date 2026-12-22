@@ -2,10 +2,11 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
+use ehviewer_effects::port::Error;
 use ehviewer_screen_rules::eh_settings::FavSlotSummary;
-use ehviewer_screens::navigator::{SavedEntry, SavedStack};
+use ehviewer_screens::navigator::{Answer, Model, SavedEntry, SavedStack};
 use ehviewer_screens::settings::{
-    Choice, Id, Kind, Label, Row, Summary, about, advanced, download, eh, privacy,
+    Choice, Id, Kind, Label, LicensesModel, Row, Summary, about, advanced, download, eh, privacy,
 };
 
 use super::page::{decode, display_path};
@@ -362,6 +363,20 @@ fn the_licenses_page_lists_the_libraries() {
             .all(|library| !library.name.is_empty())
     );
     licenses.open_library(u32::MAX);
+}
+
+#[test]
+fn the_message_of_the_licenses_page_is_shown_until_it_is_dismissed() {
+    let fixture = open(&[], Destination::Licenses);
+    let licenses = LicensesPage::open(&fixture.0, fixture.2);
+    fixture
+        .0
+        .access(fixture.2)
+        .write::<LicensesModel, _>(|model| model.answered(0, Answer::Failed(Error::NoHandler)));
+    let notice = licenses.snapshot().unwrap().notice;
+    assert_eq!(notice.as_deref(), Some("Just install a browser please."));
+    licenses.dismiss_notice();
+    assert_eq!(licenses.snapshot().unwrap().notice, None);
 }
 
 #[test]

@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_screen_rules::search_bar::LoadedTag;
-use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::step_tests::loaded;
 use super::{Dialog, GalleryListModel, query};
 use crate::navigator::{Command, Model};
-use crate::search_bar::{Suggestion, SuggestionKind};
+use crate::search_bar::{Searching as _, Suggestion, SuggestionKind};
 use crate::testing::{Host, Wrote, page, settle};
 
 use super::tests::pumped;
@@ -37,7 +37,7 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_hides_the_buttons() 
     let mut list = home(&host).await;
     assert!(list.view().search_bar.image_search_offered);
 
-    list.set_search_bar_expanded(true);
+    list.set_search_expanded(true);
     assert!(list.view().fabs.hidden);
     pumped(&mut list).await;
 
@@ -52,7 +52,7 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_hides_the_buttons() 
     );
     assert_eq!(host.searches.terms(), Vec::<String>::new());
 
-    list.set_search_bar_expanded(false);
+    list.set_search_expanded(false);
     assert!(!list.view().fabs.hidden);
     assert!(!list.view().search_bar.expanded);
 }
@@ -65,7 +65,7 @@ async fn the_expanded_bar_takes_back_and_withdraws_the_drawer() {
     assert!(!list.handles_back());
     assert!(!list.back());
 
-    list.set_search_bar_expanded(true);
+    list.set_search_expanded(true);
     assert!(!list.drawer_wanted());
     assert!(list.handles_back());
     assert!(list.back());
@@ -83,7 +83,7 @@ async fn typing_suggests_the_matching_searches_then_the_tags_of_the_last_word() 
         hint: Some("neko".to_owned()),
     }];
     let mut list = home(&host).await;
-    list.set_search_bar_expanded(true);
+    list.set_search_expanded(true);
     // An answer to a text that was replaced before it arrived never shows.
     list.search_text_changed("d");
     list.search_text_changed("cat");
@@ -122,7 +122,7 @@ async fn typing_suggests_the_matching_searches_then_the_tags_of_the_last_word() 
 async fn a_typed_gallery_link_offers_to_open_the_gallery() {
     let host = Host::new();
     let mut list = home(&host).await;
-    list.set_search_bar_expanded(true);
+    list.set_search_expanded(true);
     list.search_text_changed(DETAIL_LINK);
     pumped(&mut list).await;
     assert_eq!(
@@ -163,7 +163,7 @@ async fn a_typed_gallery_link_offers_to_open_the_gallery() {
 async fn submitting_records_the_search_and_loads_its_list() {
     let host = Host::new();
     let mut list = home(&host).await;
-    list.set_search_bar_expanded(true);
+    list.set_search_expanded(true);
     let results = host.lists.pages.expect();
     list.search_submitted("  cats   dogs ");
     assert!(!list.view().search_bar.expanded);
@@ -201,7 +201,7 @@ async fn a_recorded_search_is_deleted_after_asking() {
     let host = Host::new();
     remember(&host, &["cats", "dogs"]);
     let mut list = home(&host).await;
-    list.set_search_bar_expanded(true);
+    list.set_search_expanded(true);
     pumped(&mut list).await;
 
     list.suggestion_delete_tapped(0);

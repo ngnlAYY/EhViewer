@@ -6,5 +6,4 @@ mod failures;
 mod fetching;
 mod merging;
 mod rig;
-mod server;
 mod warming;

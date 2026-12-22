@@ -1,11 +1,13 @@
 //! The screen models: the stateful layer between the screen decisions of
-//! `ehviewer-domain` and a renderer.
+//! `ehviewer-screen-rules` and a renderer.
 //!
 //! The crate depends on no UI toolkit and no platform. A renderer reads
 //! plain, semantic view data and sends typed actions; the host supplies its
 //! runtime and platform effects through the [`Env`](env::Env) port.
 //!
 //! - `env`: the [`Env`](env::Env) port.
+//! - `base`: [`Base`](base::Base), what every model holds: its work, its
+//!   revision and its commands.
 //! - `scope`: [`Scope`](scope::Scope), the work of one screen on the host's
 //!   runtime, and the [`Slot`](scope::Slot) that drops the answers of
 //!   superseded requests.
@@ -14,7 +16,8 @@
 //! - `router`: [`Router`](router::Router), the owner of the platform's
 //!   events, which hands each answer to the screen that asked.
 //! - `view`: [`Changes`](view::Changes), the revision counter a renderer
-//!   polls or waits on.
+//!   polls or waits on, and [`RowChanges`](view::RowChanges), which rows of a
+//!   list changed.
 //! - `navigator`: [`Navigator`](navigator::Navigator), the back stack over
 //!   the shell's state, and the saved stack.
 //! - `root`: [`Root`](root::Root), the application root the navigator holds:
@@ -22,6 +25,8 @@
 //!   prompt.
 //! - `factory`: [`Screens`](factory::Screens), which builds the model of each
 //!   destination that has one.
+//! - `gallery_actions`: [`GalleryActions`](gallery_actions::GalleryActions),
+//!   the long-press actions of the galleries a screen lists.
 //! - `account_button`: [`AccountButton`](account_button::AccountButton), the
 //!   account button of the list screens' bars and the image limits dialog.
 //! - `downloads`: [`DownloadsModel`](downloads::DownloadsModel), the download list,
@@ -50,6 +55,7 @@
 //!   signing in through the site's own page.
 
 pub mod account_button;
+pub mod base;
 pub mod downloads;
 pub mod env;
 pub mod factory;

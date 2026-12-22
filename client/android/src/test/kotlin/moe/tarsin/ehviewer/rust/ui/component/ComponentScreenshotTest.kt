@@ -32,7 +32,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -137,9 +137,9 @@ class ComponentScreenshotTest {
   fun backButtonSendsItsClick() {
     var clicks = 0
     composeRule.show(light) {
-      EhTopAppBar(title = "Settings", onBack = { clicks++ }, backDescription = "Back")
+      EhTopAppBar(title = "Settings", onBack = { clicks++ })
     }
-    composeRule.onNodeWithContentDescription("Back").performClick()
+    composeRule.onNodeWithTag(BACK_TAG).performClick()
     assertEquals(1, clicks)
   }
 

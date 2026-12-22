@@ -20,31 +20,6 @@ pub struct HistoryPage {
     pub next: Option<i32>,
 }
 
-/// The listed form of a stored gallery.
-fn listed(gallery: Gallery) -> GalleryItemSummary {
-    GalleryItemSummary {
-        gallery_id: gallery.gid,
-        title: gallery.title.unwrap_or_default(),
-        token: gallery.token,
-        title_japanese: gallery.title_jpn,
-        thumbnail_key: gallery.thumb_key.unwrap_or_default(),
-        category: gallery.category,
-        posted: gallery.posted.unwrap_or_default(),
-        uploader: gallery.uploader,
-        disowned: false,
-        rating: gallery.rating,
-        rated: false,
-        tags: gallery.simple_tags.unwrap_or_default(),
-        page_count: gallery.pages,
-        thumbnail_width: 0,
-        thumbnail_height: 0,
-        language: gallery.simple_language,
-        favorite_slot: gallery.favorite_slot,
-        favorite_name: None,
-        favorite_note: None,
-    }
-}
-
 fn read_error(error: paging::Error) -> Error {
     match error {
         paging::Error::Read(error) => Error::Storage(error),
@@ -54,7 +29,7 @@ fn read_error(error: paging::Error) -> Error {
 
 fn page(page: paging::Page<Gallery>, total: i32) -> HistoryPage {
     HistoryPage {
-        galleries: page.data.into_iter().map(listed).collect(),
+        galleries: page.data.into_iter().map(Into::into).collect(),
         total,
         next: page.next_key,
     }

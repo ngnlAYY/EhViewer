@@ -1,7 +1,7 @@
 use super::*;
 
 fn invalid_text() -> Error {
-    Error::failed(INVALID_RESPONSE)
+    Error::invalid(INVALID_RESPONSE)
 }
 
 #[test]

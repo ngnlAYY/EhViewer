@@ -5,6 +5,7 @@
 //! rows.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fmt;
 use std::io::{self, Read};
 
@@ -12,6 +13,7 @@ use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
 use crate::Error;
+use ehviewer_domain::text_spans::is_text_whitespace;
 
 /// The most bytes of dictionary JSON an index is built from.
 pub const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024;
@@ -46,21 +48,43 @@ pub struct TagSuggestion {
 #[derive(Debug)]
 pub struct TagIndex {
     groups: Vec<Group>,
-    positions: HashMap<String, usize>,
 }
 
 #[derive(Debug)]
 struct Group {
     prefix: String,
+    /// Tags and their names, in dictionary order; the tags are distinct.
     tags: Vec<(String, String)>,
-    positions: HashMap<String, usize>,
+    /// The positions of `tags` ordered by tag, for lookups.
+    by_tag: Vec<u32>,
+}
+
+impl Group {
+    fn new(prefix: String, mut tags: Vec<(String, String)>) -> Self {
+        tags.shrink_to_fit();
+        // The input budget keeps the number of tags far below `u32::MAX`.
+        let mut by_tag: Vec<u32> = (0..u32::try_from(tags.len()).unwrap_or(u32::MAX)).collect();
+        by_tag.sort_unstable_by(|&a, &b| tags[a as usize].0.cmp(&tags[b as usize].0));
+        Self {
+            prefix,
+            tags,
+            by_tag,
+        }
+    }
+
+    fn name(&self, tag: &str) -> Option<&str> {
+        let found = self
+            .by_tag
+            .binary_search_by(|&position| self.tags[position as usize].0.as_str().cmp(tag))
+            .ok()?;
+        Some(&self.tags[self.by_tag[found] as usize].1)
+    }
 }
 
 // serde_json's default object map sorts keys. Insertion order and last-value-wins duplicates
 // are kept instead, for a stable suggestion tie ordering.
 struct OrderedMap<T> {
     entries: Vec<(String, T)>,
-    positions: HashMap<String, usize>,
 }
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for OrderedMap<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -74,14 +98,18 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for OrderedMap<T> {
                 let mut entries = Vec::new();
                 let mut positions = HashMap::<String, usize>::new();
                 while let Some((key, value)) = access.next_entry::<String, T>()? {
-                    if let Some(&index) = positions.get(&key) {
-                        entries[index] = (key, value);
-                    } else {
-                        positions.insert(key.clone(), entries.len());
-                        entries.push((key, value));
+                    match positions.entry(key) {
+                        Entry::Occupied(known) => {
+                            entries[*known.get()] = (known.key().clone(), value);
+                        }
+                        Entry::Vacant(new) => {
+                            let key = new.key().clone();
+                            new.insert(entries.len());
+                            entries.push((key, value));
+                        }
                     }
                 }
-                Ok(OrderedMap { entries, positions })
+                Ok(OrderedMap { entries })
             }
         }
         deserializer.deserialize_map(OrderedVisitor(std::marker::PhantomData))
@@ -164,7 +192,7 @@ impl TagIndex {
                         .into_iter()
                         .map(|(tag, value)| (tag, value.name))
                         .collect();
-                    Ok((prefix.to_owned(), tags, group.data.positions))
+                    Ok((prefix.to_owned(), tags))
                 })
                 .collect::<Result<Vec<_>, Error>>()?
         } else {
@@ -173,14 +201,11 @@ impl TagIndex {
             source
                 .entries
                 .into_iter()
-                .map(|(prefix, tags)| (prefix, tags.entries, tags.positions))
+                .map(|(prefix, tags)| (prefix, tags.entries))
                 .collect()
         };
-        let mut index = Self {
-            groups: Vec::new(),
-            positions: HashMap::new(),
-        };
-        for (prefix, tags, positions) in groups {
+        let mut index = Self { groups: Vec::new() };
+        for (prefix, tags) in groups {
             if prefix.len() > 128
                 || tags
                     .iter()
@@ -188,28 +213,25 @@ impl TagIndex {
             {
                 return Err(invalid());
             }
-            let group = Group {
-                prefix: prefix.clone(),
-                tags,
-                positions,
-            };
-            if let Some(&position) = index.positions.get(&prefix) {
-                index.groups[position] = group;
-            } else {
-                index.positions.insert(prefix, index.groups.len());
-                index.groups.push(group);
+            let group = Group::new(prefix, tags);
+            match index.position(&group.prefix) {
+                Some(position) => index.groups[position] = group,
+                None => index.groups.push(group),
             }
         }
         Ok(index)
     }
 
+    /// The position of the group of `prefix`.
+    fn position(&self, prefix: &str) -> Option<usize> {
+        self.groups.iter().position(|group| group.prefix == prefix)
+    }
+
     /// Looks up and trims one translation without copying dictionary storage.
     #[must_use]
     pub fn translation(&self, prefix: &str, tag: &str) -> Option<&str> {
-        let group = &self.groups[*self.positions.get(prefix)?];
-        let value = group.tags[*group.positions.get(tag)?]
-            .1
-            .trim_matches(is_trim_whitespace);
+        let group = &self.groups[self.position(prefix)?];
+        let value = group.name(tag)?.trim_matches(is_text_whitespace);
         (!value.is_empty()).then_some(value)
     }
 
@@ -227,16 +249,21 @@ impl TagIndex {
         let (name, tag) = keyword.split_once(':').unwrap_or((keyword, ""));
         let prefix = namespace(name).unwrap_or(name);
         let specific = if !tag.is_empty() && prefix != "n" {
-            self.positions.get(prefix).copied()
+            self.position(prefix)
         } else {
             None
         };
+        // The query is folded once, not at every candidate and hint offset.
+        let searched: Vec<char> = if specific.is_some() { tag } else { keyword }
+            .chars()
+            .map(simple_fold)
+            .collect();
         let mut rows = Vec::new();
         if let Some(position) = specific {
             append_matches(
                 &mut rows,
                 &self.groups[position],
-                tag,
+                &searched,
                 modifier,
                 request.translate,
                 false,
@@ -247,7 +274,7 @@ impl TagIndex {
                 append_matches(
                     &mut rows,
                     group,
-                    keyword,
+                    &searched,
                     modifier,
                     request.translate,
                     true,
@@ -263,21 +290,21 @@ impl TagIndex {
 fn append_matches(
     rows: &mut Vec<TagSuggestion>,
     group: &Group,
-    keyword: &str,
+    keyword: &[char],
     modifier: &str,
     translate: bool,
     weighted: bool,
     limit: usize,
 ) {
     for (tag, hint) in &group.tags {
-        let score = if starts_ignore_case(tag, keyword) {
+        let score = if starts_folded(tag, keyword) {
             utf16_length(tag)
-        } else if contains_space_prefixed_ignore_case(tag, keyword) {
+        } else if contains_space_prefixed_folded(tag, keyword) {
             utf16_length(tag) * 2.0
         } else if translate {
-            if starts_ignore_case(hint, keyword) {
+            if starts_folded(hint, keyword) {
                 utf16_length(hint)
-            } else if contains_ignore_case(hint, keyword) {
+            } else if contains_folded(hint, keyword) {
                 utf16_length(hint) * 2.0
             } else {
                 0.0
@@ -361,35 +388,37 @@ fn namespace_score(value: &str) -> f32 {
 fn utf16_length(value: &str) -> f32 {
     value.encode_utf16().count() as f32
 }
+/// One character of a case-insensitive comparison.
 fn simple_fold(value: char) -> char {
+    if value.is_ascii() {
+        return value.to_ascii_lowercase();
+    }
     let mut upper = value.to_uppercase();
     let first = upper.next().unwrap();
     let upper = if upper.next().is_none() { first } else { value };
     upper.to_lowercase().next().unwrap()
 }
-fn starts_ignore_case(value: &str, query: &str) -> bool {
+/// Whether `value` starts with the folded characters `query`, ignoring case.
+fn starts_folded(value: &str, query: &[char]) -> bool {
     let mut values = value.chars();
-    query.chars().all(|query| {
+    query.iter().all(|&query| {
         values
             .next()
-            .is_some_and(|value| simple_fold(value) == simple_fold(query))
+            .is_some_and(|value| simple_fold(value) == query)
     })
 }
-fn contains_ignore_case(value: &str, query: &str) -> bool {
+fn contains_folded(value: &str, query: &[char]) -> bool {
     value
         .char_indices()
-        .any(|(offset, _)| starts_ignore_case(&value[offset..], query))
+        .any(|(offset, _)| starts_folded(&value[offset..], query))
 }
-fn contains_space_prefixed_ignore_case(value: &str, query: &str) -> bool {
+fn contains_space_prefixed_folded(value: &str, query: &[char]) -> bool {
     value
         .match_indices(' ')
-        .any(|(offset, _)| starts_ignore_case(&value[offset + 1..], query))
-}
-fn is_trim_whitespace(value: char) -> bool {
-    (value.is_whitespace() && value != '\u{0085}') || matches!(value, '\u{001c}'..='\u{001f}')
+        .any(|(offset, _)| starts_folded(&value[offset + 1..], query))
 }
 fn invalid() -> Error {
-    Error::failed("Invalid tag translation input")
+    Error::invalid("Invalid tag translation input")
 }
 
 #[cfg(test)]

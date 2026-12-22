@@ -77,6 +77,7 @@ impl Env for Services {
             downloads: Arc::clone(&self.downloads),
             effects: Arc::clone(&self.effects),
             session: Arc::clone(&self.session),
+            visits: self.visits.clone(),
         })
     }
 
@@ -97,6 +98,7 @@ impl Env for Services {
     fn readers(&self) -> Arc<dyn Readers> {
         Arc::new(readers::Viewers {
             data: Arc::clone(&self.data),
+            visits: self.visits.clone(),
             downloads: Arc::clone(&self.downloads),
             loaders: self.loaders.clone(),
             settings: self.settings.clone(),
@@ -128,6 +130,7 @@ impl Env for Services {
         Arc::new(histories::Visits {
             data: Arc::clone(&self.data),
             settings: self.settings.clone(),
+            log: self.visits.clone(),
         })
     }
 

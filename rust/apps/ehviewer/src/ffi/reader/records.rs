@@ -3,6 +3,8 @@
 use ehviewer_domain::reader_navigation::{Key, Mode, Side, Zone};
 use ehviewer_screens::reader::{Blend, Choice, Flag, Move, Scroll, SettingsPage};
 
+use super::super::rows::RowPatch;
+
 /// The reading mode a reader shows its pages in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
 pub enum ReaderMode {
@@ -42,7 +44,7 @@ pub enum PageState {
     },
     /// The page is decoded: the platform's [`PageRenderer`](super::PageRenderer)
     /// has the pixels of a still page it took, and
-    /// [`Reader::page_pixels`](super::Reader::page_pixels) gives those of any
+    /// [`Reader::page_pixels`](super::Reader::page_pixels) lends those of any
     /// other.
     Ready {
         /// Names the decoded image: a new image of the page has a new identity.
@@ -171,8 +173,10 @@ pub struct ReadingSnapshot {
     pub title: String,
     /// The reading mode.
     pub mode: ReaderMode,
-    /// Every page.
+    /// The pages `patch` places.
     pub pages: Vec<ReaderPage>,
+    /// Where the pages go in the list the caller holds.
+    pub patch: RowPatch,
     /// The slider's value, from one.
     pub slider: u32,
     /// How many moves the viewer was asked for since the reader opened: the

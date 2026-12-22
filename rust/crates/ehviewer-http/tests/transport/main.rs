@@ -4,7 +4,7 @@ mod api;
 mod cookies;
 mod decisions;
 mod errors;
-mod loopback;
+mod pace;
 mod redirects;
 mod requests;
 mod routes;

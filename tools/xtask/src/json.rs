@@ -42,14 +42,6 @@ impl Json {
         }
     }
 
-    pub fn as_f64(&self) -> Option<f64> {
-        match self {
-            Self::Int(v) => Some(*v as f64),
-            Self::Float(v) => Some(*v),
-            _ => None,
-        }
-    }
-
     pub fn get(&self, key: &str) -> Option<&Json> {
         self.as_object()?.get(key)
     }
@@ -370,7 +362,7 @@ mod tests {
         assert_eq!(doc.get("b").and_then(Json::as_str), Some("hi\nA😀"));
         let arr = doc.get("a").and_then(Json::as_array).expect("array");
         assert_eq!(arr[0].as_i64(), Some(1));
-        assert_eq!(arr[1].as_f64(), Some(-2.5));
+        assert_eq!(arr[1], Json::Float(-2.5));
         assert_eq!(arr[2], Json::Bool(true));
         assert_eq!(arr[3], Json::Bool(false));
         assert_eq!(arr[4], Json::Null);

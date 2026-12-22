@@ -2,15 +2,16 @@
 
 use std::fs::File;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use ehviewer_data::Data;
 use ehviewer_data::clock::Clock;
-use ehviewer_domain::reader_navigation::gallery_entry;
+use ehviewer_domain::reader_navigation::reads_progress;
 use ehviewer_download::Manager;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Uri;
 use ehviewer_effects::sdk::Sdk;
+use ehviewer_locks::Locked as _;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_reader::archive::{ArchiveFile, Opening, PasswordPrompt};
@@ -20,10 +21,11 @@ use ehviewer_screens::reader::{Choice, Flag, ReaderSettings, Setting};
 use ehviewer_spider::Gallery;
 use tokio::runtime::Handle;
 
-use crate::services::Loaders;
+use crate::services::{Loaders, VisitLog};
 
 use super::blocking::offload;
 use super::failure::failure;
+use super::settings_read;
 
 mod downloaded;
 #[cfg(test)]
@@ -32,6 +34,9 @@ mod tests;
 /// The reader's loaders, settings and progress over the services.
 pub(super) struct Viewers {
     pub data: Arc<Data>,
+    /// The visits that may still be on their way into the history: a reading
+    /// position is stored after the gallery it belongs to.
+    pub visits: VisitLog,
     pub downloads: Arc<Manager>,
     pub loaders: Loaders,
     pub settings: SharedPreferences,
@@ -54,7 +59,7 @@ impl Locked for Unlock {
         let settings = self.settings.clone();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {
-                let mut prompt = prompt.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut prompt = prompt.locked();
                 let prompt = prompt
                     .as_mut()
                     .ok_or_else(|| Failure::new("the archive is open"))?;
@@ -74,8 +79,7 @@ impl Locked for Unlock {
         Box::pin(async move {
             tokio::task::spawn_blocking(move || {
                 let prompt = prompt
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
+                    .locked()
                     .take()
                     .ok_or_else(|| Failure::new("the archive is open"))?;
                 prompt
@@ -103,7 +107,7 @@ impl Readers for Viewers {
         Box::pin(async move {
             let gallery = data
                 .cached_detail(gallery_id)
-                .map(|page| page.detail.gallery_info)
+                .map(|page| page.detail.gallery_info.clone())
                 .or_else(|| data.listed(gallery_id))
                 .or_else(|| {
                     downloads
@@ -112,7 +116,6 @@ impl Readers for Viewers {
                         .map(|item| item.summary())
                 })
                 .ok_or_else(|| Failure::new("the gallery is not known"))?;
-            let entry = gallery_entry(page, false);
             let (start, downloaded) = {
                 let data = Arc::clone(&data);
                 let downloads = Arc::clone(&downloads);
@@ -120,7 +123,7 @@ impl Readers for Viewers {
                 let gallery = gallery.clone();
                 let temp = temp;
                 offload(move || {
-                    let start = if entry.reads_progress {
+                    let start = if reads_progress(page) {
                         data.read_page(gallery_id).unwrap_or_else(|error| {
                             log::error!("reading progress: {error}");
                             0
@@ -202,7 +205,7 @@ impl Readers for Viewers {
     }
 
     fn settings(&self) -> ReaderSettings {
-        let read = |preferences: &ehviewer_preferences::preferences::Preferences| {
+        settings_read::read(&self.settings, |preferences| {
             ReaderSettings::read(
                 |flag: Flag| match preferences.get(flag.entry().key) {
                     Some(Value::Boolean(on)) => *on,
@@ -213,9 +216,7 @@ impl Readers for Viewers {
                     _ => choice.default_value(),
                 },
             )
-        };
-        super::settings_read::read_with(&self.settings, read)
-            .unwrap_or_else(|| ReaderSettings::read(Flag::default_value, Choice::default_value))
+        })
     }
 
     fn store(&self, setting: Setting) {
@@ -223,11 +224,7 @@ impl Readers for Viewers {
             Setting::Flag(flag, on) => (flag.entry().key, Value::Boolean(on)),
             Setting::Choice(choice, number) => (choice.entry().key, Value::Integer(number)),
         };
-        if let Err(error) = self.settings.change(|preferences| {
-            preferences.set(key.to_owned(), value);
-        }) {
-            log::error!("setting {key}: {error}");
-        }
+        settings_read::write_value(&self.settings, key, Some(value));
     }
 
     fn platform(&self) -> Platform {
@@ -266,8 +263,10 @@ impl Readers for Viewers {
 
     fn save_progress(&self, progress: ReadProgress) {
         let data = Arc::clone(&self.data);
+        let visits = self.visits.clone();
         let page = i32::try_from(progress.page).unwrap_or(i32::MAX);
         drop(self.handle.spawn_blocking(move || {
+            visits.wait();
             if let Err(error) = data.put_read_page(progress.gallery_id, page) {
                 log::error!("reading progress: {error}");
             }

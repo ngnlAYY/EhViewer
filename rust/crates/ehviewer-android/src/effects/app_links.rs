@@ -4,6 +4,7 @@ use jni::objects::JObject;
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::Android;
+use crate::framework::{package_name, system_service};
 use crate::runtime::Error;
 
 /// `DomainVerificationUserState.DOMAIN_STATE_NONE`.
@@ -20,23 +21,9 @@ pub(super) fn unverified(android: &Android) -> Option<bool> {
 }
 
 fn read(env: &mut Env<'_>, activity: &JObject<'_>) -> Result<Option<bool>, Error> {
-    let package = env
-        .call_method(
-            activity,
-            jni_str!("getPackageName"),
-            jni_sig!(() -> JString),
-            &[],
-        )?
-        .l()?;
-    let service = env.new_string("domain_verification")?;
-    let manager = env
-        .call_method(
-            activity,
-            jni_str!("getSystemService"),
-            jni_sig!((name: JString) -> java.lang.Object),
-            &[JValue::Object(&service)],
-        )?
-        .l()?;
+    let package = package_name(env, activity)?;
+    let package = env.new_string(package)?;
+    let manager = system_service(env, activity, "domain_verification")?;
     if manager.is_null() {
         return Ok(None);
     }

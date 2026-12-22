@@ -1,7 +1,7 @@
 //! The gallery facts the spider reads and refreshes.
 
-use ehviewer_domain::comic_info::{ComicInfoTagGroup, GalleryInfo};
-use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_domain::comic_info::GalleryInfo;
+use ehviewer_domain::contracts::{GalleryItemSummary, GalleryTagGroup};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::request::{Navigation, navigation_url};
 
@@ -13,7 +13,7 @@ pub struct Gallery {
     pub summary: GalleryItemSummary,
     /// The tags of the detail page, present only for a gallery that was
     /// opened; they replace the summary's simple tags in `ComicInfo.xml`.
-    pub tag_groups: Option<Vec<ComicInfoTagGroup>>,
+    pub tag_groups: Option<Vec<GalleryTagGroup>>,
 }
 
 impl Gallery {

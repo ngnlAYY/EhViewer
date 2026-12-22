@@ -8,8 +8,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-bytes = "1"
+ehviewer-domain.workspace = true
+ehviewer-locks.workspace = true
 ehviewer-net.workspace = true
+bytes.workspace = true
 reqwest = { version = "0.13", default-features = false, features = [
     "rustls",
     "http2",
@@ -17,18 +19,19 @@ reqwest = { version = "0.13", default-features = false, features = [
     "brotli",
     "deflate",
 ] }
-serde_json = "1.0"
-tokio = { version = "1", default-features = false, features = ["time"] }
-url = "2.5"
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "time"] }
+url.workspace = true
 
 [dev-dependencies]
-flate2 = "1"
+ehviewer-testing.workspace = true
+flate2.workspace = true
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["http1", "http2", "server-auto", "tokio"] }
 rcgen = "0.14"
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
 tokio-rustls = "0.26"
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 
 [lints]
 workspace = true

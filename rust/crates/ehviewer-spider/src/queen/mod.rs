@@ -21,7 +21,6 @@ use tokio::time::Instant;
 
 use ehviewer_net::gallery::GallerySite;
 
-pub(crate) use cancel::Cancel;
 use job::Job;
 
 use crate::config::{Config, Services, Source};
@@ -29,7 +28,7 @@ use crate::den::{Den, PageImage};
 use crate::error::{Error, PageError};
 use crate::event::{Event, Mode, PageState};
 use crate::gallery::Gallery;
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 /// Why the page count could not be resolved.
 #[derive(Clone, Debug)]
@@ -207,12 +206,6 @@ impl Queen {
             .unwrap_or(PageState::None)
     }
 
-    /// The states of all pages.
-    #[must_use]
-    pub fn page_states(&self) -> Vec<PageState> {
-        self.core.locked().states.clone()
-    }
-
     fn check_index(core: &Core, index: usize) -> Result<(), Error> {
         if core.states.is_empty() {
             return Err(Error::NotReady);
@@ -319,11 +312,10 @@ impl Queen {
     }
 
     fn launch(self: &Arc<Self>, index: usize, force: bool, original: bool) -> Result<(), Error> {
-        let (state, finished) = {
+        let finished = {
             let mut core = self.core.locked();
             Self::check_index(&core, index)?;
-            let state = core.states[index];
-            if !force && state == PageState::Finished {
+            if !force && core.states[index] == PageState::Finished {
                 drop(core);
                 self.notify(&Event::PageReady { index });
                 return Ok(());
@@ -331,9 +323,8 @@ impl Queen {
             if !core.worker_download_mode {
                 self.launch_job(&mut core, index, force, original);
             }
-            (state, core.jobs.get(&index).map(Job::finished))
+            core.jobs.get(&index).map(Job::finished)
         };
-        let _ = state;
         let queen = Arc::clone(self);
         self.runtime.spawn(async move {
             if let Some(finished) = finished {

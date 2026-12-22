@@ -12,13 +12,13 @@
 
 use std::sync::Arc;
 
-use ehviewer_screen_rules::image_limits::{Action, Effect, Plan, View as Limits, update as plan};
-use ehviewer_screen_rules::shell::destination::Destination;
+use ehviewer_domain::destination::Destination;
+use ehviewer_screen_rules::image_limits::{Action, Effect, Plan, View as Limits, update};
 
+use crate::base::Base;
 use crate::env::{Account, Configuration, Failure, Usage};
 use crate::navigator::{Command, Context};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::scope::Slot;
 
 /// What the limits dialog shows of the limits.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -74,12 +74,10 @@ pub struct AccountButton {
     dialog: Option<Dialog>,
     notice: Option<Failure>,
     sign_out_on_confirm: bool,
-    scope: Scope<Message>,
+    base: Base<Message>,
     fetches: Slot,
     resets: Slot,
     sign_outs: Slot,
-    commands: Vec<Command>,
-    changes: Changes,
 }
 
 impl AccountButton {
@@ -94,12 +92,10 @@ impl AccountButton {
             dialog: None,
             notice: None,
             sign_out_on_confirm: false,
-            scope: Scope::new(context.env.handle()),
+            base: Base::new(context),
             fetches: Slot::default(),
             resets: Slot::default(),
             sign_outs: Slot::default(),
-            commands: Vec::new(),
-            changes: context.changes.clone(),
         }
     }
 
@@ -128,7 +124,7 @@ impl AccountButton {
         } else {
             Action::GuestTapped
         };
-        self.run(plan(action));
+        self.run(update(action));
     }
 
     /// The sign-in question's button: a guest signs out, which leads to the
@@ -137,18 +133,18 @@ impl AccountButton {
         if self.dialog.take() == Some(Dialog::SignIn) && self.sign_out_on_confirm {
             self.sign_out_on_confirm = false;
             let work = self.configuration.sign_out();
-            self.scope.spawn(
+            self.base.spawn(
                 &self.sign_outs,
                 async move { Message::SignedOut(work.await) },
             );
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The reset button of the limits dialog.
     pub fn reset_tapped(&mut self) {
         if self.dialog == Some(Dialog::Limits) {
-            self.run(plan(Action::ResetTapped));
+            self.run(update(Action::ResetTapped));
         }
     }
 
@@ -156,22 +152,22 @@ impl AccountButton {
     pub fn dismiss_dialog(&mut self) {
         self.dialog = None;
         self.sign_out_on_confirm = false;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The reason of a failed reset was shown.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Takes the results that arrived and returns what the button asks for.
     pub fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             match message {
                 Message::Fetched(Ok(usage)) => {
                     self.refreshing = false;
-                    let fetched = plan(Action::Fetched {
+                    let fetched = update(Action::Fetched {
                         limits: usage.limits,
                         funds: usage.funds,
                     });
@@ -187,14 +183,14 @@ impl AccountButton {
                 Message::Reset(Err(failure)) | Message::SignedOut(Err(failure)) => {
                     self.notice = Some(failure);
                 }
-                Message::SignedOut(Ok(())) => self.commands.push(Command::Navigate {
+                Message::SignedOut(Ok(())) => self.base.command(Command::Navigate {
                     destination: Destination::SignIn,
                     single_top: true,
                 }),
             }
-            self.changes.bump();
+            self.base.bump();
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
     fn run(&mut self, plan: Plan) {
@@ -206,12 +202,12 @@ impl AccountButton {
                 Effect::FetchLimits => {
                     self.refreshing = true;
                     let work = self.account.image_limits();
-                    self.scope
+                    self.base
                         .spawn(&self.fetches, async move { Message::Fetched(work.await) });
                 }
                 Effect::ResetLimits => {
                     let work = self.account.reset_image_limits();
-                    self.scope
+                    self.base
                         .spawn(&self.resets, async move { Message::Reset(work.await) });
                     // The refresh that follows waits for the payment.
                     break;
@@ -220,12 +216,12 @@ impl AccountButton {
                 Effect::SignOut => self.sign_out_on_confirm = true,
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn refresh(&mut self) {
         let failed = matches!(self.answer, Answer::Failed(_));
-        self.run(plan(Action::RefreshStarted { failed }));
+        self.run(update(Action::RefreshStarted { failed }));
     }
 }
 

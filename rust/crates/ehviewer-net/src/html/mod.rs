@@ -1,4 +1,40 @@
-use tl::{Bytes, HTMLTag, Node, NodeHandle, Parser, VDom};
+use regex_lite::{Captures, Regex};
+use tl::{Bytes, HTMLTag, Node, NodeHandle, Parser, ParserOptions, VDom};
+
+use crate::Error;
+
+/// Parses `html`, indexing ids when `track_ids` is set.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`] for a text the parser cannot hold.
+pub(crate) fn parse(html: &str, track_ids: bool) -> Result<VDom<'_>, Error> {
+    let options = ParserOptions::default();
+    let options = if track_ids {
+        options.track_ids()
+    } else {
+        options
+    };
+    Ok(tl::parse(html, options)?)
+}
+
+/// Whether the parsed text is an HTML document; the site's ban notices are
+/// plain text.
+pub(crate) fn is_document(dom: &VDom<'_>) -> bool {
+    dom.version().is_some()
+}
+
+/// The first match of `regex`, every match of which starts with `literal`.
+///
+/// The search for the literal skips the text before it, which the regex engine
+/// would otherwise step through byte by byte.
+pub(crate) fn captures_from<'h>(
+    regex: &Regex,
+    haystack: &'h str,
+    literal: &str,
+) -> Option<Captures<'h>> {
+    regex.captures_at(haystack, haystack.find(literal)?)
+}
 
 pub(crate) fn first_by_class<'a>(dom: &'a VDom<'_>, name: &str) -> Option<&'a Node<'a>> {
     dom.get_elements_by_class_name(name)

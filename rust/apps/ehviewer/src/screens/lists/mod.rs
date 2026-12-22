@@ -2,18 +2,20 @@
 
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use ehviewer_data::remembered::{AdvancedSearch, Remembered};
 use ehviewer_data::session::SessionController;
+use ehviewer_data::settings::TypedRead;
 use ehviewer_data::{Data, Error};
 use ehviewer_domain::contracts::GalleryPage;
 use ehviewer_domain::session::Failure;
-use ehviewer_domain::settings::catalog;
+use ehviewer_domain::settings::catalog::{self, Setting};
+use ehviewer_locks::Locked;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 use ehviewer_net::tag_translation::namespace;
-use ehviewer_preferences::preferences::{Preferences, Value};
+use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::{
     ALL_CATEGORIES, Advanced, ListDisplay, Lists, LoadError, SearchOptions, Work,
@@ -22,20 +24,8 @@ use ehviewer_screens::env::{
 use crate::services::TagDatabase;
 
 use super::failure::failure;
+use super::settings_read;
 
-const RECENT_TOPLIST: &str = catalog::RECENT_TOPLIST.key;
-const LANGUAGE_FILTER: &str = catalog::LANGUAGE_FILTER.key;
-const SHOW_TAG_TRANSLATIONS: &str = catalog::SHOW_TAG_TRANSLATIONS.key;
-const LIST_MODE: &str = catalog::LIST_MODE.key;
-const THUMB_COLUMNS: &str = catalog::THUMB_COLUMNS.key;
-const DETAIL_SIZE: &str = catalog::DETAIL_SIZE.key;
-const LIST_THUMB_SIZE: &str = catalog::LIST_THUMB_SIZE.key;
-const SHOW_GALLERY_PAGES: &str = catalog::SHOW_GALLERY_PAGES.key;
-const SHOW_READING_PROGRESS: &str = catalog::SHOW_READING_PROGRESS.key;
-const SHOW_JPN_TITLE: &str = catalog::SHOW_JPN_TITLE.key;
-const SHOW_VOTE_STATUS: &str = catalog::SHOW_VOTE_STATUS.key;
-/// The toplist the toplist screen opens until another is picked.
-const DEFAULT_TOPLIST: &str = "11";
 /// The namespace names are stored under this prefix.
 const NAMESPACE_NAMES: &str = "n";
 /// The range selector of a shuffle is one of this many values.
@@ -54,35 +44,12 @@ pub(super) struct Library {
 }
 
 impl Library {
-    fn read<T>(&self, pick: impl FnOnce(&Preferences) -> Option<T>) -> Option<T> {
-        super::settings_read::read_option(&self.settings, pick)
-    }
-
-    fn write(&self, key: &str, value: Value) {
-        super::settings_read::write_value(&self.settings, key, Some(value));
-    }
-
-    fn integer(&self, key: &str, default: i32) -> i32 {
-        self.read(|preferences| match preferences.get(key) {
-            Some(Value::Integer(value)) => Some(*value),
-            _ => None,
-        })
-        .unwrap_or(default)
-    }
-
-    fn boolean(&self, key: &str, default: bool) -> bool {
-        self.read(|preferences| match preferences.get(key) {
-            Some(Value::Boolean(value)) => Some(*value),
-            _ => None,
-        })
-        .unwrap_or(default)
+    fn write(&self, setting: Setting, value: Value) {
+        settings_read::write_value(&self.settings, setting.key, Some(value));
     }
 
     fn signed_in(&self) -> bool {
-        self.session
-            .store()
-            .snapshot()
-            .is_ok_and(|snapshot| snapshot.has_auth_cookies)
+        self.session.store().has_auth_cookies()
     }
 }
 
@@ -120,22 +87,20 @@ impl Lists for Library {
     }
 
     fn ex_hentai(&self) -> bool {
-        matches!(
-            self.data.settings().gallery_site(),
-            Ok(GallerySite::ExHentai)
-        )
+        self.data.settings().gallery_site_or_default() == GallerySite::ExHentai
     }
 
     fn recent_toplist(&self) -> String {
-        self.read(|preferences| match preferences.get(RECENT_TOPLIST) {
-            Some(Value::String(keyword)) => Some(keyword.clone()),
-            _ => None,
+        settings_read::read(&self.settings, |preferences| {
+            preferences
+                .text(catalog::RECENT_TOPLIST)
+                .unwrap_or_default()
+                .to_owned()
         })
-        .unwrap_or_else(|| DEFAULT_TOPLIST.to_owned())
     }
 
     fn set_recent_toplist(&self, keyword: &str) {
-        self.write(RECENT_TOPLIST, Value::String(keyword.to_owned()));
+        self.write(catalog::RECENT_TOPLIST, Value::String(keyword.to_owned()));
     }
 
     fn search_options(&self) -> SearchOptions {
@@ -152,14 +117,11 @@ impl Lists for Library {
                 .ok()
                 .flatten()
                 .unwrap_or(ALL_CATEGORIES),
-            language: self
-                .read(|preferences| match preferences.get(LANGUAGE_FILTER) {
-                    Some(Value::Integer(language)) => Some(*language),
-                    _ => None,
-                })
-                .unwrap_or(-1),
+            language: settings_read::read(&self.settings, |preferences| {
+                preferences.number(catalog::LANGUAGE_FILTER)
+            }),
             advanced: Advanced {
-                flags: *self.flags.lock().unwrap_or_else(PoisonError::into_inner),
+                flags: *self.flags.locked(),
                 minimum_rating: advanced.min_rating,
                 page_from: advanced.from_page,
                 page_to: advanced.to_page,
@@ -168,7 +130,7 @@ impl Lists for Library {
     }
 
     fn set_search_options(&self, options: SearchOptions) {
-        *self.flags.lock().unwrap_or_else(PoisonError::into_inner) = options.advanced.flags;
+        *self.flags.locked() = options.advanced.flags;
         let stored = self
             .remembered
             .set_search_category(options.category)
@@ -182,15 +144,14 @@ impl Lists for Library {
         if let Err(error) = stored {
             log::error!("search options: {error}");
         }
-        self.write(LANGUAGE_FILTER, Value::Integer(options.language));
+        self.write(catalog::LANGUAGE_FILTER, Value::Integer(options.language));
     }
 
     fn translate_tag(&self, keyword: &str) -> Option<(String, String)> {
-        let shown = self.read(|preferences| match preferences.get(SHOW_TAG_TRANSLATIONS) {
-            Some(Value::Boolean(shown)) => Some(*shown),
-            _ => None,
+        let shown = settings_read::read(&self.settings, |preferences| {
+            preferences.flag(catalog::SHOW_TAG_TRANSLATIONS)
         });
-        (shown == Some(true) && self.tags.initialized())
+        (shown && self.tags.initialized())
             .then(|| translated(keyword, |prefix, tag| self.tags.translation(prefix, tag)))
     }
 
@@ -200,21 +161,16 @@ impl Lists for Library {
     }
 
     fn display(&self) -> ListDisplay {
-        let defaults = ListDisplay::default();
-        ListDisplay {
-            grid: self.integer(LIST_MODE, 0) != 0,
-            thumb_columns: self.integer(THUMB_COLUMNS, defaults.thumb_columns),
-            wide_columns: self.integer(DETAIL_SIZE, 0) == 0,
-            thumb_size: self.integer(LIST_THUMB_SIZE, defaults.thumb_size),
-            show_pages: self.boolean(SHOW_GALLERY_PAGES, defaults.show_pages),
-            show_progress: self.boolean(SHOW_READING_PROGRESS, defaults.show_progress),
-            japanese_title: self.boolean(SHOW_JPN_TITLE, defaults.japanese_title),
-            vote_status: self.boolean(SHOW_VOTE_STATUS, defaults.vote_status),
-        }
-    }
-
-    fn set_grid(&self, grid: bool) {
-        self.write(LIST_MODE, Value::Integer(i32::from(grid)));
+        settings_read::read(&self.settings, |preferences| ListDisplay {
+            grid: preferences.number(catalog::LIST_MODE) != 0,
+            thumb_columns: preferences.number(catalog::THUMB_COLUMNS),
+            wide_columns: preferences.number(catalog::DETAIL_SIZE) == 0,
+            thumb_size: preferences.number(catalog::LIST_THUMB_SIZE),
+            show_pages: preferences.flag(catalog::SHOW_GALLERY_PAGES),
+            show_progress: preferences.flag(catalog::SHOW_READING_PROGRESS),
+            japanese_title: preferences.flag(catalog::SHOW_JPN_TITLE),
+            vote_status: preferences.flag(catalog::SHOW_VOTE_STATUS),
+        })
     }
 }
 

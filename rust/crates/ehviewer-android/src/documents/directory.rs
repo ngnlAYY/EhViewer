@@ -1,12 +1,14 @@
 //! One directory document as the spider's flat directory of files.
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex};
 
+use ehviewer_locks::Locked;
 use ehviewer_spider::storage::{Directory, ReadSeek};
 
-use super::{DocumentStore, Entry, Kind, check_name, locked, mime_type};
+use super::{DocumentStore, Entry, Kind, check_name, mime_type};
 
 /// A directory document of a store, addressed by file name.
 ///
@@ -36,15 +38,10 @@ impl<S: DocumentStore> DocumentDirectory<S> {
         }
     }
 
-    /// Whether the directory document is still there.
-    pub(crate) fn is_there(&self) -> bool {
-        self.store.is_directory(&self.id)
-    }
-
     /// Lists the directory and remembers its entries.
     fn refresh(&self) -> io::Result<Vec<Entry>> {
         let children = self.store.children(&self.id)?;
-        *locked(&self.entries) = children
+        *self.entries.locked() = children
             .iter()
             .map(|entry| (entry.name.clone(), entry.clone()))
             .collect();
@@ -54,20 +51,20 @@ impl<S: DocumentStore> DocumentDirectory<S> {
     /// The file of that name, if there is one.
     fn find(&self, name: &str) -> io::Result<Option<Entry>> {
         check_name(name)?;
-        let mut entry = locked(&self.entries).get(name).cloned();
+        let mut entry = self.entries.locked().get(name).cloned();
         if entry.is_none() {
             self.refresh()?;
-            entry = locked(&self.entries).get(name).cloned();
+            entry = self.entries.locked().get(name).cloned();
         }
         Ok(entry.filter(|entry| entry.kind == Kind::File))
     }
 
     fn forget(&self, name: &str) {
-        locked(&self.entries).remove(name);
+        self.entries.locked().remove(name);
     }
 
     fn remember(&self, name: &str, id: String) {
-        locked(&self.entries).insert(
+        self.entries.locked().insert(
             name.to_owned(),
             Entry {
                 name: name.to_owned(),
@@ -120,6 +117,11 @@ impl<S: DocumentStore> Directory for DocumentDirectory<S> {
     fn open_seekable(&self, name: &str) -> io::Result<Box<dyn ReadSeek>> {
         let entry = self.require(name)?;
         self.store.reader(&entry.id).map_err(|e| self.gone(name, e))
+    }
+
+    fn open_file(&self, name: &str) -> io::Result<Option<File>> {
+        let entry = self.require(name)?;
+        self.store.file(&entry.id).map_err(|e| self.gone(name, e))
     }
 
     fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>> {

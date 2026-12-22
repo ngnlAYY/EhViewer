@@ -19,6 +19,8 @@ mod jpeg;
 mod platform;
 mod sampling;
 mod still;
+#[cfg(test)]
+mod tests;
 mod wbmp;
 
 use std::fmt;
@@ -167,14 +169,6 @@ impl Decoder for StandardDecoder {
     fn set_crop_border(&self, crop: bool) {
         self.crop_border.store(crop, Ordering::Release);
     }
-}
-
-/// Decodes one page image without a platform decoder.
-///
-/// # Errors
-/// As [`decode_with`].
-pub fn decode(source: Vec<u8>, options: &DecodeOptions) -> Result<Content, Error> {
-    decode_with(source, options, None)
 }
 
 /// Decodes one page image; `platform` reads HEIC, HEIF and AVIF.

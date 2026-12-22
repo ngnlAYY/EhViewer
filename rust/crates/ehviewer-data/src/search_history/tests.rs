@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use ehviewer_database::schema::Database;
 use ehviewer_storage::writer::{self, JournalMode, Platform};
+use ehviewer_testing::scratch;
 
 use super::SearchHistory;
 use crate::clock::Clock;
@@ -20,14 +21,7 @@ impl Clock for Ticking {
 }
 
 fn history() -> SearchHistory {
-    let directory = std::env::temp_dir().join(format!(
-        "ehviewer-data-search-history-{}-{:?}",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    std::fs::create_dir_all(&directory).unwrap();
-    let path = directory.join("search_database.db");
-    let _ = std::fs::remove_file(&path);
+    let path = scratch().join("search_database.db");
     std::fs::write(&path, []).unwrap();
     let platform = Platform {
         journal: JournalMode::WriteAheadLogging,

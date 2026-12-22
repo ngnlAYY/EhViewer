@@ -1,57 +1,77 @@
 package moe.tarsin.ehviewer.rust.ui
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.FakeSignInSession
 import moe.tarsin.ehviewer.rust.ui.login.FakeWebViewSession
-import moe.tarsin.ehviewer.rust.ui.login.SignInSession
-import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
-import moe.tarsin.ehviewer.rust.ui.reader.FakeReaderSession
-import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
-import moe.tarsin.ehviewer.rust.ui.screen.comments.CommentsSession
-import moe.tarsin.ehviewer.rust.ui.screen.comments.FakeCommentsSession
-import moe.tarsin.ehviewer.rust.ui.screen.detail.FakeGalleryDetailSession
-import moe.tarsin.ehviewer.rust.ui.screen.detail.GalleryDetailSession
-import moe.tarsin.ehviewer.rust.ui.screen.downloads.DownloadsSurface
+import moe.tarsin.ehviewer.rust.ui.reader.FakeReader
+import moe.tarsin.ehviewer.rust.ui.reader.ReaderView
+import moe.tarsin.ehviewer.rust.ui.screen.comments.FakeCommentsScreen
+import moe.tarsin.ehviewer.rust.ui.screen.detail.FakeDetailScreen
 import moe.tarsin.ehviewer.rust.ui.screen.downloads.FakeDownloadsSurface
 import moe.tarsin.ehviewer.rust.ui.screen.favorites.FakeFavoritesSurface
-import moe.tarsin.ehviewer.rust.ui.screen.favorites.FavoritesSurface
 import moe.tarsin.ehviewer.rust.ui.screen.history.FakeHistorySurface
-import moe.tarsin.ehviewer.rust.ui.screen.history.HistorySurface
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeEntryAccount
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeEntryActions
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeEntrySearch
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImages
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeSurface
-import moe.tarsin.ehviewer.rust.ui.screen.list.GalleryListSurface
-import moe.tarsin.ehviewer.rust.ui.screen.list.ListSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.list.fakeList
 import moe.tarsin.ehviewer.rust.ui.screen.progress.FakeProgressSession
-import moe.tarsin.ehviewer.rust.ui.screen.progress.ProgressSession
-import moe.tarsin.ehviewer.rust.ui.screen.search.ImageSearchSurface
 import moe.tarsin.ehviewer.rust.ui.settings.FakeSitePageSession
-import moe.tarsin.ehviewer.rust.ui.settings.SitePageSession
+import uniffi.ehviewer.CommentsScreenInterface
+import uniffi.ehviewer.CommentsSnapshot
 import uniffi.ehviewer.Destination
+import uniffi.ehviewer.DetailSnapshot
+import uniffi.ehviewer.DownloadsScreenInterface
+import uniffi.ehviewer.DownloadsSnapshot
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.DrawerEntry
 import uniffi.ehviewer.DrawerSnapshot
+import uniffi.ehviewer.EntryAccountInterface
+import uniffi.ehviewer.EntryActionsInterface
+import uniffi.ehviewer.EntrySearchInterface
+import uniffi.ehviewer.FavoritesScreenInterface
+import uniffi.ehviewer.FavoritesSnapshot
 import uniffi.ehviewer.FilterPageInterface
+import uniffi.ehviewer.FilterSnapshot
+import uniffi.ehviewer.GalleryDetailScreenInterface
+import uniffi.ehviewer.GalleryListInterface
+import uniffi.ehviewer.GalleryListSnapshot
+import uniffi.ehviewer.HistoryScreenInterface
+import uniffi.ehviewer.HistorySnapshot
+import uniffi.ehviewer.ImageSearchScreenInterface
+import uniffi.ehviewer.ImageSearchSnapshot
 import uniffi.ehviewer.LicensesPageInterface
+import uniffi.ehviewer.LicensesSnapshot
+import uniffi.ehviewer.ListSearchInterface
+import uniffi.ehviewer.ListSearchSnapshot
 import uniffi.ehviewer.Notifications
 import uniffi.ehviewer.Phase
+import uniffi.ehviewer.ProgressScreenInterface
+import uniffi.ehviewer.ProgressSnapshot
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.RootDialog
 import uniffi.ehviewer.RootSnapshot
 import uniffi.ehviewer.SavedEntry
 import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.SettingsKind
 import uniffi.ehviewer.SettingsPageInterface
+import uniffi.ehviewer.SettingsSnapshot
 import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.SignInScreenInterface
+import uniffi.ehviewer.SignInSnapshot
+import uniffi.ehviewer.SitePageScreenInterface
+import uniffi.ehviewer.SitePageSnapshot
 import uniffi.ehviewer.SnackbarSnapshot
 import uniffi.ehviewer.StackEntry
 import uniffi.ehviewer.ThemeSnapshot
 import uniffi.ehviewer.ToastSnapshot
 import uniffi.ehviewer.UrlPrompt
+import uniffi.ehviewer.WebViewSignInScreenInterface
+import uniffi.ehviewer.WebViewSignInSnapshot
 
 /** A session whose snapshot a test sets and whose inputs it records. */
 internal class FakeSession(initial: ShellSnapshot) : ShellSession {
@@ -145,76 +165,105 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   val signIns = mutableMapOf<ULong, FakeSignInSession>()
   val webViews = mutableMapOf<ULong, FakeWebViewSession>()
 
-  override fun signIn(entry: ULong): SignInSession = signIns.getOrPut(entry) { FakeSignInSession() }
+  override fun signIn(entry: ULong): EntryView<SignInScreenInterface, SignInSnapshot> =
+    signIns.getOrPut(entry) { FakeSignInSession() }.view
 
-  override fun webViewSignIn(entry: ULong): WebViewSignInSession =
-    webViews.getOrPut(entry) { FakeWebViewSession() }
+  override fun webViewSignIn(
+    entry: ULong
+  ): EntryView<WebViewSignInScreenInterface, WebViewSignInSnapshot> =
+    webViews.getOrPut(entry) { FakeWebViewSession() }.view
 
   val sitePages = mutableMapOf<ULong, FakeSitePageSession>()
 
-  override fun sitePage(entry: ULong): SitePageSession =
-    sitePages.getOrPut(entry) { FakeSitePageSession() }
+  override fun sitePage(entry: ULong): EntryView<SitePageScreenInterface, SitePageSnapshot> =
+    sitePages.getOrPut(entry) { FakeSitePageSession() }.view
 
-  val details = mutableMapOf<ULong, FakeGalleryDetailSession>()
+  val details = mutableMapOf<ULong, FakeDetailScreen>()
 
-  override fun galleryDetail(entry: ULong): GalleryDetailSession =
-    details.getOrPut(entry) { FakeGalleryDetailSession() }
+  override fun galleryDetail(
+    entry: ULong
+  ): EntryView<GalleryDetailScreenInterface, DetailSnapshot> =
+    details.getOrPut(entry) { FakeDetailScreen() }.view
 
-  val commentSessions = mutableMapOf<ULong, FakeCommentsSession>()
+  val commentScreens = mutableMapOf<ULong, FakeCommentsScreen>()
 
-  override fun comments(entry: ULong): CommentsSession =
-    commentSessions.getOrPut(entry) { FakeCommentsSession() }
+  override fun comments(entry: ULong): EntryView<CommentsScreenInterface, CommentsSnapshot> =
+    commentScreens.getOrPut(entry) { FakeCommentsScreen() }.view
 
   val progresses = mutableMapOf<ULong, FakeProgressSession>()
 
-  override fun progress(entry: ULong): ProgressSession =
-    progresses.getOrPut(entry) { FakeProgressSession() }
+  override fun progress(entry: ULong): EntryView<ProgressScreenInterface, ProgressSnapshot> =
+    progresses.getOrPut(entry) { FakeProgressSession() }.view
 
   val images = FakeImages()
   override val thumbnails = ThumbnailLoader(images)
   val surfaces = mutableMapOf<ULong, FakeSurface>()
 
-  override fun galleryList(entry: ULong): GalleryListSurface =
-    surfaces.getOrPut(entry) { FakeSurface(fakeList()) }
+  override fun galleryList(entry: ULong): EntryView<GalleryListInterface, GalleryListSnapshot> =
+    surfaces.getOrPut(entry) { FakeSurface(fakeList()) }.view
 
   val favoriteSurfaces = mutableMapOf<ULong, FakeFavoritesSurface>()
 
-  override fun favorites(entry: ULong): FavoritesSurface =
-    favoriteSurfaces.getOrPut(entry) { FakeFavoritesSurface() }
+  override fun favorites(entry: ULong): EntryView<FavoritesScreenInterface, FavoritesSnapshot> =
+    favoriteSurfaces.getOrPut(entry) { FakeFavoritesSurface() }.view
 
-  override fun entryChanges(entry: ULong): Flow<ULong> = emptyFlow()
+  override fun settingsPage(
+    entry: ULong,
+    kind: SettingsKind,
+  ): EntryView<SettingsPageInterface, SettingsSnapshot> = error("no settings page in this test")
 
-  override fun settingsPage(entry: ULong, kind: SettingsKind): SettingsPageInterface =
-    error("no settings page in this test")
+  override fun filterPage(entry: ULong): EntryView<FilterPageInterface, FilterSnapshot> =
+    error("no filter page in this test")
 
-  override fun filterPage(entry: ULong): FilterPageInterface = error("no filter page in this test")
-
-  override fun licensesPage(entry: ULong): LicensesPageInterface =
+  override fun licensesPage(entry: ULong): EntryView<LicensesPageInterface, LicensesSnapshot> =
     error("no licenses page in this test")
 
   val searches = mutableMapOf<ULong, FakeSearchSurface>()
 
-  override fun listSearch(entry: ULong): ListSearchSurface =
-    searches.getOrPut(entry) { FakeSearchSurface() }
+  override fun listSearch(entry: ULong): EntryView<ListSearchInterface, ListSearchSnapshot> =
+    searches.getOrPut(entry) { FakeSearchSurface() }.view
 
   val historySurfaces = mutableMapOf<ULong, FakeHistorySurface>()
 
-  override fun history(entry: ULong): HistorySurface =
-    historySurfaces.getOrPut(entry) { FakeHistorySurface() }
+  override fun history(entry: ULong): EntryView<HistoryScreenInterface, HistorySnapshot> =
+    historySurfaces.getOrPut(entry) { FakeHistorySurface() }.view
 
   val imageSearches = mutableMapOf<ULong, FakeImageSearchSurface>()
 
-  override fun imageSearch(entry: ULong): ImageSearchSurface =
-    imageSearches.getOrPut(entry) { FakeImageSearchSurface() }
+  override fun imageSearch(
+    entry: ULong
+  ): EntryView<ImageSearchScreenInterface, ImageSearchSnapshot> =
+    imageSearches.getOrPut(entry) { FakeImageSearchSurface() }.view
 
-  val readers = mutableMapOf<ULong, FakeReaderSession>()
+  val readers = mutableMapOf<ULong, FakeReader>()
 
-  override fun reader(entry: ULong): ReaderSession = readers.getOrPut(entry) { FakeReaderSession() }
+  override fun reader(entry: ULong): EntryView<ReaderInterface, ReaderView> =
+    readers.getOrPut(entry) { FakeReader() }.view
 
   val downloadSurfaces = mutableMapOf<ULong, FakeDownloadsSurface>()
 
-  override fun downloads(entry: ULong): DownloadsSurface =
-    downloadSurfaces.getOrPut(entry) { FakeDownloadsSurface() }
+  override fun downloads(entry: ULong): EntryView<DownloadsScreenInterface, DownloadsSnapshot> =
+    downloadSurfaces.getOrPut(entry) { FakeDownloadsSurface() }.view
+
+  override fun entryActions(entry: ULong): EntryActionsInterface =
+    details[entry]?.actions
+      ?: surfaces[entry]?.actions
+      ?: favoriteSurfaces[entry]?.actions
+      ?: historySurfaces[entry]?.actions
+      ?: FakeEntryActions(entryCalls)
+
+  override fun entrySearch(entry: ULong): EntrySearchInterface =
+    searches[entry]?.bar
+      ?: favoriteSurfaces[entry]?.bar
+      ?: historySurfaces[entry]?.bar
+      ?: downloadSurfaces[entry]?.bar
+      ?: FakeEntrySearch(entryCalls)
+
+  override fun entryAccount(entry: ULong): EntryAccountInterface =
+    searches[entry]?.account ?: favoriteSurfaces[entry]?.account ?: FakeEntryAccount(entryCalls)
+
+  /** What the entry handles of a screen without its own fake record. */
+  val entryCalls = mutableListOf<String>()
 
   override fun saveStack(): SavedStack =
     SavedStack(1u, snapshot.value.stack.map { SavedEntry(it.destination, null) })

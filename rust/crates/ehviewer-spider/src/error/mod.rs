@@ -6,6 +6,7 @@ use std::io;
 use ehviewer_domain::session::Failure as SiteFailure;
 use ehviewer_engine::Error as EngineError;
 use ehviewer_http::Error as HttpError;
+use ehviewer_http::pace::Stopped;
 use ehviewer_i18n::{Catalog, Locale, Str};
 
 /// The base locale's text of a catalog key.
@@ -241,6 +242,17 @@ impl Failure {
             Self::NotSaved => "Check failed.".to_owned(),
             Self::Xml => "invalid ComicInfo XML".to_owned(),
             Self::Cancelled => "Cancelled".to_owned(),
+        }
+    }
+}
+
+impl From<Stopped> for Failure {
+    fn from(stopped: Stopped) -> Self {
+        match stopped {
+            Stopped::ConnectTimeout => Self::ConnectTimeout,
+            Stopped::Status(status) => Self::Status(status),
+            Stopped::LowSpeed => Self::LowSpeed,
+            Stopped::Http(error) => Self::Http(error),
         }
     }
 }

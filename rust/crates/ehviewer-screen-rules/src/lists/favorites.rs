@@ -224,7 +224,7 @@ pub enum Effect {
 
 /// The effects the caller runs for one action, in order.
 #[must_use]
-pub fn plan(action: Action) -> Vec<Effect> {
+pub fn update(action: Action) -> Vec<Effect> {
     use Effect::{
         ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, DropRepeatedGalleries,
         HideFab, JumpToOldest, ListCategories, ListCloud, ListLocal, LoadAllLocal, LoadCategory,

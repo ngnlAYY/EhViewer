@@ -4,48 +4,37 @@ use std::sync::Arc;
 
 use ehviewer_domain::catalog_state::{Action as Cursor, Neighbors, toplist_neighbors};
 use ehviewer_domain::contracts::{GalleryItemSummary, GalleryPage};
+use ehviewer_screen_rules::gallery_list as steps;
 use ehviewer_screen_rules::list_paging::{self, Effect as PagingEffect, Load};
-use ehviewer_screen_rules::list_pull::Effect as Pull;
 use ehviewer_thumbnail::request::Request;
 
-use super::paging::{LoadRequest, LoadState, Page};
-use super::view::{Body, Mode, Row};
-use super::{GalleryListModel, Message, query};
+use super::pager::{PagedScreen, Pager};
+use super::paging::{LoadRequest, Page};
+use super::view::{Mode, Row};
+use super::{Facts, GalleryListModel, Message, query};
 use crate::env::LoadError;
 
 impl GalleryListModel {
     pub(super) fn mode(&self) -> Mode {
         Mode::from_code(self.query.mode).unwrap_or(Mode::Normal)
     }
+}
 
-    pub(super) fn body(&self) -> Body {
-        match self.pages.refresh_state() {
-            LoadState::Loading if !self.pulling.refreshing => Body::Spinner,
-            LoadState::Error(error) => Body::Failed(error.clone()),
-            LoadState::NotLoading { .. } if self.pages.rows().is_empty() => Body::Empty,
-            _ => Body::Rows,
-        }
+impl PagedScreen for GalleryListModel {
+    fn pager_mut(&mut self) -> &mut Pager {
+        &mut self.pager
     }
 
-    pub(super) fn refresh(&mut self) {
-        let request = self.pages.begin_refresh();
-        self.begin(&request);
-    }
-
-    pub(super) fn retry_failed(&mut self) {
-        if let Some(request) = self.pages.retry() {
-            self.begin(&request);
-        }
+    fn reload_pulled(&mut self) {
+        self.act(&steps::Action::ListPulled, &mut Facts::default());
     }
 
     /// Moves the query for `request` and loads it.
-    pub(super) fn begin(&mut self, request: &LoadRequest) {
-        if matches!(request.load, Load::Refresh { .. }) && !self.pulling.refreshing {
-            self.scroll_resets += 1;
-        }
+    fn begin(&mut self, request: &LoadRequest) {
+        self.pager.started(request.load, self.pager.refreshing);
         let key = request.key.as_deref();
         let mut neighbors = None;
-        for effect in list_paging::plan(request.load, self.mode() == Mode::Toplist) {
+        for effect in list_paging::update(request.load, self.mode() == Mode::Toplist) {
             match effect {
                 PagingEffect::GoToPage => {
                     if let Some(page) = key.and_then(|key| key.parse().ok()) {
@@ -66,27 +55,18 @@ impl GalleryListModel {
             }
         }
         let (lists, query, load) = (Arc::clone(&self.lists), self.query.clone(), request.load);
-        self.scope.spawn(&self.loads, async move {
+        self.base.spawn(&self.loads, async move {
             Message::Loaded {
                 load,
                 neighbors,
                 result: lists.load(query).await,
             }
         });
-        self.states_changed();
+        self.pager.settle();
     }
+}
 
-    /// A load state changed: a pull that waits for the loads to settle ends.
-    pub(super) fn states_changed(&mut self) {
-        if !self.pages.refresh_state().is_loading() && !self.pages.prepend_state().is_loading() {
-            for effect in self.pulling.waiting.take().unwrap_or_default() {
-                if effect == Pull::HideRefreshing {
-                    self.pulling.refreshing = false;
-                }
-            }
-        }
-    }
-
+impl GalleryListModel {
     pub(super) fn landed(
         &mut self,
         load: Load,
@@ -111,9 +91,9 @@ impl GalleryListModel {
                 next,
             }
         });
-        self.pages.landed(load, result);
+        self.pager.landed(load, result);
         self.refresh_row_meta();
-        self.states_changed();
+        self.pager.settle();
     }
 }
 

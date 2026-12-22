@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawables Rust looks up by name (Resources.getIdentifier), which resource shrinking cannot see. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_baseline_warning_24,@drawable/ic_launcher_monochrome,@drawable/v_pause_x24" />

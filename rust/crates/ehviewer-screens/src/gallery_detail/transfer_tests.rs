@@ -146,7 +146,9 @@ fn model_without_torrents(
     answer: tokio::sync::oneshot::Sender<Result<crate::env::Fetched, Failure>>,
 ) -> GalleryDetailModel {
     let mut page = fetched();
-    page.page.detail.torrent_count = 0;
+    std::sync::Arc::make_mut(&mut page.page)
+        .detail
+        .torrent_count = 0;
     answer.send(Ok(page)).unwrap();
     model(host)
 }
@@ -220,7 +222,9 @@ async fn the_archive_button_says_why_nothing_shows() {
     let host = Host::new();
     let answer = host.details.fetches.expect();
     let mut guest_page = fetched();
-    guest_page.page.detail.api_uid = -1;
+    std::sync::Arc::make_mut(&mut guest_page.page)
+        .detail
+        .api_uid = -1;
     answer.send(Ok(guest_page)).unwrap();
     let mut guest = model(&host);
     pumped(&mut guest).await;

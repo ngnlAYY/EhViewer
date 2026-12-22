@@ -1,11 +1,12 @@
 [package]
 name = "ehviewer-codec-limits"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Thread-scoped resource policy for untrusted native codec input"
-publish = false
+publish.workspace = true
 
 [lints]
 workspace = true

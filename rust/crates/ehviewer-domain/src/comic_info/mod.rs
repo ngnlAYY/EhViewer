@@ -6,6 +6,8 @@
 
 use std::fmt;
 
+use crate::contracts::{GalleryTagGroup, GalleryTagPower};
+
 mod decode;
 
 pub use decode::decode_xml;
@@ -59,35 +61,6 @@ pub struct ComicInfo {
     pub simple_tags: Option<Vec<String>>,
 }
 
-/// Strength of one structured gallery tag.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ComicInfoTagPower {
-    /// Normal-strength tag.
-    Solid,
-    /// Positively reinforced tag.
-    Active,
-    /// Weak tag omitted by detailed-gallery projection.
-    Weak,
-}
-
-/// One structured gallery tag.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ComicInfoTag {
-    /// Source tag text.
-    pub text: String,
-    /// Source tag strength.
-    pub power: ComicInfoTagPower,
-}
-
-/// One source namespace and its structured tags.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ComicInfoTagGroup {
-    /// Stable source namespace value.
-    pub namespace: String,
-    /// Tags in source order.
-    pub tags: Vec<ComicInfoTag>,
-}
-
 /// Gallery metadata to project into `ComicInfo`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GalleryInfo {
@@ -106,7 +79,7 @@ pub struct GalleryInfo {
     /// Listing-style namespace-prefixed tags.
     pub simple_tags: Option<Vec<String>>,
     /// Detailed structured tags. Presence, including an empty list, selects detail semantics.
-    pub tag_groups: Option<Vec<ComicInfoTagGroup>>,
+    pub tag_groups: Option<Vec<GalleryTagGroup>>,
 }
 
 /// Projects gallery fields and either structured or simple tags into `ComicInfo`.
@@ -123,7 +96,7 @@ pub fn from_gallery(gallery: GalleryInfo) -> ComicInfo {
             for tag in group
                 .tags
                 .into_iter()
-                .filter(|tag| tag.text != "original" && tag.power != ComicInfoTagPower::Weak)
+                .filter(|tag| tag.text != "original" && tag.power != GalleryTagPower::Weak)
             {
                 project_tag(
                     &group.namespace,

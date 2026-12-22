@@ -6,14 +6,13 @@ use std::sync::Arc;
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config as HttpConfig, MemoryJar};
 use ehviewer_spider::{Blob, BlobCache};
+use ehviewer_testing::{Reply, Server};
 use ehviewer_thumbnail::downloaded::Galleries;
-use ehviewer_thumbnail::error::{Error, ErrorImage};
+use ehviewer_thumbnail::error::Error;
 use ehviewer_thumbnail::loader::{Config, Services, Thumbnails};
-use ehviewer_thumbnail::memory::MemoryBudget;
 use ehviewer_thumbnail::request::Request;
 
 use crate::rig::{Rig, device, fixture};
-use crate::server::Reply;
 
 fn gallery() -> Request {
     Request::gallery("ab/cd/page.png", false, None)
@@ -23,11 +22,9 @@ fn gallery() -> Request {
 async fn a_missing_image_fails_and_the_failure_is_cached() {
     let rig = Rig::new(|_| Reply::status(404, "gone")).await;
     let failed = rig.thumbnails.load(&gallery()).await.unwrap_err();
-    assert!(matches!(failed.error, Error::Status(404)));
-    assert_eq!(failed.image, ErrorImage::ImageFailed);
-    assert!(failed.error.refreshes_profile());
+    assert_eq!(failed.status(), Some(404));
     let again = rig.thumbnails.load(&gallery()).await.unwrap_err();
-    assert!(matches!(again.error, Error::Status(404)));
+    assert!(matches!(again, Error::Status(404)));
     assert_eq!(rig.server.hits("/ab/cd/page.png"), 1);
 }
 
@@ -36,8 +33,7 @@ async fn a_server_error_is_not_cached() {
     let rig = Rig::new(|_| Reply::status(503, "busy")).await;
     for _ in 0..2 {
         let failed = rig.thumbnails.load(&gallery()).await.unwrap_err();
-        assert!(matches!(failed.error, Error::Status(503)));
-        assert!(!failed.error.refreshes_profile());
+        assert!(matches!(failed, Error::Status(503)));
     }
     assert_eq!(rig.server.hits("/ab/cd/page.png"), 2);
 }
@@ -46,7 +42,7 @@ async fn a_server_error_is_not_cached() {
 async fn an_empty_body_is_an_error_and_is_not_cached() {
     let rig = Rig::new(|_| Reply::ok("")).await;
     let failed = rig.thumbnails.load(&gallery()).await.unwrap_err();
-    assert!(matches!(failed.error, Error::Empty));
+    assert!(matches!(failed, Error::Empty));
     rig.thumbnails.load(&gallery()).await.unwrap_err();
     assert_eq!(rig.server.hits("/ab/cd/page.png"), 2);
 }
@@ -56,15 +52,14 @@ async fn a_body_over_the_limit_is_an_error() {
     let png = fixture("page.png");
     let rig = Rig::with(34, move |_| Reply::ok(&png), |config| config.max_body = 100).await;
     let failed = rig.thumbnails.load(&gallery()).await.unwrap_err();
-    assert!(matches!(failed.error, Error::TooLarge { limit: 100 }));
+    assert!(matches!(failed, Error::TooLarge { limit: 100 }));
 }
 
 #[tokio::test]
 async fn bytes_that_are_no_image_fail_to_decode_but_stay_on_disk() {
     let rig = Rig::new(|_| Reply::ok("not an image")).await;
     let failed = rig.thumbnails.load(&gallery()).await.unwrap_err();
-    assert!(matches!(failed.error, Error::Decode(_)));
-    assert_eq!(rig.thumbnails.memory_size(), 0);
+    assert!(matches!(failed, Error::Decode(_)));
     rig.thumbnails.load(&gallery()).await.unwrap_err();
     assert_eq!(rig.server.hits("/ab/cd/page.png"), 1);
 }
@@ -72,10 +67,9 @@ async fn bytes_that_are_no_image_fail_to_decode_but_stay_on_disk() {
 #[tokio::test]
 async fn a_refused_connection_is_an_http_error() {
     let rig = Rig::new(|_| Reply::ok("")).await;
-    let mut request = Request::url("https://127.0.0.1:1/x.png");
-    request.memory_policy = ehviewer_thumbnail::request::CachePolicy::DISABLED;
+    let request = Request::url("https://127.0.0.1:1/x.png");
     let failed = rig.thumbnails.load(&request).await.unwrap_err();
-    assert!(matches!(failed.error, Error::Http(_)));
+    assert!(matches!(failed, Error::Http(_)));
 }
 
 #[derive(Debug)]
@@ -117,9 +111,9 @@ impl Galleries for Nothing {
     }
 }
 
-async fn over(cache: Broken) -> (Thumbnails, crate::server::Server) {
+async fn over(cache: Broken) -> (Thumbnails, Server) {
     let png = fixture("page.png");
-    let server = crate::server::Server::start(move |_| Reply::ok(&png)).await;
+    let server = Server::start(move |_| Reply::ok(&png)).await;
     let mut http = HttpConfig::new("141.0.7390.122");
     http.routes = crate::rig::HOSTS
         .iter()
@@ -129,7 +123,7 @@ async fn over(cache: Broken) -> (Thumbnails, crate::server::Server) {
         })
         .collect();
     let thumbnails = Thumbnails::new(
-        Config::new(device(34), MemoryBudget { bytes: 1 << 20 }),
+        Config::new(device(34)),
         Services {
             engine: Engine::new(http, Arc::new(MemoryJar::new())).unwrap(),
             cache: Arc::new(cache),
@@ -144,14 +138,14 @@ async fn over(cache: Broken) -> (Thumbnails, crate::server::Server) {
 async fn an_unreadable_disk_cache_fails_the_request() {
     let (thumbnails, _server) = over(Broken { reads: true }).await;
     let failed = thumbnails.load(&gallery()).await.unwrap_err();
-    assert!(matches!(failed.error, Error::Storage(_)));
+    assert!(matches!(failed, Error::Storage(_)));
 }
 
 #[tokio::test]
 async fn an_unwritable_disk_cache_fails_the_request() {
     let (thumbnails, _server) = over(Broken { reads: false }).await;
     let failed = thumbnails.load(&gallery()).await.unwrap_err();
-    assert!(matches!(failed.error, Error::Storage(_)));
+    assert!(matches!(failed, Error::Storage(_)));
 }
 
 #[derive(Debug)]
@@ -188,10 +182,7 @@ async fn a_decoder_that_panics_is_a_failed_task() {
         galleries: Arc::new(Nothing),
         platform: Some(Arc::new(Panicking)),
     };
-    let thumbnails = Thumbnails::new(
-        Config::new(device(34), MemoryBudget { bytes: 1 << 20 }),
-        services,
-    );
+    let thumbnails = Thumbnails::new(Config::new(device(34)), services);
     let failed = thumbnails.load(&gallery()).await.unwrap_err();
-    assert!(matches!(failed.error, Error::Task));
+    assert!(matches!(failed, Error::Task));
 }

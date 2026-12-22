@@ -60,7 +60,7 @@ fn migration_failed(_: rusqlite::Error) -> OpenError {
     OpenError::MigrationFailed
 }
 
-/// Decides without writing; the copy is still unconfigured.
+/// Decides without writing; the database is still unconfigured.
 pub(crate) fn plan(connection: &Connection, database: Database) -> Result<Plan, OpenError> {
     let current = delegate(database).version;
     let version: i64 = connection
@@ -68,7 +68,7 @@ pub(crate) fn plan(connection: &Connection, database: Database) -> Result<Plan, 
         .map_err(unreadable)?;
     if version == i64::from(current) {
         return match inspection::identify(connection, database) {
-            Ok(_) => Ok(Plan::Open),
+            Ok(()) => Ok(Plan::Open),
             Err(inspection::Error::MissingIdentity)
                 if connection
                     .query_row(MASTER_TABLE_PRESENT, [], |_| Ok(()))

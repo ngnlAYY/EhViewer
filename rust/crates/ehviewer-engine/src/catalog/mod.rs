@@ -6,9 +6,12 @@ use ehviewer_domain::contracts::{
     GalleryPreviewPage,
 };
 use ehviewer_domain::gallery_enrichment::infer_language;
+use ehviewer_http::ApiRequest;
+use ehviewer_net::engine_decision::{
+    METADATA_ITEMS_PER_REQUEST, METADATA_REQUESTS_PER_WAVE, METADATA_WAVE_DELAY_MILLIS,
+};
 use ehviewer_net::exchange::Exchange;
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_net::gallery::network_policy::plan_metadata;
 use ehviewer_net::gallery::request::{GalleryRequest, RequestIdentity, build};
 use ehviewer_net::gallery::{detail, favorite_note, favorites, list, metadata, preview};
 use futures_util::future::try_join_all;
@@ -16,7 +19,6 @@ use std::time::Duration;
 
 use crate::engine::{Engine, Rejection};
 use crate::error::Error;
-use crate::requests;
 
 impl Engine {
     /// Reads the gallery list at `url`.
@@ -129,16 +131,14 @@ impl Engine {
     where
         F: Fn(i64) -> String + Sync,
     {
-        let policy = plan_metadata(i32::try_from(galleries.len()).unwrap_or(i32::MAX))?;
-        let per_request = usize::try_from(policy.items_per_request).unwrap_or(1);
-        let per_wave = per_request * usize::try_from(policy.requests_per_wave).unwrap_or(1);
-        let pause = Duration::from_millis(u64::try_from(policy.wave_delay_millis).unwrap_or(0));
+        let per_wave = METADATA_ITEMS_PER_REQUEST * METADATA_REQUESTS_PER_WAVE;
+        let pause = Duration::from_millis(METADATA_WAVE_DELAY_MILLIS);
         for (index, wave) in galleries.chunks_mut(per_wave).enumerate() {
             if index != 0 {
                 tokio::time::sleep(pause).await;
             }
             try_join_all(
-                wave.chunks_mut(per_request)
+                wave.chunks_mut(METADATA_ITEMS_PER_REQUEST)
                     .map(|batch| self.fill_batch(site, batch, referer, &posted)),
             )
             .await?;
@@ -171,7 +171,7 @@ impl Engine {
             },
         );
         let batch = self
-            .api(&requests::api(plan), None, |text| {
+            .api(&ApiRequest::from(plan), None, |text| {
                 Ok(metadata::parse(text)?)
             })
             .await?;

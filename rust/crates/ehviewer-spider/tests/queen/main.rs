@@ -8,5 +8,3 @@ mod prepare;
 mod queue;
 mod registry;
 mod rig;
-mod server;
-mod site;

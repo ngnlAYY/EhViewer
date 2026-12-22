@@ -1,6 +1,6 @@
 use ehviewer_http::{Config, CookieJar, Error, Route};
+use ehviewer_testing::{Reply, Server};
 
-use crate::loopback::{Reply, Server};
 use crate::support::{CHROME, get, with_config};
 
 fn routed(server: &Server, host: &str) -> Config {
@@ -32,7 +32,7 @@ async fn a_routed_host_is_served_by_the_origin_with_its_path_and_query() {
 #[tokio::test]
 async fn redirects_between_routed_hosts_stay_on_the_routes() {
     let server = Server::start(|request| match request.path() {
-        "/start" => Reply::redirect(302, "https://site.test/end"),
+        "/start" => Reply::redirect("https://site.test/end"),
         _ => Reply::ok("end"),
     })
     .await;
@@ -54,7 +54,7 @@ async fn a_host_without_a_route_is_not_rerouted() {
         .send(&get("http://127.0.0.1:9/unrouted", true), None)
         .await;
     assert!(matches!(result, Err(Error::Connect(_))), "{result:?}");
-    assert!(server.requests().is_empty());
+    assert_eq!(server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]

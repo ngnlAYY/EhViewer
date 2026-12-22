@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
+use ehviewer_locks::Locked;
 use ehviewer_signin::web_page::{Area, Event, Failure as PageFailure, Loading, SIGN_IN_URL};
 use tokio::sync::oneshot;
 
 use super::WebViewSignInModel;
 use crate::env::Failure;
 use crate::navigator::{Command, Context, EntryId, Model, Saved};
-use crate::testing::{Call, Host, Surfaced, lock, settle};
+use crate::testing::{Call, Host, Surfaced, settle};
 use crate::view::Changes;
 
 const AREA: Area = Area {
@@ -64,7 +65,7 @@ fn page(host: &Host) -> &crate::testing::Page {
 async fn finished(rig: &mut Rig, cloudflare_bypassed: bool, signed_in: bool) -> Vec<Command> {
     let page = page(&rig.host);
     {
-        let mut facts = lock(&page.cookies);
+        let mut facts = page.cookies.locked();
         facts.cloudflare_bypassed = cloudflare_bypassed;
         facts.signed_in = signed_in;
     }
@@ -91,7 +92,7 @@ async fn a_committed_sign_in_removes_the_webview_and_later_pages_do_nothing() {
     assert!(rig.model.view().shown);
 
     loading(&rig);
-    lock(&page(&rig.host).cookies).signed_in = true;
+    page(&rig.host).cookies.locked().signed_in = true;
     assert_eq!(rig.model.pump(), [] as [_; 0]);
     assert_eq!(rig.model.view().loading, Loading::Loading { percent: 0 });
     assert_eq!(finished(&mut rig, true, false).await, [] as [_; 0]);
@@ -107,7 +108,7 @@ async fn a_committed_sign_in_removes_the_webview_and_later_pages_do_nothing() {
         rig.host.account.calls(),
         [Call::Begin, Call::DesktopOff, Call::Complete]
     );
-    assert_eq!(lock(&page(&rig.host).cookies).flushes, 1);
+    assert_eq!(page(&rig.host).cookies.locked().flushes, 1);
     assert_eq!(page(&rig.host).surfaced().last(), Some(&Surfaced::Remove));
     assert!(!rig.model.view().shown);
 }
@@ -153,7 +154,7 @@ async fn a_screen_that_leaves_during_the_completion_removes_its_webview() {
 #[tokio::test(start_paused = true)]
 async fn a_failed_setting_write_does_not_stop_the_sign_in() {
     let mut rig = begun().await;
-    *lock(&rig.host.account.desktop_off) = Some(Failure::new("disk"));
+    *rig.host.account.desktop_off.locked() = Some(Failure::new("disk"));
 
     finished(&mut rig, true, true).await;
 

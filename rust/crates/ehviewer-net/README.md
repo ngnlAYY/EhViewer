@@ -17,10 +17,11 @@ Depends on `ehviewer-domain` for the page types it produces.
   list, detail and page URL grammars.
 - `auth`: sign-in and profile response parsing; credentials never enter it.
 - `cookie`: Ktor's cookie codec and the cookie-store steps (`SiteCookies::mpv_available`: the Hath perks include `q`), replayed against
-  the oracle corpus `test_data/ktor_cookies.tsv` (`parity/ktor-cookies`).
+  the oracle corpus `test_data/ktor_cookies.tsv` (`tools/parity/ktor-cookies`).
 - `exchange`, `engine_decision`, `http_defaults`, `cache_keys`: the request
   plan of each exchange (a `Plan` may carry its own `Accept`), the decisions made on its response, the default
   headers and timeouts, and the image and thumbnail cache keys.
+- `hex`: the lowercase hexadecimal encoder the workspace uses.
 - Private: `html`, `text` (parsing helpers), `test_support`.
 
 ## Checks

@@ -152,6 +152,11 @@ impl PreferencesFile {
         Ok(changed)
     }
 
+    /// Writes `next` for a caller that keeps the content itself.
+    pub(super) fn store(&mut self, next: &Preferences) -> Result<(), Error> {
+        self.write(next, false)
+    }
+
     /// `DataStoreImpl.writeData`; `cache` is its `updateCache`.
     fn write(&mut self, next: &Preferences, cache: bool) -> Result<(), Error> {
         create_parent_directories(&self.path)?;

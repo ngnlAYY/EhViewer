@@ -9,6 +9,7 @@
 //! it writes the cookies to persistent storage. Leaving the back stack removes
 //! the `WebView`. A host without a `WebView` makes the screen leave at once.
 
+use std::convert::Infallible;
 use std::fmt;
 
 use ehviewer_domain::settings::catalog;
@@ -16,9 +17,10 @@ use ehviewer_net::gallery::GallerySite;
 use ehviewer_signin::web_page::{Area, Event, Failure, Loading, Page};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
+use crate::base::Base;
 use crate::env::{Configuration, Cookies, Settings, Sink, Surface, WebPage};
-use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::view::Changes;
+use crate::navigator::{Command, Context, Model, Saved};
+use crate::scope;
 
 /// The script that presses the configuration page's apply control.
 const APPLY_SCRIPT: &str = "javascript:(function(){var apply = document.getElementById(\"apply\").children[0];apply.click();})();";
@@ -75,14 +77,13 @@ struct Opened {
 
 /// The model of a site page.
 pub struct SitePageModel {
+    base: Base<Infallible>,
     page: SitePage,
     opened: Option<Opened>,
     events: UnboundedReceiver<Event>,
     state: Page,
     shown: bool,
     notice: Option<Notice>,
-    commands: Vec<Command>,
-    changes: Changes,
 }
 
 impl fmt::Debug for SitePageModel {
@@ -112,6 +113,7 @@ impl SitePageModel {
         let (sender, events) = unbounded_channel();
         let sink: Sink = std::sync::Arc::new(move |event| {
             let _ = sender.send(event);
+            scope::wake();
         });
         let opened = context
             .env
@@ -129,19 +131,18 @@ impl SitePageModel {
                     url: url(&*context.env.configuration(), page),
                 },
             );
+        let mut base = Base::new(context);
+        if opened.is_none() {
+            base.command(Command::Pop);
+        }
         Self {
+            base,
             page,
-            commands: if opened.is_none() {
-                vec![Command::Pop]
-            } else {
-                Vec::new()
-            },
             opened,
             events,
             state: Page::new(),
             shown: false,
             notice: (page == SitePage::UserConfig).then_some(Notice::ApplyTip),
-            changes: context.changes.clone(),
         }
     }
 
@@ -170,7 +171,7 @@ impl SitePageModel {
                 opened.surface.show(area, &opened.settings, &opened.url);
                 self.shown = true;
             }
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -196,14 +197,14 @@ impl SitePageModel {
         {
             opened.surface.load_url(APPLY_SCRIPT);
         }
-        self.commands.push(Command::Pop);
-        self.changes.bump();
+        self.base.command(Command::Pop);
+        self.base.bump();
     }
 
     /// The message was read.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 }
 
@@ -232,12 +233,10 @@ impl Model for SitePageModel {
             self.state.apply(event);
         }
         if moved {
-            self.changes.bump();
+            self.base.bump();
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
-
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
 
     fn handles_back(&self) -> bool {
         self.opened.is_some() && self.shown && self.state.can_go_back()

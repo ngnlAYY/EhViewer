@@ -3,10 +3,11 @@
 //! The loader of `ehviewer-reader` fetches and decodes a page (the decoder
 //! shrinks it by a power of two to the display's target box), and the
 //! snapshot says which pages are ready and how long the frames of an animated
-//! one show. The pixels of a still page go to the platform's
+//! one show; it carries only the pages that changed since the ones its caller
+//! holds. The pixels of a still page go to the platform's
 //! [`PageRenderer`] as the decode ends, and the viewer draws what the
 //! platform keeps. The pixels of any other page stay in Rust: the viewer
-//! pins the image of a page it draws with [`Reader::pin_image`], takes its
+//! pins the image of a page it draws with [`Reader::pin_image`], borrows its
 //! pixels with [`Reader::page_pixels`] and the other frames of an animation
 //! with [`Reader::page_frame`], and gives the image back with
 //! [`Reader::image_released`] or, when the page leaves the viewer, with
@@ -25,7 +26,7 @@ use ehviewer_domain::reader_navigation::{DoubleTap, Side, pager_direction};
 use ehviewer_screens::reader::{ReaderModel, Setting};
 
 use super::access::{Access, widen};
-use super::images::{DecodedImage, pixels};
+use super::images::{PixelSink, lend};
 use super::shell::Shell;
 
 pub use records::{
@@ -73,12 +74,15 @@ impl Reader {
         })
     }
 
-    /// What the screen shows; `None` when the entry left the stack or is not
-    /// a reader.
+    /// What the screen shows to a caller that holds the pages at revision
+    /// `held`, 0 for none; `None` when the entry left the stack or is not a
+    /// reader.
     #[must_use]
-    pub fn snapshot(&self) -> Option<ReaderSnapshot> {
+    pub fn snapshot(&self, held: u64) -> Option<ReaderSnapshot> {
         self.access
-            .snapshot_with(|model: &ReaderModel, catalog, _| convert::snapshot(model, catalog))
+            .snapshot_rows(held, |model: &ReaderModel, catalog, _, held| {
+                convert::snapshot(model, catalog, held)
+            })
     }
 
     /// The texts of the screen in the shell's locale.
@@ -113,25 +117,34 @@ impl Reader {
             .unwrap_or(false)
     }
 
-    /// The decoded pixels of page `index`'s image `image` while the viewer
-    /// holds its pin, or `None` otherwise.
+    /// Lends `sink` the decoded pixels of page `index`'s image `image` while
+    /// the viewer holds its pin; false, without a call to `sink`, otherwise.
     #[must_use]
-    pub fn page_pixels(&self, index: u32, image: u64) -> Option<DecodedImage> {
-        let shown = self.write(|model| model.pinned_image(widen(index), image))??;
-        pixels(&shown, 0)
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "the binding hands the sink over by value"
+    )]
+    pub fn page_pixels(&self, index: u32, image: u64, sink: Box<dyn PixelSink>) -> bool {
+        let Some(Some(shown)) = self.write(|model| model.pinned_image(widen(index), image)) else {
+            return false;
+        };
+        lend(&shown, 0, |pixels| sink.pixels(pixels))
     }
 
-    /// The pixels of frame `frame` of page `index`'s animation, or `None`
-    /// once the page's image is no longer `image` (the identity its
-    /// [`PageState::Ready`] gave) or has no such frame. The image stays alive
-    /// as [`pin_image`](Self::pin_image) says.
+    /// Lends `sink` the pixels of frame `frame` of page `index`'s animation;
+    /// false, without a call to `sink`, once the page's image is no longer
+    /// `image` (the identity its [`PageState::Ready`] gave) or has no such
+    /// frame. The image stays alive as [`pin_image`](Self::pin_image) says.
     #[must_use]
-    pub fn page_frame(&self, index: u32, image: u64, frame: u32) -> Option<DecodedImage> {
-        let shown = self.write(|model| model.page_image(widen(index)))??;
-        if shown.id() != image {
-            return None;
-        }
-        pixels(&shown, widen(frame))
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "the binding hands the sink over by value"
+    )]
+    pub fn page_frame(&self, index: u32, image: u64, frame: u32, sink: Box<dyn PixelSink>) -> bool {
+        let Some(Some(shown)) = self.write(|model| model.page_image(widen(index))) else {
+            return false;
+        };
+        shown.id() == image && lend(&shown, widen(frame), |pixels| sink.pixels(pixels))
     }
 
     /// The viewer stopped drawing image `image` of page `index`, which stays

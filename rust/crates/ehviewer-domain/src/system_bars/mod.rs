@@ -76,12 +76,6 @@ impl SystemBars {
         self.navigation_visible
     }
 
-    /// Whether both bars are visible.
-    #[must_use]
-    pub const fn system_bars_visible(&self) -> bool {
-        self.navigation_visible && self.status_visible
-    }
-
     /// Whether the status bar's icons are dark.
     #[must_use]
     pub const fn dark_status_content(&self) -> bool {

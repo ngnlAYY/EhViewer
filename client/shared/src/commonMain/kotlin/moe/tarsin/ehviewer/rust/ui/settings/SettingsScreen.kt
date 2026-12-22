@@ -12,11 +12,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
@@ -24,6 +21,7 @@ import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.RowControl
 import uniffi.ehviewer.RowId
 import uniffi.ehviewer.SettingsKind
@@ -59,9 +57,9 @@ fun SettingsScreen(
   session: ShellSession,
   labels: DialogLabels,
 ) {
-  val page = remember(entry.id, kind) { session.settingsPage(entry.id, kind) }
-  DisposableEffect(page) { onDispose { (page as? AutoCloseable)?.close() } }
-  val snapshot = rememberSnapshot(session, entry.id) { page.snapshot() }
+  val view = remember(entry.id, kind) { session.settingsPage(entry.id, kind) }
+  val page = view.handle
+  val snapshot = view.shown()
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
   NoticeEffect(snapshot?.notice, page::dismissNotice)
   Scaffold(

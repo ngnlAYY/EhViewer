@@ -27,13 +27,13 @@ const val BACK_TAG = "back-button"
 /** The back button of a top bar. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun BackButton(onClick: () -> Unit, contentDescription: String? = null) {
+fun BackButton(onClick: () -> Unit) {
   IconButton(
     onClick = onClick,
     modifier = Modifier.testTag(BACK_TAG),
     shapes = IconButtonDefaults.shapes(),
   ) {
-    Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = contentDescription)
+    Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
   }
 }
 
@@ -44,14 +44,13 @@ fun EhTopAppBar(
   title: String,
   modifier: Modifier = Modifier,
   onBack: (() -> Unit)? = null,
-  backDescription: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
   scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
   TopAppBar(
     title = { Text(text = title) },
     modifier = modifier,
-    navigationIcon = { onBack?.let { BackButton(it, backDescription) } },
+    navigationIcon = { onBack?.let { BackButton(it) } },
     actions = actions,
     scrollBehavior = scrollBehavior,
   )
@@ -65,13 +64,12 @@ fun EhCollapsingTopAppBar(
   scrollBehavior: TopAppBarScrollBehavior,
   modifier: Modifier = Modifier,
   onBack: (() -> Unit)? = null,
-  backDescription: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   MediumFlexibleTopAppBar(
     title = { Text(text = title) },
     modifier = modifier,
-    navigationIcon = { onBack?.let { BackButton(it, backDescription) } },
+    navigationIcon = { onBack?.let { BackButton(it) } },
     actions = actions,
     scrollBehavior = scrollBehavior,
   )

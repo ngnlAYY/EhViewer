@@ -1,20 +1,22 @@
 use std::sync::Arc;
 
 use ehviewer_domain::reader_navigation::{DoubleTap, Key, Mode, Side};
+use ehviewer_domain::reader_options::Orientation;
+use ehviewer_domain::system_bars::BarsEffect;
 use ehviewer_effects::request::Request;
-use ehviewer_effects::window::{Brightness, Orientation};
+use ehviewer_effects::window::Brightness;
 use ehviewer_reader::loader::{PageLoader, ReadProgress};
 use ehviewer_reader::page::PageStatus;
 use ehviewer_reader::picture::Size;
-use ehviewer_screen_rules::shell::system_bars::BarsEffect;
 use ehviewer_spider::PageError;
 
 use super::{
     Blend, Body, Choice, ColorOverlay, Dialog, Flag, Move, PasswordError, ReaderModel, Reading,
-    Scroll, Setting, SettingsPage, stand_in_sizes,
+    Scroll, Setting, SettingsPage, Sizes,
 };
 use crate::env::Failure;
 use crate::navigator::{Command, Context, EntryId, Model as _, Saved, Target};
+use crate::scope;
 use crate::testing::{Host, PASSWORD, Pages, decoded, gallery, loader, locked, opened, settle};
 use crate::view::Changes;
 
@@ -88,7 +90,7 @@ async fn the_pages_open_at_the_start_page() {
     let reading = body(&model);
     assert_eq!(reading.title, "Title");
     assert_eq!(reading.slider, 3);
-    assert_eq!(reading.pages.len(), 5);
+    assert_eq!(model.pages().len(), 5);
     assert_eq!(reading.mode, Mode::RightToLeft);
     assert!(reading.reversed);
     assert!(!reading.bars);
@@ -181,24 +183,27 @@ async fn page_states_reach_the_view_and_wake_the_renderer() {
     assert!(answer.send(opened(loader.clone(), gallery(5))).is_ok());
     settle().await;
     model.pump();
-    assert!(matches!(body(&model).pages[0].status, PageStatus::Wait));
+    assert!(matches!(model.pages()[0].status(), PageStatus::Wait));
 
     let before = changes.revision();
+    let wakes = scope::wakes();
     loader.notify_percent(0, 0.5);
     settle().await;
+    assert!(wakes.has_changed().unwrap());
+    model.pump();
     assert!(changes.revision() > before);
     assert!(matches!(
-        body(&model).pages[0].status,
+        model.pages()[0].status(),
         PageStatus::Loading { progress } if (progress - 0.5).abs() < f32::EPSILON
     ));
 
     pages.store(&loader, 0);
     decoded(&loader, 0).await;
-    assert!(matches!(body(&model).pages[0].status, PageStatus::Ready(_)));
+    assert!(matches!(model.pages()[0].status(), PageStatus::Ready(_)));
 
     loader.notify_failed(1, Some(PageError::plain("gone".to_owned())));
     assert!(matches!(
-        &body(&model).pages[1].status,
+        &model.pages()[1].status(),
         PageStatus::Failed(Some(error)) if error.text() == "gone"
     ));
     model.retry(1, true);
@@ -239,20 +244,34 @@ async fn the_slider_and_the_viewer_follow_each_other_until_the_touch_ends() {
 #[test]
 fn a_page_never_decoded_takes_the_size_of_the_nearest_decoded_page_the_earlier_of_two() {
     let size = |width| Some(Size { width, height: 10 });
-    assert_eq!(stand_in_sizes(&[]), []);
-    assert_eq!(stand_in_sizes(&[None, None]), [None, None]);
-    assert_eq!(
-        stand_in_sizes(&[None, size(1), None, None, None, size(2), None]),
-        [
-            size(1),
-            size(1),
-            size(1),
-            size(1),
-            size(2),
-            size(2),
-            size(2)
-        ]
-    );
+    let stand_ins = |sizes: &Sizes| (0..7).map(|index| sizes.get(index)).collect::<Vec<_>>();
+    let nearest = [
+        size(1),
+        size(1),
+        size(1),
+        size(1),
+        size(2),
+        size(2),
+        size(2),
+    ];
+    assert_eq!(Sizes::of(Vec::new()).get(0), None);
+    assert_eq!(Sizes::of(vec![None, None]).get(1), None);
+    let decoded = vec![None, size(1), None, None, None, size(2), None];
+    assert_eq!(stand_ins(&Sizes::of(decoded)), nearest);
+
+    // Sizes that come one by one end the same, and tell the pages they change.
+    let mut sizes = Sizes::of(vec![None; 7]);
+    let mut changed = Vec::new();
+    sizes.update(5, size(2), |index| changed.push(index));
+    assert_eq!(changed, [0, 1, 2, 3, 4, 5, 6]);
+    changed.clear();
+    sizes.update(1, size(1), |index| changed.push(index));
+    assert_eq!(changed, [0, 1, 2, 3]);
+    assert_eq!(stand_ins(&sizes), nearest);
+    changed.clear();
+    sizes.update(1, size(1), |index| changed.push(index));
+    sizes.update(1, None, |index| changed.push(index));
+    assert_eq!(changed, [] as [usize; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -493,7 +512,7 @@ async fn leaving_closes_the_loader_stores_the_progress_and_gives_the_window_back
     assert_eq!(
         requests.last(),
         Some(&Request::Bars(BarsEffect::SetBehavior(
-            ehviewer_screen_rules::shell::system_bars::BarsBehavior::Default
+            ehviewer_domain::system_bars::BarsBehavior::Default
         )))
     );
 }
@@ -629,7 +648,7 @@ async fn an_archive_asks_for_its_password_until_it_is_right() {
     settle().await;
     model.pump();
     assert_eq!(model.view().dialog, None);
-    assert_eq!(body(&model).pages.len(), 3);
+    assert_eq!(model.pages().len(), 3);
     model.password_entered("later");
     drop(model);
     assert!(pages.closed.load(std::sync::atomic::Ordering::SeqCst));

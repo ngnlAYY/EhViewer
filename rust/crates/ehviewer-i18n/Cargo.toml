@@ -12,7 +12,7 @@ build = "build.rs"
 ehviewer-domain.workspace = true
 
 [build-dependencies]
-quick-xml = { version = "0.41", default-features = false }
+quick-xml.workspace = true
 
 [lints]
 workspace = true

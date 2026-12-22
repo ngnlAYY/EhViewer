@@ -117,7 +117,7 @@ async fn a_redirect_from_https_to_http_is_returned_unfollowed() {
         .unwrap();
     assert_eq!(response.status, 302);
     assert_eq!(
-        response.headers.get("location"),
+        response.headers.get("location").as_deref(),
         Some("http://127.0.0.1:9/plain")
     );
 }

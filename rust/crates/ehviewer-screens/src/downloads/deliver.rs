@@ -1,7 +1,10 @@
 //! The messages of the screen's work and the manager's events.
 
+use std::sync::Arc;
+
 use super::{DownloadsModel, Message, Notice, cards};
-use crate::env::{DownloadEvent, DownloadFeed, DownloadItem, Failure};
+use crate::env::{DownloadEvent, DownloadItem, Failure};
+use crate::search_bar::Answered;
 
 impl DownloadsModel {
     /// Takes a message of the screen's work; `true` when it changed what the
@@ -12,10 +15,12 @@ impl DownloadsModel {
                 self.reload();
                 true
             }
-            Message::Event(feed, event) => {
+            Message::Event(mut feed, event) => {
                 let Some(event) = event else { return false };
-                self.scope.spawn(&self.slots.events, feed_next(feed));
-                self.event(*event)
+                let mut events = vec![*event];
+                events.extend(std::iter::from_fn(|| feed.try_next()));
+                self.follow(feed);
+                self.events(events)
             }
             Message::Done(result) => {
                 let failure = result.err();
@@ -25,71 +30,78 @@ impl DownloadsModel {
                 }
                 failed
             }
-            Message::Suggestions(loaded) => {
+            Message::Bar(Answered::Suggestions(loaded)) => {
                 self.suggestions_loaded(loaded);
                 true
             }
-            Message::Written => false,
+            Message::Bar(Answered::Written) => false,
         }
     }
 
-    /// Takes an event of the manager; `true` when it changed what the screen
-    /// shows.
-    fn event(&mut self, event: DownloadEvent) -> bool {
-        match event {
-            DownloadEvent::Fatal(fatal) => {
-                self.notice = Some(Notice::Fatal(Failure::of(fatal.key(), fatal.to_string())));
-                true
-            }
-            DownloadEvent::Progress(item) => self.replace(item) == Some(true),
-            DownloadEvent::Changed(item) => self.replace(item).unwrap_or_else(|| {
-                self.reload();
-                true
-            }),
-            DownloadEvent::Started(_)
-            | DownloadEvent::Finished(_)
-            | DownloadEvent::Cancelled(_)
-            | DownloadEvent::Removed(_) => {
-                self.reload();
-                true
+    /// Takes the events of the manager that waited, reading the list at most
+    /// once; `true` when they changed what the screen shows.
+    fn events(&mut self, events: Vec<DownloadEvent>) -> bool {
+        let (mut changed, mut stale) = (false, false);
+        for event in events {
+            match event {
+                DownloadEvent::Fatal(fatal) => {
+                    self.notice = Some(Notice::Fatal(Failure::of(fatal.key(), fatal.to_string())));
+                    changed = true;
+                }
+                // The `Changed` that follows each `Progress` draws it.
+                DownloadEvent::Progress(_) => {}
+                DownloadEvent::Changed(item) => {
+                    if !stale {
+                        match self.replace(item) {
+                            Some(redrawn) => changed |= redrawn,
+                            None => stale = true,
+                        }
+                    }
+                }
+                DownloadEvent::Started(_)
+                | DownloadEvent::Finished(_)
+                | DownloadEvent::Cancelled(_)
+                | DownloadEvent::Removed(_) => stale = true,
             }
         }
+        if stale {
+            self.reload();
+        }
+        changed || stale
     }
 
     /// Takes over `item` where its download stands in the list and draws its
     /// card again; whether a card changed. `None` when the list does not hold
     /// the download or `item` orders or filters differently: the list has to
     /// be read again.
-    fn replace(&mut self, item: DownloadItem) -> Option<bool> {
+    fn replace(&mut self, item: Arc<DownloadItem>) -> Option<bool> {
         let gid = item.gid();
         let stored = self
             .items
             .iter_mut()
             .find(|stored| stored.gid() == gid)
             .filter(|stored| stored.listed_like(&item))?;
-        *stored = item;
-        let Some(card) = self
+        *stored = Arc::unwrap_or_clone(item);
+        let Some((index, card)) = self
             .cards
             .iter_mut()
-            .find(|card| card.gallery.gallery_id == gid)
+            .enumerate()
+            .find(|(_, card)| card.gallery.gallery_id == gid)
         else {
             return Some(false);
         };
         let drawn = cards::card(
             stored,
-            self.downloads.options().japanese_title,
+            self.options.japanese_title,
             self.lists.ex_hentai(),
             self.selected.contains(&gid),
             &self.reads,
         );
         let changed = *card != drawn;
-        *card = drawn;
+        if changed {
+            *card = drawn;
+            self.changes.changed(index);
+        }
         Some(changed)
     }
-}
-
-/// Waits for the next event; the feed goes on with the message.
-pub(super) async fn feed_next(mut feed: Box<dyn DownloadFeed>) -> Message {
-    let event = feed.next().await.map(Box::new);
-    Message::Event(feed, event)
 }

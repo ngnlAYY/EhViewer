@@ -7,6 +7,5 @@ mod failures;
 mod favorites;
 mod feedback;
 mod reader;
-mod server;
 mod support;
 mod transfers;

@@ -1,9 +1,9 @@
 use super::clipboard::ClipboardSnapshot;
-use super::destination::{Destination, DrawerItem, GalleryRef, Links, PageRef, Screen};
 use super::intent::{Intent, Shared, Uri};
 use super::snackbar::{Duration, Message, Snackbar, SnackbarResult};
-use super::system_bars::{BarsAction, BarsEffect};
 use super::{Action, CLIPBOARD_READ_DELAY_MS, Config, Effect, Error, Platform, Setup, State};
+use ehviewer_domain::destination::{Destination, DrawerItem, GalleryRef, Links, PageRef, Screen};
+use ehviewer_domain::system_bars::{BarsAction, BarsEffect};
 
 /// Links whose lists are strings: a URL containing `/list` is a list, `g/<gid>/<token>`
 /// a detail and `s/<token>/<gid>-<page>` a page; strict matching needs `https://`.
@@ -417,7 +417,8 @@ fn system_bar_actions_change_the_bars() {
             navigation: true,
         }),
     );
-    assert!(state.view().system_bars.system_bars_visible());
+    let bars = state.view().system_bars;
+    assert!(bars.status_visible() && bars.navigation_visible());
 }
 
 #[test]

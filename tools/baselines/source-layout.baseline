@@ -1,3 +1,0 @@
-# Shrink-only production line counts of files above the layout limit.
-# Split by responsibility and lower or delete the row; never raise it.
-# Format: <production lines>  <path relative to the repository root>

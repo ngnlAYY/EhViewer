@@ -3,6 +3,7 @@ use ehviewer_signin::web_page::{Event, Failure};
 use super::{PageArea, PageLoading, WebViewSignInScreen};
 use crate::ffi::Destination;
 use crate::ffi::probe::{Call, Rig};
+use crate::ffi::sign_in::SignInScreen;
 use crate::ffi::tests::{destinations, ready, until};
 
 const AREA: PageArea = PageArea {
@@ -15,12 +16,12 @@ const AREA: PageArea = PageArea {
 /// A shell on the `WebView` sign-in screen and the handle of its entry.
 fn opened(rig: &Rig) -> std::sync::Arc<WebViewSignInScreen> {
     let gated = until(&rig.shell, &rig.notices, ready);
-    rig.shell.sign_in(gated.stack[0].id).open_web_view();
+    SignInScreen::open(&rig.shell, gated.stack[0].id).open_web_view();
     let snapshot = until(&rig.shell, &rig.notices, |snapshot| {
         snapshot.stack.len() == 2
     });
     assert_eq!(snapshot.stack[1].destination, Destination::WebViewSignIn);
-    rig.shell.web_view_sign_in(snapshot.stack[1].id)
+    WebViewSignInScreen::open(&rig.shell, snapshot.stack[1].id)
 }
 
 #[test]
@@ -80,9 +81,9 @@ fn the_pages_events_reach_the_snapshot_and_back_goes_inside_the_page() {
 fn a_platform_without_a_page_leaves_the_screen_at_once() {
     let rig = Rig::new(false, &[]);
     let gated = until(&rig.shell, &rig.notices, ready);
-    rig.shell.sign_in(gated.stack[0].id).open_web_view();
+    SignInScreen::open(&rig.shell, gated.stack[0].id).open_web_view();
     rig.wait(|| destinations(&rig.shell.snapshot()) == [Destination::SignIn]);
-    let screen = rig.shell.web_view_sign_in(gated.stack[0].id);
+    let screen = WebViewSignInScreen::open(&rig.shell, gated.stack[0].id);
     assert_eq!(screen.snapshot(), None);
     screen.place(AREA);
     assert_eq!(screen.snapshot(), None);

@@ -2,23 +2,22 @@
 //!
 //! Settings live in the preferences file under fixed keys; an absent key reads
 //! as the setting's default and a key holding another value type is
-//! [`Error::SettingType`].
+//! [`Error::SettingType`]. [`TypedRead`] reads several settings under one lock.
 
-use ehviewer_domain::settings::catalog;
+use ehviewer_domain::settings::catalog::{self, Setting};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
 
 use crate::error::Error;
 
+mod read;
+pub use read::{TypedRead, WrongType};
+
 /// The number of favorite categories the site has.
-pub const FAVORITE_CATEGORIES: usize = 10;
+pub const FAVORITE_CATEGORIES: usize = catalog::FAVORITE_SLOTS;
 
 const GALLERY_SITE: &str = catalog::GALLERY_SITE.key;
-const SHOW_GALLERY_PAGES: &str = catalog::SHOW_GALLERY_PAGES.key;
-const COMMENT_THRESHOLD: &str = catalog::COMMENT_THRESHOLD.key;
-const HIDE_HV_EVENTS: &str = catalog::HIDE_HV_EVENTS.key;
-const HAS_SIGNED_IN: &str = catalog::HAS_SIGNED_IN.key;
 const LAST_DAWN_DAYS: &str = catalog::LAST_DAWN_DAYS.key;
 const FAVORITE_CLOUD_COUNT: &str = catalog::FAVORITE_CLOUD_COUNT.key;
 const SITE_EX: i32 = 1;
@@ -44,11 +43,18 @@ impl Settings {
     /// # Errors
     /// The errors of reading the file and of a value of another type.
     pub fn gallery_site(&self) -> Result<GallerySite, Error> {
-        Ok(if self.integer(GALLERY_SITE, 0)? == SITE_EX {
+        Ok(if self.number(catalog::GALLERY_SITE)? == SITE_EX {
             GallerySite::ExHentai
         } else {
             GallerySite::Public
         })
+    }
+
+    /// [`Self::gallery_site`], with `e-hentai.org` when the setting cannot be
+    /// read.
+    #[must_use]
+    pub fn gallery_site_or_default(&self) -> GallerySite {
+        self.gallery_site().unwrap_or(GallerySite::Public)
     }
 
     /// Stores the gallery site requests go to.
@@ -68,7 +74,7 @@ impl Settings {
     /// # Errors
     /// As [`Self::gallery_site`].
     pub fn show_gallery_pages(&self) -> Result<bool, Error> {
-        self.boolean(SHOW_GALLERY_PAGES, true)
+        self.flag(catalog::SHOW_GALLERY_PAGES)
     }
 
     /// The score at or below which comments are hidden (default -100).
@@ -76,7 +82,7 @@ impl Settings {
     /// # Errors
     /// As [`Self::gallery_site`].
     pub fn comment_threshold(&self) -> Result<i32, Error> {
-        self.integer(COMMENT_THRESHOLD, -100)
+        self.number(catalog::COMMENT_THRESHOLD)
     }
 
     /// Whether the Hentai@Home monster event is not announced (default
@@ -85,7 +91,7 @@ impl Settings {
     /// # Errors
     /// As [`Self::gallery_site`].
     pub fn hide_hv_events(&self) -> Result<bool, Error> {
-        self.boolean(HIDE_HV_EVENTS, false)
+        self.flag(catalog::HIDE_HV_EVENTS)
     }
 
     /// Whether the account is signed in; `session_signed_in`, the state of
@@ -94,7 +100,16 @@ impl Settings {
     /// # Errors
     /// As [`Self::gallery_site`].
     pub fn has_signed_in(&self, session_signed_in: bool) -> Result<bool, Error> {
-        self.boolean(HAS_SIGNED_IN, session_signed_in)
+        Ok(self.stored_signed_in()?.unwrap_or(session_signed_in))
+    }
+
+    /// The signed-in setting, or `None` while it is absent and the state of
+    /// the session answers.
+    ///
+    /// # Errors
+    /// As [`Self::gallery_site`].
+    pub fn stored_signed_in(&self) -> Result<Option<bool>, Error> {
+        self.read(|preferences| preferences.stored_flag(catalog::HAS_SIGNED_IN))
     }
 
     /// The UTC day (days since the epoch) of the last event pane shown
@@ -103,7 +118,7 @@ impl Settings {
     /// # Errors
     /// As [`Self::gallery_site`].
     pub fn last_dawn_days(&self) -> Result<i32, Error> {
-        self.integer(LAST_DAWN_DAYS, 0)
+        self.number(catalog::LAST_DAWN_DAYS)
     }
 
     /// Stores the UTC day of the last event pane shown.
@@ -120,7 +135,8 @@ impl Settings {
     /// # Errors
     /// As [`Self::gallery_site`].
     pub fn favorite_category(&self, slot: i32) -> Result<String, Error> {
-        self.text(&format!("fav_cat_{slot}"), &format!("Favorites {slot}"))
+        self.file
+            .with(|preferences| category_name(preferences, slot))?
     }
 
     /// The names of the ten favorite categories.
@@ -128,9 +144,11 @@ impl Settings {
     /// # Errors
     /// As [`Self::gallery_site`].
     pub fn favorite_categories(&self) -> Result<Vec<String>, Error> {
-        (0..FAVORITE_CATEGORIES)
-            .map(|slot| self.favorite_category(i32::try_from(slot).unwrap_or_default()))
-            .collect()
+        self.file.with(|preferences| {
+            (0..FAVORITE_CATEGORIES)
+                .map(|slot| category_name(preferences, i32::try_from(slot).unwrap_or_default()))
+                .collect()
+        })?
     }
 
     /// The number of galleries of each favorite category (default 0).
@@ -138,9 +156,11 @@ impl Settings {
     /// # Errors
     /// As [`Self::gallery_site`].
     pub fn favorite_counts(&self) -> Result<Vec<i32>, Error> {
-        (0..FAVORITE_CATEGORIES)
-            .map(|slot| self.integer(&format!("fav_count_{slot}"), 0))
-            .collect()
+        self.file.with(|preferences| {
+            (0..FAVORITE_CATEGORIES)
+                .map(|slot| category_count(preferences, slot))
+                .collect()
+        })?
     }
 
     /// The number of galleries in all cloud favorites (default 0).
@@ -148,7 +168,7 @@ impl Settings {
     /// # Errors
     /// As [`Self::gallery_site`].
     pub fn favorite_cloud_count(&self) -> Result<i32, Error> {
-        self.integer(FAVORITE_CLOUD_COUNT, 0)
+        self.number(catalog::FAVORITE_CLOUD_COUNT)
     }
 
     /// Stores the names of the ten favorite categories of the site's settings
@@ -177,7 +197,7 @@ impl Settings {
         self.change(|preferences| {
             set_names(preferences, names);
             for (slot, count) in counts.iter().enumerate() {
-                preferences.set(format!("fav_count_{slot}"), Value::Integer(*count));
+                preferences.set(catalog::favorite_count_key(slot), Value::Integer(*count));
             }
             let total = counts
                 .iter()
@@ -186,37 +206,16 @@ impl Settings {
         })
     }
 
-    fn value<T>(
-        &self,
-        key: &str,
-        default: T,
-        pick: impl FnOnce(&Value) -> Option<T>,
-    ) -> Result<T, Error> {
-        self.file.with(|preferences| match preferences.get(key) {
-            None => Ok(default),
-            Some(value) => pick(value).ok_or_else(|| Error::SettingType(key.to_owned())),
-        })?
+    fn read<T>(&self, pick: impl FnOnce(&Preferences) -> Result<T, WrongType>) -> Result<T, Error> {
+        Ok(self.file.with(pick)??)
     }
 
-    fn integer(&self, key: &str, default: i32) -> Result<i32, Error> {
-        self.value(key, default, |value| match value {
-            Value::Integer(integer) => Some(*integer),
-            _ => None,
-        })
+    fn flag(&self, setting: Setting) -> Result<bool, Error> {
+        self.read(|preferences| preferences.try_flag(setting))
     }
 
-    fn boolean(&self, key: &str, default: bool) -> Result<bool, Error> {
-        self.value(key, default, |value| match value {
-            Value::Boolean(boolean) => Some(*boolean),
-            _ => None,
-        })
-    }
-
-    fn text(&self, key: &str, default: &str) -> Result<String, Error> {
-        self.value(key, default.to_owned(), |value| match value {
-            Value::String(text) => Some(text.clone()),
-            _ => None,
-        })
+    fn number(&self, setting: Setting) -> Result<i32, Error> {
+        self.read(|preferences| preferences.try_number(setting))
     }
 
     /// Reads the file, applies `edit` and writes the result when it differs.
@@ -226,10 +225,33 @@ impl Settings {
     }
 }
 
+/// The name stored for favorite category `slot`, or `Favorites <slot>`.
+fn category_name(preferences: &Preferences, slot: i32) -> Result<String, Error> {
+    let key = catalog::favorite_title_key(slot);
+    match preferences.get(&key) {
+        None => Ok(catalog::favorite_title_default(slot)),
+        Some(Value::String(name)) => Ok(name.clone()),
+        Some(_) => Err(Error::SettingType(key)),
+    }
+}
+
+/// The count stored for favorite category `slot`, or 0.
+fn category_count(preferences: &Preferences, slot: usize) -> Result<i32, Error> {
+    let key = catalog::favorite_count_key(slot);
+    match preferences.get(&key) {
+        None => Ok(0),
+        Some(Value::Integer(count)) => Ok(*count),
+        Some(_) => Err(Error::SettingType(key)),
+    }
+}
+
 /// Sets `fav_cat_0` through `fav_cat_9`.
 fn set_names(preferences: &mut Preferences, names: &[String]) {
-    for (slot, name) in names.iter().enumerate() {
-        preferences.set(format!("fav_cat_{slot}"), Value::String(name.clone()));
+    for (slot, name) in (0..).zip(names) {
+        preferences.set(
+            catalog::favorite_title_key(slot),
+            Value::String(name.clone()),
+        );
     }
 }
 

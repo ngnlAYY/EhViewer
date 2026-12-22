@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -38,9 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -59,8 +55,13 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.EntryView
+import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
+import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.PasswordIcon
+import uniffi.ehviewer.SignInScreenInterface
 import uniffi.ehviewer.SignInSnapshot
 
 /** The test tag of the username field. */
@@ -112,44 +113,41 @@ private fun measures(): Measures {
 /**
  * The sign-in screen: the logo, the two fields, the notice and the four buttons, in a column on a
  * compact or medium window and in a caption beside a form on an expanded one. The form's flags,
- * texts and dialog are Rust's [session] snapshot; the fields' text is sent to Rust as it changes.
+ * texts and dialog are the snapshot of [view]; the fields' text is sent to Rust as it changes.
  */
 @Composable
-fun SignInScreen(session: SignInSession, modifier: Modifier = Modifier) {
-  val snapshot by session.snapshots.collectAsState(remember(session) { session.read() })
-  val view = snapshot ?: return
+fun SignInScreen(
+  view: EntryView<SignInScreenInterface, SignInSnapshot>,
+  modifier: Modifier = Modifier,
+) {
+  val form = view.shown() ?: return
+  val screen = view.handle
   val focus = LocalFocusManager.current
-  LaunchedEffect(view.focusClears) { focus.clearFocus() }
+  LaunchedEffect(form.focusClears) { focus.clearFocus() }
+  NoticeEffect(form.notice, screen::dismissNotice)
   val username = rememberTextFieldState()
   val password = rememberTextFieldState()
   val measures = measures()
   val submit = {
-    session.setUsername(username.text.toString())
-    session.setPassword(password.text.toString())
-    session.submit()
+    screen.setUsername(username.text.toString())
+    screen.setPassword(password.text.toString())
+    screen.submit()
   }
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     if (measures.expanded) {
-      ExpandedForm(view, session, username, password, measures, submit)
+      ExpandedForm(form, screen, username, password, measures, submit)
     } else {
-      ColumnForm(view, session, username, password, measures, submit)
+      ColumnForm(form, screen, username, password, measures, submit)
     }
-    if (view.progressVisible) CircularWavyProgressIndicator(Modifier.testTag(SPINNER_TAG))
+    if (form.progressVisible) CircularWavyProgressIndicator(Modifier.testTag(SPINNER_TAG))
   }
-  view.dialog?.let { dialog ->
-    AlertDialog(
-      onDismissRequest = session::dismissFailure,
-      confirmButton = {
-        TextButton(
-          onClick = session::dismissFailure,
-          modifier = Modifier.testTag(FAILURE_CONFIRM_TAG),
-          shapes = ButtonDefaults.shapes(),
-        ) {
-          Text(dialog.confirm)
-        }
-      },
-      title = { Text(dialog.title) },
-      text = { Text(dialog.message) },
+  form.dialog?.let { dialog ->
+    NoticeDialog(
+      message = dialog.message,
+      confirmText = dialog.confirm,
+      onDismiss = screen::dismissFailure,
+      title = dialog.title,
+      confirmModifier = Modifier.testTag(FAILURE_CONFIRM_TAG),
     )
   }
 }
@@ -157,7 +155,7 @@ fun SignInScreen(session: SignInSession, modifier: Modifier = Modifier) {
 @Composable
 private fun ColumnForm(
   view: SignInSnapshot,
-  session: SignInSession,
+  screen: SignInScreenInterface,
   username: TextFieldState,
   password: TextFieldState,
   measures: Measures,
@@ -175,7 +173,7 @@ private fun ColumnForm(
       contentDescription = null,
       Modifier.padding(measures.keyline),
     )
-    Fields(view, session, username, password, measures, submit)
+    Fields(view, screen, username, password, measures, submit)
     Text(
       view.texts.warning,
       Modifier.widthIn(max = measures.fieldWidth).padding(top = 24.dp),
@@ -189,7 +187,7 @@ private fun ColumnForm(
     Spacer(Modifier.height(measures.keyline))
     Row(Modifier.padding(top = measures.keyline)) {
       FilledTonalButton(
-        onClick = session::openRegistration,
+        onClick = screen::openRegistration,
         modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         shapes = ButtonDefaults.shapes(),
       ) {
@@ -204,8 +202,8 @@ private fun ColumnForm(
       }
     }
     Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      LinkButton(view.texts.webView, session::openWebView, Modifier.weight(1f))
-      LinkButton(view.texts.guest, session::enterGuest, Modifier.weight(1f))
+      LinkButton(view.texts.webView, screen::openWebView, Modifier.weight(1f))
+      LinkButton(view.texts.guest, screen::enterGuest, Modifier.weight(1f))
     }
   }
 }
@@ -213,7 +211,7 @@ private fun ColumnForm(
 @Composable
 private fun ExpandedForm(
   view: SignInSnapshot,
-  session: SignInSession,
+  screen: SignInScreenInterface,
   username: TextFieldState,
   password: TextFieldState,
   measures: Measures,
@@ -248,7 +246,7 @@ private fun ExpandedForm(
       )
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-      Fields(view, session, username, password, measures, submit)
+      Fields(view, screen, username, password, measures, submit)
       Spacer(Modifier.height(8.dp))
       Row(horizontalArrangement = Arrangement.Center) {
         Button(
@@ -259,7 +257,7 @@ private fun ExpandedForm(
           Text(view.texts.signIn)
         }
         FilledTonalButton(
-          onClick = session::openRegistration,
+          onClick = screen::openRegistration,
           modifier = Modifier.padding(horizontal = 4.dp).width(ExpandedButtonWidth),
           shapes = ButtonDefaults.shapes(),
         ) {
@@ -270,12 +268,12 @@ private fun ExpandedForm(
       Row(horizontalArrangement = Arrangement.Center) {
         LinkButton(
           view.texts.webView,
-          session::openWebView,
+          screen::openWebView,
           Modifier.padding(horizontal = 4.dp).width(ExpandedButtonWidth),
         )
         LinkButton(
           view.texts.guest,
-          session::enterGuest,
+          screen::enterGuest,
           Modifier.padding(horizontal = 4.dp).width(ExpandedButtonWidth),
         )
       }
@@ -300,7 +298,7 @@ private fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier) {
 @Composable
 private fun Fields(
   view: SignInSnapshot,
-  session: SignInSession,
+  screen: SignInScreenInterface,
   username: TextFieldState,
   password: TextFieldState,
   measures: Measures,
@@ -339,7 +337,7 @@ private fun Fields(
         Icon(Icons.Filled.Info, contentDescription = null)
       } else {
         IconButton(
-          onClick = session::togglePasswordVisibility,
+          onClick = screen::togglePasswordVisibility,
           modifier = Modifier.testTag(VISIBILITY_TAG),
           shapes = IconButtonDefaults.shapes(),
         ) {

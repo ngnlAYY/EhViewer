@@ -6,7 +6,7 @@
 //! states, and runs the steps the domain decides: the query's actions
 //! (`ehviewer_screen_rules::gallery_list`), the kind of each page load
 //! (`list_paging`), the pull to refresh (`list_pull`). Requests run in the
-//! entry's [`Scope`] on one [`Slot`], so a reload
+//! entry's [`Scope`](crate::scope::Scope) on one [`Slot`], so a reload
 //! supersedes the load in flight and a screen that left the stack gets no
 //! answer.
 //!
@@ -37,10 +37,11 @@ mod fab;
 mod favorites;
 mod filter;
 mod load;
+pub(crate) mod pager;
 mod paging;
 mod query;
 mod quick;
-pub(crate) mod row_meta;
+mod row_meta;
 mod run;
 mod search;
 mod title;
@@ -51,12 +52,10 @@ use std::time::Duration;
 
 use ehviewer_domain::catalog_state::Neighbors;
 use ehviewer_domain::contracts::GalleryPage;
+use ehviewer_domain::destination::Destination;
 use ehviewer_screen_rules::gallery_list::{self as steps, Effect};
 use ehviewer_screen_rules::list_paging::Load;
 use ehviewer_screen_rules::list_pull::{self, Action as PullAction, Effect as Pull};
-use ehviewer_screen_rules::shell::destination::Destination;
-use ehviewer_thumbnail::prefetch::{DETAIL_LIST_DISTANCE, THUMB_LIST_DISTANCE, around};
-use ehviewer_thumbnail::request::Request;
 
 pub use paging::{LoadRequest, LoadState, PAGE_SIZE, PREFETCH_DISTANCE, Page, Paging};
 pub use view::{
@@ -66,12 +65,13 @@ pub use view::{
 };
 
 use crate::account_button::AccountButton;
+use crate::base::Base;
 use crate::env::{FavoriteChange, FavoriteFeed, Lists, LoadError};
-use crate::gallery_actions::GalleryActions;
+use crate::gallery_actions::{GalleryActions, feed_next};
 use crate::navigator::{Answer, Command, Context, Model, Query, Saved, Tag, Target};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
-use row_meta::RowMeta;
+use crate::scope::Slot;
+use crate::search_bar::Searching;
+use pager::{PagedScreen, Pager};
 use search::{Search, SearchMessage};
 
 /// How long the search bar takes to close; a search that opens another list
@@ -115,33 +115,21 @@ struct Facts {
     date: Option<String>,
 }
 
-#[derive(Default)]
-struct Pulling {
-    refreshing: bool,
-    waiting: Option<Vec<Pull>>,
-}
-
 /// The model of a gallery list.
 pub struct GalleryListModel {
     lists: Arc<dyn Lists>,
     actions: GalleryActions,
     account: AccountButton,
-    row_meta: RowMeta,
     query: Query,
-    search_text: String,
-    pages: Paging,
-    scope: Scope<Message>,
+    pager: Pager,
+    base: Base<Message>,
     loads: Slot,
     searches: Slot,
     favorites: Slot,
     search: Search,
-    pulling: Pulling,
-    scroll_resets: u64,
     dialog: Option<Dialog>,
     fab_hidden: bool,
     fab_expanded: bool,
-    commands: Vec<Command>,
-    changes: Changes,
 }
 
 impl GalleryListModel {
@@ -168,34 +156,33 @@ impl GalleryListModel {
             |saved| saved.query.clone(),
         );
         let options = lists.search_options();
+        let fresh = restored.is_none();
         let mut model = Self {
             actions: GalleryActions::new(context),
             account: AccountButton::new(context),
-            row_meta: RowMeta::default(),
             lists,
             query,
-            search_text: restored
-                .as_ref()
-                .map_or_else(String::new, |saved| saved.search_text.clone()),
-            pages: Paging::new(),
-            scope: Scope::new(context.env.handle()),
+            pager: Pager::default(),
+            base: Base::new(context),
             loads: Slot::default(),
             searches: Slot::default(),
             favorites: Slot::default(),
-            search: Search::new(context.env.searches(), options),
-            pulling: Pulling::default(),
-            scroll_resets: 0,
+            search: Search::new(
+                context.env.searches(),
+                options,
+                restored.map_or_else(String::new, |saved| saved.search_text),
+            ),
             dialog: None,
             fab_hidden: false,
             fab_expanded: false,
-            commands: Vec::new(),
-            changes: context.changes.clone(),
         };
-        if restored.is_none() {
+        if fresh {
             model.query_shown();
         }
         let feed = context.env.details().favorites();
-        model.scope.spawn(&model.favorites, favorites::next(feed));
+        model
+            .base
+            .spawn(&model.favorites, feed_next(feed, Message::Favorite));
         model.refresh();
         model
     }
@@ -212,25 +199,21 @@ impl GalleryListModel {
                 self.query.category,
                 self.query.advanced_search,
             ),
-            search_text: self.search_text.clone(),
+            search_text: self.search.bar.text.clone(),
             search_hint: if self.lists.ex_hentai() {
                 SearchHint::ExHentai
             } else {
                 SearchHint::EHentai
             },
-            row_count: self.pages.rows().len(),
-            body: self.body(),
-            footer: match self.pages.append_state() {
-                LoadState::Loading => Footer::Loading,
-                LoadState::Error(LoadError::NoHits) | LoadState::NotLoading { .. } => Footer::None,
-                LoadState::Error(error) => Footer::Failed(error.clone()),
-            },
-            refreshing: self.pulling.refreshing,
-            pull_offered: list_pull::plan(PullAction::PullShown {
-                settled: self.pages.refresh_state().is_settled(),
+            row_count: self.pager.pages.rows().len(),
+            body: self.pager.body(),
+            footer: self.pager.footer(),
+            refreshing: self.pager.refreshing,
+            pull_offered: list_pull::update(PullAction::PullShown {
+                settled: self.pager.pages.refresh_state().is_settled(),
             })
             .contains(&Pull::OfferPull),
-            scroll_resets: self.scroll_resets,
+            scroll_resets: self.pager.scroll_resets,
             fabs: FabBar {
                 buttons: steps::update(&steps::Action::FabShown { mode })
                     .unwrap_or_default()
@@ -268,7 +251,7 @@ impl GalleryListModel {
     /// The loaded rows, first page first.
     #[must_use]
     pub fn rows(&self) -> &[Row] {
-        self.pages.rows()
+        self.pager.pages.rows()
     }
 
     /// The query the list loads.
@@ -277,72 +260,41 @@ impl GalleryListModel {
         &self.query
     }
 
-    /// The covers to load into the caches while the row at `index` shows: the
-    /// rows a few places before and after it. `grid` is the list of
-    /// thumbnails, which looks further than the list with details.
+    /// The rows whose covers load into the caches while the row at `index`
+    /// shows, ascending: the ones a few places before and after it. `grid` is
+    /// the list of thumbnails, which looks further than the list with details.
     #[must_use]
-    pub fn prefetch(&self, index: usize, grid: bool) -> Vec<Request> {
-        let distance = if grid {
-            THUMB_LIST_DISTANCE
-        } else {
-            DETAIL_LIST_DISTANCE
-        };
-        let mut places: Vec<usize> = around(index, distance, self.pages.rows().len())
-            .into_iter()
-            .flatten()
-            .collect();
-        places.dedup();
-        places
-            .into_iter()
-            .map(|place| self.pages.rows()[place].thumbnail.clone())
-            .collect()
+    pub fn prefetch(&self, index: usize, grid: bool) -> Vec<usize> {
+        self.pager.prefetch(index, grid)
     }
 
     /// The row at `index` shows: loads the page before or after the loaded
     /// ones when the row is close to their edge.
     pub fn item_shown(&mut self, index: usize) {
-        if let Some(request) = self.pages.item_shown(index) {
-            self.begin(&request);
-            self.changes.bump();
+        if self.load_around(index) {
+            self.base.bump();
         }
     }
 
     /// The retry button or tap of a failed load.
     pub fn retry(&mut self) {
         self.retry_failed();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The list was pulled down.
     pub fn pull(&mut self) {
-        let at_start = self.pages.prepend_state().end_reached();
-        let mut effects = list_pull::plan(PullAction::Pulled { at_start }).into_iter();
-        while let Some(effect) = effects.next() {
-            match effect {
-                Pull::ShowRefreshing => self.pulling.refreshing = true,
-                Pull::Reload => self.act(&steps::Action::ListPulled, &mut Facts::default()),
-                Pull::RetryFailed => self.retry_failed(),
-                Pull::AwaitLoads => {
-                    self.pulling.waiting = Some(effects.by_ref().collect());
-                    break;
-                }
-                Pull::HideRefreshing => self.pulling.refreshing = false,
-                Pull::OfferPull => {}
-            }
-        }
-        self.changes.bump();
+        self.pulled();
+        self.base.bump();
     }
 
     /// Opens the gallery of the row at `index`.
     pub fn open(&mut self, index: usize) {
-        if let Some(row) = self.pages.rows().get(index) {
-            self.commands.push(Command::Navigate {
-                destination: Destination::GalleryDetail {
-                    gid: row.gallery.gallery_id,
-                    token: row.gallery.token.clone(),
-                    page: 0,
-                },
-                single_top: false,
+        if let Some(row) = self.pager.pages.rows().get(index) {
+            self.base.navigate(Destination::GalleryDetail {
+                gid: row.gallery.gallery_id,
+                token: row.gallery.token.clone(),
+                page: 0,
             });
         }
     }
@@ -357,7 +309,7 @@ impl GalleryListModel {
                 ..Facts::default()
             },
         );
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The toplist `keyword` was picked in the side sheet.
@@ -369,7 +321,7 @@ impl GalleryListModel {
                 ..Facts::default()
             },
         );
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The page dialog's input was confirmed. An input that is not a page of
@@ -389,7 +341,7 @@ impl GalleryListModel {
                 self.dialog = None;
                 self.act(&steps::Action::PageChosen { page }, &mut facts);
             }
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -405,14 +357,14 @@ impl GalleryListModel {
                     ..Facts::default()
                 },
             );
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
     /// The dialog was cancelled.
     pub fn cancel_dialog(&mut self) {
         self.dialog = None;
-        self.changes.bump();
+        self.base.bump();
     }
 }
 
@@ -420,24 +372,36 @@ impl Model for GalleryListModel {
     fn saved(&self) -> Saved {
         Saved::GalleryList(ListSaved {
             query: self.query.clone(),
-            search_text: self.search_text.clone(),
+            search_text: self.search.bar.text.clone(),
         })
     }
 
+    fn actions(&mut self) -> Option<&mut GalleryActions> {
+        Some(&mut self.actions)
+    }
+
+    fn search(&mut self) -> Option<&mut dyn Searching> {
+        Some(self)
+    }
+
+    fn account(&mut self) -> Option<&mut AccountButton> {
+        Some(&mut self.account)
+    }
+
     fn drawer_wanted(&self) -> bool {
-        !self.search.bar.expanded()
+        !self.search.bar.bar.expanded()
     }
 
     fn handles_back(&self) -> bool {
-        self.search.bar.expanded() || self.fab_expanded
+        self.search.bar.bar.expanded() || self.fab_expanded
     }
 
     fn back(&mut self) -> bool {
-        if self.search.bar.expanded() {
-            self.set_search_bar_expanded(false);
+        if self.search.bar.bar.expanded() {
+            self.set_search_expanded(false);
             true
         } else if std::mem::take(&mut self.fab_expanded) {
-            self.changes.bump();
+            self.base.bump();
             true
         } else {
             false
@@ -445,7 +409,7 @@ impl Model for GalleryListModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             match message {
                 Message::Loaded {
                     load,
@@ -462,9 +426,9 @@ impl Model for GalleryListModel {
                 Message::Search(message) => self.search_message(message),
                 Message::Favorite(feed, change) => self.favorite_changed(feed, change),
             }
-            self.changes.bump();
+            self.base.bump();
         }
-        let mut commands = std::mem::take(&mut self.commands);
+        let mut commands = self.base.take_commands();
         commands.extend(self.actions.pump());
         if self.actions.take_downloads_changed() {
             self.refresh_row_meta();

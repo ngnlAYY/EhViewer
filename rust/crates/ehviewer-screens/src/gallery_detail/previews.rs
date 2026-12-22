@@ -18,7 +18,9 @@ use ehviewer_thumbnail::request::Request;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use super::{GalleryDetailModel, Message};
 use crate::env::{Details, Failure};
+use crate::view::RowChanges;
 
 /// How many positions around a shown preview are loaded ahead.
 const PREFETCH_LIMIT: i32 = 100;
@@ -56,12 +58,13 @@ pub(super) struct Previews {
     reading: HashSet<i32>,
     state: LoadState,
     retry: Option<(Load, i32)>,
+    rows: RowChanges,
 }
 
 impl Previews {
     /// The previews the detail page gave.
     pub(super) fn new(first: &GalleryPreviewPage) -> Self {
-        Self {
+        let mut previews = Self {
             first: first.clone(),
             cached: first
                 .previews
@@ -71,7 +74,18 @@ impl Previews {
             reading: HashSet::new(),
             state: LoadState::Idle,
             retry: None,
-        }
+            rows: RowChanges::default(),
+        };
+        previews.rows.replaced(previews.total());
+        previews
+    }
+
+    /// Takes the previews of another page; the grid is another list.
+    pub(super) fn replace(&mut self, first: &GalleryPreviewPage) {
+        let rows = std::mem::take(&mut self.rows);
+        *self = Self::new(first);
+        self.rows = rows;
+        self.rows.replaced(self.total());
     }
 
     /// Whether the previews are those of `page`.
@@ -88,14 +102,24 @@ impl Previews {
         i32::try_from(self.first.previews.len()).unwrap_or(i32::MAX)
     }
 
-    /// Every position of the gallery with its preview, when loaded.
-    pub(super) fn items(&self) -> Vec<Item> {
-        (0..self.first.total)
-            .map(|position| Item {
-                position,
-                thumbnail: self.cached.get(&position).map(Request::preview),
-            })
-            .collect()
+    /// How many positions the grid has.
+    pub(super) fn total(&self) -> usize {
+        usize::try_from(self.first.total).unwrap_or(0)
+    }
+
+    /// The position of the gallery with its preview, when loaded.
+    pub(super) fn item(&self, position: usize) -> Option<Item> {
+        let position = i32::try_from(position)
+            .ok()
+            .filter(|position| *position < self.first.total)?;
+        Some(Item {
+            position,
+            thumbnail: self.cached.get(&position).map(Request::preview),
+        })
+    }
+
+    pub(super) const fn row_changes(&self) -> &RowChanges {
+        &self.rows
     }
 
     /// The images to load into the caches while the preview at `index`
@@ -106,8 +130,7 @@ impl Previews {
             .previews
             .first()
             .is_some_and(|preview| preview.kind == GalleryPreviewKind::V2);
-        let count = usize::try_from(self.first.total).unwrap_or(0);
-        let mut places: Vec<usize> = around(index, preview_distance(sprites), count)
+        let mut places: Vec<usize> = around(index, preview_distance(sprites), self.total())
             .into_iter()
             .flatten()
             .collect();
@@ -186,11 +209,15 @@ impl Previews {
             Ok(previews) => {
                 let mut fresh = Vec::new();
                 for preview in previews {
-                    if self
-                        .cached
-                        .insert(preview.position, preview.clone())
-                        .is_none()
+                    let old = self.cached.insert(preview.position, preview.clone());
+                    if old.as_ref() != Some(&preview)
+                        && let Some(row) = usize::try_from(preview.position)
+                            .ok()
+                            .filter(|row| *row < self.total())
                     {
+                        self.rows.changed(row);
+                    }
+                    if old.is_none() {
                         fresh.push(preview);
                     }
                 }
@@ -204,6 +231,68 @@ impl Previews {
                 Vec::new()
             }
         }
+    }
+}
+
+impl GalleryDetailModel {
+    /// The images to load into the caches while the preview at `index` shows.
+    #[must_use]
+    pub fn prefetch(&self, index: usize) -> Vec<Request> {
+        self.previews.prefetch(index)
+    }
+
+    /// How many positions the preview grid has.
+    #[must_use]
+    pub fn preview_count(&self) -> usize {
+        self.previews.total()
+    }
+
+    /// The preview at `position` of the grid; `None` past its end.
+    #[must_use]
+    pub fn preview(&self, position: usize) -> Option<Item> {
+        self.previews.item(position)
+    }
+
+    /// Which positions of the preview grid changed.
+    #[must_use]
+    pub const fn preview_changes(&self) -> &RowChanges {
+        self.previews.row_changes()
+    }
+
+    /// The preview at `position` shows: loads the preview pages it needs.
+    pub fn preview_shown(&mut self, position: i32) {
+        let mut started = false;
+        for (load, key) in self.previews.wanted(position) {
+            started |= self.load_previews(load, key);
+        }
+        if started {
+            self.base.bump();
+        }
+    }
+
+    /// Loads the previews again after a failure.
+    pub fn retry_previews(&mut self) {
+        if let Some((load, key)) = self.previews.failed_load()
+            && self.load_previews(load, key)
+        {
+            self.base.bump();
+        }
+    }
+
+    /// Starts the load of the window `load` of `key`; whether one started.
+    fn load_previews(&mut self, load: Load, key: i32) -> bool {
+        let pages = self.previews.pages_of(load, key);
+        if pages.is_empty() {
+            return false;
+        }
+        self.previews.begin(load, key, &pages);
+        let threads = self.details.preview_settings().threads;
+        let details = Arc::clone(&self.details);
+        let (gallery_id, token) = (self.gallery_id, self.token.clone());
+        self.base.detach(async move {
+            Message::Previews(read(details, gallery_id, token, pages, threads).await)
+        });
+        true
     }
 }
 

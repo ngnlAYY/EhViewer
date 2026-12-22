@@ -2,11 +2,12 @@
 
 use std::path::PathBuf;
 
+use ehviewer_domain::reader_options::Orientation;
 use ehviewer_domain::system_bars::BarsEffect;
 
 use crate::language::AppLanguage;
 use crate::settings::Screen;
-use crate::window::{Brightness, Orientation};
+use crate::window::Brightness;
 
 /// A document or content address the platform hands out.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

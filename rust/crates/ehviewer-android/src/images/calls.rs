@@ -1,7 +1,6 @@
 //! `android.graphics.ImageDecoder` through JNI.
 
 use jni::objects::{JByteArray, JObject, JString};
-use jni::refs::LoaderContext;
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::{Bitmap, BitmapDecoder, Failure};
@@ -72,20 +71,18 @@ fn decode_bitmap<'local>(
         .call_static_method(
             jni_str!("android/graphics/ImageDecoder"),
             jni_str!("createSource"),
-            jni_sig!("(Ljava/nio/ByteBuffer;)Landroid/graphics/ImageDecoder$Source;"),
+            jni_sig!((byte_buffer: java.nio.ByteBuffer) -> android.graphics.ImageDecoder::Source),
             &[JValue::Object(&buffer)],
         )?
         .l()?;
-    let class = LoaderContext::Loader(runtime.class_loader()).load_class(env, TARGET, true)?;
+    let class = runtime.load_class(env, TARGET)?;
     let edge = i32::try_from(target_edge).unwrap_or(i32::MAX);
     let listener = env.new_object(&class, jni_sig!((edge: jint) -> void), &[JValue::Int(edge)])?;
     Ok(env
         .call_static_method(
             jni_str!("android/graphics/ImageDecoder"),
             jni_str!("decodeBitmap"),
-            jni_sig!(
-                "(Landroid/graphics/ImageDecoder$Source;Landroid/graphics/ImageDecoder$OnHeaderDecodedListener;)Landroid/graphics/Bitmap;"
-            ),
+            jni_sig!((source: android.graphics.ImageDecoder::Source, on_header_decoded_listener: android.graphics.ImageDecoder::OnHeaderDecodedListener) -> android.graphics.Bitmap),
             &[JValue::Object(&image_source), JValue::Object(&listener)],
         )?
         .l()?)
@@ -97,7 +94,7 @@ fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
         .call_method(
             bitmap,
             jni_str!("getConfig"),
-            jni_sig!("()Landroid/graphics/Bitmap$Config;"),
+            jni_sig!(() -> android.graphics.Bitmap::Config),
             &[],
         )?
         .l()?;
@@ -113,7 +110,7 @@ fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
         .call_static_method(
             jni_str!("android/graphics/Bitmap$Config"),
             jni_str!("valueOf"),
-            jni_sig!("(Ljava/lang/String;)Landroid/graphics/Bitmap$Config;"),
+            jni_sig!((text: JString) -> android.graphics.Bitmap::Config),
             &[JValue::Object(&argb)],
         )?
         .l()?;
@@ -121,7 +118,7 @@ fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
         .call_method(
             bitmap,
             jni_str!("copy"),
-            jni_sig!("(Landroid/graphics/Bitmap$Config;Z)Landroid/graphics/Bitmap;"),
+            jni_sig!((config: android.graphics.Bitmap::Config, value: boolean) -> android.graphics.Bitmap),
             &[JValue::Object(&target), JValue::Bool(false)],
         )?
         .l()?;
@@ -150,7 +147,7 @@ fn copy_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
     env.call_method(
         bitmap,
         jni_str!("copyPixelsToBuffer"),
-        jni_sig!("(Ljava/nio/Buffer;)V"),
+        jni_sig!((buffer: java.nio.Buffer) -> void),
         &[JValue::Object(&buffer)],
     )?;
     Ok(Bitmap {
@@ -166,7 +163,7 @@ fn wrap<'local>(env: &mut Env<'local>, array: &JByteArray<'_>) -> Result<JObject
         .call_static_method(
             jni_str!("java/nio/ByteBuffer"),
             jni_str!("wrap"),
-            jni_sig!("([B)Ljava/nio/ByteBuffer;"),
+            jni_sig!((values: jbyte[]) -> java.nio.ByteBuffer),
             &[JValue::Object(array)],
         )?
         .l()?)

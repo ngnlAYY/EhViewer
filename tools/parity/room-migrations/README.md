@@ -19,12 +19,12 @@ room-compiler 2.8.4 generates each auto-migration as
 ## Reproduce
 
 ```sh
-python3 -I parity/room-migrations/export.py --check   # verify
-python3 -I parity/room-migrations/export.py --write --build-root DIR   # re-extract (needs KSP output)
+python3 -I tools/parity/room-migrations/export.py --check   # verify
+python3 -I tools/parity/room-migrations/export.py --write --build-root DIR   # re-extract (needs KSP output)
 ```
 
 `DatabaseMigrations.kt` and `Database.kt` are read from ORIGINAL_COMMIT through
-`parity/tools/original.py`. The KSP output
+`tools/parity/tools/original.py`. The KSP output
 exists only in a Gradle build of ORIGINAL_COMMIT's `core/data`: `DIR` is a checkout of that
 commit with that build done. Without `--build-root`, `--check` verifies the frozen evidence only;
 with it, `--check` also re-extracts and compares.
@@ -40,7 +40,7 @@ The SHA-256 of `DatabaseMigrations.kt`, `Database.kt` and every KSP file is
 frozen with the steps in `migrations.json`. A transcription check requires
 every literal `execSQL` of `DatabaseMigrations.kt` to appear in a transcribed
 body. The declared pairs must equal the extracted ones. The Rust data
-(`crates/ehviewer-database/src/migrations/data.rs`, through `rustfmt`)
+(`rust/crates/ehviewer-database/src/migrations/data.rs`, through `rustfmt`)
 must equal what the evidence generates.
 
 ## Evidence beyond the lane

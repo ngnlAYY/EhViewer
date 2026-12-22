@@ -1,57 +1,30 @@
 package moe.tarsin.ehviewer.rust.ui.image
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import uniffi.ehviewer.PreviewKey
 
 /**
- * The state of the preview [key], as [rememberThumbnail] does for a thumbnail; a new [attempt]
- * loads it again.
+ * The state of the preview [key], as [ThumbnailImage] loads a thumbnail; a new [attempt] loads it
+ * again.
  */
 @Composable
-fun rememberPreview(key: PreviewKey, attempt: Int = 0): State<ThumbnailState> {
+fun rememberPreview(key: PreviewKey, attempt: Int = 0): ThumbnailState {
   val loader = LocalThumbnailLoader.current
-  val cached = remember(key.url, loader) { loader.cachedPreview(key) }
-  return produceState<ThumbnailState>(
-    initialValue =
-      cached?.let { ThumbnailState.Loaded(it, fresh = false) } ?: ThumbnailState.Loading,
-    key.url,
+  return rememberImageLoad(
     loader,
+    key.url,
+    { loader.cachedPreview(key) },
+    { loader.loadPreview(key) },
     attempt,
-  ) {
-    if (cached != null && attempt == 0) return@produceState
-    value = ThumbnailState.Loading
-    value =
-      try {
-        ThumbnailState.Loaded(loader.loadPreview(key), fresh = true)
-      } catch (cancelled: CancellationException) {
-        throw cancelled
-      } catch (_: Exception) {
-        ThumbnailState.Failed
-      }
-  }
+    clears = true,
+  )
 }
 
 /**
@@ -60,35 +33,14 @@ fun rememberPreview(key: PreviewKey, attempt: Int = 0): State<ThumbnailState> {
  */
 @Composable
 fun PreviewImage(key: PreviewKey, state: ThumbnailState, modifier: Modifier = Modifier) {
-  Box(modifier, contentAlignment = Alignment.Center) {
-    when (state) {
-      ThumbnailState.Loading -> Unit
-      ThumbnailState.Failed ->
-        Icon(
-          EhIcons.FileImage,
-          contentDescription = null,
-          modifier = Modifier.size(48.dp).testTag(THUMBNAIL_FAILED_TAG),
-          tint = LocalContentColor.current,
-        )
-      is ThumbnailState.Loaded -> {
-        val fade = remember(state) { Animatable(if (state.fresh) 0f else 1f) }
-        LaunchedEffect(state) { if (state.fresh) fade.animateTo(1f, tween(PREVIEW_FADE_MILLIS)) }
-        val painter = remember(state.image, key.clip) { clipped(state.image, key) }
-        Image(
-          painter = painter,
-          contentDescription = null,
-          modifier =
-            Modifier.matchParentSize()
-              .graphicsLayer { alpha = fade.value }
-              .testTag(THUMBNAIL_IMAGE_TAG),
-          contentScale = previewScale(state.image, key),
-        )
-      }
-    }
+  ImageBox(state, modifier) { loaded ->
+    FadingImage(
+      loaded,
+      remember(loaded.image, key.clip) { clipped(loaded.image, key) },
+      previewScale(loaded.image, key),
+    )
   }
 }
-
-private const val PREVIEW_FADE_MILLIS = 300
 
 /** How a card shows the preview [key] of [image]: by the shape of its cell, or of the image. */
 private fun previewScale(image: ImageBitmap, key: PreviewKey): ContentScale =

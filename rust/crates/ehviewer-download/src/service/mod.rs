@@ -13,9 +13,9 @@ use ehviewer_domain::contracts::GalleryItemSummary;
 
 use crate::error::Error;
 use crate::event::Event;
-use crate::locks::Locked;
 use crate::notification::{Notifier, Operation};
 use crate::queue::Manager;
+use ehviewer_locks::Locked;
 
 /// A command the service receives.
 #[derive(Clone, Debug, PartialEq)]

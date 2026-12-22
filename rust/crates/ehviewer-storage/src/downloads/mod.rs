@@ -1,8 +1,8 @@
 //! Download records.
 //!
 //! Rows map by column name. [`download_infos`] runs in one read transaction: the
-//! main query, then the `GALLERIES` and `DOWNLOAD_ARTISTS` rows of the listed
-//! gids in batches of 999 ascending keys. Queries run only on the current
+//! downloads joined with their directory names and galleries, then every
+//! `DOWNLOAD_ARTISTS` row in key order. Queries run only on the current
 //! `EhDatabase` version; writes are in `writes`. Errors and `Debug` never carry
 //! stored values.
 
@@ -12,21 +12,14 @@ use crate::{
     room_values::{self, Corrupt},
 };
 use ehviewer_database::schema::Database;
-use rusqlite::{Connection, Row, params_from_iter};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use rusqlite::Row;
+use std::collections::HashMap;
 
 const DOWNLOAD_LIST: &str = "SELECT * FROM DOWNLOADS ORDER BY TIME";
-const DOWNLOAD_JOIN_LIST: &str =
-    "SELECT * FROM DOWNLOADS LEFT JOIN DOWNLOAD_DIRNAME USING(GID) ORDER BY TIME DESC";
-const GALLERY_RELATION: &str = "SELECT `GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT` FROM `GALLERIES` WHERE `GID` IN (";
-const ARTIST_RELATION: &str = "SELECT `GID`,`ARTIST` FROM `DOWNLOAD_ARTISTS` WHERE `GID` IN (";
-const COUNT_BY_LABEL: &str = "SELECT LABEL, COUNT(*) AS COUNT FROM DOWNLOADS LEFT JOIN DOWNLOAD_LABELS USING(LABEL) GROUP BY LABEL";
-const COUNT_BY_ARTIST: &str = "SELECT ARTIST, COUNT(*) AS COUNT FROM DOWNLOADS LEFT JOIN DOWNLOAD_ARTISTS USING(GID) GROUP BY ARTIST ORDER BY COUNT DESC, ARTIST";
+const DOWNLOAD_JOIN_LIST: &str = "SELECT * FROM DOWNLOADS LEFT JOIN DOWNLOAD_DIRNAME USING(GID) LEFT JOIN GALLERIES USING(GID) ORDER BY TIME DESC";
+const ARTIST_LIST: &str = "SELECT `GID`,`ARTIST` FROM `DOWNLOAD_ARTISTS` ORDER BY `GID`,`ARTIST`";
 const DIRNAME_LOAD: &str = "SELECT * FROM DOWNLOAD_DIRNAME WHERE GID = ?";
 const DIRNAME_LIST: &str = "SELECT * FROM DOWNLOAD_DIRNAME";
-
-/// Number of keys per relation query (keys in ascending order).
-const RELATION_BATCH: usize = 999;
 
 /// One `DOWNLOADS` row.
 #[derive(Clone, Eq, PartialEq)]
@@ -65,22 +58,12 @@ pub struct Dirname {
     pub dirname: String,
 }
 
-/// One group of a count query, in result order.
-#[derive(Clone, Eq, PartialEq)]
-pub struct GroupCount {
-    /// The `LABEL` or `ARTIST` group; `None` for the `NULL` group.
-    pub key: Option<String>,
-    /// `COUNT`.
-    pub count: i32,
-}
-
-redacted_debug!(Download, DownloadInfo, Dirname, GroupCount);
+redacted_debug!(Download, DownloadInfo, Dirname);
 
 mod writes;
 pub use writes::{
-    Artist, delete_artists_by_gid, delete_download, delete_downloads, insert_downloads,
-    insert_or_ignore_artists, insert_or_ignore_dirnames, put_dirname, put_download_artists,
-    put_download_info, remove_dirname, remove_download_info, remove_download_infos,
+    Artist, delete_artists_by_gid, insert_or_ignore_artists, insert_or_ignore_dirnames,
+    put_dirname, put_download_artists, put_download_info, remove_dirname, remove_download_infos,
     update_downloads, upsert_download,
 };
 
@@ -110,44 +93,6 @@ pub fn downloads(store: &Store) -> Result<Vec<Download>, Error> {
     query::rows(store, Database::Eh, DOWNLOAD_LIST, [], download_row)
 }
 
-/// Relation rows keyed by `GID`.
-struct Relations {
-    galleries: HashMap<i64, Gallery>,
-    artists: HashMap<i64, Vec<String>>,
-}
-
-fn relations(connection: &Connection, keys: &[i64]) -> Result<Relations, Error> {
-    let mut galleries = HashMap::new();
-    for batch in keys.chunks(RELATION_BATCH) {
-        let sql = query::in_clause_sql(GALLERY_RELATION, batch.len());
-        for gallery in query::collect(
-            connection,
-            &sql,
-            params_from_iter(batch),
-            library::gallery_row,
-        )? {
-            galleries.insert(gallery.gid, gallery);
-        }
-    }
-    let mut artists: HashMap<i64, Vec<String>> =
-        keys.iter().map(|&gid| (gid, Vec::new())).collect();
-    for batch in keys.chunks(RELATION_BATCH) {
-        let sql = query::in_clause_sql(ARTIST_RELATION, batch.len());
-        let rows = query::collect(connection, &sql, params_from_iter(batch), |row| {
-            Ok((
-                room_values::long(row, "GID")?,
-                room_values::text(row, "ARTIST")?,
-            ))
-        })?;
-        for (gid, artist) in rows {
-            if let Some(list) = artists.get_mut(&gid) {
-                list.push(artist);
-            }
-        }
-    }
-    Ok(Relations { galleries, artists })
-}
-
 /// Downloads newest first, with gallery, directory name and artists.
 ///
 /// # Errors
@@ -159,65 +104,32 @@ pub fn download_infos(store: &Store) -> Result<Vec<DownloadInfo>, Error> {
     let transaction = connection
         .unchecked_transaction()
         .map_err(|_| Error::Unreadable)?;
-    let rows = query::collect(&transaction, DOWNLOAD_JOIN_LIST, [], |row| {
+    // A missing gallery leaves its `NOT NULL` columns `NULL`, which is corrupt.
+    let mut infos = query::collect(&transaction, DOWNLOAD_JOIN_LIST, [], |row| {
+        Ok(DownloadInfo {
+            gallery: library::gallery_row(row)?,
+            dirname: room_values::nullable_text(row, "DIRNAME")?,
+            artists: Vec::new(),
+            download: download_row(row)?,
+        })
+    })?;
+    let artists = query::collect(&transaction, ARTIST_LIST, [], |row| {
         Ok((
-            download_row(row)?,
-            room_values::nullable_text(row, "DIRNAME")?,
+            room_values::long(row, "GID")?,
+            room_values::text(row, "ARTIST")?,
         ))
     })?;
-    let keys: Vec<i64> = rows
+    let positions: HashMap<i64, usize> = infos
         .iter()
-        .map(|(download, _)| download.gid)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
+        .enumerate()
+        .map(|(position, info)| (info.download.gid, position))
         .collect();
-    let Relations {
-        mut galleries,
-        mut artists,
-    } = relations(&transaction, &keys)?;
-    rows.into_iter()
-        .map(|(download, dirname)| {
-            Ok(DownloadInfo {
-                gallery: galleries.remove(&download.gid).ok_or(Error::Corrupt)?,
-                dirname,
-                artists: artists.remove(&download.gid).unwrap_or_default(),
-                download,
-            })
-        })
-        .collect()
-}
-
-fn group_counts(store: &Store, sql: &str, key: &str) -> Result<Vec<GroupCount>, Error> {
-    let rows = query::rows(store, Database::Eh, sql, [], |row| {
-        Ok(GroupCount {
-            key: room_values::nullable_text(row, key)?,
-            count: room_values::int(row, "COUNT")?,
-        })
-    })?;
-    // The first row of a key wins and keeps its position.
-    let mut seen = HashSet::new();
-    Ok(rows
-        .into_iter()
-        .filter(|entry| seen.insert(entry.key.clone()))
-        .collect())
-}
-
-/// Download counts per label, in `GROUP BY` order; the `NULL` label is `None`.
-///
-/// # Errors
-///
-/// A redacted [`Error`].
-pub fn count_by_label(store: &Store) -> Result<Vec<GroupCount>, Error> {
-    group_counts(store, COUNT_BY_LABEL, "LABEL")
-}
-
-/// Download counts per artist: most downloads first.
-///
-/// # Errors
-///
-/// A redacted [`Error`].
-pub fn count_by_artist(store: &Store) -> Result<Vec<GroupCount>, Error> {
-    group_counts(store, COUNT_BY_ARTIST, "ARTIST")
+    for (gid, artist) in artists {
+        if let Some(&position) = positions.get(&gid) {
+            infos[position].artists.push(artist);
+        }
+    }
+    Ok(infos)
 }
 
 /// The directory name of one download.

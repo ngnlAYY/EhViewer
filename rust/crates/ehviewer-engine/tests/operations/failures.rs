@@ -6,8 +6,8 @@ use ehviewer_engine::{Engine, Error};
 use ehviewer_http::ApiKey;
 use ehviewer_http::{CookieJar, Credentials};
 use ehviewer_net::gallery::list;
+use ehviewer_testing::{Recorded, Reply, Server};
 
-use crate::server::{Reply, Server};
 use crate::support::{EX, PUBLIC, engine_for, fixture};
 
 const GALLERY: &str = "https://e-hentai.org/g/42/0123456789/";
@@ -186,7 +186,7 @@ fn signed_in(server: &Server) -> Engine {
 }
 
 async fn every_operation(
-    handler: impl Fn(&crate::server::Recorded) -> Reply + Send + Sync + 'static,
+    handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static,
     only_gets: bool,
     check: impl Fn(Op, Result<(), Error>),
 ) {

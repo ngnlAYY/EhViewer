@@ -10,9 +10,6 @@
 /gradle/build-logic/build/
 /client/shared/build/
 /local.properties
-# Host test scratch roots created under each crate manifest directory.
-/rust/crates/*/fixtures/
-/rust/crates/*/kernel-fixtures/
 # Python bytecode.
 __pycache__/
 # Editors and local agent tools.

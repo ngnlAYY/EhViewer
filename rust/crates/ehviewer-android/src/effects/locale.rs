@@ -2,10 +2,11 @@
 
 use ehviewer_effects::language::AppLanguage;
 use ehviewer_effects::port::Outcome;
-use jni::objects::{JObject, JString};
+use jni::objects::JObject;
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::Android;
+use crate::framework::java_string;
 use crate::runtime::{Error, Runtime};
 
 /// `AppCompatDelegate.setApplicationLocales` on the main thread; the system's
@@ -22,7 +23,7 @@ pub(super) fn set(android: &Android, language: &AppLanguage) -> Outcome {
             env.call_static_method(
                 &delegate,
                 jni_str!("setApplicationLocales"),
-                jni_sig!("(Landroidx/core/os/LocaleListCompat;)V"),
+                jni_sig!((locale_list_compat: androidx.core.os.LocaleListCompat) -> void),
                 &[JValue::Object(&list)],
             )?;
             Ok(())
@@ -49,7 +50,7 @@ fn read(env: &mut Env<'_>, runtime: &Runtime) -> Result<AppLanguage, Error> {
         .call_static_method(
             &delegate,
             jni_str!("getApplicationLocales"),
-            jni_sig!("()Landroidx/core/os/LocaleListCompat;"),
+            jni_sig!(() -> androidx.core.os.LocaleListCompat),
             &[],
         )?
         .l()?;
@@ -57,7 +58,7 @@ fn read(env: &mut Env<'_>, runtime: &Runtime) -> Result<AppLanguage, Error> {
         .call_method(
             &list,
             jni_str!("get"),
-            jni_sig!("(I)Ljava/util/Locale;"),
+            jni_sig!((value: jint) -> java.util.Locale),
             &[JValue::Int(0)],
         )?
         .l()?;
@@ -77,7 +78,7 @@ fn text(
     let value = env
         .call_method(locale, getter, jni_sig!(() -> JString), &[])?
         .l()?;
-    Ok(env.cast_local::<JString<'_>>(value)?.try_to_string(env)?)
+    Ok(java_string(env, value)?)
 }
 
 /// `LocaleListCompat.forLanguageTags` of `tag`, or the empty list.
@@ -93,7 +94,7 @@ fn locale_list<'local>(
             env.call_static_method(
                 &class,
                 jni_str!("forLanguageTags"),
-                jni_sig!("(Ljava/lang/String;)Landroidx/core/os/LocaleListCompat;"),
+                jni_sig!((text: JString) -> androidx.core.os.LocaleListCompat),
                 &[JValue::Object(&tag)],
             )?
             .l()?
@@ -102,7 +103,7 @@ fn locale_list<'local>(
             .call_static_method(
                 &class,
                 jni_str!("getEmptyLocaleList"),
-                jni_sig!("()Landroidx/core/os/LocaleListCompat;"),
+                jni_sig!(() -> androidx.core.os.LocaleListCompat),
                 &[],
             )?
             .l()?,

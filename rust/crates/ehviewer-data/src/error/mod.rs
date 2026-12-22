@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::settings::WrongType;
+
 /// Why a data operation produced no result.
 ///
 /// Texts never carry stored or remote values; a setting is named by its key.
@@ -37,6 +39,12 @@ impl From<ehviewer_engine::Error> for Error {
 impl From<ehviewer_storage::query::Error> for Error {
     fn from(error: ehviewer_storage::query::Error) -> Self {
         Self::Storage(error)
+    }
+}
+
+impl From<WrongType> for Error {
+    fn from(error: WrongType) -> Self {
+        Self::SettingType(error.0.to_owned())
     }
 }
 

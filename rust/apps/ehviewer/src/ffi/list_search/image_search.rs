@@ -5,7 +5,7 @@ use std::sync::Arc;
 use ehviewer_i18n::Str;
 use ehviewer_screens::image_search::{ImageSearchModel, Notice};
 
-use super::super::access::Access;
+use super::super::access::{Access, text};
 use super::super::shell::Shell;
 use super::records::ImageSearchSnapshot;
 
@@ -30,20 +30,20 @@ impl ImageSearchScreen {
     /// the image search.
     #[must_use]
     pub fn snapshot(&self) -> Option<ImageSearchSnapshot> {
-        let catalog = self.access.catalog();
-        self.access.read(|model: &ImageSearchModel| {
-            let view = model.view();
-            ImageSearchSnapshot {
-                heading: catalog.text(Str::SearchImage).to_owned(),
-                image: view.image,
-                select_text: catalog.text(Str::SelectImage).to_owned(),
-                searching: view.searching,
-                notice: view.notice.map(|notice| match notice {
-                    Notice::SelectImageFirst => catalog.text(Str::SelectImageFirst).to_owned(),
-                    Notice::Unreadable(failure) => failure.text(catalog),
-                }),
-            }
-        })
+        self.access
+            .snapshot_with(|model: &ImageSearchModel, catalog, _| {
+                let view = model.view();
+                ImageSearchSnapshot {
+                    heading: text(catalog, Str::SearchImage),
+                    image: view.image,
+                    select_text: text(catalog, Str::SelectImage),
+                    searching: view.searching,
+                    notice: view.notice.map(|notice| match notice {
+                        Notice::SelectImageFirst => text(catalog, Str::SelectImageFirst),
+                        Notice::Unreadable(failure) => failure.text(catalog),
+                    }),
+                }
+            })
     }
 
     /// The select image button.

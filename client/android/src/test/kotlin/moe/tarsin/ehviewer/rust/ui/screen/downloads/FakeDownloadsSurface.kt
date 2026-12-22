@@ -1,8 +1,10 @@
 package moe.tarsin.ehviewer.rust.ui.screen.downloads
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeEntrySearch
 import moe.tarsin.ehviewer.rust.ui.screen.list.fakeKey
+import moe.tarsin.ehviewer.rust.ui.viewOf
+import moe.tarsin.ehviewer.rust.ui.wholeList
 import uniffi.ehviewer.BarSnapshot
 import uniffi.ehviewer.CategoryColor
 import uniffi.ehviewer.DownloadsBody
@@ -15,6 +17,7 @@ import uniffi.ehviewer.DownloadsGroupKind
 import uniffi.ehviewer.DownloadsGroupRow
 import uniffi.ehviewer.DownloadsMenu
 import uniffi.ehviewer.DownloadsProgress
+import uniffi.ehviewer.DownloadsScreenInterface
 import uniffi.ehviewer.DownloadsSheet
 import uniffi.ehviewer.DownloadsSnapshot
 import uniffi.ehviewer.ListLayout
@@ -81,6 +84,7 @@ fun fakeDownloadsSnapshot(
     layout = ListLayout(grid = grid, thumbColumns = 3u, wideColumns = true, thumbSize = 40u),
     body = body,
     cards = List(count) { fakeDownloadCard(it) },
+    patch = wholeList(count),
     selecting = selecting,
     fab = DownloadsFab(hidden = fabsHidden, expanded = fabsExpanded, actions = fabs),
     menu =
@@ -103,14 +107,15 @@ fun fakeDownloadsSnapshot(
     notice = notice,
   )
 
-/** A downloads surface whose snapshot a test sets and whose inputs it records. */
+/** A downloads screen whose snapshot a test sets and whose inputs it records. */
 class FakeDownloadsSurface(initial: DownloadsSnapshot? = fakeDownloadsSnapshot()) :
-  DownloadsSurface {
+  DownloadsScreenInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()
+  val view = viewOf<DownloadsScreenInterface, DownloadsSnapshot>(this, state)
+  val bar = FakeEntrySearch(calls, prefix = "search-")
 
-  override val snapshot: Flow<DownloadsSnapshot?>
-    get() = state
+  override fun snapshot(held: ULong) = state.value
 
   override fun tap(gid: Long) {
     calls += "tap:$gid"
@@ -168,34 +173,6 @@ class FakeDownloadsSurface(initial: DownloadsSnapshot? = fakeDownloadsSnapshot()
     calls += "confirm-reset"
   }
 
-  override fun setSearchExpanded(expanded: Boolean) {
-    calls += "search-expanded:$expanded"
-  }
-
-  override fun searchText(text: String) {
-    calls += "search-text:$text"
-  }
-
-  override fun submitSearch(text: String) {
-    calls += "submit:$text"
-  }
-
-  override fun tapSuggestion(row: Int) {
-    calls += "suggestion:$row"
-  }
-
-  override fun deleteSuggestion(row: Int) {
-    calls += "delete-suggestion:$row"
-  }
-
-  override fun answerSearchDelete(confirmed: Boolean) {
-    calls += "search-delete:$confirmed"
-  }
-
-  override fun openImageSearch() {
-    calls += "image-search"
-  }
-
   override fun showAll() {
     calls += "show-all"
   }
@@ -228,19 +205,19 @@ class FakeDownloadsSurface(initial: DownloadsSnapshot? = fakeDownloadsSnapshot()
     calls += "delete-label:$name"
   }
 
-  override fun moveLabel(from: Int, to: Int) {
+  override fun moveLabel(from: UInt, to: UInt) {
     calls += "move-label:$from:$to"
   }
 
-  override fun sortPicked(row: Int, group: Boolean) {
+  override fun sortPicked(row: UInt, group: Boolean) {
     calls += "sort:$row:$group"
   }
 
-  override fun statePicked(row: Int) {
+  override fun statePicked(row: UInt) {
     calls += "state:$row"
   }
 
-  override fun groupingPicked(row: Int) {
+  override fun groupingPicked(row: UInt) {
     calls += "grouping:$row"
   }
 
@@ -248,7 +225,7 @@ class FakeDownloadsSurface(initial: DownloadsSnapshot? = fakeDownloadsSnapshot()
     calls += "confirm-remove:$files"
   }
 
-  override fun moveTo(row: Int) {
+  override fun moveTo(row: UInt) {
     calls += "move-to:$row"
   }
 
@@ -260,7 +237,7 @@ class FakeDownloadsSurface(initial: DownloadsSnapshot? = fakeDownloadsSnapshot()
     calls += "confirm-delete-label"
   }
 
-  override fun defaultLabelPicked(row: Int) {
+  override fun defaultLabelPicked(row: UInt) {
     calls += "default-label:$row"
   }
 

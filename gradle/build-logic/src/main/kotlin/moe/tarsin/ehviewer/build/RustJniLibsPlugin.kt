@@ -30,7 +30,7 @@ class RustJniLibsPlugin : Plugin<Project> {
             crateType.set("cdylib")
             libraryFileName.set("libehviewer.so")
             outputPath.set("${abi.abi}/libehviewer.so")
-            apiLevel.set(MIN_SDK)
+            apiLevel.set(BuildVersions.MIN_SDK)
             ndkDirectory.set(ndk)
             sources.from(project.rustSources())
             workspace.set(workspaceDirectory)
@@ -43,10 +43,5 @@ class RustJniLibsPlugin : Plugin<Project> {
         variant.sources.jniLibs?.addGeneratedSourceDirectory(task, CargoBuildTask::outputDirectory)
       }
     }
-  }
-
-  private companion object {
-    /** The minSdk of the application: the API level of the NDK compilers. */
-    const val MIN_SDK = 23
   }
 }

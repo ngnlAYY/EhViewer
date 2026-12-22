@@ -6,7 +6,6 @@
 //! the statuses that are cacheable by default (300, 301, 404, 405, 410, 414
 //! and 501) store the failure itself.
 
-use std::fmt::Write as _;
 use std::io;
 use std::sync::Arc;
 
@@ -60,11 +59,6 @@ impl Disk {
         }))
     }
 
-    /// The bytes stored under `key`, whatever the status.
-    pub(crate) fn read_data(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
-        Ok(self.cache.read(&name(key))?.map(|blob| blob.data))
-    }
-
     /// Stores the response of `status` under `key`.
     pub(crate) fn write(&self, key: &str, status: u16, data: &[u8]) -> io::Result<()> {
         self.cache.write(&name(key), &status.to_string(), data)
@@ -72,12 +66,7 @@ impl Disk {
 }
 
 fn name(key: &str) -> String {
-    Sha1::digest(key.as_bytes())
-        .iter()
-        .fold(String::with_capacity(40), |mut name, byte| {
-            let _ = write!(name, "{byte:02x}");
-            name
-        })
+    ehviewer_net::hex(&Sha1::digest(key.as_bytes()))
 }
 
 #[cfg(test)]

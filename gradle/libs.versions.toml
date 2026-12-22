@@ -1,4 +1,10 @@
 [versions]
+# The application's Android SDK and NDK; build-logic and the CI workflow read them from here.
+compile-sdk = "37"
+min-sdk = "23"
+target-sdk = "37"
+build-tools = "37.0.0"
+ndk = "30.0.16248370"
 agp = "9.5.3"
 kotlin = "2.5.0"
 compose-multiplatform = "1.11.0"

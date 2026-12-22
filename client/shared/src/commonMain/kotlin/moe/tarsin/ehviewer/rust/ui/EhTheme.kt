@@ -1,7 +1,6 @@
 package moe.tarsin.ehviewer.rust.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,12 +28,11 @@ val LocalHarmonizeCategoryColor = staticCompositionLocalOf { true }
 /**
  * The application's Material 3 theme: the platform's colors for the system and the settings in
  * [settings] ([platformColorScheme]), Material 3's typography and shapes, and the motion scheme of
- * [EhMotionScheme]. A non-null [dynamicScheme] replaces the platform's colors.
+ * [EhMotionScheme].
  */
 @Composable
 fun EhTheme(
   settings: ThemeSnapshot = DefaultThemeSnapshot,
-  dynamicScheme: ColorScheme? = null,
   content: @Composable () -> Unit,
 ) {
   val dark =
@@ -43,8 +41,10 @@ fun EhTheme(
       DarkMode.DARK -> true
       DarkMode.FOLLOW_SYSTEM -> isSystemInDarkTheme()
     }
-  val colors = dynamicScheme ?: platformColorScheme(dark, settings.blackDarkTheme)
-  MaterialTheme(colorScheme = colors, motionScheme = EhMotionScheme) {
+  MaterialTheme(
+    colorScheme = platformColorScheme(dark, settings.blackDarkTheme),
+    motionScheme = EhMotionScheme,
+  ) {
     CompositionLocalProvider(
       LocalContentColor provides MaterialTheme.colorScheme.onBackground,
       LocalHarmonizeCategoryColor provides settings.harmonizeCategoryColor,

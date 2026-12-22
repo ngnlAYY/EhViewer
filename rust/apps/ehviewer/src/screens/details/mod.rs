@@ -6,6 +6,7 @@ use std::sync::Arc;
 use ehviewer_data::Data;
 use ehviewer_data::favorites::FavoriteEvents;
 use ehviewer_data::session::SessionController;
+use ehviewer_data::settings::TypedRead;
 use ehviewer_domain::contracts::{
     GalleryDetailPage, GalleryItemSummary, GalleryPreviewPage, GalleryRating,
 };
@@ -17,30 +18,24 @@ use ehviewer_effects::request::Uri;
 use ehviewer_http::ApiKey;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::request::{Navigation, navigation_url};
-use ehviewer_preferences::preferences::Preferences;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screen_rules::shell::clipboard::text_hash;
 use ehviewer_screens::env::{
     Borrowed, Details, Download, Failure, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings,
-    Work,
+    ReadFeed, Work,
 };
 use ehviewer_spider::{Gallery, Mode, Registry};
 use ehviewer_storage::lists::{Filter, FilterMode};
 use ehviewer_thumbnail::loader::Thumbnails;
 use ehviewer_thumbnail::request::Request;
+use tokio::sync::broadcast;
+use tokio::sync::broadcast::error::RecvError;
 
 use super::blocking::offload;
 use super::failure::failure;
-
-const MULTI_THREAD_DOWNLOAD: &str = catalog::MULTI_THREAD_DOWNLOAD.key;
-const PRELOAD_THUMB_AGGRESSIVELY: &str = catalog::PRELOAD_THUMB_AGGRESSIVELY.key;
-const CLIPBOARD_TEXT_HASH_CODE: &str = catalog::CLIPBOARD_TEXT_HASH_CODE.key;
-const SHOW_COMMENTS: &str = catalog::SHOW_COMMENTS.key;
-const DEFAULT_FAVORITE_SLOT: &str = catalog::DEFAULT_FAVORITE_SLOT.key;
-const REMOVE_IMAGE_FILES: &str = catalog::REMOVE_IMAGE_FILES.key;
-/// The favorite slot that asks where to put a gallery.
-const ASK_SLOT: i32 = -2;
+use super::settings_read;
+use crate::services::VisitLog;
 
 #[cfg(test)]
 mod tests;
@@ -55,18 +50,13 @@ pub(super) struct Pages {
     pub downloads: Arc<Manager>,
     pub effects: Arc<dyn Effects>,
     pub session: Arc<SessionController>,
+    /// Where the visits to galleries are recorded.
+    pub visits: VisitLog,
 }
 
 impl Pages {
-    fn read<T>(&self, pick: impl FnOnce(&Preferences) -> Option<T>) -> Option<T> {
-        super::settings_read::read_option(&self.settings, pick)
-    }
-
     fn site(&self) -> GallerySite {
-        self.data
-            .settings()
-            .gallery_site()
-            .unwrap_or(GallerySite::Public)
+        self.data.settings().gallery_site_or_default()
     }
 
     fn library(&self) -> &Arc<Library> {
@@ -90,6 +80,23 @@ impl FavoriteFeed for Feed {
     }
 }
 
+/// The reading positions of the data services.
+struct Reads(broadcast::Receiver<(i64, i32)>);
+
+impl ReadFeed for Reads {
+    fn next(&mut self) -> Borrowed<'_, Option<(i64, i32)>> {
+        Box::pin(async move {
+            loop {
+                match self.0.recv().await {
+                    Ok(read) => return Some(read),
+                    Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Closed) => return None,
+                }
+            }
+        })
+    }
+}
+
 impl Details for Pages {
     fn url(&self, gallery_id: i64, token: &str) -> String {
         navigation_url(
@@ -103,11 +110,11 @@ impl Details for Pages {
         )
     }
 
-    fn cached(&self, gallery_id: i64) -> Option<GalleryDetailPage> {
+    fn cached(&self, gallery_id: i64) -> Option<Arc<GalleryDetailPage>> {
         self.data.cached_detail(gallery_id)
     }
 
-    fn cache(&self, page: GalleryDetailPage) {
+    fn cache(&self, page: Arc<GalleryDetailPage>) {
         self.data.cache_detail(page);
     }
 
@@ -122,7 +129,7 @@ impl Details for Pages {
             data.gallery_detail(&url)
                 .await
                 .map(|load| Fetched {
-                    page: load.page,
+                    page: Arc::new(load.page),
                     notice: load.notice,
                 })
                 .map_err(failure)
@@ -130,9 +137,7 @@ impl Details for Pages {
     }
 
     fn record_history(&self, gallery: GalleryItemSummary) {
-        if let Err(error) = self.data.record_history(&gallery) {
-            log::error!("history: {error}");
-        }
+        self.visits.record(gallery);
     }
 
     fn previews(
@@ -156,22 +161,13 @@ impl Details for Pages {
     }
 
     fn preview_settings(&self) -> PreviewSettings {
-        PreviewSettings {
-            threads: self
-                .read(|preferences| match preferences.get(MULTI_THREAD_DOWNLOAD) {
-                    Some(Value::Integer(threads)) => Some(*threads),
-                    _ => None,
-                })
-                .map_or(3, |threads| usize::try_from(threads).unwrap_or(0).max(1)),
-            aggressive: self
-                .read(
-                    |preferences| match preferences.get(PRELOAD_THUMB_AGGRESSIVELY) {
-                        Some(Value::Boolean(aggressive)) => Some(*aggressive),
-                        _ => None,
-                    },
-                )
-                .unwrap_or(false),
-        }
+        settings_read::read(&self.settings, |preferences| {
+            let threads = preferences.number(catalog::MULTI_THREAD_DOWNLOAD);
+            PreviewSettings {
+                threads: usize::try_from(threads).unwrap_or(0).max(1),
+                aggressive: preferences.flag(catalog::PRELOAD_THUMB_AGGRESSIVELY),
+            }
+        })
     }
 
     fn warm(&self, request: Request) -> Work<()> {
@@ -183,10 +179,10 @@ impl Details for Pages {
 
     fn vote_tags(
         &self,
-        mut page: GalleryDetailPage,
+        page: Arc<GalleryDetailPage>,
         tags: String,
         vote: i32,
-    ) -> Work<Result<GalleryDetailPage, Failure>> {
+    ) -> Work<Result<Arc<GalleryDetailPage>, Failure>> {
         let site = self.site();
         let data = Arc::clone(&self.data);
         Box::pin(async move {
@@ -200,16 +196,21 @@ impl Details for Pages {
                 .vote_tag(site, &key, info.gallery_id, &info.token, &tags, vote)
                 .await
                 .map_err(failure)?;
+            let mut page = Arc::unwrap_or_clone(page);
             page.tag_groups = voted.groups;
             offload(move || {
                 data.fill_detail(&mut page).map_err(failure)?;
-                Ok(page)
+                Ok(Arc::new(page))
             })
             .await
         })
     }
 
-    fn rate(&self, page: GalleryDetailPage, rating: f32) -> Work<Result<GalleryRating, Failure>> {
+    fn rate(
+        &self,
+        page: Arc<GalleryDetailPage>,
+        rating: f32,
+    ) -> Work<Result<GalleryRating, Failure>> {
         let site = self.site();
         let data = Arc::clone(&self.data);
         Box::pin(async move {
@@ -295,12 +296,7 @@ impl Details for Pages {
                     downloads: library.as_ref(),
                 };
                 handle
-                    .block_on(export_as_cbz(
-                        context,
-                        directory.as_ref(),
-                        &mut gallery,
-                        &mut file,
-                    ))
+                    .block_on(export_as_cbz(context, &directory, &mut gallery, &mut file))
                     .map_err(failure)
             })
             .await
@@ -314,26 +310,19 @@ impl Details for Pages {
     }
 
     fn signed_in(&self) -> bool {
-        self.session
-            .store()
-            .snapshot()
-            .is_ok_and(|snapshot| snapshot.has_auth_cookies)
+        self.session.store().has_auth_cookies()
     }
 
     fn show_comments(&self) -> bool {
-        self.read(|preferences| match preferences.get(SHOW_COMMENTS) {
-            Some(Value::Boolean(shown)) => Some(*shown),
-            _ => None,
+        settings_read::read(&self.settings, |preferences| {
+            preferences.flag(catalog::SHOW_COMMENTS)
         })
-        .unwrap_or(true)
     }
 
     fn default_favorite_slot(&self) -> i32 {
-        self.read(|preferences| match preferences.get(DEFAULT_FAVORITE_SLOT) {
-            Some(Value::Integer(slot)) => Some(*slot),
-            _ => None,
+        settings_read::read(&self.settings, |preferences| {
+            preferences.number(catalog::DEFAULT_FAVORITE_SLOT)
         })
-        .unwrap_or(ASK_SLOT)
     }
 
     fn favorite_categories(&self) -> Vec<String> {
@@ -372,20 +361,17 @@ impl Details for Pages {
     }
 
     fn remove_files(&self) -> bool {
-        self.read(|preferences| match preferences.get(REMOVE_IMAGE_FILES) {
-            Some(Value::Boolean(remove)) => Some(*remove),
-            _ => None,
+        settings_read::read(&self.settings, |preferences| {
+            preferences.flag(catalog::REMOVE_IMAGE_FILES)
         })
-        .unwrap_or(true)
     }
 
     fn set_remove_files(&self, remove: bool) {
-        let stored = self.settings.change(|preferences| {
-            preferences.set(REMOVE_IMAGE_FILES.to_owned(), Value::Boolean(remove));
-        });
-        if let Err(error) = stored {
-            log::error!("setting {REMOVE_IMAGE_FILES}: {error}");
-        }
+        settings_read::write_value(
+            &self.settings,
+            catalog::REMOVE_IMAGE_FILES.key,
+            Some(Value::Boolean(remove)),
+        );
     }
 
     fn remove_download(&self, gallery_id: i64, files: bool) -> Work<Result<(), Failure>> {
@@ -399,15 +385,11 @@ impl Details for Pages {
     }
 
     fn remember_link(&self, url: &str) {
-        let stored = self.settings.change(|preferences| {
-            preferences.set(
-                CLIPBOARD_TEXT_HASH_CODE.to_owned(),
-                Value::Integer(text_hash(url)),
-            );
-        });
-        if let Err(error) = stored {
-            log::error!("setting {CLIPBOARD_TEXT_HASH_CODE}: {error}");
-        }
+        settings_read::write_value(
+            &self.settings,
+            catalog::CLIPBOARD_TEXT_HASH_CODE.key,
+            Some(Value::Integer(text_hash(url))),
+        );
     }
 
     fn filter_uploader(&self, uploader: &str) -> Result<(), Failure> {
@@ -450,6 +432,10 @@ impl Details for Pages {
 
     fn favorites(&self) -> Box<dyn FavoriteFeed> {
         Box::new(Feed(self.data.favorite_events()))
+    }
+
+    fn reads(&self) -> Box<dyn ReadFeed> {
+        Box::new(Reads(self.data.read_events()))
     }
 
     fn gallery_token(

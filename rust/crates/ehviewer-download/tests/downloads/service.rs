@@ -2,16 +2,17 @@
 
 use ehviewer_download::service::{Command, Keep};
 use ehviewer_download::{Event, Service};
+use ehviewer_testing::site::{GID, Site};
+use ehviewer_testing::until;
 
-use crate::rig::{Rig, gallery, until};
-use crate::site::{GID, Site};
+use crate::rig::{Rig, gallery};
 
 #[tokio::test]
 async fn the_service_keeps_running_while_downloads_run_and_stops_when_they_end() {
     let rig = Rig::new(&Site::new(2)).await;
     let service = Service::new(rig.manager.clone());
     assert_eq!(service.created().keep, Keep::Hold);
-    assert_eq!(service.manager().current(), None);
+    assert!(service.manager().is_idle());
     let mut events = rig.library.subscribe();
     let keep = service
         .handle(Command::Start {

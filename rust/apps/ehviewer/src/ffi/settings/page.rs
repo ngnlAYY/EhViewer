@@ -5,7 +5,7 @@ use ehviewer_effects::request::Uri;
 use ehviewer_i18n::{Catalog, Str};
 use ehviewer_screens::navigator::Model;
 use ehviewer_screens::settings::{
-    AboutModel, AdvancedModel, DownloadModel, EhModel, PrivacyModel, Row, SettingsModel,
+    AboutModel, AdvancedModel, DownloadModel, EhModel, PrivacyModel, Row, SettingsModel, StoredRows,
 };
 
 use super::dialogs::{
@@ -14,7 +14,8 @@ use super::dialogs::{
 };
 use super::ids::RowId;
 use super::records::SettingsSnapshot;
-use super::text::{self, plain};
+use super::text;
+use crate::ffi::access::text as plain;
 
 /// What a settings model shows and takes; an input a page does not have does
 /// nothing.
@@ -114,15 +115,15 @@ impl Page for EhModel {
     }
 
     fn set_switch(&mut self, id: RowId, on: bool) {
-        Self::set_switch(self, id.into(), on);
+        StoredRows::set_switch(self, id.into(), on);
     }
 
     fn choose(&mut self, id: RowId, value: i32) {
-        Self::choose(self, id.into(), value);
+        StoredRows::choose(self, id.into(), value);
     }
 
     fn slide(&mut self, id: RowId, value: i32) {
-        Self::slide(self, id.into(), value);
+        StoredRows::slide(self, id.into(), value);
     }
 
     fn confirm(&mut self) {
@@ -150,7 +151,7 @@ impl Page for EhModel {
     }
 
     fn dismiss_notice(&mut self) {
-        Self::dismiss_notice(self);
+        StoredRows::dismiss_notice(self);
     }
 }
 
@@ -172,11 +173,11 @@ impl Page for PrivacyModel {
     }
 
     fn set_switch(&mut self, id: RowId, on: bool) {
-        Self::set_switch(self, id.into(), on);
+        StoredRows::set_switch(self, id.into(), on);
     }
 
     fn slide(&mut self, id: RowId, value: i32) {
-        Self::slide(self, id.into(), value);
+        StoredRows::slide(self, id.into(), value);
     }
 
     fn confirm(&mut self) {
@@ -188,7 +189,7 @@ impl Page for PrivacyModel {
     }
 
     fn dismiss_notice(&mut self) {
-        Self::dismiss_notice(self);
+        StoredRows::dismiss_notice(self);
     }
 }
 
@@ -207,15 +208,15 @@ impl Page for AdvancedModel {
     }
 
     fn set_switch(&mut self, id: RowId, on: bool) {
-        Self::set_switch(self, id.into(), on);
+        StoredRows::set_switch(self, id.into(), on);
     }
 
     fn choose(&mut self, id: RowId, value: i32) {
-        Self::choose(self, id.into(), value);
+        StoredRows::choose(self, id.into(), value);
     }
 
     fn slide(&mut self, id: RowId, value: i32) {
-        Self::slide(self, id.into(), value);
+        StoredRows::slide(self, id.into(), value);
     }
 
     fn choose_language(&mut self, tag: &str) {
@@ -223,7 +224,7 @@ impl Page for AdvancedModel {
     }
 
     fn dismiss_notice(&mut self) {
-        Self::dismiss_notice(self);
+        StoredRows::dismiss_notice(self);
     }
 }
 
@@ -245,15 +246,15 @@ impl Page for DownloadModel {
     }
 
     fn set_switch(&mut self, id: RowId, on: bool) {
-        Self::set_switch(self, id.into(), on);
+        StoredRows::set_switch(self, id.into(), on);
     }
 
     fn choose(&mut self, id: RowId, value: i32) {
-        Self::choose(self, id.into(), value);
+        StoredRows::choose(self, id.into(), value);
     }
 
     fn slide(&mut self, id: RowId, value: i32) {
-        Self::slide(self, id.into(), value);
+        StoredRows::slide(self, id.into(), value);
     }
 
     fn confirm(&mut self) {
@@ -269,7 +270,7 @@ impl Page for DownloadModel {
     }
 
     fn dismiss_notice(&mut self) {
-        Self::dismiss_notice(self);
+        StoredRows::dismiss_notice(self);
     }
 }
 
@@ -296,11 +297,11 @@ impl Page for AboutModel {
     }
 
     fn set_switch(&mut self, id: RowId, on: bool) {
-        Self::set_switch(self, id.into(), on);
+        StoredRows::set_switch(self, id.into(), on);
     }
 
     fn choose(&mut self, id: RowId, value: i32) {
-        Self::choose(self, id.into(), value);
+        StoredRows::choose(self, id.into(), value);
     }
 
     fn confirm(&mut self) {
@@ -312,6 +313,6 @@ impl Page for AboutModel {
     }
 
     fn dismiss_notice(&mut self) {
-        Self::dismiss_notice(self);
+        StoredRows::dismiss_notice(self);
     }
 }

@@ -26,6 +26,7 @@ use zeroize::Zeroizing;
 use zip::ZipArchive;
 
 use crate::archive_filters::DecodedSource;
+use crate::bounded;
 use crate::production_tar::{self, TarMember};
 use crate::production_zip::{self, MAX_MEMBER_BYTES, ZipMember};
 
@@ -35,7 +36,7 @@ pub use error::ImageArchiveError;
 pub const MAX_IMAGE_BYTES: u64 = MAX_MEMBER_BYTES;
 
 /// The most entries a RAR or 7z archive may list.
-const MAX_ARCHIVE_ENTRIES: usize = 100_000;
+const MAX_ARCHIVE_ENTRIES: usize = production_tar::MAX_ENTRIES;
 
 /// One image member of an archive.
 #[derive(Clone, Debug)]
@@ -80,7 +81,6 @@ enum Scan {
     Complete {
         entries: Vec<ImageEntry>,
         encrypted: bool,
-        unsafe_path: bool,
     },
     PasswordRequired,
 }
@@ -124,6 +124,9 @@ enum ContainerCache {
         budget: Option<AllocationBudget>,
     },
     Tar(ContainerSource),
+    /// The parsed headers, so a page does not parse them again.
+    Rar(Box<rars::Archive>),
+    SevenZip(Box<sevenz_rust2::Archive>),
 }
 
 impl fmt::Debug for ContainerCache {
@@ -132,6 +135,8 @@ impl fmt::Debug for ContainerCache {
             Self::None => f.write_str("None"),
             Self::Zip { .. } => f.write_str("Zip(..)"),
             Self::Tar(_) => f.write_str("Tar(..)"),
+            Self::Rar(_) => f.write_str("Rar(..)"),
+            Self::SevenZip(_) => f.write_str("SevenZip(..)"),
         }
     }
 }
@@ -145,7 +150,6 @@ pub struct ImageArchive {
     password: Option<Zeroizing<Vec<u8>>>,
     locked: bool,
     entries: Vec<ImageEntry>,
-    unsafe_path: bool,
     cache: ContainerCache,
 }
 
@@ -163,13 +167,9 @@ impl ImageArchive {
     pub fn open(mut file: File, sort_entries: bool) -> Result<Self, ImageArchiveError> {
         let kind = scan::detect(&mut file)?;
         let (scan_result, cache) = scan::scan(&file, kind, None, sort_entries, false)?;
-        let (entries, locked, unsafe_path) = match scan_result {
-            Scan::Complete {
-                entries,
-                encrypted,
-                unsafe_path,
-            } => (entries, encrypted, unsafe_path),
-            Scan::PasswordRequired => (Vec::new(), true, false),
+        let (entries, locked) = match scan_result {
+            Scan::Complete { entries, encrypted } => (entries, encrypted),
+            Scan::PasswordRequired => (Vec::new(), true),
         };
         if !locked && entries.is_empty() {
             return Err(ImageArchiveError::NoImages);
@@ -181,7 +181,6 @@ impl ImageArchive {
             password: None,
             locked,
             entries,
-            unsafe_path,
             cache,
         })
     }
@@ -221,18 +220,13 @@ impl ImageArchive {
         };
         match scan_result {
             Scan::PasswordRequired => Ok(false),
-            Scan::Complete {
-                entries,
-                unsafe_path,
-                ..
-            } => {
+            Scan::Complete { entries, .. } => {
                 if entries.is_empty() {
                     return Err(ImageArchiveError::NoImages);
                 }
                 self.password = Some(password);
                 self.locked = false;
                 self.entries = entries;
-                self.unsafe_path = unsafe_path;
                 Ok(true)
             }
         }
@@ -244,23 +238,10 @@ impl ImageArchive {
         self.password.as_ref().map(|password| password.as_slice())
     }
 
-    /// The number of images; zero while the archive is locked.
-    #[must_use]
-    pub fn entry_count(&self) -> usize {
-        self.entries().len()
-    }
-
     /// The image members in page order; empty while the archive is locked.
     #[must_use]
     pub fn entries(&self) -> &[ImageEntry] {
         if self.locked { &[] } else { &self.entries }
-    }
-
-    /// Whether any member path, image or not, is absolute, names a drive or
-    /// climbs out of its directory.
-    #[must_use]
-    pub fn has_unsafe_path(&self) -> bool {
-        self.unsafe_path
     }
 
     /// The name, extension and size of image `index`.
@@ -278,14 +259,6 @@ impl ImageArchive {
                 index,
                 count: self.entries.len(),
             })
-    }
-
-    /// Decodes image `index` and discards it, proving it is readable.
-    ///
-    /// # Errors
-    /// The failures of [`ImageArchive::extract_to`].
-    pub fn verify(&mut self, index: usize) -> Result<(), ImageArchiveError> {
-        self.extract_to(index, &mut std::io::sink()).map(|_| ())
     }
 
     /// Decodes image `index` into a buffer.
@@ -321,31 +294,35 @@ impl ImageArchive {
             .ok_or(ImageArchiveError::OutOfRange { index, count })?;
         let password = self.password.as_ref().map(|password| password.as_slice());
         let cache = &mut self.cache;
-        scan::with_position(&self.file, |file| match &entry.locator {
-            Locator::Rar(position) => rar::extract(file, password, *position, entry.size, output),
-            Locator::SevenZip(position) => {
-                seven_zip::extract(file, password, *position, entry.size, output)
-            }
-            Locator::Container(member) => {
-                extract_container(cache, password, member, &entry.name, output)
-            }
+        bounded::with_position(&mut &self.file, |file| {
+            extract_member(file, cache, password, entry, output)
         })
     }
 }
 
-/// Extracts a ZIP or TAR member from the retained archive/source state.
-fn extract_container(
+/// Extracts the member of `entry` from the retained archive state.
+fn extract_member(
+    file: &File,
     cache: &mut ContainerCache,
     password: Option<&[u8]>,
-    member: &Member,
-    name: &str,
+    entry: &ImageEntry,
     output: &mut dyn Write,
 ) -> Result<u64, ImageArchiveError> {
-    match (cache, member) {
-        (ContainerCache::Zip { archive, budget }, Member::Zip(member)) => {
+    match (cache, &entry.locator) {
+        (ContainerCache::Rar(archive), Locator::Rar(position)) => {
+            rar::extract(archive, password, *position, entry.size, output)
+        }
+        (ContainerCache::SevenZip(archive), Locator::SevenZip(position)) => {
+            seven_zip::extract(file, archive, password, *position, entry.size, output)
+        }
+        (ContainerCache::Zip { archive, budget }, Locator::Container(Member::Zip(member))) => {
             let mut run = || {
                 Ok(production_zip::extract_from_archive(
-                    archive, password, member, name, output,
+                    archive,
+                    password,
+                    member,
+                    &entry.name,
+                    output,
                 )?)
             };
             match budget {
@@ -353,14 +330,14 @@ fn extract_container(
                 None => run(),
             }
         }
-        (ContainerCache::Tar(source), Member::Tar(member)) => {
+        (ContainerCache::Tar(source), Locator::Container(Member::Tar(member))) => {
             let budget = source.budget();
-            let mut run = || Ok(production_tar::extract_validated(source, member, output)?);
+            let mut run = || Ok(production_tar::extract(source, member, output)?);
             match budget {
                 Some(budget) => budget.run(run),
                 None => run(),
             }
         }
-        _ => unreachable!("container cache kind always matches member locator"),
+        _ => unreachable!("the retained state always matches the member locator"),
     }
 }

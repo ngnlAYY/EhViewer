@@ -1,4 +1,4 @@
-//! Fail-closed source layout gate (1:1 port of `check_source_layout.py`).
+//! Fail-closed source layout gate.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -6,9 +6,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::support::{relative_posix, walk_files};
-
-pub const BASELINE_REL: &str = "tools/baselines/source-layout.baseline";
-pub const DIR_BASELINE_REL: &str = "tools/baselines/dir-density.baseline";
 
 pub const ROOT_ALLOWLIST: &[&str] = &[
     ".cargo",
@@ -44,7 +41,7 @@ const MOD_LIMIT: usize = 500;
 const DIR_FILE_LIMIT: usize = 16;
 
 pub fn run(root: &Path) -> Result<(), String> {
-    let problems = check(root, None, None, None)?;
+    let problems = check(root, None)?;
     for problem in &problems {
         eprintln!("{problem}");
     }
@@ -58,35 +55,7 @@ pub fn run(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn check(
-    root: &Path,
-    baseline: Option<&BTreeMap<String, usize>>,
-    dir_baseline: Option<&BTreeMap<String, usize>>,
-    tracked_roots: Option<&BTreeSet<String>>,
-) -> Result<Vec<String>, String> {
-    let owned_baseline;
-    let baseline = match baseline {
-        Some(b) => b,
-        None => {
-            owned_baseline = load_baseline(&root.join(BASELINE_REL))?;
-            &owned_baseline
-        }
-    };
-
-    let owned_dir_baseline;
-    let dir_baseline = match dir_baseline {
-        Some(b) => b,
-        None => {
-            let default_path = root.join(DIR_BASELINE_REL);
-            owned_dir_baseline = if default_path.is_file() {
-                load_baseline(&default_path)?
-            } else {
-                BTreeMap::new()
-            };
-            &owned_dir_baseline
-        }
-    };
-
+pub fn check(root: &Path, tracked_roots: Option<&BTreeSet<String>>) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     let allowlist: BTreeSet<&str> = ROOT_ALLOWLIST.iter().copied().collect();
 
@@ -111,7 +80,6 @@ pub fn check(
         problems.push("no workspace packages under rust/apps/ or rust/crates/".to_owned());
     }
 
-    let mut used = BTreeSet::new();
     for package in &members {
         let name = relative_posix(package, root)?;
         let manifest = package.join("Cargo.toml");
@@ -195,40 +163,21 @@ pub fn check(
             } else {
                 FILE_LIMIT
             };
-            if lines <= limit {
-                continue;
-            }
-            used.insert(relative.clone());
-            match baseline.get(&relative).copied() {
-                None => problems.push(format!(
+            if lines > limit {
+                problems.push(format!(
                     "{relative}: {lines} production lines exceed {limit}"
-                )),
-                Some(allowed) if lines > allowed => problems.push(format!(
-                    "{relative}: {lines} production lines exceed baseline {allowed}"
-                )),
-                Some(allowed) if lines < allowed => {
-                    problems.push(format!("{relative}: shrank to {lines}; lower the baseline"));
-                }
-                Some(_) => {}
+                ));
             }
         }
     }
 
-    for stale in baseline.keys() {
-        if !used.contains(stale) {
+    for (directory, count) in directory_source_counts(root)? {
+        if count > DIR_FILE_LIMIT {
             problems.push(format!(
-                "{stale}: baseline entry no longer needed; remove it"
+                "{directory}: {count} production source files exceed {DIR_FILE_LIMIT}"
             ));
         }
     }
-
-    check_shrink_baseline(
-        &directory_source_counts(root)?,
-        dir_baseline,
-        DIR_FILE_LIMIT,
-        "production source files",
-        &mut problems,
-    );
 
     Ok(problems)
 }
@@ -461,35 +410,6 @@ fn has_path_attribute(text: &str) -> bool {
     false
 }
 
-pub fn load_baseline(path: &Path) -> Result<BTreeMap<String, usize>, String> {
-    let text =
-        fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let mut result = BTreeMap::new();
-    for row in text.lines() {
-        if row.trim().is_empty() || row.starts_with('#') {
-            continue;
-        }
-        let mut parts = row.split_whitespace();
-        let count_str = parts
-            .next()
-            .ok_or_else(|| format!("invalid baseline row in {}: {row}", path.display()))?;
-        let name = parts
-            .next()
-            .ok_or_else(|| format!("missing path in baseline row in {}: {row}", path.display()))?;
-        if parts.next().is_some() {
-            return Err(format!(
-                "unexpected extra column in {}: {row}",
-                path.display()
-            ));
-        }
-        let count: usize = count_str
-            .parse()
-            .map_err(|e| format!("invalid count '{count_str}' in {}: {e}", path.display()))?;
-        result.insert(name.to_owned(), count);
-    }
-    Ok(result)
-}
-
 fn directory_source_counts(root: &Path) -> Result<BTreeMap<String, usize>, String> {
     let mut counts = BTreeMap::new();
     for base in DENSITY_ROOTS {
@@ -540,39 +460,6 @@ fn directory_source_counts(root: &Path) -> Result<BTreeMap<String, usize>, Strin
     Ok(counts)
 }
 
-fn check_shrink_baseline(
-    counts: &BTreeMap<String, usize>,
-    baseline: &BTreeMap<String, usize>,
-    limit: usize,
-    unit: &str,
-    problems: &mut Vec<String>,
-) {
-    let mut used = BTreeSet::new();
-    for (name, &count) in counts {
-        if count <= limit {
-            continue;
-        }
-        used.insert(name.clone());
-        match baseline.get(name).copied() {
-            None => problems.push(format!("{name}: {count} {unit} exceed {limit}")),
-            Some(allowed) if count > allowed => {
-                problems.push(format!("{name}: {count} {unit} exceed baseline {allowed}"));
-            }
-            Some(allowed) if count < allowed => {
-                problems.push(format!("{name}: shrank to {count}; lower the baseline"));
-            }
-            Some(_) => {}
-        }
-    }
-    for stale in baseline.keys() {
-        if !used.contains(stale) {
-            problems.push(format!(
-                "{stale}: baseline entry no longer needed; remove it"
-            ));
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -603,22 +490,21 @@ mod tests {
         fs::write(path, text).expect("write");
     }
 
-    fn check_empty(root: &Path) -> Vec<String> {
-        let empty = BTreeMap::new();
-        check(root, Some(&empty), Some(&empty), None).expect("check")
+    fn check_tree(root: &Path) -> Vec<String> {
+        check(root, None).expect("check")
     }
 
     #[test]
     fn conforming_tree_passes() {
         let dir = setup_tree();
-        assert_eq!(check_empty(dir.path()), Vec::<String>::new());
+        assert_eq!(check_tree(dir.path()), Vec::<String>::new());
     }
 
     #[test]
     fn empty_workspace_fails() {
         let dir = TempDir::new("xtask-layout-empty-").expect("temp dir");
         assert_eq!(
-            check_empty(dir.path()),
+            check_tree(dir.path()),
             vec!["no workspace packages under rust/apps/ or rust/crates/"]
         );
     }
@@ -633,7 +519,7 @@ mod tests {
             "[package]\nname = \"demo\"\n",
         );
         assert_eq!(
-            check_empty(dir.path()),
+            check_tree(dir.path()),
             vec![
                 "rust/crates/demo: Cargo.toml must inherit [lints] workspace = true",
                 "rust/crates/demo: missing README.md",
@@ -641,7 +527,7 @@ mod tests {
         );
         fs::remove_file(dir.path().join("rust/crates/demo/Cargo.toml")).expect("rm");
         assert!(
-            check_empty(dir.path()).contains(&"rust/crates/demo: missing Cargo.toml".to_owned())
+            check_tree(dir.path()).contains(&"rust/crates/demo: missing Cargo.toml".to_owned())
         );
     }
 
@@ -650,7 +536,7 @@ mod tests {
         let dir = setup_tree();
         write(dir.path(), "rust/crates/demo/src/extra.rs", "//! Extra.\n");
         assert_eq!(
-            check_empty(dir.path()),
+            check_tree(dir.path()),
             vec!["rust/crates/demo/src/extra.rs: crate root holds only lib.rs/main.rs"]
         );
     }
@@ -664,7 +550,7 @@ mod tests {
             "#[path = \"../src/feature/mod.rs\"]\nmod feature;\n",
         );
         assert_eq!(
-            check_empty(dir.path()),
+            check_tree(dir.path()),
             vec!["rust/crates/demo/tests/feature.rs: #[path] module trees are not allowed"]
         );
     }
@@ -683,7 +569,7 @@ mod tests {
             "//! Directory.\n",
         );
         assert_eq!(
-            check_empty(dir.path()),
+            check_tree(dir.path()),
             vec!["rust/crates/demo/src/feature/inner/mod.rs: both inner.rs and inner/mod.rs exist"]
         );
     }
@@ -697,7 +583,7 @@ mod tests {
             "//! Bad.\n",
         );
         assert_eq!(
-            check_empty(dir.path()),
+            check_tree(dir.path()),
             vec!["rust/crates/demo/src/feature/utils/mod.rs: generic directory name 'utils'"]
         );
     }
@@ -715,14 +601,14 @@ mod tests {
             "rust/crates/demo/src/feature/leaf.rs",
             &format!("{body}{tests}"),
         );
-        assert_eq!(check_empty(dir.path()), Vec::<String>::new());
+        assert_eq!(check_tree(dir.path()), Vec::<String>::new());
         write(
             dir.path(),
             "rust/crates/demo/src/feature/leaf.rs",
             &format!("{body}const B: u8 = 0;\n{tests}"),
         );
         assert_eq!(
-            check_empty(dir.path()),
+            check_tree(dir.path()),
             vec!["rust/crates/demo/src/feature/leaf.rs: 601 production lines exceed 600"]
         );
         write(
@@ -730,7 +616,7 @@ mod tests {
             "rust/crates/demo/src/feature/mod.rs",
             &format!("//! Feature.\n{}", "const A: u8 = 0;\n".repeat(500)),
         );
-        assert!(check_empty(dir.path()).contains(
+        assert!(check_tree(dir.path()).contains(
             &"rust/crates/demo/src/feature/mod.rs: 501 production lines exceed 500".to_owned()
         ));
     }
@@ -753,67 +639,18 @@ mod tests {
             "rust/crates/demo/src/feature/tests.rs",
             &"x\n".repeat(900),
         );
-        assert_eq!(check_empty(dir.path()), Vec::<String>::new());
+        assert_eq!(check_tree(dir.path()), Vec::<String>::new());
         assert_eq!(production_lines("a\nb"), 2);
         assert_eq!(production_lines(""), 0);
-    }
-
-    #[test]
-    fn baseline_is_shrink_only() {
-        let dir = setup_tree();
-        let path = "rust/crates/demo/src/feature/leaf.rs";
-        write(dir.path(), path, &"x\n".repeat(650));
-        let empty = BTreeMap::new();
-        let b650 = BTreeMap::from([(path.to_owned(), 650)]);
-        let b640 = BTreeMap::from([(path.to_owned(), 640)]);
-        let b700 = BTreeMap::from([(path.to_owned(), 700)]);
-
-        assert_eq!(
-            check(dir.path(), Some(&b650), Some(&empty), None).unwrap(),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            check(dir.path(), Some(&b640), Some(&empty), None).unwrap(),
-            vec![format!("{path}: 650 production lines exceed baseline 640")]
-        );
-        assert_eq!(
-            check(dir.path(), Some(&b700), Some(&empty), None).unwrap(),
-            vec![format!("{path}: shrank to 650; lower the baseline")]
-        );
-        write(dir.path(), path, &"x\n".repeat(10));
-        assert_eq!(
-            check(dir.path(), Some(&b650), Some(&empty), None).unwrap(),
-            vec![format!(
-                "{path}: baseline entry no longer needed; remove it"
-            )]
-        );
-    }
-
-    #[test]
-    fn baseline_parser() {
-        let dir = TempDir::new("xtask-baseline-").expect("temp dir");
-        let path = dir.path().join("baseline");
-        fs::write(
-            &path,
-            "# comment\n\n650  rust/crates/demo/src/feature/leaf.rs\n",
-        )
-        .unwrap();
-        assert_eq!(
-            load_baseline(&path).unwrap(),
-            BTreeMap::from([("rust/crates/demo/src/feature/leaf.rs".to_owned(), 650)])
-        );
-        fs::write(&path, "not-a-number rust/crates/x.rs\n").unwrap();
-        assert!(load_baseline(&path).is_err());
     }
 
     #[test]
     fn root_allowlist_rejects_unexpected_tracked_entries() {
         assert_eq!(ROOT_ALLOWLIST.len(), 22);
         let dir = setup_tree();
-        let empty = BTreeMap::new();
         let ok_roots = BTreeSet::from(["rust".to_owned(), "Cargo.toml".to_owned()]);
         assert_eq!(
-            check(dir.path(), Some(&empty), Some(&empty), Some(&ok_roots)).unwrap(),
+            check(dir.path(), Some(&ok_roots)).unwrap(),
             Vec::<String>::new()
         );
         let bad_roots = BTreeSet::from([
@@ -822,7 +659,7 @@ mod tests {
             "scratch".to_owned(),
         ]);
         assert_eq!(
-            check(dir.path(), Some(&empty), Some(&empty), Some(&bad_roots)).unwrap(),
+            check(dir.path(), Some(&bad_roots)).unwrap(),
             vec![
                 "junk.txt: unexpected tracked root entry",
                 "scratch: unexpected tracked root entry",
@@ -848,13 +685,13 @@ mod tests {
                 .success()
         );
         assert_eq!(
-            check_empty(dir.path()),
+            check_tree(dir.path()),
             vec!["unexpected_root.txt: unexpected tracked root entry"]
         );
     }
 
     #[test]
-    fn directory_density_limit_and_shrink_only_baseline() {
+    fn directory_density_limit() {
         let dir = setup_tree();
         let dense = "rust/crates/demo/src/feature";
         for i in 0..16 {
@@ -871,26 +708,8 @@ mod tests {
             "// Generated\nfn g() {}\n",
         );
         assert_eq!(
-            check_empty(dir.path()),
+            check_tree(dir.path()),
             vec![format!("{dense}: 17 production source files exceed 16")]
-        );
-        let empty = BTreeMap::new();
-        let d17 = BTreeMap::from([(dense.to_owned(), 17)]);
-        let d16 = BTreeMap::from([(dense.to_owned(), 16)]);
-        let d18 = BTreeMap::from([(dense.to_owned(), 18)]);
-        assert_eq!(
-            check(dir.path(), Some(&empty), Some(&d17), None).unwrap(),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            check(dir.path(), Some(&empty), Some(&d16), None).unwrap(),
-            vec![format!(
-                "{dense}: 17 production source files exceed baseline 16"
-            )]
-        );
-        assert_eq!(
-            check(dir.path(), Some(&empty), Some(&d18), None).unwrap(),
-            vec![format!("{dense}: shrank to 17; lower the baseline")]
         );
         let kotlin_dense = "client/shared/src/commonMain/kotlin/ui";
         for i in 0..17 {
@@ -906,19 +725,17 @@ mod tests {
             "fun t() {}\n",
         );
         assert_eq!(
-            check(dir.path(), Some(&empty), Some(&d17), None).unwrap(),
-            vec![format!(
-                "{kotlin_dense}: 17 production source files exceed 16"
-            )]
+            check_tree(dir.path()),
+            vec![
+                format!("{kotlin_dense}: 17 production source files exceed 16"),
+                format!("{dense}: 17 production source files exceed 16"),
+            ]
         );
     }
 
     #[test]
     fn repository_tree_passes() {
         let root = repo_root().expect("repo root");
-        assert_eq!(
-            check(&root, None, None, None).unwrap(),
-            Vec::<String>::new()
-        );
+        assert_eq!(check(&root, None).unwrap(), Vec::<String>::new());
     }
 }

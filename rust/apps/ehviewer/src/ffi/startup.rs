@@ -4,6 +4,8 @@ use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screen_rules::shell::snackbar::{Duration, Message};
 use ehviewer_screens::root::{Dialog, Shown, Toast};
 
+use super::access::text;
+
 /// A snackbar to show. It is replaced when a snapshot carries another
 /// `serial`; `Shell::snackbar_finished` reports how it ended.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
@@ -75,8 +77,8 @@ pub enum RootDialog {
 /// The snackbar `shown` in the locale of `catalog`.
 pub(super) fn snackbar(catalog: Catalog, shown: &Shown) -> SnackbarSnapshot {
     let snackbar = &shown.snackbar;
-    let (text, action) = match &snackbar.message {
-        Message::NoNetwork => (catalog.text(Str::NoNetwork).to_owned(), None),
+    let (message, action) = match &snackbar.message {
+        Message::NoNetwork => (text(catalog, Str::NoNetwork), None),
         Message::UpdateFailed(reason) => (
             match catalog.format(
                 Str::UpdateFailed,
@@ -86,28 +88,26 @@ pub(super) fn snackbar(catalog: Catalog, shown: &Shown) -> SnackbarSnapshot {
                 ))],
             ) {
                 Ok(text) => text,
-                Err(_) => catalog.text(Str::UpdateFailed).to_owned(),
+                Err(_) => text(catalog, Str::UpdateFailed),
             },
             None,
         ),
         Message::Tip(text) => (text.clone(), None),
         Message::MeteredNetwork => (
-            catalog.text(Str::MeteredNetworkWarning).to_owned(),
+            text(catalog, Str::MeteredNetworkWarning),
             Some(Str::Settings),
         ),
         Message::ClipboardGalleryUrl => (
-            catalog
-                .text(Str::ClipboardGalleryUrlSnackMessage)
-                .to_owned(),
+            text(catalog, Str::ClipboardGalleryUrlSnackMessage),
             Some(Str::ClipboardGalleryUrlSnackAction),
         ),
     };
     SnackbarSnapshot {
         serial: shown.serial,
-        text,
+        text: message,
         action: action
             .filter(|_| snackbar.action)
-            .map(|key| catalog.text(key).to_owned()),
+            .map(|key| text(catalog, key)),
         dismiss_action: snackbar.dismiss_action,
         indefinite: snackbar.duration == Duration::Indefinite,
     }
@@ -125,22 +125,22 @@ pub(super) fn toast(toast: &Toast) -> ToastSnapshot {
 pub(super) fn dialog(catalog: Catalog, dialog: &Dialog) -> RootDialog {
     match dialog {
         Dialog::DownloadLocation => RootDialog::DownloadLocation {
-            title: catalog.text(Str::Waring).to_owned(),
-            text: catalog.text(Str::InvalidDownloadLocation).to_owned(),
-            confirm: catalog.text(Str::OpenSettings).to_owned(),
+            title: text(catalog, Str::Waring),
+            text: text(catalog, Str::InvalidDownloadLocation),
+            confirm: text(catalog, Str::OpenSettings),
         },
         Dialog::AppLinks { checked } => RootDialog::AppLinks {
-            title: catalog.text(Str::AppLinkNotVerifiedTitle).to_owned(),
-            text: catalog.text(Str::AppLinkNotVerifiedMessage).to_owned(),
-            confirm: catalog.text(Str::OpenSettings).to_owned(),
-            box_label: catalog.text(Str::DontShowAgain).to_owned(),
+            title: text(catalog, Str::AppLinkNotVerifiedTitle),
+            text: text(catalog, Str::AppLinkNotVerifiedMessage),
+            confirm: text(catalog, Str::OpenSettings),
+            box_label: text(catalog, Str::DontShowAgain),
             checked: *checked,
         },
         Dialog::NewVersion(offer) => RootDialog::NewVersion {
-            title: catalog.text(Str::NewVersionAvailable).to_owned(),
+            title: text(catalog, Str::NewVersionAvailable),
             version: offer.version.clone(),
             changelog: offer.changelog.clone(),
-            confirm: catalog.text(Str::Download).to_owned(),
+            confirm: text(catalog, Str::Download),
         },
     }
 }

@@ -5,6 +5,7 @@
 //! clearing visited marks and wrapping to the tail, and evicts the first entry
 //! it finds unvisited. The next walk resumes where the hand stopped.
 
+use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::hash::Hash;
 
@@ -56,12 +57,18 @@ impl<K: Clone + Eq + Hash, V> SieveCache<K, V> {
     }
 
     /// The value of `key`, marking its entry visited.
-    pub fn get(&mut self, key: &K) -> Option<&V> {
+    pub fn get<Q: Eq + Hash + ?Sized>(&mut self, key: &Q) -> Option<&V>
+    where
+        K: Borrow<Q>,
+    {
         self.get_mut(key).map(|value| &*value)
     }
 
     /// The value of `key` for changing, marking its entry visited.
-    pub fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+    pub fn get_mut<Q: Eq + Hash + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
+    where
+        K: Borrow<Q>,
+    {
         let index = *self.positions.get(key)?;
         let slot = self.slot_mut(index);
         slot.visited = true;

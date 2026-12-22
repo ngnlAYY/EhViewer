@@ -3,6 +3,9 @@
 
 use std::fmt;
 
+// Textual, so the build script's copy of this file takes it too.
+include!("fixed.rs");
+
 /// The kind of value a conversion takes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArgKind {
@@ -156,30 +159,36 @@ struct Spec {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-enum Piece {
-    Literal(String),
+enum Piece<'a> {
+    Literal(&'a str),
     Conversion(Spec),
 }
 
-fn digits(chars: &[char], at: &mut usize) -> Option<usize> {
+fn digits(bytes: &[u8], at: &mut usize) -> Option<usize> {
     let start = *at;
     let mut value = 0usize;
-    while let Some(digit) = chars.get(*at).and_then(|c| c.to_digit(10)) {
-        value = value.saturating_mul(10).saturating_add(digit as usize);
+    while let Some(&digit) = bytes.get(*at).filter(|byte| byte.is_ascii_digit()) {
+        value = value
+            .saturating_mul(10)
+            .saturating_add(usize::from(digit - b'0'));
         *at += 1;
     }
     (*at > start).then_some(value)
 }
 
+/// Reads the conversion that starts at `at`, just past its `%`; `None` for
+/// `%%` and `%n`. Every byte read before the conversion character is ASCII, so
+/// `at` stays on a character boundary.
 fn conversion(
-    chars: &[char],
+    text: &str,
     at: &mut usize,
     ordinary: &mut usize,
 ) -> Result<Option<Spec>, ParseError> {
+    let bytes = text.as_bytes();
     let start = *at;
     let mut index = None;
-    if let Some(value) = digits(chars, at) {
-        if chars.get(*at) == Some(&'$') {
+    if let Some(value) = digits(bytes, at) {
+        if bytes.get(*at) == Some(&b'$') {
             *at += 1;
             if value == 0 || value > usize::from(u16::MAX) {
                 return Err(ParseError::Index);
@@ -190,24 +199,26 @@ fn conversion(
         }
     }
     let (mut left, mut zero) = (false, false);
-    while let Some(&flag) = chars.get(*at) {
+    while let Some(&flag) = bytes.get(*at) {
         match flag {
-            '-' => left = true,
-            '0' => zero = true,
-            '#' | '+' | ' ' | ',' | '(' | '<' => return Err(ParseError::Flag(flag)),
+            b'-' => left = true,
+            b'0' => zero = true,
+            b'#' | b'+' | b' ' | b',' | b'(' | b'<' => {
+                return Err(ParseError::Flag(char::from(flag)));
+            }
             _ => break,
         }
         *at += 1;
     }
-    let width = digits(chars, at);
-    let precision = if chars.get(*at) == Some(&'.') {
+    let width = digits(bytes, at);
+    let precision = if bytes.get(*at) == Some(&b'.') {
         *at += 1;
-        Some(digits(chars, at).ok_or(ParseError::Truncated)?)
+        Some(digits(bytes, at).ok_or(ParseError::Truncated)?)
     } else {
         None
     };
-    let letter = *chars.get(*at).ok_or(ParseError::Truncated)?;
-    *at += 1;
+    let letter = text[*at..].chars().next().ok_or(ParseError::Truncated)?;
+    *at += letter.len_utf8();
     let kind = match letter {
         's' => ArgKind::Text,
         'd' => ArgKind::Int,
@@ -250,32 +261,48 @@ fn conversion(
     }))
 }
 
-fn parse(template: &str) -> Result<Vec<Piece>, ParseError> {
-    let chars: Vec<char> = template.chars().collect();
-    let mut pieces = Vec::new();
-    let mut literal = String::new();
-    let (mut at, mut ordinary) = (0, 0);
-    while let Some(&c) = chars.get(at) {
-        at += 1;
-        if c != '%' {
-            literal.push(c);
-            continue;
+/// The pieces of a template in order, read as they are asked for; the
+/// literals borrow from the template.
+struct Pieces<'a> {
+    rest: &'a str,
+    ordinary: usize,
+}
+
+impl<'a> Iterator for Pieces<'a> {
+    type Item = Result<Piece<'a>, ParseError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let rest = self.rest;
+        if rest.is_empty() {
+            return None;
         }
-        let letter = chars.get(at).copied();
-        match conversion(&chars, &mut at, &mut ordinary)? {
-            Some(spec) => {
-                if !literal.is_empty() {
-                    pieces.push(Piece::Literal(std::mem::take(&mut literal)));
-                }
-                pieces.push(Piece::Conversion(spec));
+        let Some(after) = rest.strip_prefix('%') else {
+            let (literal, rest) = rest.split_at(rest.find('%').unwrap_or(rest.len()));
+            self.rest = rest;
+            return Some(Ok(Piece::Literal(literal)));
+        };
+        let mut at = 0;
+        match conversion(after, &mut at, &mut self.ordinary) {
+            Ok(spec) => {
+                self.rest = &after[at..];
+                Some(Ok(match spec {
+                    Some(spec) => Piece::Conversion(spec),
+                    None => Piece::Literal(if after.starts_with('n') { "\n" } else { "%" }),
+                }))
             }
-            None => literal.push(if letter == Some('n') { '\n' } else { '%' }),
+            Err(error) => {
+                self.rest = "";
+                Some(Err(error))
+            }
         }
     }
-    if !literal.is_empty() {
-        pieces.push(Piece::Literal(literal));
+}
+
+fn pieces(template: &str) -> Pieces<'_> {
+    Pieces {
+        rest: template,
+        ordinary: 0,
     }
-    Ok(pieces)
 }
 
 /// The arguments a template takes, by position.
@@ -293,8 +320,8 @@ fn parse(template: &str) -> Result<Vec<Piece>, ParseError> {
 )]
 pub fn placeholders(template: &str) -> Result<Vec<Placeholder>, ParseError> {
     let mut found: Vec<Placeholder> = Vec::new();
-    for piece in parse(template)? {
-        let Piece::Conversion(spec) = piece else {
+    for piece in pieces(template) {
+        let Piece::Conversion(spec) = piece? else {
             continue;
         };
         match found
@@ -364,94 +391,69 @@ pub fn positions_are_explicit(template: &str) -> bool {
     arguments <= 1 || !implicit
 }
 
-fn pad(text: String, spec: &Spec) -> String {
-    let missing = spec.width.saturating_sub(text.chars().count());
-    if missing == 0 {
-        text
+/// Appends `sign` and `body` filled to the width of `spec`: with zeros between
+/// them when `zero` is set, else with spaces on the side `spec` names.
+fn push_padded(out: &mut String, spec: &Spec, zero: bool, sign: &str, body: &str) {
+    let missing = spec.width.saturating_sub(sign.len() + body.chars().count());
+    let (before, zeros, after) = if zero {
+        (0, missing, 0)
     } else if spec.left {
-        text + &" ".repeat(missing)
+        (0, 0, missing)
     } else {
-        " ".repeat(missing) + &text
-    }
+        (missing, 0, 0)
+    };
+    out.extend(std::iter::repeat_n(' ', before));
+    out.push_str(sign);
+    out.extend(std::iter::repeat_n('0', zeros));
+    out.push_str(body);
+    out.extend(std::iter::repeat_n(' ', after));
 }
 
-fn zero_pad(negative: bool, body: &str, spec: &Spec) -> String {
-    let sign = if negative { "-" } else { "" };
-    if spec.zero {
-        let missing = spec.width.saturating_sub(body.chars().count() + sign.len());
-        format!("{sign}{}{body}", "0".repeat(missing))
-    } else {
-        pad(format!("{sign}{body}"), spec)
-    }
-}
-
-/// A fixed-point rendering of `value` with `precision` decimals, rounded half
-/// up from the shortest decimal digits that identify the value, as Java does.
-fn fixed(value: f64, precision: usize) -> String {
-    let scientific = format!("{:e}", value.abs());
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let exponent: i64 = exponent.parse().unwrap_or(0);
-    let all: Vec<u8> = mantissa
-        .bytes()
-        .filter(u8::is_ascii_digit)
-        .map(|b| b - b'0')
-        .collect();
-    let keep = exponent + 1 + i64::try_from(precision).unwrap_or(0);
-    let mut scaled: Vec<u8> = Vec::new();
-    let mut round_up = false;
-    if let Ok(keep) = usize::try_from(keep) {
-        scaled = all.iter().copied().take(keep).collect();
-        scaled.resize(keep, 0);
-        round_up = all.get(keep).is_some_and(|digit| *digit >= 5);
-    }
-    if round_up {
-        if let Some(last) = scaled.iter().rposition(|digit| *digit != 9) {
-            scaled[last] += 1;
-            scaled[last + 1..].fill(0);
-        } else {
-            scaled.fill(0);
-            scaled.insert(0, 1);
-        }
-    }
-    let mut text: String = scaled
-        .iter()
-        .map(|digit| char::from(b'0' + digit))
-        .collect();
-    text = text.trim_start_matches('0').to_owned();
-    let text = format!("{text:0>width$}", width = precision + 1);
-    let (whole, fraction) = text.split_at(text.len() - precision);
-    if precision == 0 {
-        whole.to_owned()
-    } else {
-        format!("{whole}.{fraction}")
-    }
-}
-
-fn render_float(value: f64, spec: &Spec, decimal: char) -> String {
+fn render_float(out: &mut String, value: f64, spec: &Spec, separator: char) {
     if value.is_nan() {
-        return pad("NaN".to_owned(), spec);
+        push_padded(out, spec, false, "", "NaN");
+        return;
     }
-    let negative = value.is_sign_negative();
+    let sign = if value.is_sign_negative() { "-" } else { "" };
     if value.is_infinite() {
-        return pad(format!("{}Infinity", if negative { "-" } else { "" }), spec);
+        push_padded(out, spec, false, sign, "Infinity");
+        return;
     }
-    let body = fixed(value, spec.precision.unwrap_or(6)).replace('.', &decimal.to_string());
-    zero_pad(negative, &body, spec)
+    let body =
+        fixed(value, spec.precision.unwrap_or(6)).replace('.', separator.encode_utf8(&mut [0; 4]));
+    push_padded(out, spec, spec.zero, sign, &body);
+}
+
+/// `value` with `precision` decimals after `separator`, rounded as the `%f`
+/// conversion rounds.
+#[must_use]
+pub fn decimal(value: f64, precision: usize, separator: char) -> String {
+    let spec = Spec {
+        index: 1,
+        kind: ArgKind::Float,
+        left: false,
+        zero: false,
+        width: 0,
+        precision: Some(precision),
+    };
+    let mut out = String::new();
+    render_float(&mut out, value, &spec, separator);
+    out
 }
 
 /// Renders a template the way `String.format` does for a locale whose decimal
-/// separator is `decimal`. Surplus arguments are ignored.
+/// separator is `separator`. Surplus arguments are ignored.
 ///
 /// # Errors
 ///
 /// Returns the template's parse error, a missing argument or an argument that
 /// does not fit its conversion.
-pub fn render(template: &str, args: &[Arg<'_>], decimal: char) -> Result<String, FormatError> {
-    let mut out = String::new();
-    for piece in parse(template)? {
-        let spec = match piece {
+pub fn render(template: &str, args: &[Arg<'_>], separator: char) -> Result<String, FormatError> {
+    let mut out = String::with_capacity(template.len());
+    for piece in pieces(template) {
+        let spec = match piece? {
             Piece::Literal(text) => {
-                out.push_str(&text);
+                out.push_str(text);
                 continue;
             }
             Piece::Conversion(spec) => spec,
@@ -464,35 +466,29 @@ pub fn render(template: &str, args: &[Arg<'_>], decimal: char) -> Result<String,
             expected: spec.kind,
         };
         match (spec.kind, arg) {
-            (ArgKind::Text, Arg::Text(text)) => {
-                let shown: String = match spec.precision {
-                    Some(limit) => text.chars().take(limit).collect(),
-                    None => text.to_owned(),
-                };
-                out.push_str(&pad(shown, &spec));
-            }
-            (ArgKind::Text, Arg::Int(value)) => {
-                let shown = value.to_string();
-                let shown = match spec.precision {
-                    Some(limit) => shown.chars().take(limit).collect(),
-                    None => shown,
-                };
-                out.push_str(&pad(shown, &spec));
-            }
+            (ArgKind::Text, Arg::Text(text)) => push_text(&mut out, &spec, text),
+            (ArgKind::Text, Arg::Int(value)) => push_text(&mut out, &spec, &value.to_string()),
             (ArgKind::Int, Arg::Int(value)) => {
-                out.push_str(&zero_pad(
-                    value < 0,
-                    &value.unsigned_abs().to_string(),
-                    &spec,
-                ));
+                let sign = if value < 0 { "-" } else { "" };
+                let body = value.unsigned_abs().to_string();
+                push_padded(&mut out, &spec, spec.zero, sign, &body);
             }
             (ArgKind::Float, Arg::Float(value)) => {
-                out.push_str(&render_float(value, &spec, decimal));
+                render_float(&mut out, value, &spec, separator);
             }
             _ => return Err(mismatch),
         }
     }
     Ok(out)
+}
+
+/// Appends `text`, cut to the precision of `spec`, filled to its width.
+fn push_text(out: &mut String, spec: &Spec, text: &str) {
+    let end = spec
+        .precision
+        .and_then(|limit| text.char_indices().nth(limit))
+        .map_or(text.len(), |(end, _)| end);
+    push_padded(out, spec, false, "", &text[..end]);
 }
 
 #[cfg(test)]

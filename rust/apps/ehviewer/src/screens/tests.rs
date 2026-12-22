@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use ehviewer_screen_rules::shell::destination::Screen;
+use ehviewer_domain::destination::Screen;
 use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screen_rules::shell::{self, Config, Platform};
 use ehviewer_screens::env::Env;

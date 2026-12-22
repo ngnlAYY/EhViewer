@@ -1,0 +1,135 @@
+package moe.tarsin.ehviewer.rust.ui.component.gallery
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridItemScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalGrid
+import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalStaggeredGrid
+import moe.tarsin.ehviewer.rust.ui.component.Footer
+import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
+import uniffi.ehviewer.ListFooter
+import uniffi.ehviewer.ListLayout
+import uniffi.ehviewer.ThumbnailKey
+
+/**
+ * The galleries of a list in detail mode or in thumbnail mode, as [layout] says, keyed by [key]
+ * with the footer after them. [detail] draws the gallery at an index at the height of its row,
+ * [thumbnail] its card in thumbnail mode, where the maps of the loaded pictures' shapes are given.
+ * The last gallery that shows goes to [onShown], and the thumbnails [prefetch] names for it are
+ * warmed; [owner] is what both belong to. A change of [scrollResets] scrolls back to the start.
+ */
+@Composable
+fun GalleryItemsLayout(
+  layout: ListLayout,
+  count: Int,
+  key: (Int) -> Any,
+  contentType: String,
+  footer: ListFooter,
+  onRetry: () -> Unit,
+  owner: Any,
+  onShown: (Int) -> Unit,
+  prefetch: (Int) -> List<ThumbnailKey>,
+  scrollResets: Any,
+  listTag: String,
+  padding: PaddingValues,
+  grid: LazyGridState,
+  staggered: LazyStaggeredGridState,
+  detail: @Composable LazyGridItemScope.(index: Int, height: Dp) -> Unit,
+  thumbnail:
+    @Composable
+    LazyStaggeredGridItemScope.(index: Int, shapes: MutableMap<ThumbnailKey, Float>) -> Unit,
+) {
+  val currentCount = rememberUpdatedState(count)
+  val itemHeight = listItemHeight(layout.thumbSize)
+  val shapes = remember { HashMap<ThumbnailKey, Float>() }
+  if (!layout.grid) {
+    LaunchedEffect(scrollResets) { grid.scrollToItem(0) }
+    ShownEffect(grid, owner, currentCount, onShown, prefetch) {
+      grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+    }
+    FastScrollLazyVerticalGrid(
+      columns = GridCells.Adaptive(if (layout.wideColumns) WideColumn else NarrowColumn),
+      listModifier = Modifier.testTag(listTag),
+      modifier = Modifier.fillMaxSize(),
+      state = grid,
+      contentPadding = padding,
+      verticalArrangement = Arrangement.spacedBy(DetailInterval),
+      horizontalArrangement = Arrangement.spacedBy(DetailInterval),
+    ) {
+      items(count, key = key, contentType = { contentType }) { detail(it, itemHeight) }
+      if (footer != ListFooter.Nothing) {
+        item(key = "footer", contentType = "footer", span = { GridItemSpan(maxLineSpan) }) {
+          Footer(footer, onRetry)
+        }
+      }
+    }
+  } else {
+    LaunchedEffect(scrollResets) { staggered.scrollToItem(0) }
+    ShownEffect(staggered, owner, currentCount, onShown, prefetch) {
+      staggered.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+    }
+    FastScrollLazyVerticalStaggeredGrid(
+      columns = StaggeredGridCells.Fixed(layout.thumbColumns.toInt()),
+      listModifier = Modifier.testTag(listTag),
+      modifier = Modifier.fillMaxSize(),
+      state = staggered,
+      contentPadding = padding,
+      verticalItemSpacing = GridInterval,
+      horizontalArrangement = Arrangement.spacedBy(GridInterval),
+    ) {
+      items(count, key = key, contentType = { contentType }) { thumbnail(it, shapes) }
+      if (footer != ListFooter.Nothing) {
+        item(key = "footer", contentType = "footer", span = StaggeredGridItemSpan.FullLine) {
+          Footer(footer, onRetry)
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Reports the index [lastShown] reads of the layout [state] while it names a gallery, not the
+ * footer, each time it changes.
+ */
+@Composable
+private fun ShownEffect(
+  state: Any,
+  owner: Any,
+  count: State<Int>,
+  onShown: (Int) -> Unit,
+  prefetch: (Int) -> List<ThumbnailKey>,
+  lastShown: () -> Int,
+) {
+  val loader = LocalThumbnailLoader.current
+  LaunchedEffect(state, owner, loader) {
+    snapshotFlow {
+      val index = lastShown()
+      if (index in 0 until count.value) index else -1
+    }
+      .distinctUntilChanged()
+      .collect { index ->
+        if (index >= 0) {
+          onShown(index)
+          loader.prefetch(prefetch(index))
+        }
+      }
+  }
+}

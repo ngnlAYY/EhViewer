@@ -1,16 +1,8 @@
 use ehviewer_database::schema::{Database, schema};
-use ehviewer_storage::{
-    inspection::{self, ReadOnlyCopy},
-    writer::{self, JournalMode, Platform, Writer},
-};
+use ehviewer_storage::writer::{self, JournalMode, Platform, Writer};
+use ehviewer_testing::scratch;
 use rusqlite::Connection;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
+use std::path::{Path, PathBuf};
 
 /// A device with 4 KiB `/data` blocks and an `en_US` default locale.
 pub fn platform(journal: JournalMode) -> Platform {
@@ -25,22 +17,9 @@ pub fn platform_with(journal: JournalMode, page_size: i64, locale: &str) -> Plat
     }
 }
 
-/// Fresh private directory under Cargo's integration-test scratch root.
-pub fn scratch(tag: &str) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-storage-{}-{}-{tag}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory
-}
-
-pub fn database_path(tag: &str) -> PathBuf {
-    scratch(tag).join("copy.db")
+/// The path of a database in a directory of its own.
+pub fn database_path() -> PathBuf {
+    scratch().join("copy.db")
 }
 
 /// Creates a synthetic database at `path` using DDL of `ddl_version`
@@ -77,7 +56,7 @@ pub fn write_copy(
 }
 
 pub fn copy_with(database: Database, version: u32, rows: &str, foreign_keys: bool) -> PathBuf {
-    let path = database_path("copy");
+    let path = database_path();
     write_copy(
         &path,
         database,
@@ -89,17 +68,19 @@ pub fn copy_with(database: Database, version: u32, rows: &str, foreign_keys: boo
     path
 }
 
-pub fn open_ro(path: &Path) -> ReadOnlyCopy {
-    inspection::open(path, Database::Eh).unwrap()
+/// The writer of the current `EhDatabase` at `path`.
+pub fn open_eh(path: &Path) -> Writer {
+    writer::open(path, Database::Eh, &platform(JournalMode::Truncate)).unwrap()
 }
 
-pub fn current_ro(rows: &str) -> ReadOnlyCopy {
-    open_ro(&copy_with(Database::Eh, 25, rows, false))
+/// A current `EhDatabase` holding `rows`, foreign keys not enforced on them.
+pub fn current_unchecked(rows: &str) -> Writer {
+    open_eh(&copy_with(Database::Eh, 25, rows, false))
 }
 
 /// Tables that are not the schema's own, under a valid current identity.
-pub fn forged_eh_ro(tables: &str) -> ReadOnlyCopy {
-    let path = database_path("forged");
+pub fn forged_eh(tables: &str) -> Writer {
+    let path = database_path();
     let connection = Connection::open(&path).unwrap();
     connection
         .pragma_update(None, "synchronous", "OFF")
@@ -112,7 +93,12 @@ pub fn forged_eh_ro(tables: &str) -> ReadOnlyCopy {
     connection.execute_batch("COMMIT").unwrap();
     connection.pragma_update(None, "user_version", 25).unwrap();
     drop(connection);
-    open_ro(&path)
+    open_eh(&path)
+}
+
+/// A current `SearchDatabase`, which no `EhDatabase` query accepts.
+pub fn search_store() -> Writer {
+    open_writer(Database::Search, 2, JournalMode::Truncate)
 }
 
 pub fn open_writer(database: Database, version: u32, journal: JournalMode) -> Writer {

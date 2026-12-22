@@ -58,6 +58,9 @@ fn the_list_answers_for_its_downloads() {
     assert!(library.contains(7));
     assert!(!library.contains(8));
     assert_eq!(library.item(7).unwrap().title(false), "Seven");
+    let title = |gid| library.with_item(gid, |item| item.title(false).to_owned());
+    assert_eq!(title(7).as_deref(), Some("Seven"));
+    assert_eq!(title(404), None);
     assert_eq!(library.state(7), DownloadState::None);
     assert_eq!(library.state(8), DownloadState::Invalid);
     assert!(library.reset_all_reading_progress().is_ok());
@@ -294,9 +297,6 @@ fn labels_are_added_once_and_the_default_group_is_not_a_label() {
     assert!(first.id.is_some());
     assert!(library.add_label(Some("a")).unwrap().is_none());
     assert_eq!(library.add_label(Some("b")).unwrap().unwrap().position, 1);
-    assert!(library.contains_label(Some("b")));
-    assert!(!library.contains_label(Some("c")));
-    assert!(!library.contains_label(None));
     let stored = lists::download_labels(&fixture.library.database.lock().unwrap()).unwrap();
     assert_eq!(stored.len(), 2);
 }

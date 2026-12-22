@@ -36,7 +36,7 @@ fn rig() -> Rig {
 
 fn put(settings: &SharedPreferences, value: Value) {
     settings
-        .change(|preferences| preferences.set(SAVE_PARSE_ERROR_BODY.to_owned(), value))
+        .change(|preferences| preferences.set(catalog::SAVE_PARSE_ERROR_BODY.key.to_owned(), value))
         .unwrap();
 }
 

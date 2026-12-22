@@ -3,13 +3,10 @@ package moe.tarsin.ehviewer.rust.ui
 import android.app.Application
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import kotlin.test.assertEquals
@@ -40,17 +37,6 @@ class EhThemeTest {
   private val rule = createAndroidComposeRule<ComponentActivity>()
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(hostActivity).around(rule)
-
-  @Test
-  fun aSchemeOfThePlatformReplacesTheSettingsColors() {
-    var primary = Color.Unspecified
-    val platform = lightColorScheme(primary = Color(0xFF123456))
-    rule.setContent {
-      EhTheme(dynamicScheme = platform) { primary = MaterialTheme.colorScheme.primary }
-    }
-    rule.waitForIdle()
-    assertEquals(Color(0xFF123456), primary)
-  }
 
   @Test
   fun theBadgesFollowTheHarmonizeSetting() {

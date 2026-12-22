@@ -149,20 +149,6 @@ pub fn magnet_link(info_hash: &str, name: &str, tracker: &str) -> String {
     )
 }
 
-/// The title an archive's name uses: the Japanese title when the setting
-/// prefers it and there is one, else the title, else the other one.
-#[must_use]
-pub fn suitable_title(prefer_japanese: bool, title: &str, japanese: Option<&str>) -> String {
-    let japanese = japanese.filter(|text| !text.is_empty());
-    let title = Some(title).filter(|text| !text.is_empty());
-    let (first, second) = if prefer_japanese {
-        (japanese, title)
-    } else {
-        (title, japanese)
-    };
-    first.or(second).unwrap_or_default().to_owned()
-}
-
 /// Percent-encodes every byte but the unreserved characters.
 fn percent_encode(text: &str) -> String {
     let mut encoded = String::with_capacity(text.len());

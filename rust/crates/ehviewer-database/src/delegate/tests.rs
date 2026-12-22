@@ -16,8 +16,10 @@ fn delegates_describe_the_current_supported_versions() {
         created.sort_unstable();
         supported.sort_unstable();
         assert_eq!(created, supported);
-        let names: Vec<_> = generated.expected.iter().map(Expected::name).collect();
-        assert_eq!(names, generated.tracked_tables);
+        for table in generated.expected {
+            assert!(current.entities.iter().any(|e| e.table == table.name()));
+        }
+        assert_eq!(generated.expected.len(), current.entities.len());
         for statement in generated.post_migrate {
             assert!(generated.create_all_tables.contains(statement));
         }
@@ -25,13 +27,12 @@ fn delegates_describe_the_current_supported_versions() {
 }
 
 #[test]
-fn only_eh_turns_foreign_keys_on_and_shadows_its_fts_table() {
+fn only_eh_turns_foreign_keys_on_and_validates_an_fts_table() {
     let eh = delegate(Database::Eh);
     let search = delegate(Database::Search);
     assert!(eh.foreign_keys_on_open && !search.foreign_keys_on_open);
     assert!(eh.drops_fts_sync_triggers && search.drops_fts_sync_triggers);
-    assert_eq!(eh.shadow_tables, [("GALLERIES_FTS", "GALLERIES")]);
-    assert!(search.shadow_tables.is_empty() && search.post_migrate.is_empty());
+    assert_eq!(search.post_migrate.len(), 0);
     let fts = eh.expected.last().unwrap();
     assert!(matches!(fts, Expected::Fts(_)));
     assert_eq!(

@@ -9,40 +9,22 @@
 //! package. A package over its limit (at most 512 MiB), an empty body, a response slower than the
 //! configured speed and a failing status are errors.
 
-mod body;
-
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
-use std::time::Duration;
 
 use ehviewer_archive::update_package::{self, MAX_PACKAGE_BYTES};
+use ehviewer_http::pace::PacedBody;
 use ehviewer_http::{Credentials, Transport};
 use tempfile::{Builder, NamedTempFile};
 
 use crate::Error;
 use crate::source::get;
-use body::Body;
 
-/// The clocks of a download.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Timing {
-    /// How long the response head may take.
-    pub connect: Duration,
-    /// The length of the rolling window the speed is measured over.
-    pub speed_window: Duration,
-    /// How often the speed is compared with the minimum.
-    pub speed_sample: Duration,
-}
+pub use ehviewer_http::pace::Timing;
 
-impl Default for Timing {
-    fn default() -> Self {
-        Self {
-            connect: Duration::from_secs(10),
-            speed_window: Duration::from_secs(2),
-            speed_sample: Duration::from_secs(1),
-        }
-    }
-}
+/// The bytes collected from the response before they go to the scratch file
+/// in one blocking write.
+const WRITE_BLOCK: usize = 256 * 1024;
 
 /// How far a download has come.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -98,40 +80,44 @@ pub async fn fetch(
         .parent()
         .ok_or(Error::Io(std::io::ErrorKind::InvalidInput))?;
     let accept = (!zip).then_some("application/octet-stream");
-    let download = tokio::time::timeout(
-        request.timing.connect,
-        transport.stream(&get(request.url, accept), credentials),
+    let mut body = PacedBody::open(
+        transport,
+        &get(request.url, accept),
+        credentials,
+        &request.timing,
+        request.min_speed,
     )
-    .await
-    .map_err(|_| Error::ConnectTimeout)??;
-    if !(200..300).contains(&download.status) {
-        return Err(Error::Status(download.status));
-    }
-    let mut body = Body::new(download, &request.timing, request.min_speed);
+    .await?;
     let dir_owned = directory.to_owned();
     let mut staged = blocking(move || scratch("update-download-", &dir_owned)).await?;
-    let mut count = 0_u64;
-    while let Some(chunk) = body.next().await? {
-        let len = chunk.len();
-        count += u64::try_from(len).unwrap_or(u64::MAX);
-        if count > request.limit {
+    let mut pending: Vec<u8> = Vec::new();
+    while let Some(chunk) = body.chunk().await? {
+        if body.received() > request.limit {
             return Err(Error::TooLarge);
         }
-        let mut handle = staged;
-        staged = blocking(move || {
-            handle.write_all(&chunk)?;
-            Ok(handle)
-        })
-        .await?;
-        progress(body.progress(len));
+        pending.extend_from_slice(&chunk);
+        if pending.len() >= WRITE_BLOCK {
+            (staged, pending) = blocking(move || {
+                staged.write_all(&pending)?;
+                pending.clear();
+                Ok((staged, pending))
+            })
+            .await?;
+        }
+        progress(Progress {
+            received: body.received(),
+            total: body.content_length(),
+            chunk: chunk.len(),
+        });
     }
-    if count == 0 {
+    if body.received() == 0 {
         return Err(Error::Empty);
     }
     let package = request.package.to_owned();
     let target = request.target.to_owned();
     let directory = directory.to_owned();
     blocking(move || {
+        staged.write_all(&pending)?;
         staged.as_file().sync_all()?;
         let finished = complete(staged, &directory, zip, &package)?;
         match finished.persist(target) {

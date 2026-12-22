@@ -1,6 +1,8 @@
 //! What the comments screen needs of the host: loading every comment, posting
 //! and editing one, voting on one and filtering a commenter.
 
+use std::sync::Arc;
+
 use ehviewer_domain::contracts::{GalleryCommentVote, GalleryCommentsPage, GalleryDetailPage};
 
 use super::{Failure, Work};
@@ -29,7 +31,7 @@ pub trait Comments: Send + Sync {
     /// set, else down. A vote the user already cast is withdrawn.
     fn vote(
         &self,
-        page: GalleryDetailPage,
+        page: Arc<GalleryDetailPage>,
         comment_id: i64,
         up: bool,
     ) -> Work<Result<GalleryCommentVote, Failure>>;

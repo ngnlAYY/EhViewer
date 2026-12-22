@@ -44,12 +44,15 @@ impl DownloadsScreen {
         screen
     }
 
-    /// What the screen shows; `None` when the entry left the stack or is not
-    /// the downloads screen.
+    /// What the screen shows to a caller that holds the cards at revision
+    /// `held`, 0 for none; `None` when the entry left the stack or is not the
+    /// downloads screen.
     #[must_use]
-    pub fn snapshot(&self) -> Option<DownloadsSnapshot> {
+    pub fn snapshot(&self, held: u64) -> Option<DownloadsSnapshot> {
         self.access
-            .snapshot_with(|model: &DownloadsModel, catalog, _| convert::snapshot(model, catalog))
+            .snapshot_rows(held, |model: &DownloadsModel, catalog, _, held| {
+                convert::snapshot(model, catalog, held)
+            })
     }
 
     /// The card of the download `gid` was tapped: it selects while anything
@@ -132,43 +135,6 @@ impl DownloadsScreen {
     /// The confirmation to forget how far every download was read.
     pub fn confirm_reset(&self) {
         self.write(DownloadsModel::confirm_reset);
-    }
-
-    /// The search bar expanded or collapsed.
-    pub fn set_search_expanded(&self, expanded: bool) {
-        self.write(|model| model.set_search_expanded(expanded));
-    }
-
-    /// The text of the search field changed.
-    pub fn search_text(&self, text: &str) {
-        self.write(|model| model.search_text(text));
-    }
-
-    /// The keyboard's search action with the field's text.
-    pub fn submit_search(&self, text: &str) {
-        self.write(|model| model.submit_search(text));
-    }
-
-    /// The suggestion at `row` was tapped.
-    pub fn tap_suggestion(&self, row: u32) {
-        let row = widen(row);
-        self.write(|model| model.suggestion_tapped(row));
-    }
-
-    /// The delete button of the recorded search at `row` was tapped.
-    pub fn delete_suggestion(&self, row: u32) {
-        let row = widen(row);
-        self.write(|model| model.suggestion_delete_tapped(row));
-    }
-
-    /// The answer to the question whether to delete a recorded search.
-    pub fn answer_search_delete(&self, confirmed: bool) {
-        self.write(|model| model.answer_search_delete(confirmed));
-    }
-
-    /// The image search button.
-    pub fn open_image_search(&self) {
-        self.write(DownloadsModel::open_image_search);
     }
 
     /// The side sheet's row of every download was tapped.

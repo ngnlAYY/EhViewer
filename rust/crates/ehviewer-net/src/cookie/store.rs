@@ -5,7 +5,7 @@
 //! cookie string for a URL and passes it here, and writes each header these
 //! functions return back to the store for that URL.
 
-use super::{Cookie, CookieEncoding, CookieError, client, codec, server};
+use super::{Cookie, CookieError, client, codec, server};
 
 /// The `Set-Cookie` header that clears `igneous` for `https://exhentai.org`:
 /// the rendering of an empty URI-encoded `igneous` with `Max-Age=0`,
@@ -102,20 +102,6 @@ pub fn response_writes(set_cookie: &[String]) -> CookieWrites {
             failure: Some(failure),
         },
     }
-}
-
-/// The writes for a `Cookie` header a request already carries: its cookies
-/// are stored as `RAW` cookies before the stored cookies replace the header.
-#[must_use]
-pub fn capture_writes(header: &str) -> CookieWrites {
-    store(
-        client::parse_client_cookies_header(header, true)
-            .into_iter()
-            .map(|(name, value)| Cookie {
-                encoding: CookieEncoding::Raw,
-                ..Cookie::new(name, value)
-            }),
-    )
 }
 
 /// Renders each cookie for the store, until a rendering fails.

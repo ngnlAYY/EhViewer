@@ -17,20 +17,14 @@ async fn every_timeout_value_builds_a_client() {
         connect_millis: Some(1),
         socket_millis: Some(1),
     };
-    config.transfer_timeouts = config.timeouts;
+    config.transfer_timeout = Some(Duration::from_millis(1));
     assert!(Transport::new(config, Arc::new(MemoryJar::new())).is_ok());
 }
 
 #[test]
-fn response_headers_keep_order_and_repeated_names() {
-    let mut map = HeaderMap::new();
-    map.append("set-cookie", "a=1".parse().unwrap());
-    map.append("etag", "x".parse().unwrap());
-    map.append("set-cookie", "b=2".parse().unwrap());
-    let headers = headers_of(&map);
-    assert_eq!(
-        headers.get_all("Set-Cookie").collect::<Vec<_>>(),
-        ["a=1", "b=2"]
-    );
-    assert_eq!(headers.get("etag"), Some("x"));
+fn a_chrome_version_that_cannot_be_sent_has_no_user_agent() {
+    let transport = Transport::new(Config::new("1\n"), Arc::new(MemoryJar::new())).unwrap();
+    assert_eq!(transport.user_agent(), None);
+    transport.follow_desktop_site(Arc::new(|| true));
+    assert_eq!(transport.user_agent(), None);
 }

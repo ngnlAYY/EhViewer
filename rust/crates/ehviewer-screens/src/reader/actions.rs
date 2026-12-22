@@ -9,10 +9,10 @@ use ehviewer_effects::mime::image_type;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::{Permission, Request, Uri};
 use ehviewer_reader::loader::PageLoader;
-use ehviewer_screen_rules::page_actions::{Action, Effect, plan};
+use ehviewer_screen_rules::page_actions::{Action, Effect, update};
 
 use super::{Dialog, Flag, Message, Notice, ReaderModel};
-use crate::navigator::{Answer, Command, Tag};
+use crate::navigator::{Answer, Tag};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Kind {
@@ -66,7 +66,7 @@ impl ReaderModel {
                 .is_some_and(|open| index < open.loader.size())
         {
             self.dialog = Some(Dialog::Page { index });
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -111,24 +111,23 @@ impl ReaderModel {
             document: None,
         });
         self.act(first);
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn act(&mut self, action: Action) {
-        let mut queue: VecDeque<Effect> = plan(action).into();
+        let mut queue: VecDeque<Effect> = update(action).into();
         while let Some(effect) = queue.pop_front() {
             match self.effect(effect) {
                 Flow::Next => {}
                 Flow::Wait => return,
-                Flow::Report(report) => queue = plan(report).into(),
+                Flow::Report(report) => queue = update(report).into(),
             }
         }
     }
 
     fn ask(&mut self, request: Request, waiting: Waiting) {
-        let tag = self.tag();
+        let tag = self.base.ask(request);
         self.waiting = Some((tag, waiting));
-        self.commands.push(Command::Platform { request, tag });
     }
 
     #[allow(
@@ -147,7 +146,7 @@ impl ReaderModel {
         match effect {
             Effect::ProvideImage => {
                 let work = self.readers.provide_image(loader, run.page);
-                self.scope.spawn(
+                self.base.spawn(
                     &self.slots.image,
                     async move { Message::Provided(work.await) },
                 );
@@ -167,11 +166,7 @@ impl ReaderModel {
             }
             Effect::CopyToClipboard => {
                 if let Some(image) = run.image.clone() {
-                    let tag = self.tag();
-                    self.commands.push(Command::Platform {
-                        request: Request::CopyImage(image),
-                        tag,
-                    });
+                    self.base.ask(Request::CopyImage(image));
                 }
                 Flow::Next
             }

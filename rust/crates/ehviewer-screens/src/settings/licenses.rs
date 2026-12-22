@@ -1,16 +1,18 @@
 //! The licenses page: the libraries the application is built from.
 
+use std::convert::Infallible;
+
 use ehviewer_effects::request::Request;
 
-use crate::env::Library;
+use crate::base::{Base, no_browser};
+use crate::env::{Failure, Library};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::view::Changes;
 
 /// The model of the licenses page.
 pub struct LicensesModel {
+    base: Base<Infallible>,
     libraries: Vec<Library>,
-    commands: Vec<Command>,
-    changes: Changes,
+    notice: Option<Failure>,
 }
 
 impl LicensesModel {
@@ -18,9 +20,9 @@ impl LicensesModel {
     #[must_use]
     pub fn new(context: &Context) -> Self {
         Self {
+            base: Base::new(context),
             libraries: context.env.libraries().libraries(),
-            commands: Vec::new(),
-            changes: context.changes.clone(),
+            notice: None,
         }
     }
 
@@ -28,6 +30,12 @@ impl LicensesModel {
     #[must_use]
     pub fn libraries(&self) -> &[Library] {
         &self.libraries
+    }
+
+    /// The message to show: a link that no application takes.
+    #[must_use]
+    pub const fn notice(&self) -> Option<&Failure> {
+        self.notice.as_ref()
     }
 
     /// The library at `index` was tapped: opens its web page in the browser
@@ -38,12 +46,15 @@ impl LicensesModel {
             .get(index)
             .and_then(|library| library.website.clone())
         {
-            self.commands.push(Command::Platform {
-                request: Request::OpenUrl(url),
-                tag: 0,
-            });
-            self.changes.bump();
+            self.base.ask(Request::OpenUrl(url));
+            self.base.bump();
         }
+    }
+
+    /// The message was read.
+    pub fn dismiss_notice(&mut self) {
+        self.notice = None;
+        self.base.bump();
     }
 }
 
@@ -53,8 +64,13 @@ impl Model for LicensesModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+    fn answered(&mut self, _tag: Tag, answer: Answer) {
+        if let Some(failure) = no_browser(&answer) {
+            self.notice = Some(failure);
+            self.base.bump();
+        }
+    }
 }

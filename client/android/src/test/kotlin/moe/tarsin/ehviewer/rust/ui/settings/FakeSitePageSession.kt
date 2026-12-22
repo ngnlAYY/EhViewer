@@ -1,9 +1,10 @@
 package moe.tarsin.ehviewer.rust.ui.settings
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.tarsin.ehviewer.rust.ui.viewOf
 import uniffi.ehviewer.PageArea
 import uniffi.ehviewer.PageLoading
+import uniffi.ehviewer.SitePageScreenInterface
 import uniffi.ehviewer.SitePageSnapshot
 
 /** The titles Rust gives the two entries, in en-US. */
@@ -32,17 +33,16 @@ internal fun sitePageSnapshot(
 internal fun configSnapshot(notice: String? = null, shown: Boolean = true) =
   sitePageSnapshot(shown = shown, canApply = true, notice = notice)
 
-/** A site page session whose snapshot a test sets and whose inputs it records in order. */
+/** A site page whose snapshot a test sets and whose inputs it records in order. */
 internal class FakeSitePageSession(initial: SitePageSnapshot? = sitePageSnapshot()) :
-  SitePageSession {
+  SitePageScreenInterface {
   val state = MutableStateFlow(initial)
   val areas = mutableListOf<PageArea>()
   val calls = mutableListOf<String>()
 
-  override val snapshots: Flow<SitePageSnapshot?>
-    get() = state
+  val view = viewOf<SitePageScreenInterface, SitePageSnapshot>(this, state)
 
-  override fun read(): SitePageSnapshot? = state.value
+  override fun snapshot() = state.value
 
   override fun place(area: PageArea) {
     areas += area
@@ -58,7 +58,7 @@ internal class FakeSitePageSession(initial: SitePageSnapshot? = sitePageSnapshot
     state.value = state.value?.copy(notice = null)
   }
 
-  override fun back() {
+  fun back() {
     calls += "back"
   }
 }

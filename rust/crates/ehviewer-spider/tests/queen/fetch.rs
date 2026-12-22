@@ -5,10 +5,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ehviewer_spider::Event;
+use ehviewer_testing::site::{GID, Site, image_bytes, ptoken};
+use ehviewer_testing::{Reply, until};
 
-use crate::rig::{Rig, failure, gallery, ready, until};
-use crate::server::Reply;
-use crate::site::{GID, Site, image_bytes, ptoken};
+use crate::rig::{Rig, failure, gallery, ready};
 
 async fn events_until_ready(
     events: &mut tokio::sync::mpsc::UnboundedReceiver<Event>,
@@ -57,7 +57,7 @@ async fn a_requested_page_is_fetched_into_the_read_cache_and_announced() {
     assert_eq!(saved, image_bytes(0));
     assert_eq!(
         rig.server.paths(),
-        ["/g/42/abcdef1234", "/s/0000000000/42-1", "/img/0.jpg"]
+        ["/g/42/abcdef1234", "/s/0000000000/42-1", "/img/42/0.jpg"]
     );
     // A stored page is announced without another request.
     queen.request(0, false, false).unwrap();
@@ -134,7 +134,7 @@ async fn the_original_image_is_resolved_with_the_reader_page_as_referer() {
         rig.server.under("/orig/")[0].header("Referer"),
         Some("https://e-hentai.org")
     );
-    assert!(rig.server.under("/img/").is_empty());
+    assert_eq!(rig.server.under("/img/"), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -258,7 +258,7 @@ async fn a_stored_page_can_be_fetched_again_by_force() {
     ready(&mut events, 0).await;
     assert_eq!(rig.server.under("/img/").len(), 2);
     assert_eq!(
-        queen.page_states()[0],
+        queen.page_state(0),
         ehviewer_spider::event::PageState::Finished
     );
 }

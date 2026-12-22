@@ -1,9 +1,9 @@
-//! Writable connections to identified copies, configured the way Android and Room
-//! configure a database.
+//! Writable connections to identified databases, configured the way Android and
+//! Room configure a database.
 //!
 //! [`open`] decides what must be written from `user_version` and, at the
-//! current version, the identity exactly like `inspection`, without writing. It
-//! then applies what Android's platform `SQLite` and Room do before any statement
+//! current version, the identity (`inspection`), without writing. It then
+//! applies what Android's platform `SQLite` and Room do before any statement
 //! runs:
 //!
 //! 1. The framework's page size and, for a file without pages, the platform
@@ -15,25 +15,22 @@
 //!    busy timeout.
 //! 3. `busy_timeout` raised to 3,000 ms when lower, then `journal_mode`
 //!    WAL with `synchronous` NORMAL, or TRUNCATE with FULL on low-RAM devices.
+//!    Temporary storage stays in memory and triggers recurse, as Room sets them.
 //! 4. The framework's `journal_size_limit` and `wal_autocheckpoint`, then
 //!    `android_metadata` with the device locale (`framework_open`). These follow
-//!    the plan, so a copy that cannot be opened stays untouched.
+//!    the plan, so a database that cannot be opened stays untouched.
 //! 5. The open-time writes (`room_open`): version 0 is created, another version
-//!    migrates along the registered path, and a current copy without
+//!    migrates along the registered path, and a current database without
 //!    `room_master_table` is adopted, each in one `BEGIN EXCLUSIVE` transaction
 //!    ending in schema validation (`validation`).
-//! 6. `PRAGMA foreign_keys = ON` for `EhDatabase` only, then the invalidation
-//!    tracker's setup (`invalidation`).
+//! 6. `PRAGMA foreign_keys = ON` for `EhDatabase` only.
 //!
-//! Every write syncs the tracker's triggers, runs in its own `BEGIN IMMEDIATE`
-//! transaction, rolls back on any error and, once committed, refreshes the
-//! tracker. Callers pass copies; nothing here discovers application paths or live
-//! data.
+//! Every write runs in its own `BEGIN IMMEDIATE` transaction and rolls back on
+//! any error. Callers pass the paths; nothing here discovers them.
 
 use crate::{
     framework_open, icu_like,
     inspection::{self, standard_fts_syntax},
-    invalidation::Tracker,
     query::{self, Error, Store},
     room_open, room_writes,
     validation::Mismatch,
@@ -95,12 +92,12 @@ impl Platform {
     }
 }
 
-/// Redacted failures to open a writable copy.
+/// Redacted failures to open a writable database.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OpenError {
     /// The file could not be opened for writing (missing, permission or path).
     Open,
-    /// The copy is not an identified database, as `inspection` reports it.
+    /// The file is not an identified database, as `inspection` reports it.
     Inspection(inspection::Error),
     /// The file opened read-only (permissions or a read-only file system).
     ReadOnly,
@@ -114,7 +111,7 @@ pub enum OpenError {
     /// A migration's `PRAGMA foreign_key_check` found violations in this table; everything
     /// rolled back.
     ForeignKeyViolation(&'static str),
-    /// Schema validation failed after creating, migrating or for a copy
+    /// Schema validation failed after creating, migrating or for a database
     /// without `room_master_table`; everything rolled back.
     InvalidSchema(Mismatch),
     /// A write made while opening failed (busy or I/O); it rolled back.
@@ -124,10 +121,10 @@ pub enum OpenError {
 impl fmt::Display for OpenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Open => f.write_str("database copy cannot be opened for writing"),
+            Self::Open => f.write_str("database cannot be opened for writing"),
             Self::Inspection(error) => error.fmt(f),
-            Self::ReadOnly => f.write_str("database copy cannot be written"),
-            Self::Configure => f.write_str("database copy rejected Room's connection settings"),
+            Self::ReadOnly => f.write_str("database cannot be written"),
+            Self::Configure => f.write_str("database rejected Room's connection settings"),
             Self::NoMigrationPath => {
                 f.write_str("database version has no migration path to the current version")
             }
@@ -136,7 +133,7 @@ impl fmt::Display for OpenError {
                 write!(f, "migration left foreign key violations in {table}")
             }
             Self::InvalidSchema(mismatch) => mismatch.fmt(f),
-            Self::Unwritable => f.write_str("database copy cannot be prepared for Room"),
+            Self::Unwritable => f.write_str("database cannot be prepared for Room"),
         }
     }
 }
@@ -153,7 +150,6 @@ impl From<inspection::Error> for OpenError {
 /// dereferences to and writers take it mutably.
 pub struct Writer {
     store: Store,
-    tracker: Tracker,
 }
 
 impl Deref for Writer {
@@ -179,20 +175,11 @@ impl Writer {
         body: impl FnOnce(&Connection) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let connection = query::current(&self.store, database)?;
-        self.tracker.sync(connection)?;
         let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)
             .map_err(room_writes::failure)?;
         let value = body(&transaction)?;
         transaction.commit().map_err(room_writes::failure)?;
-        // A failed refresh is dropped; the marks stay set, so the next refresh
-        // reports them.
-        let _pending = self.tracker.refresh(connection);
         Ok(value)
-    }
-
-    /// The tracker and this writer's connection.
-    pub(crate) fn tracking(&mut self) -> (&mut Tracker, &Connection) {
-        (&mut self.tracker, self.store.connection())
     }
 }
 
@@ -224,10 +211,12 @@ fn configure(connection: &Connection, journal: JournalMode) -> Result<(), OpenEr
     if !applied.eq_ignore_ascii_case(mode) {
         return Err(OpenError::Configure);
     }
-    pragma(connection, "synchronous", &synchronous)
+    pragma(connection, "synchronous", &synchronous)?;
+    pragma(connection, "temp_store", &"MEMORY")?;
+    pragma(connection, "recursive_triggers", &true)
 }
 
-/// Opens a caller-supplied copy for reads and writes, configured like the
+/// Opens a caller-supplied database for reads and writes, configured like the
 /// framework and Room on `platform`.
 ///
 /// Never creates a missing file; an existing empty one is created. Nothing is
@@ -236,7 +225,7 @@ fn configure(connection: &Connection, journal: JournalMode) -> Result<(), OpenEr
 ///
 /// # Errors
 ///
-/// A redacted [`OpenError`]: the copy is not identified, has no migration path,
+/// A redacted [`OpenError`]: the database is not identified, has no migration path,
 /// is not writable, rejects a pragma, or fails creating, migrating or
 /// schema validation (all rolled back).
 pub fn open(path: &Path, database: Database, platform: &Platform) -> Result<Writer, OpenError> {
@@ -256,17 +245,11 @@ pub fn open(path: &Path, database: Database, platform: &Platform) -> Result<Writ
     configured(framework_open::limits(&connection))?;
     configured(framework_open::locale(&connection, &platform.locale))?;
     room_open::run(&connection, database, plan)?;
-    let schema = inspection::identify(&connection, database)?;
     if delegate(database).foreign_keys_on_open {
         pragma(&connection, "foreign_keys", &true)?;
     }
-    let mut tracker = Tracker::new(database);
-    tracker
-        .init(&connection)
-        .map_err(|_| OpenError::Configure)?;
     Ok(Writer {
-        store: Store::new(connection, schema),
-        tracker,
+        store: Store::new(connection, database),
     })
 }
 

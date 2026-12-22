@@ -1,20 +1,19 @@
 //! The effects the domain decides for the comments screen.
 
 use ehviewer_domain::bbcode::StyledText;
-use ehviewer_domain::gallery_actions::{vote_feedback, vote_status};
+use ehviewer_domain::destination::{Links as _, url_destination};
+use ehviewer_domain::gallery_actions::{
+    CommentAction, CommentFacts, Direction, comment_menu, vote_feedback, vote_status,
+};
 use ehviewer_effects::request::Request as Platform;
 use ehviewer_net::gallery::site_links::SiteLinks;
 use ehviewer_screen_rules::gallery_comments::{Action, Effect, update};
-use ehviewer_screen_rules::shell::destination::{Links as _, url_destination};
 
 use super::view::{Dialog, Notice, Voter};
 use super::{GalleryCommentsModel, Message, Waiting, text};
 use crate::env::Failure;
 use crate::gallery_detail::{list, open_reader};
-use crate::navigator::Command;
-
-/// The mode code of the galleries of one uploader.
-const UPLOADER: i32 = 1;
+use crate::navigator::query::UPLOADER;
 
 /// What an effect did to the queue.
 enum Step {
@@ -35,6 +34,32 @@ impl GalleryCommentsModel {
                 }
                 Step::Wait => return,
             }
+        }
+    }
+
+    /// The actions the shown comment offers.
+    fn menu(&self) -> Vec<CommentAction> {
+        self.flow.comment.as_ref().map_or_else(Vec::new, |comment| {
+            comment_menu(CommentFacts {
+                uploader: comment.uploader,
+                editable: comment.editable,
+                vote_up_able: comment.can_vote_up,
+                vote_up_ed: comment.voted_up,
+                vote_down_able: comment.can_vote_down,
+                vote_down_ed: comment.voted_down,
+                has_vote_state: comment
+                    .vote_state
+                    .as_deref()
+                    .is_some_and(|state| !state.is_empty()),
+            })
+        })
+    }
+
+    fn direction(&self) -> Direction {
+        if self.flow.up {
+            Direction::Up
+        } else {
+            Direction::Down
         }
     }
 
@@ -78,17 +103,16 @@ impl GalleryCommentsModel {
             Effect::ShowComments => {
                 if let Some(list) = self.flow.comments.take() {
                     self.show(list);
+                    // The posted answer reads every time anew.
+                    self.rows.changed_all();
                 }
             }
             Effect::CopyText => {
                 if let Some(comment) = &self.flow.comment {
                     let text = text::plain(&comment.body_html);
-                    self.commands.push(Command::Platform {
-                        request: Platform::CopyText {
-                            text,
-                            sensitive: false,
-                        },
-                        tag: 0,
+                    self.base.ask(Platform::CopyText {
+                        text,
+                        sensitive: false,
                     });
                 }
             }
@@ -101,7 +125,7 @@ impl GalleryCommentsModel {
             }
             Effect::HideCommenter => {
                 if let Some(commenter) = self.commenter() {
-                    let mut list = self.list.clone();
+                    let mut list = self.list().clone();
                     list.comments
                         .retain(|comment| comment.user.as_deref() != Some(commenter.as_str()));
                     self.show(list);
@@ -119,18 +143,12 @@ impl GalleryCommentsModel {
             Effect::HideRefreshing => self.refreshing = false,
             Effect::ListUploads => {
                 if let Some(user) = self.commenter() {
-                    self.commands.push(Command::Navigate {
-                        destination: list(UPLOADER, -1, Some(user)),
-                        single_top: false,
-                    });
+                    self.base.navigate(list(UPLOADER, -1, Some(user)));
                 }
             }
             Effect::ScrollToComment => self.scroll = Some(self.flow.index),
             Effect::OpenInBrowser => {
-                self.commands.push(Command::Platform {
-                    request: Platform::OpenUrl(self.flow.url.clone()),
-                    tag: 0,
-                });
+                self.browsing = Some(self.base.ask(Platform::OpenUrl(self.flow.url.clone())));
             }
             other => self.say(other),
         }
@@ -206,7 +224,7 @@ impl GalleryCommentsModel {
         let work = self
             .comments
             .post(self.gallery_id, token, self.draft.text.to_bbcode(), editing);
-        self.scope.spawn(
+        self.base.spawn(
             &self.slots.posts,
             async move { Message::Posted(work.await) },
         );
@@ -222,7 +240,7 @@ impl GalleryCommentsModel {
             return Step::Report(Action::VoteCast { failed: true });
         };
         let work = self.comments.vote(page, comment.id, self.flow.up);
-        self.scope
+        self.base
             .spawn(&self.slots.votes, async move { Message::Voted(work.await) });
         self.waiting = Waiting::Vote;
         Step::Wait
@@ -242,7 +260,7 @@ impl GalleryCommentsModel {
             };
         };
         let work = self.comments.load_all(self.gallery_id, token);
-        self.scope.spawn(
+        self.base.spawn(
             &self.slots.loads,
             async move { Message::Reloaded(work.await) },
         );
@@ -255,8 +273,8 @@ impl GalleryCommentsModel {
         if let (Some(page), Some(link)) = (&self.page, SiteLinks.page(&self.flow.url, true))
             && link.gid == self.gallery_id
         {
-            self.commands
-                .push(open_reader(&page.detail.gallery_info, link.page_index));
+            self.base
+                .command(open_reader(&page.detail.gallery_info, link.page_index));
             return Step::Go;
         }
         Step::Report(Action::ReaderDeclined)
@@ -266,10 +284,7 @@ impl GalleryCommentsModel {
     fn open_in_app(&mut self) -> Step {
         match url_destination(&SiteLinks, &self.flow.url) {
             Some(destination) => {
-                self.commands.push(Command::Navigate {
-                    destination,
-                    single_top: false,
-                });
+                self.base.navigate(destination);
                 Step::Go
             }
             None => Step::Report(Action::AppDeclined),

@@ -73,7 +73,7 @@ fn each_step_says_whether_it_worked() {
 #[test]
 fn a_backup_stores_each_page_and_counts_against_the_first_total() {
     let mut state = backing_up();
-    assert!(state.backup_running());
+    assert_ne!(state, State::new());
     assert_eq!(
         run(&mut state, page(2, &[3, 2], true)),
         vec![
@@ -88,7 +88,7 @@ fn a_backup_stores_each_page_and_counts_against_the_first_total() {
         run(&mut state, page(3, &[9, 9], false)),
         vec![StoreFavorites, progress(5, 5), ShowBackupSucceeded]
     );
-    assert!(!state.backup_running());
+    assert_eq!(state, State::new());
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn an_empty_page_has_nothing_to_back_up_and_still_succeeds() {
         run(&mut state, page(0, &[], true)),
         vec![ShowBackupNothing, ShowBackupSucceeded]
     );
-    assert!(!state.backup_running());
+    assert_eq!(state, State::new());
 }
 
 #[test]

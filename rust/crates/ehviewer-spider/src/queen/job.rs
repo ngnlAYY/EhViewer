@@ -9,7 +9,7 @@ use super::cancel::{Cancel, Reason};
 use super::{Core, Queen, fetch};
 use crate::error::PageError;
 use crate::event::PageState;
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 /// What a request asks of its job.
 #[derive(Clone, Copy, Debug)]

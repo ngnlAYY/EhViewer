@@ -11,20 +11,20 @@ use ehviewer_domain::reader::fetch::{
     ReaderFetchImageTarget as Target, ReaderFetchPageSource as PageSource,
     ReaderFetchPhase as Phase, ReaderFetchPlan, ReaderFetchState, plan_reader_fetch,
 };
-use ehviewer_domain::reader_policy::{is_quota_placeholder, speed_kib_per_second};
-use ehviewer_net::exchange::{Method, Plan};
-use ehviewer_net::gallery::GallerySite;
+use ehviewer_domain::reader_policy::is_quota_placeholder;
+use ehviewer_http::pace::{self, PacedBody};
+use ehviewer_i18n::Str;
+use ehviewer_locks::Locked;
+use ehviewer_net::exchange::Plan;
 use ehviewer_net::gallery::request::{Navigation, navigation_url};
 use sha1::{Digest, Sha1};
 
 use super::Queen;
 use super::cancel::{Cancel, Reason};
 use super::job::Request;
-use crate::den::extension_of;
+use crate::den::{extension_of, signed};
 use crate::error::{Failure, PageError};
 use crate::event::{Event, PageState};
-use crate::speed::Body;
-use ehviewer_i18n::Str;
 
 /// The message of a page the site reports as not existing.
 const INVALID_PAGE: &str = "Invalid page.";
@@ -154,7 +154,7 @@ async fn bootstrap(
         let state = plan.state.clone();
         match plan.actions[0] {
             Action::CheckCache => {
-                let den = std::sync::Arc::clone(&queen.den);
+                let den = Arc::clone(&queen.den);
                 let hit = super::blocking(move || den.contains(index))
                     .await
                     .and_then(|res| res);
@@ -358,7 +358,7 @@ impl Attempt<'_> {
             .await?;
         Ok(match result {
             Ok(target) => {
-                self.resolved = Some((target, Some(referer(site).to_owned())));
+                self.resolved = Some((target, Some(format!("https://{}", site.host()))));
                 FetchEvent::OriginalReady
             }
             Err(error) => self.raise(Failure::Engine(error)),
@@ -380,7 +380,7 @@ impl Attempt<'_> {
         {
             Ok(()) => FetchEvent::ImageSucceeded,
             Err(failure) => {
-                let den = std::sync::Arc::clone(&self.queen.den);
+                let den = Arc::clone(&self.queen.den);
                 let index = self.index;
                 let _ = super::blocking(move || den.remove_intermediate(index)).await;
                 let kind = if matches!(failure, Failure::Cancelled) {
@@ -406,27 +406,20 @@ impl Queen {
         referer: Option<&str>,
         cancel: &Cancel,
     ) -> Result<(), Failure> {
-        let plan = Plan {
-            method: Method::Get,
-            url: url.to_owned(),
-            referer: referer.map(str::to_owned),
-            origin: None,
-            form: Vec::new(),
-            follow_redirects: true,
-            attempts: 1,
-            accept: None,
-        };
-        let min_speed = i64::from(speed_kib_per_second(self.live().timeout_speed_level)) * 1024;
-        let mut body = Body::open(
-            &self.services.engine,
-            &plan,
-            &self.config.timing,
-            min_speed,
-            cancel,
-        )
-        .await?;
+        let plan = Plan::get(url, referer);
+        let min_speed = pace::min_speed(self.live().timeout_speed_level);
+        let mut body = cancel
+            .run(PacedBody::open(
+                self.services.engine.transport(),
+                &plan,
+                None,
+                &self.config.timing,
+                min_speed,
+            ))
+            .await
+            .map_err(|_| Failure::Cancelled)??;
         let final_url = body.url().to_string();
-        let den = std::sync::Arc::clone(&self.den);
+        let den = Arc::clone(&self.den);
         let extension = extension_of(&final_url);
         let mut sink = super::blocking(move || den.open_sink(index, &extension))
             .await
@@ -436,7 +429,11 @@ impl Queen {
         sink.reserve(body.content_length());
         let expected = expected_image_hash(&final_url);
         let mut hasher = expected.as_ref().map(|_| Sha1::new());
-        while let Some(chunk) = body.next(cancel).await? {
+        while let Some(chunk) = cancel
+            .run(body.chunk())
+            .await
+            .map_err(|_| Failure::Cancelled)??
+        {
             if let Some(hasher) = hasher.as_mut() {
                 hasher.update(&chunk);
             }
@@ -449,7 +446,7 @@ impl Queen {
             sink = sink.write_chunk(chunk).await.map_err(Failure::Storage)?;
         }
         if let (Some(expected), Some(hasher)) = (expected, hasher) {
-            let actual = crate::hex::encode(&hasher.finalize());
+            let actual = ehviewer_net::hex(&hasher.finalize());
             if actual != expected {
                 return Err(Failure::Hash {
                     expected,
@@ -458,7 +455,7 @@ impl Queen {
                 });
             }
         }
-        let den = std::sync::Arc::clone(&self.den);
+        let den = Arc::clone(&self.den);
         super::blocking(move || den.finish(sink))
             .await
             .and_then(|res| res)
@@ -481,8 +478,6 @@ impl Queen {
     }
 }
 
-use crate::locks::Locked;
-
 fn step(state: ReaderFetchState, event: FetchEvent) -> ReaderFetchPlan {
     plan_reader_fetch(state, event).expect("the executor applies only the events a plan asks for")
 }
@@ -493,15 +488,4 @@ fn check_quota(url: &str) -> Result<(), Failure> {
     } else {
         Ok(())
     }
-}
-
-fn referer(site: GallerySite) -> &'static str {
-    match site {
-        GallerySite::Public => "https://e-hentai.org",
-        GallerySite::ExHentai => "https://exhentai.org",
-    }
-}
-
-fn signed(index: usize) -> i32 {
-    i32::try_from(index).unwrap_or(i32::MAX)
 }

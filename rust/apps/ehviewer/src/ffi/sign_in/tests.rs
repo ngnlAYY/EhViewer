@@ -10,7 +10,7 @@ fn gated(rig: &Rig) -> (std::sync::Arc<SignInScreen>, u64) {
     let snapshot = until(&rig.shell, &rig.notices, ready);
     assert_eq!(destinations(&snapshot), [Destination::SignIn]);
     let entry = snapshot.stack[0].id;
-    (rig.shell.sign_in(entry), entry)
+    (SignInScreen::open(&rig.shell, entry), entry)
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn guest_mode_lifts_the_gate_and_the_handle_ends_with_its_entry() {
     rig.wait(|| destinations(&rig.shell.snapshot()) == [Destination::HomePage]);
     assert_eq!(screen.snapshot(), None);
     screen.submit();
-    assert_eq!(rig.shell.sign_in(entry).snapshot(), None);
+    assert_eq!(SignInScreen::open(&rig.shell, entry).snapshot(), None);
 }
 
 #[test]
@@ -107,6 +107,7 @@ fn the_links_leave_the_form_as_it_is_or_open_the_page_sign_in() {
     let (screen, entry) = gated(&rig);
     let before = screen.snapshot().unwrap();
     screen.open_registration();
+    screen.dismiss_notice();
     assert_eq!(screen.snapshot().unwrap(), before);
 
     screen.open_web_view();

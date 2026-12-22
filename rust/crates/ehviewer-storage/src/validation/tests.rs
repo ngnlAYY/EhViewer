@@ -2,7 +2,7 @@
 
 use super::{
     Affinity, IndexInfo, Mismatch, affinity, default_value_equals, fts_options, same_set,
-    surrounded, text_whitespace, validate,
+    surrounded, validate,
 };
 use ehviewer_database::schema::{Database, schemas};
 use rusqlite::Connection;
@@ -60,8 +60,6 @@ fn defaults_lose_one_layer_of_parentheses_on_the_entity_side_only() {
     assert!(!default_value_equals("0", Some("(0)")));
     assert!(!default_value_equals("((0))", Some("0")));
     assert!(!default_value_equals("(0)", None));
-    assert!(text_whitespace('\u{1c}') && text_whitespace('\u{3000}'));
-    assert!(!text_whitespace('\u{85}') && !text_whitespace('a'));
 }
 
 #[test]

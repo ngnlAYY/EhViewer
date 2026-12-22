@@ -1,62 +1,16 @@
-//! Discrete reader decisions: what opens, which reading mode and tap layout
-//! apply, and what a tap, a key or a double tap does.
+//! Discrete reader decisions: where a gallery starts, which reading mode and
+//! tap layout apply, and what a tap, a key or a double tap does.
 //!
 //! Decoding, page state and animation belong to other modules and the caller;
 //! this module only decides. Coordinates are fractions of the viewer's size.
 
 use crate::InvalidInput;
 
-/// Where the pages come from.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Source {
-    /// The site's pages.
-    Pages,
-    /// An archive.
-    Archive,
-    /// A folder of images.
-    Directory,
-}
-
-/// What opening decides.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Entry {
-    /// Whether the saved reading progress gives the first page.
-    pub reads_progress: bool,
-    /// Where the pages come from.
-    pub source: Source,
-}
-
-/// Decides the entry for a gallery opened from `page` (`-1` to continue where
-/// the user stopped): only page `-1` reads the saved progress. A gallery with
-/// a downloaded archive opens it.
+/// Whether a gallery opened from `page` starts at the saved reading progress:
+/// only `-1`, which continues where the user stopped.
 #[must_use]
-pub fn gallery_entry(page: i32, archive: bool) -> Entry {
-    Entry {
-        reads_progress: page == -1,
-        source: if archive {
-            Source::Archive
-        } else {
-            Source::Pages
-        },
-    }
-}
-
-/// The entry for an archive file: it starts at the first page.
-#[must_use]
-pub fn archive_entry() -> Entry {
-    Entry {
-        reads_progress: false,
-        source: Source::Archive,
-    }
-}
-
-/// The entry for a folder of images: it starts at the first page.
-#[must_use]
-pub fn directory_entry() -> Entry {
-    Entry {
-        reads_progress: false,
-        source: Source::Directory,
-    }
+pub const fn reads_progress(page: i32) -> bool {
+    page == -1
 }
 
 /// A reading mode.

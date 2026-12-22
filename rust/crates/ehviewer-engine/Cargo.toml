@@ -11,15 +11,15 @@ publish.workspace = true
 ehviewer-domain.workspace = true
 ehviewer-http.workspace = true
 ehviewer-i18n.workspace = true
+ehviewer-locks.workspace = true
 ehviewer-net.workspace = true
-futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
-serde = "1.0"
-serde_json = "1.0"
-tokio = { version = "1", default-features = false, features = ["time"] }
-url = "2.5"
+futures-util.workspace = true
+tokio = { workspace = true, features = ["time"] }
+url.workspace = true
 
 [dev-dependencies]
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
+ehviewer-testing.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

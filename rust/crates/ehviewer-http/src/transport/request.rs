@@ -2,11 +2,11 @@
 
 use ehviewer_net::cookie::codec::encode_url_parameter;
 use ehviewer_net::exchange::{FieldValue, Method, Plan};
-use ehviewer_net::http_defaults::request_edits;
+use ehviewer_net::http_defaults::{ACCEPT, ACCEPT_LANGUAGE};
+use reqwest::header::{self, HeaderMap, HeaderName, HeaderValue};
 
 use crate::credentials::Credentials;
 use crate::error::Error;
-use crate::headers::request::RequestHeaders;
 
 /// The `Content-Type` of a form body.
 pub(super) const FORM_CONTENT_TYPE: &str = "application/x-www-form-urlencoded; charset=UTF-8";
@@ -17,53 +17,70 @@ pub(super) const JSON_CONTENT_TYPE: &str = "application/json";
 /// What a plan sends, before any hop adds its `Cookie`.
 pub(super) struct Prepared {
     pub(super) method: Method,
-    /// `Referer` and `Origin`, then the default edits.
-    pub(super) headers: RequestHeaders,
+    /// In send order: `Referer`, `Origin`, the plan's `Accept`,
+    /// `Authorization`, the default `Accept` of a plan without one,
+    /// `Accept-Language` and `User-Agent`.
+    pub(super) headers: HeaderMap,
     pub(super) form: Option<Vec<u8>>,
 }
 
-/// Builds the headers and form body of `plan`.
+/// Builds the headers and form body of `plan`; `Accept` is Chrome's unless the
+/// plan has one.
 ///
 /// # Errors
 /// [`Error::MissingCredentials`] when a field wants the user name or password
-/// and `credentials` is `None`.
+/// and `credentials` is `None`, and [`Error::InvalidHeader`] for a value that
+/// cannot be sent, a missing `user_agent` included.
 pub(super) fn prepare(
     plan: &Plan,
     credentials: Option<&Credentials>,
-    chrome_version: &str,
-    desktop_site: bool,
+    user_agent: Option<&HeaderValue>,
 ) -> Result<Prepared, Error> {
-    let mut headers = RequestHeaders::default();
-    if let Some(referer) = &plan.referer {
-        headers.append("Referer", referer);
-    }
-    if let Some(origin) = &plan.origin {
-        headers.append("Origin", origin);
-    }
-    if let Some(accept) = &plan.accept {
-        headers.append("Accept", accept);
-    }
-    if let Some(token) = credentials.and_then(Credentials::bearer_token) {
-        headers.append("Authorization", &format!("Bearer {token}"));
-    }
-    let edits = request_edits(
-        chrome_version,
-        desktop_site,
-        headers.contains("Accept"),
-        headers.values("Accept-Language"),
-    );
-    for edit in &edits {
-        headers.apply(edit);
-    }
     let form = match plan.method {
         Method::Get => None,
         Method::Post => Some(form_body(plan, credentials)?),
     };
+    let mut headers = HeaderMap::with_capacity(8);
+    let mut put = |name: HeaderName, value: &str| -> Result<(), Error> {
+        headers.insert(name, header_value(value)?);
+        Ok(())
+    };
+    if let Some(referer) = &plan.referer {
+        put(header::REFERER, referer)?;
+    }
+    if let Some(origin) = &plan.origin {
+        put(header::ORIGIN, origin)?;
+    }
+    if let Some(accept) = &plan.accept {
+        put(header::ACCEPT, accept)?;
+    }
+    if let Some(token) = credentials.and_then(Credentials::bearer_token) {
+        headers.insert(
+            header::AUTHORIZATION,
+            header_value(&format!("Bearer {token}"))?,
+        );
+    }
+    if plan.accept.is_none() {
+        headers.insert(header::ACCEPT, HeaderValue::from_static(ACCEPT));
+    }
+    headers.insert(
+        header::ACCEPT_LANGUAGE,
+        HeaderValue::from_static(ACCEPT_LANGUAGE),
+    );
+    headers.insert(
+        header::USER_AGENT,
+        user_agent.ok_or(Error::InvalidHeader)?.clone(),
+    );
     Ok(Prepared {
         method: plan.method,
         headers,
         form,
     })
+}
+
+/// A header value of `text`'s bytes.
+pub(super) fn header_value(text: &str) -> Result<HeaderValue, Error> {
+    HeaderValue::from_bytes(text.as_bytes()).map_err(|_| Error::InvalidHeader)
 }
 
 fn form_body(plan: &Plan, credentials: Option<&Credentials>) -> Result<Vec<u8>, Error> {

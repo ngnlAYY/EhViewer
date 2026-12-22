@@ -10,4 +10,4 @@ has no workspace dependencies of its own.
 ## Evidence and gates
 
 `src/tests/` covers nesting, unwinding and budget exhaustion; every source with
-code has a 95% line and function gate in `scripts/check_coverage.py`.
+code has a 95% line and function gate (`cargo xtask coverage --run`).

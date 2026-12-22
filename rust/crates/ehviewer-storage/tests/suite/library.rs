@@ -1,24 +1,10 @@
 //! Gallery library records over synthetic current copies.
 
-use super::support::{
-    copy_with as eh_copy_with, current_ro as current, forged_eh_ro as forged, open_ro as open,
-};
+use super::support::{current_unchecked as current, forged_eh as forged, search_store};
 use ehviewer_storage::{
     library::{self, Gallery, Progress, TimeRecord},
     query::Error,
 };
-use std::path::PathBuf;
-
-/// DDL of `version` plus caller rows; foreign keys are not enforced so
-/// rows `ON DELETE NO ACTION` could leave behind can be built.
-fn copy_with(version: u32, rows: &str) -> PathBuf {
-    eh_copy_with(
-        ehviewer_database::schema::Database::Eh,
-        version,
-        rows,
-        false,
-    )
-}
 
 const GALLERY_COLUMNS: &str = "(GID,TOKEN,TITLE,TITLE_JPN,THUMB,CATEGORY,POSTED,UPLOADER,RATING,SIMPLE_TAGS,PAGES,SIMPLE_LANGUAGE,FAVORITE_SLOT)";
 
@@ -182,7 +168,7 @@ fn progress_defaults_to_zero_and_wraps_to_32_bits() {
 
 #[test]
 fn queries_run_only_on_the_current_eh_schema() {
-    let previous = open(&copy_with(24, &plain_rows(&[1])));
+    let previous = search_store();
     assert_eq!(library::galleries(&previous), Err(Error::UnsupportedSchema));
     assert_eq!(
         library::gallery(&previous, 1),
@@ -325,7 +311,7 @@ fn batched_local_favorite_ids_and_read_pages_handle_empty_large_and_error_inputs
     let pages = library::read_pages(&nullable, &[1, 2, 3]).unwrap();
     assert_eq!(pages, std::collections::HashMap::from([(1, 0), (2, 7)]));
 
-    let previous = open(&copy_with(24, &plain_rows(&[1])));
+    let previous = search_store();
     assert_eq!(
         library::local_favorite_ids(&previous, &[1]),
         Err(Error::UnsupportedSchema)

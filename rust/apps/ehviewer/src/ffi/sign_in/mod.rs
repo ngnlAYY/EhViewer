@@ -1,10 +1,13 @@
 //! The surface of the sign-in screen: the handle of its entry.
 
+use std::sync::Arc;
+
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::sign_in::{SignInModel, View};
 use ehviewer_signin::state::PasswordIcon as Icon;
 
-use super::access::Access;
+use super::access::{Access, text};
+use super::shell::Shell;
 
 /// The trailing icon of the password field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -90,20 +93,23 @@ pub struct SignInSnapshot {
     pub dialog: Option<SignInDialog>,
     /// How many times the screen asked to clear the focus.
     pub focus_clears: u64,
+    /// The message to show once: the registration page's link that no
+    /// application takes.
+    pub notice: Option<String>,
 }
 
 fn texts(catalog: Catalog) -> SignInTexts {
     SignInTexts {
-        username: catalog.text(Str::Username).to_owned(),
-        password: catalog.text(Str::Password).to_owned(),
-        username_error: catalog.text(Str::ErrorUsernameCannotEmpty).to_owned(),
-        password_error: catalog.text(Str::ErrorPasswordCannotEmpty).to_owned(),
-        warning: catalog.text(Str::AppWaring).to_owned(),
-        warning_second: catalog.text(Str::AppWaring2).to_owned(),
-        registration: catalog.text(Str::Register).to_owned(),
-        sign_in: catalog.text(Str::SignIn).to_owned(),
-        web_view: catalog.text(Str::SignInViaWebview).to_owned(),
-        guest: catalog.text(Str::GuestMode).to_owned(),
+        username: text(catalog, Str::Username),
+        password: text(catalog, Str::Password),
+        username_error: text(catalog, Str::ErrorUsernameCannotEmpty),
+        password_error: text(catalog, Str::ErrorPasswordCannotEmpty),
+        warning: text(catalog, Str::AppWaring),
+        warning_second: text(catalog, Str::AppWaring2),
+        registration: text(catalog, Str::Register),
+        sign_in: text(catalog, Str::SignIn),
+        web_view: text(catalog, Str::SignInViaWebview),
+        guest: text(catalog, Str::GuestMode),
     }
 }
 
@@ -125,12 +131,13 @@ fn snapshot_of(view: &View, catalog: Catalog) -> SignInSnapshot {
                 )
                 .unwrap_or_default();
             SignInDialog {
-                title: catalog.text(Str::SignInFailed).to_owned(),
+                title: text(catalog, Str::SignInFailed),
                 message: format!("{}\n{hint}", dialog.failure.text(catalog)),
-                confirm: catalog.text(Str::GetIt).to_owned(),
+                confirm: text(catalog, Str::GetIt),
             }
         }),
         focus_clears: view.focus_clears,
+        notice: view.notice.as_ref().map(|failure| failure.text(catalog)),
     }
 }
 
@@ -143,10 +150,6 @@ pub struct SignInScreen {
 }
 
 impl SignInScreen {
-    pub(super) const fn new(access: Access) -> Self {
-        Self { access }
-    }
-
     fn write(&self, input: impl FnOnce(&mut SignInModel)) {
         let _ = self.access.write::<SignInModel, _>(input);
     }
@@ -154,12 +157,20 @@ impl SignInScreen {
 
 #[uniffi::export]
 impl SignInScreen {
+    /// The handle of the sign-in screen at entry `entry` of `shell`'s stack.
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn open(shell: &Arc<Shell>, entry: u64) -> Arc<Self> {
+        Arc::new(Self {
+            access: shell.access(entry),
+        })
+    }
+
     /// The screen as it is now; `None` once the entry left the stack.
     #[must_use]
     pub fn snapshot(&self) -> Option<SignInSnapshot> {
-        let catalog = self.access.catalog();
         self.access
-            .read::<SignInModel, _>(|model| snapshot_of(&model.view(), catalog))
+            .snapshot_with(|model: &SignInModel, catalog, _| snapshot_of(&model.view(), catalog))
     }
 
     /// The username field's text changed.
@@ -195,6 +206,11 @@ impl SignInScreen {
     /// The button that signs in through the site's page.
     pub fn open_web_view(&self) {
         self.write(SignInModel::open_web_view);
+    }
+
+    /// The message was shown.
+    pub fn dismiss_notice(&self) {
+        self.write(SignInModel::dismiss_notice);
     }
 
     /// The failure dialog's button.

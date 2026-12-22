@@ -7,13 +7,13 @@ use std::sync::Arc;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::file_rules;
 use ehviewer_spider::{Directory, Downloads};
-use ehviewer_storage::downloads::{self, Artist, Dirname};
+use ehviewer_storage::downloads::{self, Dirname};
 
-use super::Library;
+use super::{Library, artist_rows};
 use crate::error::Error;
 use crate::event::Event;
-use crate::item::suitable_title;
-use crate::locks::Locked;
+use ehviewer_domain::gallery_rules::suitable_title;
+use ehviewer_locks::Locked;
 
 impl Library {
     /// The directory name of a gallery: the stored one, or else
@@ -56,7 +56,11 @@ impl Library {
     /// [`Error::InvalidInput`] when the gallery is not in the list, and the
     /// error of the database write.
     pub fn set_thumbnail_key(&self, gallery_id: i64, key: &str) -> Result<(), Error> {
-        let mut gallery = self.item(gallery_id).ok_or(Error::InvalidInput)?.gallery;
+        let mut gallery = self
+            .lists()
+            .get(gallery_id)
+            .map(|item| item.gallery.clone())
+            .ok_or(Error::InvalidInput)?;
         gallery.thumb_key = Some(key.to_owned());
         self.write(|database| ehviewer_storage::library::put_gallery(database, &gallery))?;
         if let Some(item) = self.lists().get_mut(gallery_id) {
@@ -81,19 +85,13 @@ impl Downloads for Library {
             let mut lists = self.lists();
             lists.get_mut(gid).map(|item| {
                 item.artists = artists.to_vec();
-                item.clone()
+                Arc::new(item.clone())
             })
         };
         let Some(item) = item else {
             return;
         };
-        let rows: Vec<Artist> = artists
-            .iter()
-            .map(|artist| Artist {
-                gid,
-                artist: artist.clone(),
-            })
-            .collect();
+        let rows = artist_rows(gid, artists);
         if let Err(error) =
             self.write(|database| downloads::put_download_artists(database, gid, &rows))
         {

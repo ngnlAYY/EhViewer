@@ -6,7 +6,8 @@ use ehviewer_screens::settings::{about, advanced, download, eh, privacy};
 
 use super::page::display_path;
 use super::records::{OtherButton, SettingsDialog};
-use super::text::{format, plain, styled};
+use super::text::{format, styled};
+use crate::ffi::access::text as plain;
 
 pub(super) fn eh_dialog(catalog: Catalog, dialog: eh::Dialog) -> SettingsDialog {
     match dialog {

@@ -2,8 +2,9 @@
 
 use super::super::appearance::CategoryColor;
 use super::super::comments::CommentCard;
-use super::super::gallery_list::{ActionSheet, ActionsSnapshot};
+use super::super::gallery_list::ActionsSnapshot;
 use super::super::images::{PreviewKey, ThumbnailKey};
+use super::super::rows::RowPatch;
 
 /// The labels of the toolbar's actions.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
@@ -152,8 +153,10 @@ pub struct DetailPage {
     pub no_tags_text: String,
     /// The comments preview; `None` when the setting hides it.
     pub comments: Option<CommentsPreview>,
-    /// The preview grid.
+    /// The positions of the preview grid `patch` places.
     pub previews: Vec<PreviewCell>,
+    /// Where the positions go in the grid the caller holds.
+    pub patch: RowPatch,
     /// How the grid's load stands.
     pub previews_state: PreviewState,
 }
@@ -329,11 +332,6 @@ pub enum DetailDialog {
         /// The rows.
         rows: Vec<InfoRow>,
     },
-    /// A question of the favorite button or of a removal.
-    Sheet {
-        /// The question.
-        sheet: ActionSheet,
-    },
     /// The torrents; answered with `pick_torrent`.
     Torrents {
         /// The title.
@@ -379,7 +377,8 @@ pub struct DetailSnapshot {
     pub read_offer: Option<ReadOffer>,
     /// The message being shown.
     pub notice: Option<String>,
-    /// The label question and the message of the gallery's download.
+    /// The question of the download or favorite button and its message,
+    /// answered through `EntryActions`.
     pub actions: ActionsSnapshot,
     /// The web page of the gallery, which the assistant sees.
     pub web_url: String,

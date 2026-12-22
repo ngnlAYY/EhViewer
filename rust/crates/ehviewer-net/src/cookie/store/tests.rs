@@ -1,6 +1,5 @@
 use super::{
-    CLEAR_IGNEOUS, CookieWrites, SiteCookies, capture_writes, request_header, response_writes,
-    site_cookies,
+    CLEAR_IGNEOUS, CookieWrites, SiteCookies, request_header, response_writes, site_cookies,
 };
 use crate::cookie::{Cookie, CookieError, CookieErrorKind, server};
 
@@ -79,23 +78,6 @@ fn a_parse_failure_writes_nothing_and_a_render_failure_keeps_earlier_writes() {
                 "Cookie name is not valid: \u{1c}b"
             )),
         }
-    );
-}
-
-#[test]
-fn captured_request_cookies_are_stored_raw() {
-    assert_eq!(
-        capture_writes("a=1; __utmp=2; b=x y; $Path=/"),
-        CookieWrites {
-            headers: strings(&["a=1; $x-enc=RAW", "b=x y; $x-enc=RAW"]),
-            failure: None,
-        }
-    );
-    assert_eq!(
-        capture_writes("\u{1f}a=1")
-            .failure
-            .map(|failure| failure.kind),
-        Some(CookieErrorKind::IllegalArgument)
     );
 }
 

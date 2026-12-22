@@ -1,5 +1,7 @@
+use ehviewer_testing::{Reply, Server as Loopback};
+
 use super::*;
-use crate::testing::{Reply, Server as Loopback, engine};
+use crate::testing::engine;
 
 fn endpoint(server: &Loopback) -> Endpoint {
     Endpoint::at(server.url("/repos/owner/name/"))
@@ -41,7 +43,7 @@ fn urls_encode_the_values_the_server_chose() {
 
 #[tokio::test]
 async fn each_response_is_read_from_its_path() {
-    let loopback = Loopback::start(|request| Reply::ok(request.path.clone())).await;
+    let loopback = Loopback::start(|request| Reply::ok(request.target.clone())).await;
     let engine = engine();
     let endpoint = endpoint(&loopback);
     let server = Server {
@@ -89,8 +91,8 @@ async fn the_token_travels_as_a_bearer_header() {
 
 #[tokio::test]
 async fn a_failing_status_and_an_oversized_body_are_errors() {
-    let loopback = Loopback::start(|request| match request.path.as_str() {
-        "/repos/owner/name" => Reply::Body(404, b"missing".to_vec()),
+    let loopback = Loopback::start(|request| match request.target.as_str() {
+        "/repos/owner/name" => Reply::status(404, "missing"),
         _ => Reply::ok(vec![b'x'; MAX_JSON + 1]),
     })
     .await;
@@ -107,7 +109,7 @@ async fn a_failing_status_and_an_oversized_body_are_errors() {
 #[tokio::test]
 async fn a_body_of_the_limit_is_read_with_replacement_characters() {
     let loopback = Loopback::start(|request| {
-        if request.path.ends_with("latest") {
+        if request.target.ends_with("latest") {
             Reply::ok(vec![b'x'; MAX_JSON])
         } else {
             Reply::ok([b'a', 0xff, b'b'])
@@ -126,7 +128,7 @@ async fn a_body_of_the_limit_is_read_with_replacement_characters() {
 
 #[tokio::test(start_paused = true)]
 async fn a_server_that_does_not_answer_times_out() {
-    let loopback = Loopback::start(|_| Reply::After(Duration::from_mins(1), Vec::new())).await;
+    let loopback = Loopback::start(|_| Reply::ok("").after(Duration::from_mins(1))).await;
     let engine = engine();
     let endpoint = endpoint(&loopback);
     let server = Server {

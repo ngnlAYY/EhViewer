@@ -37,8 +37,8 @@ and `tokio` (the event channel).
 - `sdk`: what the API level decides: scoped storage, who announces a copy,
   the sensitive clip mark, clipboard classification, the internet panel, the
   open-by-default screen and the notification and storage permissions.
-- `share`: `SendIntent`, the content and chooser title of a text or image
-  share. `mime`: the image type of a name by its extension.
+- `share`: `SendIntent`, the content of a text or image share and which
+  chooser title it takes. `mime`: the image type of a name by its extension.
 - `settings`: `Screen` with its intent action, its package data and its API
   level.
 - `window`: `Orientation` (the preference values and the platform

@@ -2,11 +2,11 @@
 
 use ehviewer_domain::download::DownloadState;
 use ehviewer_download::Event;
+use ehviewer_testing::site::{GID, Site, image_bytes};
+use ehviewer_testing::{Reply, until};
 use std::sync::Arc;
 
-use crate::rig::{Rig, gallery, until};
-use crate::server::Reply;
-use crate::site::{GID, Site, image_bytes};
+use crate::rig::{Rig, gallery};
 
 #[tokio::test]
 async fn the_speed_of_a_held_transfer_is_reported_until_the_download_stops() {

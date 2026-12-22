@@ -1,7 +1,7 @@
 //! List writes over synthetic copies of the current `EhDatabase`.
 
 use super::support::{
-    copy_with as db_copy_with, current_writer as current, database_path as db_path, platform,
+    copy_with as db_copy_with, current_writer as current, database_path, platform, query,
 };
 use ehviewer_database::schema::{Database, schemas};
 use ehviewer_storage::{
@@ -12,10 +12,6 @@ use ehviewer_storage::{
 };
 use rusqlite::Connection;
 use std::{fs, path::PathBuf};
-
-fn database_path() -> PathBuf {
-    db_path("list-writes")
-}
 
 /// DDL of `version` plus caller rows.
 fn copy_with(database: Database, version: u32, rows: &str) -> PathBuf {
@@ -79,7 +75,6 @@ fn owned(rows: &[(i64, &str, i32)]) -> Vec<(Option<i64>, String, i32)> {
 #[test]
 fn open_accepts_only_writable_current_copies() {
     let writer = current("");
-    assert_eq!(writer.schema().version, 25);
     assert_eq!(format!("{writer:?}"), "Writer([redacted])");
     let search = copy_with(Database::Search, 2, "");
     assert!(writer::open(&search, Database::Search, &platform(JournalMode::Truncate)).is_ok());
@@ -103,10 +98,12 @@ fn open_accepts_only_writable_current_copies() {
     let previous = schemas(Database::Eh).iter().rev().nth(1).unwrap().version;
     let older = copy_with(Database::Eh, previous, "");
     let migrated = writer::open(&older, Database::Eh, &platform(JournalMode::Truncate)).unwrap();
-    assert!(std::ptr::eq(
-        migrated.schema(),
-        schemas(Database::Eh).last().unwrap()
-    ));
+    drop(migrated);
+    let latest = schemas(Database::Eh).last().unwrap().version;
+    assert_eq!(
+        query::<i64>(&older, "PRAGMA user_version"),
+        [[i64::from(latest)]]
+    );
     let locked = copy_with(Database::Eh, 25, "");
     let mut permissions = fs::metadata(&locked).unwrap().permissions();
     permissions.set_readonly(true);

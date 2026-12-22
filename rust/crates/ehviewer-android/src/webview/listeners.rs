@@ -1,8 +1,9 @@
 //! The sinks that receive the page events, by the token the Java side holds.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
+use ehviewer_locks::Locked;
 use ehviewer_signin::web_page::Event;
 
 /// Receives the events of one `WebView`, on the thread that reports them.
@@ -65,7 +66,7 @@ impl Listeners {
     }
 
     fn lock(&self) -> MutexGuard<'_, Table> {
-        self.table.lock().unwrap_or_else(PoisonError::into_inner)
+        self.table.locked()
     }
 }
 

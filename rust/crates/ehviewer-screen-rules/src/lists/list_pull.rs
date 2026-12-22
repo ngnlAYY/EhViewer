@@ -46,7 +46,7 @@ pub enum Effect {
 
 /// The effects the caller runs for one action.
 #[must_use]
-pub fn plan(action: Action) -> Vec<Effect> {
+pub fn update(action: Action) -> Vec<Effect> {
     use Effect::{AwaitLoads, HideRefreshing, OfferPull, Reload, RetryFailed, ShowRefreshing};
     match action {
         Action::PullShown { settled: true } => vec![OfferPull],

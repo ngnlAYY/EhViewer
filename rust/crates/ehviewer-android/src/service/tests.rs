@@ -12,6 +12,7 @@ use ehviewer_spider::Fatal;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::*;
+use ehviewer_i18n::{Catalog, Locale};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Call {
@@ -20,22 +21,19 @@ enum Call {
     Foreground(Slot),
     Cancel(Slot),
     Start(Request),
-    Stop,
     StopSelf,
 }
 
 struct Recording {
     calls: Mutex<Vec<Call>>,
     allowed: AtomicBool,
-    sdk: u32,
 }
 
 impl Recording {
-    fn new(sdk: u32, allowed: bool) -> Arc<Self> {
+    fn new(allowed: bool) -> Arc<Self> {
         Arc::new(Self {
             calls: Mutex::new(Vec::new()),
             allowed: AtomicBool::new(allowed),
-            sdk,
         })
     }
 
@@ -73,16 +71,8 @@ impl Platform for Recording {
         self.allowed.load(Ordering::SeqCst)
     }
 
-    fn sdk_level(&self) -> u32 {
-        self.sdk
-    }
-
     fn start_service(&self, request: Request) {
         self.record(Call::Start(request));
-    }
-
-    fn stop_service(&self) {
-        self.record(Call::Stop);
     }
 
     fn stop_self(&self) {
@@ -149,18 +139,6 @@ fn notification_intents_go_to_the_service_or_the_downloads_screen() {
     );
 }
 
-// Permission.
-
-#[test]
-fn notification_permission_is_asked_only_where_the_system_asks() {
-    assert_eq!(requirement(32, false), Requirement::NotRequested);
-    assert_eq!(requirement(33, true), Requirement::Granted);
-    assert_eq!(
-        requirement(36, false),
-        Requirement::Ask("android.permission.POST_NOTIFICATIONS")
-    );
-}
-
 // Pacing.
 
 #[test]
@@ -202,7 +180,7 @@ fn slots_are_paced_independently_and_drain_ignores_the_interval() {
 
 #[test]
 fn notifications_need_the_permission_but_the_foreground_and_removal_do_not() {
-    let platform = Recording::new(34, false);
+    let platform = Recording::new(false);
     let adapter = Adapter::new(Arc::clone(&platform));
     adapter.create_channel();
     adapter.apply(
@@ -227,7 +205,7 @@ fn notifications_need_the_permission_but_the_foreground_and_removal_do_not() {
 
 #[test]
 fn only_a_release_decision_stops_the_service() {
-    let platform = Recording::new(34, true);
+    let platform = Recording::new(true);
     let adapter = Adapter::new(Arc::clone(&platform));
     adapter.apply_keep(Keep::Hold);
     adapter.apply_keep(Keep::Release);
@@ -237,7 +215,7 @@ fn only_a_release_decision_stops_the_service() {
 
 #[test]
 fn closing_posts_what_waits_except_the_foreground() {
-    let platform = Recording::new(34, true);
+    let platform = Recording::new(true);
     let adapter = Adapter::new(Arc::clone(&platform));
     adapter.apply(
         &step(vec![fatal(), foreground()], Keep::Hold),
@@ -268,7 +246,7 @@ fn closing_posts_what_waits_except_the_foreground() {
 
 #[test]
 fn flushing_runs_what_the_interval_released() {
-    let platform = Recording::new(34, true);
+    let platform = Recording::new(true);
     let adapter = Adapter::new(Arc::clone(&platform));
     adapter.apply(&step(vec![fatal()], Keep::Hold), Duration::ZERO);
     adapter.apply(&step(vec![fatal()], Keep::Hold), Duration::from_millis(10));
@@ -282,94 +260,100 @@ fn flushing_runs_what_the_interval_released() {
 
 // Text.
 
-struct Names;
-
-impl Resources for Names {
-    fn string(&mut self, name: Name, arguments: &[Argument<'_>]) -> String {
-        let arguments: Vec<String> = arguments
-            .iter()
-            .map(|argument| match argument {
-                Argument::Text(text) => (*text).to_owned(),
-                Argument::Count(count) => count.to_string(),
-            })
-            .collect();
-        format!("{}({})", name.resource(), arguments.join("|"))
-    }
-
-    fn quantity(&mut self, unit: Unit, quantity: i32) -> String {
-        format!(
-            "{}{}",
-            unit.resource(),
-            if quantity == 1 { "" } else { "s" }
-        )
-    }
-
-    fn decimal(&mut self, value: f64) -> String {
-        format!("{value:.1}")
-    }
-}
-
 fn shown(text: &Text) -> String {
-    render(text, &mut Names)
+    render(text, Catalog::new(Locale::Base))
 }
 
 #[test]
-fn plain_texts_render_their_resource() {
-    let names = [
-        (Text::DownloadService, "download_service"),
-        (Text::StopAll, "stat_download_action_stop_all"),
-        (Text::DownloadsDone, "stat_download_done_title"),
-        (Text::Unknown, "error_unknown"),
-        (Text::IpBanned, "error_ip_banned"),
-        (Text::InsufficientFunds, "insufficient_funds"),
-        (Text::QuotaExceeded, "stat_509_alert_title"),
-        (Text::QuotaExceededText, "stat_509_alert_text"),
-    ];
-    for (text, resource) in names {
-        assert_eq!(shown(&text), format!("{resource}()"));
+fn plain_texts_render_their_string() {
+    for (text, expected) in [
+        (Text::DownloadService, "Download Service"),
+        (Text::StopAll, "Stop all"),
+        (Text::DownloadsDone, "Download Finished"),
+        (Text::Unknown, "Weird"),
+        (Text::IpBanned, "IP banned"),
+        (Text::InsufficientFunds, "Insufficient Funds"),
+        (Text::QuotaExceeded, "509 Alert"),
+        (
+            Text::QuotaExceededText,
+            "Image limit has been reached. Please stop download and have a relax.",
+        ),
+    ] {
+        assert_eq!(shown(&text), expected);
     }
     assert_eq!(shown(&Text::Verbatim("Title".to_owned())), "Title");
 }
 
 #[test]
-fn counted_and_titled_texts_pass_their_arguments() {
-    assert_eq!(
-        shown(&Text::LineSucceeded("A".to_owned())),
-        "stat_download_done_line_succeeded(A)"
-    );
-    assert_eq!(
-        shown(&Text::LineFailed("B".to_owned())),
-        "stat_download_done_line_failed(B)"
-    );
-    assert_eq!(
-        shown(&Text::AllSucceeded(3)),
-        "stat_download_done_text_succeeded(3)"
-    );
-    assert_eq!(
-        shown(&Text::AllFailed(2)),
-        "stat_download_done_text_failed(2)"
-    );
+fn counted_and_titled_texts_fill_their_arguments() {
+    assert_eq!(shown(&Text::LineSucceeded("A".to_owned())), "Succeeded: A");
+    assert_eq!(shown(&Text::LineFailed("B".to_owned())), "Failed: B");
+    assert_eq!(shown(&Text::AllSucceeded(3)), "3 succeeded");
+    assert_eq!(shown(&Text::AllFailed(2)), "2 failed");
     assert_eq!(
         shown(&Text::Mixed {
             finished: 4,
             failed: 1
         }),
-        "stat_download_done_text_mix(4|1)"
+        "4 succeeded, 1 failed"
     );
+}
+
+#[test]
+fn every_language_fills_the_arguments_of_its_texts() {
+    for locale in Locale::ALL {
+        let shown = |text| render(&text, Catalog::new(locale));
+        for text in [
+            Text::LineSucceeded("title".to_owned()),
+            Text::LineFailed("title".to_owned()),
+        ] {
+            assert!(shown(text).contains("title"), "{locale:?}");
+        }
+        for text in [Text::AllSucceeded(73), Text::AllFailed(73)] {
+            assert!(shown(text).contains("73"), "{locale:?}");
+        }
+        let mixed = shown(Text::Mixed {
+            finished: 73,
+            failed: 41,
+        });
+        assert!(mixed.contains("73") && mixed.contains("41"), "{locale:?}");
+        let speed = shown(Text::Speed {
+            bytes_per_second: 7,
+        });
+        assert!(speed.contains("7 B/s"), "{locale:?}");
+        let remaining = shown(Text::SpeedRemaining {
+            bytes_per_second: 7,
+            remaining_milliseconds: 41_000,
+        });
+        assert!(
+            remaining.contains("7 B/s") && remaining.contains("41"),
+            "{locale:?}"
+        );
+    }
 }
 
 #[test]
 fn speeds_use_binary_prefixes_and_a_negative_speed_is_zero() {
     let speed = |bytes_per_second| shown(&Text::Speed { bytes_per_second });
-    assert_eq!(speed(-5), "download_speed_text(0 B/s)");
-    assert_eq!(speed(1023), "download_speed_text(1023 B/s)");
-    assert_eq!(speed(1024), "download_speed_text(1.0 KiB/s)");
-    assert_eq!(speed(1536 * 1024), "download_speed_text(1.5 MiB/s)");
-    assert_eq!(speed(1 << 30), "download_speed_text(1.0 GiB/s)");
-    assert_eq!(speed(1 << 40), "download_speed_text(1.0 TiB/s)");
-    assert_eq!(speed(1 << 50), "download_speed_text(1.0 PiB/s)");
-    assert_eq!(speed(1 << 60), "download_speed_text(1.0 EiB/s)");
-    assert_eq!(speed(i64::MAX), "download_speed_text(8.0 EiB/s)");
+    assert_eq!(speed(-5), "0 B/s");
+    assert_eq!(speed(1023), "1023 B/s");
+    assert_eq!(speed(1024), "1.0 KiB/s");
+    assert_eq!(speed(1280), "1.3 KiB/s");
+    assert_eq!(speed(1536 * 1024), "1.5 MiB/s");
+    assert_eq!(speed(1 << 30), "1.0 GiB/s");
+    assert_eq!(speed(1 << 40), "1.0 TiB/s");
+    assert_eq!(speed(1 << 50), "1.0 PiB/s");
+    assert_eq!(speed(1 << 60), "1.0 EiB/s");
+    assert_eq!(speed(i64::MAX), "8.0 EiB/s");
+}
+
+#[test]
+fn the_decimal_separator_is_the_one_of_the_language() {
+    let speed = Text::Speed {
+        bytes_per_second: 1536,
+    };
+    assert_eq!(render(&speed, Catalog::new(Locale::De)), "1,5 KiB/s");
+    assert_eq!(render(&speed, Catalog::new(Locale::ZhCn)), "1.5 KiB/s");
 }
 
 #[test]
@@ -380,26 +364,14 @@ fn remaining_time_uses_the_largest_unit_above_one_and_a_half() {
             remaining_milliseconds,
         })
     };
-    assert_eq!(remaining(0), "download_speed_text_2(0 B/s|0 seconds)");
-    assert_eq!(remaining(1000), "download_speed_text_2(0 B/s|1 second)");
-    assert_eq!(remaining(90_000), "download_speed_text_2(0 B/s|90 seconds)");
-    assert_eq!(remaining(90_001), "download_speed_text_2(0 B/s|1 minute)");
-    assert_eq!(
-        remaining(2 * 3_600_000),
-        "download_speed_text_2(0 B/s|2 hours)"
-    );
-    assert_eq!(
-        remaining(3 * 86_400_000),
-        "download_speed_text_2(0 B/s|3 days)"
-    );
-    assert_eq!(
-        remaining(600 * 86_400_000),
-        "download_speed_text_2(0 B/s|1 year)"
-    );
-    assert_eq!(
-        remaining(i64::MAX),
-        "download_speed_text_2(0 B/s|292471208 years)"
-    );
+    assert_eq!(remaining(0), "0 B/s, 0 secs left");
+    assert_eq!(remaining(1000), "0 B/s, 1 sec left");
+    assert_eq!(remaining(90_000), "0 B/s, 90 secs left");
+    assert_eq!(remaining(90_001), "0 B/s, 1 min left");
+    assert_eq!(remaining(2 * 3_600_000), "0 B/s, 2 hours left");
+    assert_eq!(remaining(3 * 86_400_000), "0 B/s, 3 days left");
+    assert_eq!(remaining(600 * 86_400_000), "0 B/s, 1 year left");
+    assert_eq!(remaining(i64::MAX), "0 B/s, 292471208 years left");
 }
 
 // The controller.
@@ -481,8 +453,8 @@ struct Fixture {
     controller: Arc<Controller<Recording, Scripted>>,
 }
 
-fn fixture(sdk: u32, allowed: bool) -> Fixture {
-    let platform = Recording::new(sdk, allowed);
+fn fixture(allowed: bool) -> Fixture {
+    let platform = Recording::new(allowed);
     let downloads = Scripted::new();
     let controller = Controller::new(
         Arc::clone(&platform),
@@ -502,7 +474,7 @@ async fn settle(duration: Duration) {
 
 #[tokio::test(start_paused = true)]
 async fn starting_queues_the_command_and_the_service_runs_it() {
-    let fixture = fixture(34, true);
+    let fixture = fixture(true);
     fixture.controller.start(Command::StartAll);
     fixture.controller.start(Command::StartRange(vec![1, 2]));
     assert_eq!(
@@ -528,7 +500,7 @@ async fn starting_queues_the_command_and_the_service_runs_it() {
 
 #[tokio::test(start_paused = true)]
 async fn the_service_stops_when_a_command_leaves_nothing_to_run() {
-    let fixture = fixture(34, true);
+    let fixture = fixture(true);
     fixture.controller.on_create();
     fixture.platform.take();
     fixture.controller.on_command(Some(Request::StopAll));
@@ -538,7 +510,7 @@ async fn the_service_stops_when_a_command_leaves_nothing_to_run() {
 
 #[tokio::test(start_paused = true)]
 async fn a_failed_command_is_logged_and_the_service_still_decides_to_stay() {
-    let fixture = fixture(34, true);
+    let fixture = fixture(true);
     fixture.controller.on_create();
     fixture.platform.take();
     fixture.controller.on_command(Some(Request::Clear));
@@ -552,7 +524,7 @@ async fn a_failed_command_is_logged_and_the_service_still_decides_to_stay() {
 
 #[tokio::test(start_paused = true)]
 async fn a_clear_reaches_the_downloads_without_starting_the_service() {
-    let fixture = fixture(34, true);
+    let fixture = fixture(true);
     fixture.controller.clear();
     settle(Duration::from_millis(1)).await;
     assert_eq!(
@@ -564,7 +536,7 @@ async fn a_clear_reaches_the_downloads_without_starting_the_service() {
 
 #[tokio::test(start_paused = true)]
 async fn a_restart_without_an_intent_stops_an_idle_service() {
-    let fixture = fixture(34, true);
+    let fixture = fixture(true);
     fixture.controller.on_create();
     fixture.downloads.idle.store(true, Ordering::SeqCst);
     fixture.platform.take();
@@ -575,7 +547,7 @@ async fn a_restart_without_an_intent_stops_an_idle_service() {
 
 #[tokio::test(start_paused = true)]
 async fn a_command_before_the_service_exists_is_dropped() {
-    let fixture = fixture(34, true);
+    let fixture = fixture(true);
     fixture.controller.on_command(Some(Request::StopAll));
     settle(Duration::from_millis(1)).await;
     assert!(
@@ -590,7 +562,7 @@ async fn a_command_before_the_service_exists_is_dropped() {
 
 #[tokio::test(start_paused = true)]
 async fn events_become_paced_notifications() {
-    let fixture = fixture(34, true);
+    let fixture = fixture(true);
     fixture.controller.on_create();
     fixture.platform.take();
     fixture.downloads.emit(Event::Fatal(Fatal::QuotaExceeded));
@@ -605,7 +577,7 @@ async fn events_become_paced_notifications() {
 
 #[tokio::test(start_paused = true)]
 async fn destroying_the_service_posts_the_last_notification_and_releases_the_lock() {
-    let fixture = fixture(34, true);
+    let fixture = fixture(true);
     fixture.controller.on_create();
     fixture.downloads.emit(Event::Fatal(Fatal::QuotaExceeded));
     settle(Duration::from_millis(1)).await;
@@ -620,7 +592,7 @@ async fn destroying_the_service_posts_the_last_notification_and_releases_the_loc
 
 #[tokio::test(start_paused = true)]
 async fn creating_the_service_again_ends_the_previous_run() {
-    let fixture = fixture(34, true);
+    let fixture = fixture(true);
     fixture.controller.on_create();
     fixture.platform.take();
     fixture.controller.on_create();
@@ -634,21 +606,10 @@ async fn creating_the_service_again_ends_the_previous_run() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn stopping_and_the_permission_go_through_the_platform() {
-    let fixture = fixture(34, false);
-    fixture.controller.stop();
-    assert_eq!(fixture.platform.take(), vec![Call::Stop]);
-    assert_eq!(
-        fixture.controller.notification_permission(),
-        Requirement::Ask(POST_NOTIFICATIONS)
-    );
+async fn the_controller_drives_its_platform() {
+    let fixture = fixture(false);
     assert!(Arc::ptr_eq(
         fixture.controller.platform(),
         &fixture.platform
     ));
-    let old = self::fixture(30, false);
-    assert_eq!(
-        old.controller.notification_permission(),
-        Requirement::NotRequested
-    );
 }

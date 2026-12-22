@@ -4,4 +4,5 @@
     <string name="image_search">ค้นหาด้วยรูป</string>
     <string name="download_start_all">เริ่มทั้งหมด</string>
     <string name="download_stop_all">หยุดทั้งหมด</string>
+    <string name="download_service_label">บริการดาวน์โหลดของ EhViewer</string>
 </resources>

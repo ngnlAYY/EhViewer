@@ -11,8 +11,9 @@ use super::{
 use crate::env::{DownloadEvent, Failure, FilterMode};
 use crate::gallery_detail::open_reader;
 use crate::navigator::{Command, Context, EntryId, Model, Saved, Target};
+use crate::search_bar::Searching as _;
 use crate::testing::{DownloadCall as Call, Host, download_item as item, settle};
-use crate::view::Changes;
+use crate::view::{Changes, Since};
 
 pub(super) fn context(host: &Arc<Host>) -> Context {
     Context {
@@ -47,8 +48,7 @@ pub(super) async fn pumped(model: &mut DownloadsModel) -> Vec<Command> {
 
 pub(super) fn ids(model: &DownloadsModel) -> Vec<i64> {
     model
-        .view()
-        .cards
+        .cards()
         .iter()
         .map(|card| card.gallery.gallery_id)
         .collect()
@@ -56,8 +56,7 @@ pub(super) fn ids(model: &DownloadsModel) -> Vec<i64> {
 
 pub(super) fn checked(model: &DownloadsModel) -> Vec<i64> {
     model
-        .view()
-        .cards
+        .cards()
         .iter()
         .filter(|card| card.checked)
         .map(|card| card.gallery.gallery_id)
@@ -88,7 +87,7 @@ async fn the_list_shows_every_download_as_a_card() {
     assert_eq!(view.title, Title::All);
     assert_eq!(view.layout, Layout::List);
     assert_eq!(ids(&model), [1, 2, 3, 4]);
-    let cards = view.cards;
+    let cards = model.cards();
     assert_eq!(cards[0].title, "gallery 1");
     assert_eq!(cards[0].thumbnail, Request::gallery("key1", false, None));
     assert_eq!(
@@ -123,7 +122,7 @@ async fn titles_follow_the_japanese_setting_and_progress_follows_the_reading() {
     });
     *host.details.read.lock().unwrap() = 6;
     let model = model(&host);
-    let cards = model.view().cards;
+    let cards = model.cards();
     assert_eq!(model.view().layout, Layout::Grid);
     assert_eq!(cards[0].title, "japanese");
     assert_eq!(
@@ -140,7 +139,7 @@ async fn titles_follow_the_japanese_setting_and_progress_follows_the_reading() {
     *host.details.read.lock().unwrap() = 0;
     let model = self::model(&host);
     assert_eq!(
-        model.view().cards[0].status,
+        model.cards()[0].status,
         Status::Finished {
             pages: 10,
             read: None
@@ -161,7 +160,7 @@ async fn a_running_download_shows_its_pages_and_speed() {
         items[2].speed = -1;
     });
     let model = model(&host);
-    let cards = model.view().cards;
+    let cards = model.cards();
     assert_eq!(
         cards[1].status,
         Status::Transferring {
@@ -186,7 +185,7 @@ async fn the_restoring_list_is_read_once_it_is_prepared() {
     host.downloads.prepare(false);
     let mut model = model(&host);
     assert_eq!(model.view().body, Body::Restoring);
-    assert_eq!(model.view().cards, [] as [_; 0]);
+    assert_eq!(model.cards(), [] as [_; 0]);
     assert_eq!(pumped(&mut model).await, [] as [_; 0]);
     assert_eq!(model.view().body, Body::Restoring);
     host.downloads.prepare(true);
@@ -211,13 +210,14 @@ async fn events_keep_the_cards_current() {
     progress.finished = 1;
     progress.speed = 2048;
     host.downloads
-        .emit(&DownloadEvent::Progress(progress.clone()));
-    host.downloads
-        .emit(&DownloadEvent::Progress(item(9, DownloadState::None, None)));
+        .emit(&DownloadEvent::Changed(progress.clone().into()));
+    host.downloads.emit(&DownloadEvent::Progress(
+        item(9, DownloadState::None, None).into(),
+    ));
     pumped(&mut model).await;
     pumped(&mut model).await;
     assert_eq!(
-        model.view().cards[1].status,
+        model.cards()[1].status,
         Status::Transferring {
             finished: 1,
             total: 4,
@@ -228,40 +228,39 @@ async fn events_keep_the_cards_current() {
 
     let mut next = progress.clone();
     next.finished = 2;
-    host.downloads.emit(&DownloadEvent::Changed(next.clone()));
+    host.downloads
+        .emit(&DownloadEvent::Changed(next.clone().into()));
     pumped(&mut model).await;
     assert_eq!(
-        model.view().cards[1].status,
+        model.cards()[1].status,
         Status::Transferring {
             finished: 2,
             total: 4,
             speed: "2.0 KiB/S".to_owned()
         }
     );
-    let drawn = model.changes.revision();
-    host.downloads.emit(&DownloadEvent::Changed(next));
+    let drawn = model.base.changes().revision();
+    host.downloads.emit(&DownloadEvent::Changed(next.into()));
     pumped(&mut model).await;
     pumped(&mut model).await;
-    assert_eq!(model.changes.revision(), drawn);
+    assert_eq!(model.base.changes().revision(), drawn);
 
     host.downloads.edit(|items| {
         items.remove(0);
         items[0].state = DownloadState::Finished;
     });
-    host.downloads.emit(&DownloadEvent::Removed(item(
-        1,
-        DownloadState::Finished,
-        None,
-    )));
+    host.downloads.emit(&DownloadEvent::Removed(
+        item(1, DownloadState::Finished, None).into(),
+    ));
     pumped(&mut model).await;
     assert_eq!(ids(&model), [2, 3, 4]);
-    assert_eq!(model.view().cards[0].button, Button::Done);
+    assert_eq!(model.cards()[0].button, Button::Done);
 
     for event in [
-        DownloadEvent::Started(progress.clone()),
-        DownloadEvent::Finished(progress.clone()),
-        DownloadEvent::Cancelled(progress.clone()),
-        DownloadEvent::Changed(progress),
+        DownloadEvent::Started(progress.clone().into()),
+        DownloadEvent::Finished(progress.clone().into()),
+        DownloadEvent::Cancelled(progress.clone().into()),
+        DownloadEvent::Changed(progress.into()),
     ] {
         host.downloads.edit(|items| {
             items.pop();
@@ -279,25 +278,24 @@ async fn an_event_of_a_download_the_filter_hides_draws_nothing() {
     model.choose_state();
     model.state_picked(5);
     assert_eq!(ids(&model), [4]);
-    let drawn = model.changes.revision();
+    let drawn = model.base.changes().revision();
     let mut hidden = item(2, DownloadState::Downloading, Some("a"));
     hidden.total = 4;
-    host.downloads.emit(&DownloadEvent::Changed(hidden.clone()));
-    host.downloads.emit(&DownloadEvent::Progress(hidden));
+    host.downloads
+        .emit(&DownloadEvent::Changed(hidden.clone().into()));
+    host.downloads.emit(&DownloadEvent::Progress(hidden.into()));
     pumped(&mut model).await;
     pumped(&mut model).await;
-    assert_eq!(model.changes.revision(), drawn);
+    assert_eq!(model.base.changes().revision(), drawn);
     assert_eq!(ids(&model), [4]);
 
     host.downloads
         .edit(|items| items[3].state = DownloadState::None);
-    host.downloads.emit(&DownloadEvent::Changed(item(
-        4,
-        DownloadState::None,
-        Some("b"),
-    )));
+    host.downloads.emit(&DownloadEvent::Changed(
+        item(4, DownloadState::None, Some("b")).into(),
+    ));
     pumped(&mut model).await;
-    assert!(model.changes.revision() > drawn);
+    assert!(model.base.changes().revision() > drawn);
     assert_eq!(ids(&model), [] as [i64; 0]);
 }
 
@@ -384,9 +382,9 @@ async fn the_action_button_hides_unless_something_is_selected() {
     let mut model = model(&host);
     model.set_fab_hidden(true);
     assert!(model.view().fab.hidden);
-    let drawn = model.changes.revision();
+    let drawn = model.base.changes().revision();
     model.set_fab_hidden(true);
-    assert_eq!(model.changes.revision(), drawn);
+    assert_eq!(model.base.changes().revision(), drawn);
     model.long_press(1);
     assert!(!model.view().fab.hidden);
     model.toggle_menu(false);
@@ -715,7 +713,7 @@ async fn the_filter_is_saved_and_restored() {
     model.select_group(Some("a"));
     model.choose_state();
     model.state_picked(4);
-    model.submit_search("gallery 1");
+    model.search_submitted("gallery 1");
     let saved = model.saved();
     assert_eq!(
         saved,
@@ -738,7 +736,7 @@ async fn answers_of_the_platform_are_ignored() {
     let host = host();
     let mut model = model(&host);
     model.answered(1, crate::navigator::Answer::Done);
-    assert_eq!(model.view().cards.len(), 4);
+    assert_eq!(model.cards().len(), 4);
 }
 
 #[tokio::test(start_paused = true)]
@@ -754,7 +752,7 @@ async fn the_artist_groups_follow_the_artists_a_download_writes() {
     let mut written = item(1, DownloadState::Finished, Some("a"));
     written.artists = vec!["painter".to_owned()];
     host.downloads.edit(|items| items[0] = written.clone());
-    host.downloads.emit(&DownloadEvent::Changed(written));
+    host.downloads.emit(&DownloadEvent::Changed(written.into()));
     pumped(&mut model).await;
     let sheet = model.view().sheet;
     assert_eq!(sheet.ungrouped, 3);
@@ -769,7 +767,7 @@ async fn the_artist_groups_follow_the_artists_a_download_writes() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn search_bar_meta_view_resume_and_progress_events_update_cards() {
+async fn the_search_bar_resume_and_events_update_cards() {
     let host = host();
     *host.searches.history.lock().unwrap() = vec!["gallery 1".to_owned(), "old".to_owned()];
     *host.details.read.lock().unwrap() = 3;
@@ -780,7 +778,6 @@ async fn search_bar_meta_view_resume_and_progress_events_update_cards() {
 
     assert!(!model.display().grid);
     assert_eq!(model.cards().len(), 4);
-    assert_eq!(model.meta_view().cards, [] as [_; 0]);
     assert_eq!(
         model.cards()[0].status,
         Status::Finished {
@@ -803,20 +800,20 @@ async fn search_bar_meta_view_resume_and_progress_events_update_cards() {
     // Search bar interactions including suggestions, label offer, and delete confirmation.
     model.set_search_expanded(true);
     pumped(&mut model).await;
-    model.search_text("g");
+    model.search_text_changed("g");
     pumped(&mut model).await;
     model.suggestion_tapped(0);
     pumped(&mut model).await;
     assert_eq!(model.view().search.text, "gallery 1");
 
-    model.search_text("label:a");
+    model.search_text_changed("label:a");
     pumped(&mut model).await;
     model.suggestion_tapped(0);
     pumped(&mut model).await;
     assert!(!model.view().search.bar.expanded);
 
     model.set_search_expanded(true);
-    model.search_text("");
+    model.search_text_changed("");
     pumped(&mut model).await;
     model.suggestion_delete_tapped(1);
     assert!(matches!(
@@ -829,12 +826,13 @@ async fn search_bar_meta_view_resume_and_progress_events_update_cards() {
     model.answer_search_delete(true);
     pumped(&mut model).await;
 
-    // Progress event updates an existing card in place; removal reloads.
+    // A change updates an existing card in place; removal reloads.
     let mut progressed = item(2, DownloadState::Downloading, Some("a"));
     progressed.total = 8;
     progressed.finished = 5;
     progressed.speed = 1024;
-    host.downloads.emit(&DownloadEvent::Progress(progressed));
+    host.downloads
+        .emit(&DownloadEvent::Changed(progressed.into()));
     pumped(&mut model).await;
     assert_eq!(
         model
@@ -850,8 +848,36 @@ async fn search_bar_meta_view_resume_and_progress_events_update_cards() {
         }
     );
     host.downloads.edit(|items| items.retain(|i| i.gid() != 3));
-    host.downloads
-        .emit(&DownloadEvent::Removed(item(3, DownloadState::None, None)));
+    host.downloads.emit(&DownloadEvent::Removed(
+        item(3, DownloadState::None, None).into(),
+    ));
     pumped(&mut model).await;
     assert!(!ids(&model).contains(&3));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_events_that_wait_read_the_list_once_and_mark_the_cards() {
+    let host = host();
+    let mut model = model(&host);
+    let held = model.row_changes().revision();
+    let mut running = item(2, DownloadState::Downloading, Some("a"));
+    host.downloads
+        .emit(&DownloadEvent::Changed(running.clone().into()));
+    pumped(&mut model).await;
+    assert_eq!(model.row_changes().since(held), Since::Same);
+
+    running.total = 4;
+    host.downloads.edit(|items| items[1] = running.clone());
+    host.downloads
+        .emit(&DownloadEvent::Changed(running.clone().into()));
+    pumped(&mut model).await;
+    assert_eq!(model.row_changes().since(held), Since::Rows(vec![1]));
+
+    let reads = *host.downloads.reads.lock().unwrap();
+    for _ in 0..3 {
+        host.downloads
+            .emit(&DownloadEvent::Started(running.clone().into()));
+    }
+    pumped(&mut model).await;
+    assert_eq!(*host.downloads.reads.lock().unwrap(), reads + 1);
 }

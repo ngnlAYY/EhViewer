@@ -1,13 +1,17 @@
 //! The notice of an event pane through `NotificationManagerCompat`.
 
-use jni::objects::{JObject, JObjectArray, JString};
+use jni::objects::{JObject, JObjectArray};
 use jni::refs::Global;
 use jni::sys::jint;
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::notice::{CHANNEL_ID, CHANNEL_IMPORTANCE, NOTIFICATION_ID, Notice};
 use super::run::Notifier;
+use crate::framework::{
+    create_channel, java_string, notification_manager, package_name, resource_id,
+};
 use crate::runtime::{Error, Runtime};
+use crate::saf::parse;
 
 /// The monochrome drawable of the application icon.
 const SMALL_ICON: &str = "ic_launcher_monochrome";
@@ -64,7 +68,14 @@ impl Notifier for Notifications {
     fn post(&self, notice: Notice<Text>) -> Result<(), Error> {
         self.runtime.with_env(|env, context| {
             let manager = notification_manager(env, self.runtime, context)?;
-            create_channel(env, self.runtime, &manager)?;
+            create_channel(
+                env,
+                self.runtime,
+                &manager,
+                CHANNEL_ID,
+                CHANNEL_ID,
+                CHANNEL_IMPORTANCE,
+            )?;
             let built = build(env, self.runtime, context, &notice)?;
             env.call_method(
                 &manager,
@@ -103,64 +114,7 @@ fn first_link(
     let url = env
         .call_method(&span, jni_str!("getURL"), jni_sig!(() -> JString), &[])?
         .l()?;
-    let url = env.cast_local::<JString<'_>>(url)?;
-    Ok(Some(url.try_to_string(env)?))
-}
-
-/// `NotificationManagerCompat.from(context)`.
-fn notification_manager<'local>(
-    env: &mut Env<'local>,
-    runtime: &Runtime,
-    context: &JObject<'_>,
-) -> Result<JObject<'local>, Error> {
-    let class = runtime.load_class(env, jni_str!("androidx.core.app.NotificationManagerCompat"))?;
-    Ok(env
-        .call_static_method(
-            &class,
-            jni_str!("from"),
-            jni_sig!((context: android.content.Context) -> androidx.core.app.NotificationManagerCompat),
-            &[JValue::Object(context)],
-        )?
-        .l()?)
-}
-
-/// Creates the channel; creating an existing channel changes nothing.
-fn create_channel(
-    env: &mut Env<'_>,
-    runtime: &Runtime,
-    manager: &JObject<'_>,
-) -> Result<(), Error> {
-    let class = runtime.load_class(
-        env,
-        jni_str!("androidx.core.app.NotificationChannelCompat$Builder"),
-    )?;
-    let id = env.new_string(CHANNEL_ID)?;
-    let builder = env.new_object(
-        &class,
-        jni_sig!((id: JString, importance: jint) -> void),
-        &[JValue::Object(&id), JValue::Int(CHANNEL_IMPORTANCE)],
-    )?;
-    env.call_method(
-        &builder,
-        jni_str!("setName"),
-        jni_sig!((name: java.lang.CharSequence) -> androidx.core.app.NotificationChannelCompat::Builder),
-        &[JValue::Object(&id)],
-    )?;
-    let channel = env
-        .call_method(
-            &builder,
-            jni_str!("build"),
-            jni_sig!(() -> androidx.core.app.NotificationChannelCompat),
-            &[],
-        )?
-        .l()?;
-    env.call_method(
-        manager,
-        jni_str!("createNotificationChannel"),
-        jni_sig!((channel: androidx.core.app.NotificationChannelCompat) -> void),
-        &[JValue::Object(&channel)],
-    )?;
-    Ok(())
+    Ok(Some(java_string(env, url)?))
 }
 
 /// The notification of `notice`.
@@ -186,7 +140,8 @@ fn build<'local>(
         jni_sig!((value: boolean) -> androidx.core.app.NotificationCompat::Builder),
         &[JValue::Bool(true)],
     )?;
-    let icon = icon(env, context)?;
+    let package = package_name(env, context)?;
+    let icon = resource_id(env, context, SMALL_ICON, "drawable", package)?;
     env.call_method(
         &builder,
         jni_str!("setSmallIcon"),
@@ -229,40 +184,6 @@ fn build<'local>(
         .l()?)
 }
 
-/// The drawable of the small icon.
-fn icon(env: &mut Env<'_>, context: &JObject<'_>) -> Result<jint, Error> {
-    let resources = env
-        .call_method(
-            context,
-            jni_str!("getResources"),
-            jni_sig!(() -> android.content.res.Resources),
-            &[],
-        )?
-        .l()?;
-    let package = env
-        .call_method(
-            context,
-            jni_str!("getPackageName"),
-            jni_sig!(() -> JString),
-            &[],
-        )?
-        .l()?;
-    let name = env.new_string(SMALL_ICON)?;
-    let kind = env.new_string("drawable")?;
-    Ok(env
-        .call_method(
-            &resources,
-            jni_str!("getIdentifier"),
-            jni_sig!((name: JString, kind: JString, package: JString) -> jint),
-            &[
-                JValue::Object(&name),
-                JValue::Object(&kind),
-                JValue::Object(&package),
-            ],
-        )?
-        .i()?)
-}
-
 /// An immutable pending intent that views `link`.
 fn view_intent<'local>(
     env: &mut Env<'local>,
@@ -270,15 +191,7 @@ fn view_intent<'local>(
     context: &JObject<'_>,
     link: &str,
 ) -> Result<JObject<'local>, Error> {
-    let uri = env.new_string(link)?;
-    let uri = env
-        .call_static_method(
-            jni_str!("android/net/Uri"),
-            jni_str!("parse"),
-            jni_sig!((uri: JString) -> android.net.Uri),
-            &[JValue::Object(&uri)],
-        )?
-        .l()?;
+    let uri = parse(env, link)?;
     let action = env.new_string(ACTION_VIEW)?;
     let intent = env.new_object(
         jni_str!("android/content/Intent"),

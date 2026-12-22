@@ -1,27 +1,37 @@
 //! The work of one screen.
 //!
 //! A [`Scope`] runs futures on the host's runtime and returns their results
-//! to the screen that spawned them. Dropping or [`cancel`](Scope::cancel)ing
+//! to the screen that spawned them. Dropping or [`finish`](Scope::finish)ing
 //! the scope aborts the work in flight, so a screen that left the back stack
 //! never receives a late answer. A [`Slot`] names one logical request: the
 //! result of a request that a newer one superseded is dropped.
 
 use std::future::Future;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use tokio::runtime::Handle;
-use tokio::sync::Notify;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-static WAKE: Notify = Notify::const_new();
+/// Counts the wakes; every waiting host sees each of them.
+static WAKES: LazyLock<watch::Sender<u64>> = LazyLock::new(|| watch::Sender::new(0));
 
-/// Waits until the work of any scope delivered a result since the last wake.
-/// A host that pumps the screens when work finished waits here; a wake that
-/// came while nobody waited is kept, so it may be spurious.
-pub async fn delivered() {
-    WAKE.notified().await;
+/// A receiver that changes with every [`wake`] from now on: the result of a
+/// scope's work, or what else waits for a pump. A host that pumps the screens
+/// then waits on it. A wake that comes while the host is busy is kept until it
+/// waits again.
+#[must_use]
+pub fn wakes() -> watch::Receiver<u64> {
+    WAKES.subscribe()
+}
+
+/// Announces that something waits for a pump: a result of a scope's work, an
+/// answer of the platform, an event of a page or a changed setting. Call it
+/// after queuing, from any thread.
+pub fn wake() {
+    WAKES.send_modify(|count| *count = count.wrapping_add(1));
 }
 
 /// The number of one request of a [`Slot`].
@@ -96,7 +106,7 @@ impl<M: Send + 'static> Scope<M> {
                     token,
                     message,
                 });
-                WAKE.notify_one();
+                wake();
             },
             &self.handle,
         );
@@ -141,12 +151,6 @@ impl<M: Send + 'static> Scope<M> {
             messages.push(delivery.message);
         }
         messages
-    }
-
-    /// Aborts every task and drops the messages not yet read.
-    pub fn cancel(&mut self) {
-        self.tasks.abort_all();
-        while self.receiver.try_recv().is_ok() {}
     }
 }
 

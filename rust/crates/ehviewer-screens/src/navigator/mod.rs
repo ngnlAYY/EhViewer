@@ -27,14 +27,15 @@ mod host;
 mod inputs;
 mod lock;
 mod model;
+pub mod query;
 mod saved;
 
 use std::any::Any;
 use std::sync::Arc;
 
+use ehviewer_domain::destination::{Screen, url_destination};
 use ehviewer_effects::event::Events;
 use ehviewer_net::gallery::site_links::SiteLinks;
-use ehviewer_screen_rules::shell::destination::{Screen, url_destination};
 use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screen_rules::shell::{self, Action, Config, Setup, State};
 
@@ -47,7 +48,7 @@ use host::Host;
 use lock::LOCK;
 
 pub use entry::{Entry, EntryId, Query, Target};
-pub use model::{Answer, Blank, Blanks, Command, Context, Factory, Model, Saved, Tag};
+pub use model::{Answer, Command, Context, Factory, Model, Saved, Tag};
 pub use saved::{SavedEntry, SavedStack};
 
 /// The key a screen's drawer registration has in the shell.
@@ -126,6 +127,7 @@ impl Navigator {
             |stack| stack.entries,
         );
         let changes = Changes::new();
+        let configuration = env.configuration();
         let lock = config.authentication_supported.then(|| {
             let context = Context {
                 id: LOCK,
@@ -144,7 +146,7 @@ impl Navigator {
             router: Router::new(events),
             changes,
             root: Root::new(config.need_sign_in),
-            host: Host::new(handle, config.metered_warning),
+            host: Host::new(handle, configuration, config.metered_warning),
             lock,
             epoch: tokio::time::Instant::now(),
         };
@@ -191,6 +193,14 @@ impl Navigator {
     pub fn model_mut<M: Model>(&mut self, id: EntryId) -> Option<&mut M> {
         let model: &mut dyn Any = &mut *self.stack.iter_mut().find(|entry| entry.id == id)?.model;
         model.downcast_mut()
+    }
+
+    /// The model of entry `id`, to reach the parts screens share
+    /// ([`Model::actions`], [`Model::search`], [`Model::account`]); `None` when
+    /// the entry is not on the stack. Call [`pump`](Self::pump) after an input.
+    pub fn entry_model_mut(&mut self, id: EntryId) -> Option<&mut dyn Model> {
+        let entry = self.stack.iter_mut().find(|entry| entry.id == id)?;
+        Some(&mut *entry.model)
     }
 
     /// A receiver that wakes when the view data changes.
@@ -271,23 +281,6 @@ impl Navigator {
         }
         self.truncate(self.stack.len() - 1);
         self.arrived();
-        true
-    }
-
-    /// Leaves entries until the topmost one that shows `screen` is on top;
-    /// `false`, with the stack unchanged, when none does.
-    pub fn pop_to(&mut self, screen: Screen) -> bool {
-        let Some(index) = self
-            .stack
-            .iter()
-            .rposition(|entry| entry.destination.screen() == screen)
-        else {
-            return false;
-        };
-        if index + 1 < self.stack.len() {
-            self.truncate(index + 1);
-            self.arrived();
-        }
         true
     }
 

@@ -4,20 +4,17 @@ use std::sync::Arc;
 
 use ehviewer_data::Data;
 use ehviewer_data::session::SessionController;
+use ehviewer_data::settings::TypedRead;
 use ehviewer_domain::contracts::{GalleryFavoritesPage, GalleryItemSummary};
 use ehviewer_domain::favorite_batch::Plan;
 use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
-use ehviewer_screens::env::{CloudQuery, Failure, Favorites, LOCAL_PAGE_SIZE, LocalPage, Work};
+use ehviewer_screens::env::{CloudQuery, Failure, Favorites, LocalPage, Work};
 
 use super::blocking::{offload, try_blocking};
 use super::failure::failure;
-
-const RECENT_FAVORITE_CATEGORY: &str = catalog::RECENT_FAVORITE_CATEGORY.key;
-/// The category the screen opens with until another is picked: the local
-/// favorites.
-const LOCAL_CATEGORY: i32 = -2;
+use super::settings_read;
 
 /// The favorites lists, categories and batches over the services.
 pub(super) struct Shelf {
@@ -33,42 +30,25 @@ impl Shelf {
 }
 
 impl Favorites for Shelf {
+    /// The signed-in setting, else whether the cookies are present.
     fn signed_in(&self) -> bool {
-        let session = self
-            .session
-            .store()
-            .snapshot()
-            .is_ok_and(|snapshot| snapshot.has_auth_cookies);
-        Self::logged(
-            "signed-in setting",
-            self.data.settings().has_signed_in(session),
-        )
-        .unwrap_or(session)
+        Self::logged("signed-in setting", self.data.settings().stored_signed_in())
+            .flatten()
+            .unwrap_or_else(|| self.session.store().has_auth_cookies())
     }
 
     fn recent_category(&self) -> i32 {
-        self.settings
-            .with(
-                |preferences| match preferences.get(RECENT_FAVORITE_CATEGORY) {
-                    Some(Value::Integer(category)) => Some(*category),
-                    _ => None,
-                },
-            )
-            .ok()
-            .flatten()
-            .unwrap_or(LOCAL_CATEGORY)
+        settings_read::read(&self.settings, |preferences| {
+            preferences.number(catalog::RECENT_FAVORITE_CATEGORY)
+        })
     }
 
     fn set_recent_category(&self, category: i32) {
-        let stored = self.settings.change(|preferences| {
-            preferences.set(
-                RECENT_FAVORITE_CATEGORY.to_owned(),
-                Value::Integer(category),
-            );
-        });
-        if let Err(error) = stored {
-            log::error!("recent favorite category: {error}");
-        }
+        settings_read::write_value(
+            &self.settings,
+            catalog::RECENT_FAVORITE_CATEGORY.key,
+            Some(Value::Integer(category)),
+        );
     }
 
     fn names(&self) -> Vec<String> {
@@ -99,10 +79,15 @@ impl Favorites for Shelf {
         Self::logged("local favorite count", self.data.local_favorite_count()).unwrap_or_default()
     }
 
-    fn local(&self, keyword: Option<String>, offset: usize) -> Work<Result<LocalPage, Failure>> {
+    fn local(
+        &self,
+        keyword: Option<String>,
+        offset: usize,
+        limit: usize,
+    ) -> Work<Result<LocalPage, Failure>> {
         let data = Arc::clone(&self.data);
         try_blocking(move || {
-            data.local_favorites(keyword.as_deref(), offset, LOCAL_PAGE_SIZE)
+            data.local_favorites(keyword.as_deref(), offset, limit)
                 .map(|page| LocalPage {
                     galleries: page.galleries,
                     next: page.next,

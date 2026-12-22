@@ -14,7 +14,9 @@ mod report;
 
 use std::panic;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Once, PoisonError};
+use std::sync::{Arc, Mutex, Once};
+
+use ehviewer_locks::Locked;
 
 pub use logging::{LOG, Stderr, Switch, install as install_log};
 pub use redact::redact;
@@ -40,15 +42,12 @@ pub fn enabled() -> bool {
 /// panic hook the first time. The hook writes a report while [`enabled`] and
 /// then calls the hook that was installed before it.
 pub fn install(reporter: Option<Reporter>) {
-    *ACTIVE.lock().unwrap_or_else(PoisonError::into_inner) = reporter.map(Arc::new);
+    *ACTIVE.locked() = reporter.map(Arc::new);
     HOOK.call_once(|| {
         let previous = panic::take_hook();
         panic::set_hook(Box::new(move |info| {
             if enabled() {
-                let reporter = ACTIVE
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
+                let reporter = ACTIVE.locked().clone();
                 if let Some(reporter) = reporter {
                     let _ = reporter.save(&Failure::of(info));
                 }

@@ -5,10 +5,10 @@ use std::sync::Arc;
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_spider::storage::HostDirectory;
 use ehviewer_spider::{BlobCache, Directory, Error, Event, Queen};
+use ehviewer_testing::Reply;
+use ehviewer_testing::site::{GID, Site, TOKEN, ptoken};
 
 use crate::rig::{Rig, gallery};
-use crate::server::Reply;
-use crate::site::{GID, Site, TOKEN, ptoken};
 
 fn stored(pages: i32) -> SpiderInfo {
     SpiderInfo {

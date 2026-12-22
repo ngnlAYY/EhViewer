@@ -1,32 +1,33 @@
 # ehviewer-screens
 
-Stateful screen models, back-stack navigator, and typed host environment
-traits for the application. Every model talks to the host solely through
-`env` traits and runs async work through `scope` so all UI logic runs in
-deterministic host unit tests.
+The stateful screen models, the back-stack navigator and the traits of the
+host, independent of any UI toolkit and platform. A model reaches the host
+only through `env` traits and runs its async work through `scope`, so the
+screens run in deterministic host unit tests.
 
-Depends on `ehviewer-domain`, `ehviewer-screen-rules`, `ehviewer-data`,
-`ehviewer-download`, `ehviewer-reader`, `ehviewer-spider`, `ehviewer-thumbnail`,
-`ehviewer-i18n`, `ehviewer-preferences`, and `ehviewer-effects`.
+Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
+`ehviewer-i18n`, `ehviewer-net`, `ehviewer-reader`, `ehviewer-screen-rules`,
+`ehviewer-signin` and `ehviewer-thumbnail`.
 
 ## Modules
 
-- `env`: host traits (`Env`, `Lists`, `Favorites`, `Histories`, `Details`,
-  `Comments`, `Downloads`, `Searches`, `Libraries`, `Readers`, `Configuration`,
-  `Account`, `Transfers`, `WebPages`), `Work<T>` futures, and `Failure`.
-- `navigator`, `root`, `router`, `factory`, `scope`, `view`: back-stack entries,
-  saved state, destination routing, screen instantiation, revision tracking, and
-  async task delivery.
+- `env`: the host traits (`Env` and the ports it hands out), `Work<T>`
+  futures and `Failure`.
+- `base`, `scope`, `view`: what every model holds, its async work and the
+  wake of the pump, and the revisions a renderer follows.
+- `navigator`, `root`, `router`, `factory`: the back stack with its saved
+  form, the application root, the platform's answers and the model of each
+  destination.
 - `gallery_list`, `favorites`, `history`, `downloads`, `gallery_detail`,
-  `gallery_comments`, `reader`: list, library, detail, comment, and reader
-  screen models with cached per-row download/progress metadata.
-- `search_bar`, `image_search`, `gallery_actions`, `account_button`,
-  `progress`, `sign_in`, `web_view_sign_in`, `settings`: shared bar/action/sheet
-  sub-models, sign-in flows, and settings pages.
-- `testing` (`#[cfg(test)]`): scripted host doubles for deterministic model tests.
+  `gallery_comments`, `reader`: the list, library, detail, comment and reader
+  screens.
+- `search_bar`, `gallery_actions`, `account_button`: the parts several screens
+  share.
+- `image_search`, `progress`, `sign_in`, `web_view_sign_in`, `settings`: the
+  remaining screens and the application lock.
+- `testing` (test builds): scripted doubles of the host.
 
 ## Checks
 
-Unit tests (`cargo test -p ehviewer-screens`) drive every screen model and
-navigator transition against scripted `testing` host implementations under
-paused Tokio time.
+The unit tests drive the models and the navigator against the `testing` doubles
+under paused Tokio time. The coverage gate is `cargo xtask coverage`.

@@ -2,7 +2,7 @@
 //! schema delegate.
 //!
 //! Each expected table is read back with `PRAGMA` queries and compared by the
-//! rules of Room's schema validation (the `parity/room-delegate` lane), in
+//! rules of Room's schema validation (the `tools/parity/room-delegate` lane), in
 //! delegate order; the first mismatch is
 //! reported.
 //!
@@ -25,6 +25,7 @@ use ehviewer_database::{
     delegate::{self, Expected, FtsTableInfo, TableInfo},
     schema::Database,
 };
+use ehviewer_domain::text_spans::is_text_whitespace;
 use rusqlite::Connection;
 use std::fmt;
 
@@ -95,23 +96,6 @@ pub(crate) fn affinity(column_type: &str) -> Affinity {
     }
 }
 
-/// Whitespace as the trim removes it: Unicode white space or space separators (not NEL).
-pub(crate) fn text_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\t'..='\r'
-            | '\u{1c}'..='\u{20}'
-            | '\u{a0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200a}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202f}'
-            | '\u{205f}'
-            | '\u{3000}'
-    )
-}
-
 /// Whether the default is wrapped in one pair of parentheses; no quote awareness.
 pub(crate) fn surrounded(value: &str) -> bool {
     if !value.starts_with('(') {
@@ -137,7 +121,7 @@ pub(crate) fn default_value_equals(current: &str, other: Option<&str>) -> bool {
         return true;
     }
     surrounded(current)
-        && other == Some(current[1..current.len() - 1].trim_matches(text_whitespace))
+        && other == Some(current[1..current.len() - 1].trim_matches(is_text_whitespace))
 }
 
 /// Parses the FTS options; `None` where the statement has no closing parenthesis.
@@ -162,7 +146,7 @@ pub(crate) fn fts_options(statement: &str) -> Option<Vec<String>> {
             _ => {}
         }
     }
-    parts.push(arguments[last..].trim_matches(text_whitespace));
+    parts.push(arguments[last..].trim_matches(is_text_whitespace));
     let mut options: Vec<String> = Vec::new();
     for part in parts {
         if FTS_OPTIONS.iter().any(|option| part.starts_with(option))

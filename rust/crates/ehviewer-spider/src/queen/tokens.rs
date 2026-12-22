@@ -3,9 +3,10 @@
 use ehviewer_net::gallery::request::{Navigation, navigation_url};
 
 use super::Queen;
+use crate::den::signed;
 use crate::error::Failure;
 use crate::info;
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 impl Queen {
     /// The token of page `index`; `None` when the metadata is unavailable, the
@@ -118,8 +119,4 @@ impl Queen {
             .expect("the first preview page needs no previews");
         Ok(info)
     }
-}
-
-fn signed(index: usize) -> i32 {
-    i32::try_from(index).unwrap_or(i32::MAX)
 }

@@ -306,6 +306,9 @@ async fn the_loader_counts_each_change_of_a_page_once() {
     loader.retry_page(9, false).unwrap();
     assert!(is_wait(&loader.pages()[9].status()));
     assert_eq!(*changes.borrow(), 8);
+    // The changed pages are told once each.
+    assert_eq!(loader.take_changed(), BTreeSet::from([3, 4, 5, 6]));
+    assert_eq!(loader.take_changed(), BTreeSet::new());
 }
 
 /// A renderer that takes every still page and knows which it keeps.

@@ -1,7 +1,5 @@
-//! Small display and stored-flag rules: rating buckets, archive option
-//! labels and download sort flags.
+//! Small display rules: rating buckets and archive option labels.
 
-use crate::download_catalog::{DownloadSortField, DownloadSortOrder};
 use std::fmt;
 
 /// A rating that is not a number.
@@ -144,58 +142,6 @@ pub fn archive_options(items: &[ArchiveFacts<'_>]) -> ArchiveList {
     ArchiveList {
         regular: items.iter().filter(|item| !item.hath).count(),
         choices,
-    }
-}
-
-/// The download sort mode the settings store as one integer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DownloadSort {
-    /// The primary field.
-    pub field: DownloadSortField,
-    /// The primary direction.
-    pub order: DownloadSortOrder,
-    /// Whether download labels group first.
-    pub group: bool,
-}
-
-impl DownloadSort {
-    /// The stored flag: the group bit at bit 4, the field code from bit 1
-    /// (gallery id 0, title 1, time 2, pages 4) and the direction at bit 0
-    /// (descending 1).
-    #[must_use]
-    pub const fn encode(self) -> i32 {
-        let field = match self.field {
-            DownloadSortField::GalleryId => 0,
-            DownloadSortField::Title => 1,
-            DownloadSortField::Time => 2,
-            DownloadSortField::Pages => 4,
-        };
-        let order = match self.order {
-            DownloadSortOrder::Ascending => 0,
-            DownloadSortOrder::Descending => 1,
-        };
-        let group = if self.group { 16 } else { 0 };
-        group | field << 1 | order
-    }
-
-    /// Reads a stored flag; an unknown field code means time, and the group
-    /// bit is set only for flags from 16 to 31.
-    #[must_use]
-    pub const fn decode(flag: i32) -> Self {
-        Self {
-            field: match (flag & 0xf) >> 1 {
-                0 => DownloadSortField::GalleryId,
-                1 => DownloadSortField::Title,
-                4 => DownloadSortField::Pages,
-                _ => DownloadSortField::Time,
-            },
-            order: if flag & 1 == 0 {
-                DownloadSortOrder::Ascending
-            } else {
-                DownloadSortOrder::Descending
-            },
-            group: flag >> 4 == 1,
-        }
     }
 }
 

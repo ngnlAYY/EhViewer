@@ -16,7 +16,6 @@ fn a_success_is_read_back_as_an_image() {
         disk.read("key").unwrap(),
         Some(Stored::Image(b"bytes".to_vec()))
     );
-    assert_eq!(disk.read_data("key").unwrap(), Some(b"bytes".to_vec()));
 }
 
 #[test]
@@ -38,7 +37,6 @@ fn a_cached_failure_is_read_back_as_its_status() {
 fn a_missing_key_is_no_entry() {
     let (_directory, disk) = disk();
     assert_eq!(disk.read("key").unwrap(), None);
-    assert_eq!(disk.read_data("key").unwrap(), None);
 }
 
 #[test]

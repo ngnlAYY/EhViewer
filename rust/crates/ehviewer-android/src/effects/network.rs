@@ -1,8 +1,9 @@
 //! The active network.
 
-use jni::{JValue, jni_sig, jni_str};
+use jni::{jni_sig, jni_str};
 
 use super::Android;
+use crate::framework::system_service;
 
 /// `ConnectivityManager.isActiveNetworkMetered`; a network that cannot be
 /// read is not metered.
@@ -10,15 +11,7 @@ pub(super) fn metered(android: &Android) -> bool {
     android
         .runtime
         .with_env(|env, context| {
-            let name = env.new_string("connectivity")?;
-            let manager = env
-                .call_method(
-                    context,
-                    jni_str!("getSystemService"),
-                    jni_sig!((name: JString) -> java.lang.Object),
-                    &[JValue::Object(&name)],
-                )?
-                .l()?;
+            let manager = system_service(env, context, "connectivity")?;
             Ok::<_, crate::runtime::Error>(
                 env.call_method(
                     &manager,

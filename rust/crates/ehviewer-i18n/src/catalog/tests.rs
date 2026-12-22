@@ -76,6 +76,12 @@ fn format_fills_placeholders_for_the_locale() {
 }
 
 #[test]
+fn a_bare_number_takes_the_separator_of_the_locale() {
+    assert_eq!(Catalog::new(Locale::Base).one_decimal(1.25), "1.3");
+    assert_eq!(Catalog::new(Locale::De).one_decimal(1.25), "1,3");
+}
+
+#[test]
 fn plurals_select_by_the_locale_rule_and_fall_to_other() {
     let count = |catalog: &Catalog, key, n: u64| {
         catalog
@@ -105,7 +111,6 @@ fn plurals_select_by_the_locale_rule_and_fall_to_other() {
     assert_eq!(count(&japanese, Plural::PageCount, 1), "1 ページ");
     assert_eq!(count(&japanese, Plural::PageCount, 7), "7 ページ");
     assert_eq!(japanese.plural_text(Plural::Day, 1), "日");
-    assert_eq!(japanese.plural_spans(Plural::Day, 1), []);
 }
 
 #[test]

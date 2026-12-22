@@ -1,8 +1,7 @@
-use super::{decode, encode};
+use super::decode;
 
 #[test]
-fn bytes_round_trip_through_hex() {
-    assert_eq!(encode(&[0, 15, 16, 255]), "000f10ff");
+fn hex_text_decodes_in_either_case() {
     assert_eq!(decode("000f10FF"), Some(vec![0, 15, 16, 255]));
 }
 

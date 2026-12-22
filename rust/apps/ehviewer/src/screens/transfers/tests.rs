@@ -24,7 +24,7 @@ struct Rig {
 
 fn rig(origin: Option<&str>, reply: impl Fn(&str) -> Reply + Send + Sync + 'static) -> Rig {
     let runtime = Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(reply));
+    let server = runtime.block_on(Server::start(move |request| reply(&request.target)));
     let root = tempfile::tempdir().unwrap();
     let origin = origin.map_or_else(|| server.origin(), str::to_owned);
     let services =

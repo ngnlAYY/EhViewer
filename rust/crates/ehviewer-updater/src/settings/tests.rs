@@ -35,7 +35,7 @@ fn stored_values_are_read_back_through_every_handle() {
     assert!(settings.ci_channel().unwrap());
     assert_eq!(settings.interval_days().unwrap(), -3);
     assert_eq!(settings.last_update_time().unwrap(), 1_800_000_000);
-    let stored = file.read().unwrap();
+    let stored = file.with(Clone::clone).unwrap();
     assert_eq!(
         stored.get("update_interval_days"),
         Some(&Value::Integer(-3))

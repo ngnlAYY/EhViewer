@@ -8,7 +8,7 @@ use ehviewer_storage::downloads::{self, Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 
 use super::super::tests::{FACTS, ready, signed_in, started, until};
-use super::super::{DrawerDestination, Phase};
+use super::super::{DrawerDestination, EntrySearch, Phase};
 use super::{
     DownloadsBody, DownloadsButton, DownloadsDialog, DownloadsFabAction, DownloadsGroupKind,
     DownloadsProgress, DownloadsScreen,
@@ -137,7 +137,7 @@ fn downloads_screen_covers_cards_labels_dialogs_filters_and_search() {
     let screen = DownloadsScreen::open(&shell, entry);
 
     let first = loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && s.body == DownloadsBody::Cards
         {
             break s;
@@ -178,7 +178,8 @@ fn downloads_screen_covers_cards_labels_dialogs_filters_and_search() {
     // Toggle grid, selection, fab actions, start/stop, dialogs, filters, search, delete.
     exercise_downloads_selection_and_move(&screen, &services, &notices);
     exercise_downloads_dialogs_and_labels(&screen);
-    exercise_downloads_filters_search_and_delete(&screen, &shell, &notices);
+    let search = EntrySearch::open(&shell, entry);
+    exercise_downloads_filters_search_and_delete(&screen, &search, &shell, &notices);
     let _ = Phase::Ready;
 }
 
@@ -188,32 +189,32 @@ fn exercise_downloads_selection_and_move(
     notices: &std::sync::mpsc::Receiver<super::super::tests::Notice>,
 ) {
     screen.toggle_grid();
-    assert!(screen.snapshot().unwrap().layout.grid);
+    assert!(screen.snapshot(0).unwrap().layout.grid);
     screen.toggle_grid();
     screen.set_fab_hidden(true);
     screen.long_press(1);
     screen.tap(4);
-    assert!(screen.snapshot().unwrap().selecting);
+    assert!(screen.snapshot(0).unwrap().selecting);
     screen.fab(DownloadsFabAction::SelectAll);
     screen.fab(DownloadsFabAction::Start);
     screen.fab(DownloadsFabAction::Stop);
     screen.long_press(1);
     screen.fab(DownloadsFabAction::Move);
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::Move { .. })
     ));
     services.downloads.library().delete_label("Keep").unwrap();
     screen.move_to(1);
     loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && s.notice.is_some()
         {
             break;
         }
         notices.recv_timeout(Duration::from_secs(5)).unwrap();
     }
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.dismiss_notice();
     services
         .downloads
@@ -223,7 +224,7 @@ fn exercise_downloads_selection_and_move(
     screen.long_press(4);
     screen.fab(DownloadsFabAction::Delete);
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::Remove { .. })
     ));
     screen.confirm_remove(false);
@@ -239,19 +240,19 @@ fn exercise_downloads_selection_and_move(
 fn exercise_downloads_dialogs_and_labels(screen: &DownloadsScreen) {
     screen.fab(DownloadsFabAction::Sort);
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::Sort { .. })
     ));
     screen.sort_picked(1, true);
     screen.fab(DownloadsFabAction::Filter);
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::State { .. })
     ));
     screen.state_picked(0);
     screen.choose_grouping();
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::Grouping { .. })
     ));
     screen.grouping_picked(1);
@@ -259,13 +260,13 @@ fn exercise_downloads_dialogs_and_labels(screen: &DownloadsScreen) {
     screen.grouping_picked(0);
     screen.choose_default_label();
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::DefaultLabel { .. })
     ));
     screen.default_label_picked(0);
     screen.reset_progress();
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::ResetProgress { .. })
     ));
     screen.confirm_reset();
@@ -273,21 +274,21 @@ fn exercise_downloads_dialogs_and_labels(screen: &DownloadsScreen) {
     screen.new_label();
     screen.confirm_label("");
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::LabelName { error: Some(_), .. })
     ));
     screen.confirm_label("Keep");
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.confirm_label("Default");
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.confirm_label("Fresh");
     screen.rename_label("Fresh");
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.confirm_label("Renamed");
     screen.move_label(0, 1);
     screen.delete_label("Renamed");
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::DeleteLabel { .. })
     ));
     screen.confirm_delete_label();
@@ -295,42 +296,43 @@ fn exercise_downloads_dialogs_and_labels(screen: &DownloadsScreen) {
 
 fn exercise_downloads_filters_search_and_delete(
     screen: &DownloadsScreen,
+    search: &EntrySearch,
     shell: &super::super::Shell,
     notices: &std::sync::mpsc::Receiver<super::super::tests::Notice>,
 ) {
     screen.show_ungrouped();
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.choose_grouping();
     screen.grouping_picked(1);
     screen.show_ungrouped();
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.choose_grouping();
     screen.grouping_picked(0);
     screen.show_group("Keep");
     screen.show_all();
-    screen.set_search_expanded(true);
-    screen.search_text("O");
+    search.set_expanded(true);
+    search.set_text("O");
     loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && !s.bar.suggestions.is_empty()
         {
             break;
         }
         notices.recv_timeout(Duration::from_secs(5)).unwrap();
     }
-    screen.delete_suggestion(0);
-    let _ = screen.snapshot();
+    search.delete_suggestion(0);
+    let _ = screen.snapshot(0);
     if matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::DeleteSearch { .. })
     ) {
-        screen.answer_search_delete(true);
+        search.answer_delete(true);
     }
-    screen.search_text("Gallery");
+    search.set_text("Gallery");
     let _ = notices.recv_timeout(Duration::from_secs(2));
-    screen.tap_suggestion(0);
-    screen.submit_search("");
-    screen.open_image_search();
+    search.tap_suggestion(0);
+    search.submit("");
+    search.open_image_search();
     assert!(shell.back());
     screen.fab(DownloadsFabAction::Shuffle);
     if shell.snapshot().stack.len() > 2 {
@@ -352,13 +354,13 @@ fn exercise_downloads_filters_search_and_delete(
     screen.fab(DownloadsFabAction::Delete);
     screen.confirm_remove(true);
     let _ = loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && matches!(s.body, DownloadsBody::Empty { .. })
         {
             break s;
         }
         if notices.recv_timeout(Duration::from_secs(2)).is_err() {
-            break screen.snapshot().unwrap();
+            break screen.snapshot(0).unwrap();
         }
     };
 }

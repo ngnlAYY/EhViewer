@@ -45,7 +45,7 @@ fn an_empty_tag_is_kept() {
 }
 
 fn age(directory: &std::path::Path, key: &str, seconds: u64) {
-    let prefix = format!("{}.", crate::hex::encode(key.as_bytes()));
+    let prefix = format!("{}.", ehviewer_net::hex(key.as_bytes()));
     for entry in std::fs::read_dir(directory).unwrap() {
         let entry = entry.unwrap();
         if entry.file_name().to_string_lossy().starts_with(&prefix) {
@@ -85,7 +85,7 @@ fn the_image_limit_follows_the_configured_size_within_its_range() {
     let temp = tempfile::tempdir().unwrap();
     let cache = DiskCache::images(temp.path(), 1).unwrap();
     assert_eq!(cache.max_bytes, 320 * 1024 * 1024);
-    let cache = DiskCache::images(temp.path(), super::DEFAULT_READ_CACHE_MIB).unwrap();
+    let cache = DiskCache::images(temp.path(), 640).unwrap();
     assert_eq!(cache.max_bytes, 640 * 1024 * 1024);
     let cache = DiskCache::images(temp.path(), 1_000_000).unwrap();
     assert_eq!(cache.max_bytes, 5120 * 1024 * 1024);
@@ -100,13 +100,12 @@ fn files_that_are_not_entries_are_ignored() {
     let temp = tempfile::tempdir().unwrap();
     let cache = DiskCache::new(temp.path(), 1024).unwrap();
     std::fs::write(
-        temp.path().join(format!("{}.zz", crate::hex::encode(b"k"))),
+        temp.path().join(format!("{}.zz", ehviewer_net::hex(b"k"))),
         b"x",
     )
     .unwrap();
     std::fs::write(
-        temp.path()
-            .join(format!("{}.tmp", crate::hex::encode(b"k"))),
+        temp.path().join(format!("{}.tmp", ehviewer_net::hex(b"k"))),
         b"x",
     )
     .unwrap();
@@ -134,15 +133,15 @@ fn reopening_loads_in_memory_index_deduplicates_keys_and_preserves_lru_order() {
     std::fs::write(dir.join("plain"), b"ignored").unwrap();
     std::fs::write(dir.join("zzzz.jpg"), b"bad-hex").unwrap();
     std::fs::write(
-        format!("{}/{}.tmp", dir.display(), crate::hex::encode(b"tmp")),
+        format!("{}/{}.tmp", dir.display(), ehviewer_net::hex(b"tmp")),
         b"tmp",
     )
     .unwrap();
 
     // Two tags for the same key "dup": older one must be deleted during index load.
-    let dup_hex = crate::hex::encode(b"dup");
-    let old_path = dir.join(format!("{dup_hex}.{}", crate::hex::encode(b"old")));
-    let new_path = dir.join(format!("{dup_hex}.{}", crate::hex::encode(b"new")));
+    let dup_hex = ehviewer_net::hex(b"dup");
+    let old_path = dir.join(format!("{dup_hex}.{}", ehviewer_net::hex(b"old")));
+    let new_path = dir.join(format!("{dup_hex}.{}", ehviewer_net::hex(b"new")));
     std::fs::write(&old_path, b"1111").unwrap();
     std::fs::write(&new_path, b"2222").unwrap();
     File::options()
@@ -161,13 +160,13 @@ fn reopening_loads_in_memory_index_deduplicates_keys_and_preserves_lru_order() {
     // Another older key "a" and newer key "b".
     let a_path = dir.join(format!(
         "{}.{}",
-        crate::hex::encode(b"a"),
-        crate::hex::encode(b"x")
+        ehviewer_net::hex(b"a"),
+        ehviewer_net::hex(b"x")
     ));
     let b_path = dir.join(format!(
         "{}.{}",
-        crate::hex::encode(b"b"),
-        crate::hex::encode(b"x")
+        ehviewer_net::hex(b"b"),
+        ehviewer_net::hex(b"x")
     ));
     std::fs::write(&a_path, b"aaaa").unwrap();
     std::fs::write(&b_path, b"bbbb").unwrap();
@@ -207,8 +206,8 @@ fn reopening_loads_in_memory_index_deduplicates_keys_and_preserves_lru_order() {
 fn entry_name(key: &str, tag: &str) -> String {
     format!(
         "{}.{}",
-        crate::hex::encode(key.as_bytes()),
-        crate::hex::encode(tag.as_bytes())
+        ehviewer_net::hex(key.as_bytes()),
+        ehviewer_net::hex(tag.as_bytes())
     )
 }
 
@@ -307,4 +306,22 @@ fn two_caches_over_one_directory_write_through_different_files() {
     one.write("k", "x", b"one").unwrap();
     other.write("k", "x", b"other").unwrap();
     assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_read_of_a_stale_entry_carries_the_order_of_use_to_the_next_run() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = DiskCache::new(temp.path(), 1024).unwrap();
+    cache.write("a", "x", b"1234").unwrap();
+    cache.write("b", "x", b"1234").unwrap();
+    age(temp.path(), "a", 7200);
+    age(temp.path(), "b", 3600);
+    let cache = DiskCache::new(temp.path(), 10).unwrap();
+    assert_eq!(cache.tag("a").as_deref(), Some("x"));
+    assert_eq!(cache.tag("absent"), None);
+
+    let cache = DiskCache::new(temp.path(), 10).unwrap();
+    cache.write("c", "x", b"1234").unwrap();
+    assert!(cache.contains("a"));
+    assert!(!cache.contains("b"));
 }

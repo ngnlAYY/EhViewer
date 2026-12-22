@@ -7,6 +7,8 @@
 //! [`needs_tags`] says so. Regular-expression evaluation of comment content
 //! stays with the caller, which passes a matcher.
 
+use std::borrow::Cow;
+
 use crate::InvalidInput;
 
 /// What a stored filter matches against.
@@ -56,28 +58,6 @@ pub struct Filter {
 }
 
 /// The fields of a gallery that filters look at.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Gallery {
-    /// The primary title; absence means an empty title.
-    pub title: Option<String>,
-    /// The uploader.
-    pub uploader: Option<String>,
-    /// The simple tags in source order, once metadata is loaded.
-    pub tags: Option<Vec<String>>,
-}
-
-/// The fields of a comment that filters look at.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Comment {
-    /// The signed comment score.
-    pub score: i32,
-    /// Whether the comment belongs to the gallery uploader.
-    pub uploader: bool,
-    /// The commenter name; absence means an empty name.
-    pub commenter: Option<String>,
-}
-
-/// Borrowed fields of a gallery that filters look at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GalleryView<'a> {
     /// The primary title; absence means an empty title.
@@ -88,7 +68,7 @@ pub struct GalleryView<'a> {
     pub tags: Option<&'a [String]>,
 }
 
-/// Borrowed fields of a comment that filters look at.
+/// The fields of a comment that filters look at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommentView<'a> {
     /// The signed comment score.
@@ -111,20 +91,7 @@ pub fn needs_tags(filters: &[Filter]) -> bool {
 /// enabled title filter is a case-insensitive substring of its title and no
 /// enabled uploader filter equals its uploader.
 #[must_use]
-pub fn keep_before_enrichment(filters: &[Filter], gallery: &Gallery) -> bool {
-    keep_before_enrichment_view(
-        filters,
-        GalleryView {
-            title: gallery.title.as_deref(),
-            uploader: gallery.uploader.as_deref(),
-            tags: gallery.tags.as_deref(),
-        },
-    )
-}
-
-/// Borrowed variant of [`keep_before_enrichment`].
-#[must_use]
-pub fn keep_before_enrichment_view(filters: &[Filter], gallery: GalleryView<'_>) -> bool {
+pub fn keep_before_enrichment(filters: &[Filter], gallery: GalleryView<'_>) -> bool {
     !filters.iter().any(|filter| {
         filter.enabled
             && match filter.mode {
@@ -144,32 +111,19 @@ pub fn keep_before_enrichment_view(filters: &[Filter], gallery: GalleryView<'_>)
 /// Filter text is compared in lower case; a tag without a namespace matches a
 /// namespaced filter by name, and the reverse.
 #[must_use]
-pub fn keep_after_enrichment(filters: &[Filter], gallery: &Gallery) -> bool {
-    keep_after_enrichment_view(
-        filters,
-        GalleryView {
-            title: gallery.title.as_deref(),
-            uploader: gallery.uploader.as_deref(),
-            tags: gallery.tags.as_deref(),
-        },
-    )
-}
-
-/// Borrowed variant of [`keep_after_enrichment`].
-#[must_use]
-pub fn keep_after_enrichment_view(filters: &[Filter], gallery: GalleryView<'_>) -> bool {
+pub fn keep_after_enrichment(filters: &[Filter], gallery: GalleryView<'_>) -> bool {
     !filters.iter().any(|filter| {
         filter.enabled
             && match filter.mode {
                 Mode::Uploader => gallery.uploader == Some(filter.text.as_str()),
                 Mode::Tag => gallery.tags.is_some_and(|tags| {
-                    let lowered_filter = filter.text.to_lowercase();
+                    let lowered_filter = lowercased(&filter.text);
                     tags.iter().any(|tag| matches_tag(tag, &lowered_filter))
                 }),
                 Mode::TagNamespace => gallery.tags.is_some_and(|tags| {
-                    let lowered_filter = filter.text.to_lowercase();
+                    let lowered_filter = lowercased(&filter.text);
                     tags.iter()
-                        .any(|tag| tag_namespace(tag) == Some(lowered_filter.as_str()))
+                        .any(|tag| tag_namespace(tag) == Some(&*lowered_filter))
                 }),
                 Mode::Title | Mode::Commenter | Mode::Comment => false,
             }
@@ -184,25 +138,6 @@ pub fn keep_after_enrichment_view(filters: &[Filter], gallery: GalleryView<'_>) 
 /// for an enabled comment-content filter. `matches` receives each such
 /// filter's text in source order and is not called after its first match.
 pub fn keep_comment(
-    filters: &[Filter],
-    comment: &Comment,
-    threshold: i32,
-    matches: impl FnMut(&str) -> bool,
-) -> bool {
-    keep_comment_view(
-        filters,
-        CommentView {
-            score: comment.score,
-            uploader: comment.uploader,
-            commenter: comment.commenter.as_deref(),
-        },
-        threshold,
-        matches,
-    )
-}
-
-/// Borrowed variant of [`keep_comment`].
-pub fn keep_comment_view(
     filters: &[Filter],
     comment: CommentView<'_>,
     threshold: i32,
@@ -246,18 +181,25 @@ fn split_tag(tag: &str) -> (Option<&str>, &str) {
         .map_or((None, tag), |(namespace, name)| (Some(namespace), name))
 }
 
-fn contains_ignore_case(value: &str, pattern: &str) -> bool {
-    if pattern.is_empty() {
-        return true;
+/// `text` in lower case, without a copy when it is lower case already, as
+/// stored tag filters usually are.
+fn lowercased(text: &str) -> Cow<'_, str> {
+    if text.chars().all(|unit| unit.to_lowercase().eq([unit])) {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Owned(text.to_lowercase())
     }
-    let value = value.chars().collect::<Vec<_>>();
-    let pattern = pattern.chars().collect::<Vec<_>>();
-    value.len() >= pattern.len()
-        && value.windows(pattern.len()).any(|window| {
-            window
-                .iter()
-                .zip(&pattern)
-                .all(|(left, right)| chars_equal_ignore_case(*left, *right))
+}
+
+fn contains_ignore_case(value: &str, pattern: &str) -> bool {
+    pattern.is_empty()
+        || value.char_indices().any(|(start, _)| {
+            let mut units = value[start..].chars();
+            pattern.chars().all(|expected| {
+                units
+                    .next()
+                    .is_some_and(|unit| chars_equal_ignore_case(unit, expected))
+            })
         })
 }
 

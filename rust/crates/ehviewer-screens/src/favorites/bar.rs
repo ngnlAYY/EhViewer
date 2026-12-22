@@ -3,68 +3,45 @@
 
 use std::convert::Infallible;
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_screen_rules::favorites::Action;
 
 use super::{Dialog, Facts, FavoritesModel, Message};
-use crate::search_bar::{Loaded, Step};
+use crate::search_bar::{Input, Loaded, Searching, Step};
+
+/// Opening the bar hides the action buttons and clears the selection.
+impl Searching for FavoritesModel {
+    fn search_input(&mut self, input: Input<'_>) {
+        let toggled = match input {
+            Input::Expanded(expanded) => Some(expanded),
+            _ => None,
+        };
+        if toggled == Some(true) {
+            let locally = self.heading().locally;
+            self.bar.bar.set_local(locally);
+        }
+        let steps = self.bar.apply(input);
+        if let Some(expanded) = toggled {
+            self.act(Action::SearchBarToggled { expanded }, &mut Facts::default());
+        }
+        self.run_bar(steps);
+        self.base.bump();
+    }
+
+    fn take_search_question(&mut self) -> Option<String> {
+        match self.dialog.take() {
+            Some(Dialog::DeleteSearch { keyword }) => Some(keyword),
+            _ => None,
+        }
+    }
+
+    fn open_image_search(&mut self) {
+        self.base.navigate(Destination::ImageSearch);
+        self.base.bump();
+    }
+}
 
 impl FavoritesModel {
-    /// The search field's text changed. While the bar is expanded the
-    /// suggestions follow it.
-    pub fn set_search_text(&mut self, text: &str) {
-        text.clone_into(&mut self.search_text);
-        let steps = self.bar.text_changed(text);
-        self.run_bar(steps);
-        self.changes.bump();
-    }
-
-    /// The search bar opened or closed. Opening hides the action buttons,
-    /// clears the selection and loads the suggestions of the field's text.
-    pub fn search_bar_toggled(&mut self, expanded: bool) {
-        if expanded {
-            self.bar.set_local(self.heading().locally);
-        }
-        let steps = self.bar.set_expanded(expanded, &self.search_text);
-        self.act(Action::SearchBarToggled { expanded }, &mut Facts::default());
-        self.run_bar(steps);
-        self.changes.bump();
-    }
-
-    /// The keyboard's search action with the field's `text`: the bar
-    /// collapses, the search is recorded and the category loads with it.
-    pub fn search_submitted(&mut self, text: &str) {
-        text.clone_into(&mut self.search_text);
-        let steps = self.bar.submitted(text);
-        self.run_bar(steps);
-        self.changes.bump();
-    }
-
-    /// The suggestion at `row` was tapped.
-    pub fn suggestion_tapped(&mut self, row: usize) {
-        let steps = self.bar.tapped(row, &self.search_text);
-        self.run_bar(steps);
-        self.changes.bump();
-    }
-
-    /// The delete button of the recorded search at `row`; the screen asks
-    /// before it deletes.
-    pub fn suggestion_delete_tapped(&mut self, row: usize) {
-        let steps = self.bar.delete_tapped(row);
-        self.run_bar(steps);
-        self.changes.bump();
-    }
-
-    /// The answer to the question whether to delete a recorded search.
-    pub fn answer_search_delete(&mut self, confirmed: bool) {
-        if let Some(Dialog::DeleteSearch { keyword }) = self.dialog.take() {
-            if confirmed {
-                let steps = self.bar.delete_confirmed(keyword);
-                self.run_bar(steps);
-            }
-            self.changes.bump();
-        }
-    }
-
     /// A search was applied with `text`.
     pub fn search_applied(&mut self, text: &str) {
         self.act(
@@ -74,30 +51,21 @@ impl FavoritesModel {
                 ..Facts::default()
             },
         );
-        self.changes.bump();
+        self.base.bump();
     }
 
     pub(super) fn suggestions_loaded(&mut self, loaded: Loaded<Infallible>) {
-        let steps = self.bar.loaded(loaded);
+        let steps = self.bar.bar.loaded(loaded);
         self.run_bar(steps);
     }
 
     fn run_bar(&mut self, steps: Vec<Step<Infallible>>) {
         for step in steps {
+            let Some(step) = self.bar.perform(step, &mut self.base, Message::Bar) else {
+                continue;
+            };
             match step {
-                Step::Load(load) => {
-                    self.scope.spawn(
-                        &self.bar_loads,
-                        async move { Message::Suggestions(load.await) },
-                    );
-                }
-                Step::Write(write) => {
-                    self.scope.spawn(&self.bar_writes, async move {
-                        write.await;
-                        Message::Written
-                    });
-                }
-                Step::SetText(text) => self.set_search_text(&text),
+                Step::SetText(text) => self.search_text_changed(&text),
                 Step::Collapse => self.act(
                     Action::SearchBarToggled { expanded: false },
                     &mut Facts::default(),
@@ -107,6 +75,7 @@ impl FavoritesModel {
                     self.dialog = Some(Dialog::DeleteSearch { keyword });
                 }
                 Step::Offer(offer) => match offer {},
+                Step::Load(_) | Step::Write(_) => {}
             }
         }
     }

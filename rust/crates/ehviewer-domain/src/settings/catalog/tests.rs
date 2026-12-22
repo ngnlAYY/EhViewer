@@ -24,11 +24,7 @@ fn defaults_are_the_values_a_fresh_install_reads() {
 
 #[test]
 fn a_favorites_category_has_a_title_and_a_count() {
-    assert_eq!(
-        favorite_title(3),
-        Some(("fav_cat_3".to_owned(), "Favorites 3".to_owned()))
-    );
-    assert_eq!(favorite_count(9), Some("fav_count_9".to_owned()));
-    assert_eq!(favorite_title(10), None);
-    assert_eq!(favorite_count(10), None);
+    assert_eq!(favorite_title_key(3), "fav_cat_3");
+    assert_eq!(favorite_title_default(3), "Favorites 3");
+    assert_eq!(favorite_count_key(9), "fav_count_9");
 }

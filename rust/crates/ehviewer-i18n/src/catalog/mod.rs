@@ -97,6 +97,13 @@ impl Catalog {
         template::render(self.text(key), args, self.locale.decimal_separator())
     }
 
+    /// `value` with one decimal, as `String.format("%.1f", value)` spells it
+    /// for the catalog's locale.
+    #[must_use]
+    pub fn one_decimal(&self, value: f64) -> String {
+        template::decimal(value, 1, self.locale.decimal_separator())
+    }
+
     /// The category the catalog's language gives a count.
     #[must_use]
     pub fn category(&self, count: u64) -> Category {
@@ -109,12 +116,6 @@ impl Catalog {
     #[must_use]
     pub fn plural_text(&self, key: Plural, count: u64) -> &'static str {
         self.plural_entry(key, count).text
-    }
-
-    /// The spans of [`Catalog::plural_text`].
-    #[must_use]
-    pub fn plural_spans(&self, key: Plural, count: u64) -> &'static [Span] {
-        self.plural_entry(key, count).spans
     }
 
     fn own_plural(locale: Locale, key: Plural) -> Option<Items> {

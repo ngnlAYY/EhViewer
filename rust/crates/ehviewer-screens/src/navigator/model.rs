@@ -11,10 +11,13 @@ use ehviewer_screen_rules::progress::State as ProgressState;
 use ehviewer_signin::state::LoginParts;
 
 use super::entry::{EntryId, Target};
+use crate::account_button::AccountButton;
 use crate::downloads::FilterState;
 use crate::env::{Env, Failure};
 use crate::favorites::FavoritesSaved;
+use crate::gallery_actions::GalleryActions;
 use crate::gallery_list::ListSaved;
+use crate::search_bar::Searching;
 use crate::view::Changes;
 
 /// A number a model gives a request; the answer returns it.
@@ -111,7 +114,23 @@ pub trait Model: Any + Send {
     fn pump(&mut self) -> Vec<Command>;
 
     /// Delivers the end of a platform request.
-    fn answered(&mut self, tag: Tag, answer: Answer);
+    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+
+    /// The long-press actions of the screen's galleries, on a screen that has
+    /// them.
+    fn actions(&mut self) -> Option<&mut GalleryActions> {
+        None
+    }
+
+    /// The search bar of a list screen.
+    fn search(&mut self) -> Option<&mut dyn Searching> {
+        None
+    }
+
+    /// The account button of a list screen's bar.
+    fn account(&mut self) -> Option<&mut AccountButton> {
+        None
+    }
 
     /// Whether the screen lets the navigation drawer react to swipes; a
     /// screen that covers the window with its own content says no.
@@ -133,6 +152,10 @@ pub trait Model: Any + Send {
 
     /// Called when this entry becomes the top of the stack again.
     fn on_resume(&mut self) {}
+
+    /// Called when the dictionary of tag translations changed, for a model
+    /// that keeps translated texts. The screen is read again after the call.
+    fn on_translations(&mut self) {}
 }
 
 /// What a model needs to be built.
@@ -156,35 +179,4 @@ pub trait Factory: Send {
         destination: &Target,
         saved: Option<&Saved>,
     ) -> Box<dyn Model>;
-}
-
-/// The model of a screen that keeps no state and asks for nothing.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Blank;
-
-impl Model for Blank {
-    fn saved(&self) -> Saved {
-        Saved::Blank
-    }
-
-    fn pump(&mut self) -> Vec<Command> {
-        Vec::new()
-    }
-
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
-}
-
-/// A factory that builds a [`Blank`] for every destination.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Blanks;
-
-impl Factory for Blanks {
-    fn create(
-        &self,
-        _context: Context,
-        _destination: &Target,
-        _saved: Option<&Saved>,
-    ) -> Box<dyn Model> {
-        Box::new(Blank)
-    }
 }

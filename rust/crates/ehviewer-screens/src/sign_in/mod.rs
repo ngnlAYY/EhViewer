@@ -25,16 +25,16 @@
 use std::fmt;
 use std::sync::Arc;
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_effects::request::Request;
-use ehviewer_screen_rules::shell::destination::Destination;
 use ehviewer_signin::state::{
     FieldEmptiness, JobId, LoginAction, LoginEffect, LoginState, LoginView, SignInOutcome,
 };
 
+use crate::base::{Base, no_browser};
 use crate::env::{Account, Failure};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::scope::Slot;
 
 /// The site's registration page.
 pub const REGISTRATION_URL: &str = "https://forums.e-hentai.org/index.php?act=Reg&CODE=00";
@@ -59,6 +59,9 @@ pub struct View {
     /// How many times the screen asked to clear the focus; the renderer clears
     /// it when the number changes.
     pub focus_clears: u64,
+    /// The message to show: the registration page's link that no application
+    /// takes.
+    pub notice: Option<Failure>,
 }
 
 enum Message {
@@ -74,6 +77,7 @@ enum Message {
 
 /// The model of the sign-in screen.
 pub struct SignInModel {
+    base: Base<Message>,
     account: Arc<dyn Account>,
     state: LoginState,
     username: String,
@@ -81,11 +85,8 @@ pub struct SignInModel {
     failure: Option<Failure>,
     dialog: Option<(JobId, Failure)>,
     focus_clears: u64,
-    scope: Scope<Message>,
+    notice: Option<Failure>,
     slot: Slot,
-    commands: Vec<Command>,
-    changes: Changes,
-    next_tag: Tag,
 }
 
 impl fmt::Debug for SignInModel {
@@ -108,6 +109,7 @@ impl SignInModel {
             _ => None,
         };
         Self {
+            base: Base::new(context),
             account: context.env.account(),
             state: state.unwrap_or_default(),
             username: String::new(),
@@ -115,11 +117,8 @@ impl SignInModel {
             failure: None,
             dialog: None,
             focus_clears: 0,
-            scope: Scope::new(context.env.handle()),
+            notice: None,
             slot: Slot::default(),
-            commands: Vec::new(),
-            changes: context.changes.clone(),
-            next_tag: 0,
         }
     }
 
@@ -132,6 +131,7 @@ impl SignInModel {
                 failure: failure.clone(),
             }),
             focus_clears: self.focus_clears,
+            notice: self.notice.clone(),
         }
     }
 
@@ -196,6 +196,12 @@ impl SignInModel {
         }
     }
 
+    /// The message was read.
+    pub fn dismiss_notice(&mut self) {
+        self.notice = None;
+        self.base.bump();
+    }
+
     fn edited(&mut self) {
         self.apply(LoginAction::FieldsEdited);
     }
@@ -203,7 +209,7 @@ impl SignInModel {
     fn apply(&mut self, action: LoginAction) {
         let effects = self.state.apply(action);
         self.run(effects);
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn run(&mut self, effects: Vec<LoginEffect>) {
@@ -215,14 +221,14 @@ impl SignInModel {
                 LoginEffect::RequestPasswordSignIn(job) => {
                     let account = Arc::clone(&self.account);
                     let (username, password) = (self.username.clone(), self.password.clone());
-                    self.scope.spawn(&self.slot, async move {
+                    self.base.spawn(&self.slot, async move {
                         let result = account.sign_in(username, password).await;
                         Message::SignedIn { job, result }
                     });
                 }
                 LoginEffect::RequestGuest(job) => {
                     let account = Arc::clone(&self.account);
-                    self.scope.spawn(&self.slot, async move {
+                    self.base.spawn(&self.slot, async move {
                         let result = account.enter_guest().await;
                         Message::Guest { job, result }
                     });
@@ -231,17 +237,11 @@ impl SignInModel {
                     self.dialog = self.failure.take().map(|failure| (job, failure));
                 }
                 LoginEffect::OpenRegistration => {
-                    let tag = self.next_tag;
-                    self.next_tag += 1;
-                    self.commands.push(Command::Platform {
-                        request: Request::OpenUrl(REGISTRATION_URL.to_owned()),
-                        tag,
-                    });
+                    self.base.ask(Request::OpenUrl(REGISTRATION_URL.to_owned()));
                 }
-                LoginEffect::NavigateWebViewSignIn => self.commands.push(Command::Navigate {
-                    destination: Destination::WebViewSignIn,
-                    single_top: false,
-                }),
+                LoginEffect::NavigateWebViewSignIn => {
+                    self.base.navigate(Destination::WebViewSignIn);
+                }
             }
         }
     }
@@ -251,7 +251,7 @@ impl SignInModel {
             Message::SignedIn { job, result } => {
                 let outcome = match result {
                     Ok(true) => {
-                        self.commands.push(Command::SignedIn);
+                        self.base.command(Command::SignedIn);
                         SignInOutcome::Accepted
                     }
                     Ok(false) => SignInOutcome::Obsolete,
@@ -267,7 +267,7 @@ impl SignInModel {
                 if result.is_err() {
                     log::warn!("Guest mode failed");
                 } else {
-                    self.commands.push(Command::SignedIn);
+                    self.base.command(Command::SignedIn);
                 }
                 self.apply(LoginAction::GuestCompleted { job });
             }
@@ -281,13 +281,18 @@ impl Model for SignInModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             self.finished(message);
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+    fn answered(&mut self, _tag: Tag, answer: Answer) {
+        if let Some(failure) = no_browser(&answer) {
+            self.notice = Some(failure);
+            self.base.bump();
+        }
+    }
 }
 
 #[cfg(test)]

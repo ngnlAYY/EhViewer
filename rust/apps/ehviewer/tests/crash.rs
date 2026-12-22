@@ -2,16 +2,17 @@
 //! own. The tests take turns: both change the process's hook and logger.
 
 use std::fs;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use ehviewer::services::Package;
 use ehviewer::services::crash::{self, LOG, Reporter, Stderr};
 use ehviewer_data::clock::UtcClock;
+use ehviewer_locks::Locked;
 
 static TURN: Mutex<()> = Mutex::new(());
 
 fn turn() -> MutexGuard<'static, ()> {
-    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+    TURN.locked()
 }
 
 fn reports(directory: &std::path::Path) -> Vec<std::path::PathBuf> {

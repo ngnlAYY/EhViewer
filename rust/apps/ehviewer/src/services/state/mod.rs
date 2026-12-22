@@ -6,4 +6,4 @@ pub mod live;
 pub mod repair;
 pub mod session;
 pub mod startup;
-pub mod stored;
+pub mod visits;

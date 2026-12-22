@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use ehviewer_data::Data;
 use ehviewer_data::search_history::SearchHistory;
+use ehviewer_data::settings::TypedRead;
 use ehviewer_domain::library::QuickSearchSnapshot;
-use ehviewer_domain::settings::catalog;
+use ehviewer_domain::settings::catalog::{self, Setting};
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Uri;
 use ehviewer_net::gallery::image_hash::sha1_hex;
@@ -20,9 +21,7 @@ use ehviewer_storage::lists;
 use crate::services::TagDatabase;
 
 use super::blocking::blocking;
-
-const SAVE_PROGRESS: &str = catalog::QS_SAVE_PROGRESS.key;
-const SHOW_TAG_TRANSLATIONS: &str = catalog::SHOW_TAG_TRANSLATIONS.key;
+use super::settings_read;
 
 /// The recorded searches, the quick searches, the tag dictionary and the
 /// picked image's file over the services.
@@ -72,15 +71,8 @@ fn row(search: QuickSearch) -> lists::QuickSearch {
 }
 
 impl Stores {
-    fn boolean(&self, key: &str, default: bool) -> bool {
-        self.settings
-            .read()
-            .ok()
-            .and_then(|preferences| match preferences.get(key) {
-                Some(Value::Boolean(value)) => Some(*value),
-                _ => None,
-            })
-            .unwrap_or(default)
+    fn flag(&self, setting: Setting) -> bool {
+        settings_read::read(&self.settings, |preferences| preferences.flag(setting))
     }
 }
 
@@ -111,7 +103,7 @@ impl Searches for Stores {
     fn tags(&self, term: &str) -> Vec<LoadedTag> {
         let request = Query {
             keyword: term.to_owned(),
-            translate: self.boolean(SHOW_TAG_TRANSLATIONS, false),
+            translate: self.flag(catalog::SHOW_TAG_TRANSLATIONS),
             limit: TAG_LIMIT,
         };
         self.tags
@@ -167,14 +159,15 @@ impl Searches for Stores {
     }
 
     fn save_progress(&self) -> bool {
-        self.boolean(SAVE_PROGRESS, true)
+        self.flag(catalog::QS_SAVE_PROGRESS)
     }
 
     fn set_save_progress(&self, save: bool) {
-        let stored = self.settings.change(|preferences| {
-            preferences.set(SAVE_PROGRESS.to_owned(), Value::Boolean(save));
-        });
-        logged("setting", stored.map_err(ehviewer_data::Error::from));
+        settings_read::write_value(
+            &self.settings,
+            catalog::QS_SAVE_PROGRESS.key,
+            Some(Value::Boolean(save)),
+        );
     }
 
     fn image_hash(&self, image: String) -> Work<Result<String, Failure>> {

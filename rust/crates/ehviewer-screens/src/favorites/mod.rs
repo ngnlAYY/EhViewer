@@ -9,8 +9,10 @@
 //!
 //! - **Category.** The sheet lists the local favorites and, when signed in,
 //!   every cloud favorite and the ten cloud categories with their names and
-//!   counts. A pick loads the category, remembers it for the next start,
-//!   shows the action buttons and closes the sheet.
+//!   counts, as read when the screen opens, resumes, shows the sheet
+//!   ([`FavoritesModel::sheet_opened`]) or changes them. A pick loads the
+//!   category, remembers it for the next start, shows the action buttons and
+//!   closes the sheet.
 //! - **Search.** The bar (`crate::search_bar`) suggests the recorded
 //!   searches that start with the text, then the tags of its last word, as a
 //!   search of the device on the local favorites and of the site on the cloud.
@@ -21,7 +23,8 @@
 //!   narrowed by the keyword when it is not blank. A cloud category pages by
 //!   the site's links (`ehviewer_screen_rules::list_paging`), drops a gallery
 //!   an earlier page of the load listed, and remembers the categories' names
-//!   and counts each page shows. One load runs at a time.
+//!   and counts each page shows. One load runs at a time. A favorite change
+//!   that touches the local list reloads it behind its rows.
 //! - **Action buttons.** Shuffle opens a random local favorite; go to asks for
 //!   a date and loads from it; refresh and a pull load from the start; last
 //!   page loads the oldest favorites. While anything is selected the buttons
@@ -53,25 +56,27 @@ use std::sync::Arc;
 
 use ehviewer_domain::catalog_state::Navigation;
 use ehviewer_domain::contracts::GalleryFavoritesPage;
+use ehviewer_domain::entry_actions::Slot as FavoriteSlot;
 use ehviewer_domain::favorite_batch::Plan;
 use ehviewer_screen_rules::favorites::{Action, Category, Effect};
 use ehviewer_screen_rules::list_paging::Load;
-use ehviewer_screen_rules::list_pull::{self, Action as PullAction, Effect as Pull};
 
 pub use view::{
-    Destination, Dialog, Entry, FabAction, FabBar, Name, Notice, Position, Search, SheetRow, Title,
-    View,
+    Destination, Dialog, FabAction, FabBar, Name, Notice, Position, Search, SheetRow, Title, View,
 };
 
-use crate::account_button::AccountButton;
-use crate::env::{Details, Failure, Favorites, ListDisplay, Lists, LocalPage};
-use crate::gallery_actions::GalleryActions;
-use crate::gallery_list::row_meta::RowMeta;
-use crate::gallery_list::{Paging, Row};
+use crate::account_button::{self, AccountButton};
+use crate::base::Base;
+use crate::env::{
+    Details, Failure, FavoriteChange, FavoriteFeed, Favorites, ListDisplay, Lists, LocalPage,
+};
+use crate::gallery_actions::{GalleryActions, feed_next};
+use crate::gallery_list::Row;
+use crate::gallery_list::pager::{PagedScreen as _, Pager};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::search_bar::{Bar, Loaded};
-use crate::view::Changes;
+use crate::scope::Slot;
+use crate::search_bar::{Answered, Bar, BarHost, Searching};
+use crate::view::RowChanges;
 
 /// What the model keeps of the screen across a restart.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -99,8 +104,8 @@ enum Message {
         rest: Vec<Effect>,
         result: Result<(), Failure>,
     },
-    Suggestions(Loaded<Infallible>),
-    Written,
+    Bar(Answered<Infallible>),
+    Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
 }
 
 /// What an action's effects act on, besides the model.
@@ -120,12 +125,6 @@ struct Batch {
     plan: Option<Plan>,
 }
 
-#[derive(Default)]
-struct Pulling {
-    refreshing: bool,
-    waiting: Option<Vec<Pull>>,
-}
-
 /// The model of the favorites screen.
 pub struct FavoritesModel {
     favorites: Arc<dyn Favorites>,
@@ -134,15 +133,10 @@ pub struct FavoritesModel {
     category: Category,
     keyword: Option<String>,
     navigation: Navigation,
-    search_text: String,
-    bar: Bar<Infallible>,
-    pages: Paging,
-    scope: Scope<Message>,
+    bar: BarHost<Infallible>,
+    pager: Pager,
+    base: Base<Message>,
     loads: Slot,
-    bar_loads: Slot,
-    bar_writes: Slot,
-    pulling: Pulling,
-    scroll_resets: u64,
     search_bar_resets: u64,
     selected: Vec<i64>,
     batch: Batch,
@@ -151,10 +145,11 @@ pub struct FavoritesModel {
     dialog: Option<Dialog>,
     notice: Option<Notice>,
     actions: GalleryActions,
-    row_meta: RowMeta,
-    commands: Vec<Command>,
-    changes: Changes,
     account: AccountButton,
+    /// The names of the ten cloud categories, as last read.
+    names: Vec<String>,
+    /// The rows of the category sheet, as last read, none selected.
+    sheet: Vec<SheetRow>,
 }
 
 impl FavoritesModel {
@@ -173,15 +168,10 @@ impl FavoritesModel {
             category: Category::Local,
             keyword: None,
             navigation: Navigation::default(),
-            search_text: String::new(),
-            bar: Bar::new(true, context.env.searches()),
-            pages: Paging::new(),
-            scope: Scope::new(context.env.handle()),
+            bar: BarHost::new(Bar::new(true, context.env.searches()), String::new()),
+            pager: Pager::default(),
+            base: Base::new(context),
             loads: Slot::default(),
-            bar_loads: Slot::default(),
-            bar_writes: Slot::default(),
-            pulling: Pulling::default(),
-            scroll_resets: 0,
             search_bar_resets: 0,
             selected: Vec::new(),
             batch: Batch::default(),
@@ -190,22 +180,24 @@ impl FavoritesModel {
             dialog: None,
             notice: None,
             actions: GalleryActions::new(context),
-            row_meta: RowMeta::default(),
-            commands: Vec::new(),
-            changes: context.changes.clone(),
             account: AccountButton::new(context),
+            names: Vec::new(),
+            sheet: Vec::new(),
             favorites,
         };
         if let Some(saved) = restored {
             model.category = saved.category;
             model.keyword = saved.keyword;
             model.navigation = saved.navigation;
-            model.search_text = saved.search_text;
+            model.bar.text = saved.search_text;
         } else {
             model.category =
                 Category::from_id(model.favorites.recent_category()).unwrap_or(Category::Local);
             model.query_shown();
         }
+        model.rebuild_sheet();
+        let feed = model.details.favorites();
+        model.base.detach(feed_next(feed, Message::Favorite));
         model.refresh();
         model
     }
@@ -213,44 +205,39 @@ impl FavoritesModel {
     /// The loaded favorites, first page first.
     #[must_use]
     pub fn rows(&self) -> &[Row] {
-        self.pages.rows()
+        self.pager.pages.rows()
+    }
+
+    /// Which rows changed.
+    #[must_use]
+    pub const fn row_changes(&self) -> &RowChanges {
+        self.pager.pages.row_changes()
     }
 
     /// The row at `index` shows: loads the page after the loaded ones when
     /// the row is close to their edge.
     pub fn item_shown(&mut self, index: usize) {
-        if let Some(request) = self.pages.item_shown(index) {
-            self.begin(&request);
-            self.changes.bump();
+        if self.load_around(index) {
+            self.base.bump();
         }
     }
 
     /// The retry button or tap of a failed load.
     pub fn retry(&mut self) {
         self.retry_failed();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The list was pulled down.
     pub fn pull(&mut self) {
-        let at_start = self.pages.prepend_state().end_reached();
-        let mut effects = list_pull::plan(PullAction::Pulled { at_start }).into_iter();
-        while let Some(effect) = effects.next() {
-            match effect {
-                Pull::ShowRefreshing => self.pulling.refreshing = true,
-                Pull::Reload => {
-                    self.act(Action::ListPulled, &mut Facts::default());
-                }
-                Pull::RetryFailed => self.retry_failed(),
-                Pull::AwaitLoads => {
-                    self.pulling.waiting = Some(effects.by_ref().collect());
-                    break;
-                }
-                Pull::HideRefreshing => self.pulling.refreshing = false,
-                Pull::OfferPull => {}
-            }
-        }
-        self.changes.bump();
+        self.pulled();
+        self.base.bump();
+    }
+
+    /// The category sheet opens: reads the names and counts again.
+    pub fn sheet_opened(&mut self) {
+        self.rebuild_sheet();
+        self.base.bump();
     }
 
     /// The category `category` was picked in the side sheet.
@@ -262,21 +249,21 @@ impl FavoritesModel {
                 ..Facts::default()
             },
         );
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Hides or shows the action buttons, as scrolling does.
     pub fn set_fab_hidden(&mut self, hidden: bool) {
         if self.fab_hidden != hidden {
             self.fab_hidden = hidden;
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
     /// Forgets the message shown.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The list's category.
@@ -285,20 +272,10 @@ impl FavoritesModel {
         self.category
     }
 
-    /// The account button of the screen's search bar.
+    /// What the account button of the screen's search bar shows.
     #[must_use]
-    pub const fn account(&self) -> &AccountButton {
-        &self.account
-    }
-
-    /// The account button of the screen's search bar, for its inputs.
-    pub const fn account_mut(&mut self) -> &mut AccountButton {
-        &mut self.account
-    }
-
-    /// The download of the selection, for the answer to its label question.
-    pub const fn actions_mut(&mut self) -> &mut GalleryActions {
-        &mut self.actions
+    pub fn account_view(&self) -> account_button::View {
+        self.account.view()
     }
 
     /// How the list lays out its rows, as the settings store it.
@@ -307,29 +284,17 @@ impl FavoritesModel {
         self.lists.display()
     }
 
-    /// Whether gallery `gallery_id` is in the download list.
+    /// Whether the gallery of a loaded row is in the download list.
     #[must_use]
     pub fn downloaded(&self, gallery_id: i64) -> bool {
-        self.details.has_download(gallery_id)
+        self.pager.downloaded(gallery_id)
     }
 
-    /// Cached download membership for `gallery_id`.
-    #[must_use]
-    pub fn downloaded_cached(&self, gallery_id: i64) -> bool {
-        self.row_meta.is_downloaded(gallery_id)
-    }
-
-    /// The page the reader stopped at in gallery `gallery_id`, counted from
-    /// one, once the gallery was read past its first page.
+    /// The page the reader stopped at in the gallery of a loaded row, counted
+    /// from one, when progress shows and it was read past its first page.
     #[must_use]
     pub fn read_progress(&self, gallery_id: i64) -> Option<i32> {
-        self.actions.read_progress(gallery_id)
-    }
-
-    /// Cached reading progress (1-based) for `gallery_id`.
-    #[must_use]
-    pub fn read_progress_cached(&self, gallery_id: i64) -> Option<i32> {
-        self.row_meta.read_progress(gallery_id)
+        self.pager.read_progress(gallery_id)
     }
 
     /// Whether gallery `gallery_id` is currently selected.
@@ -338,19 +303,36 @@ impl FavoritesModel {
         self.selected.contains(&gallery_id)
     }
 
-    /// The search bar view without cloning the list rows.
-    #[must_use]
-    pub fn search_view(&self) -> crate::search_bar::SearchBar {
-        self.bar.view(&self.search_text)
+    pub(super) fn refresh_row_meta(&mut self) {
+        self.pager
+            .refresh_meta(self.details.as_ref(), self.lists.display());
     }
 
-    pub(super) fn refresh_row_meta(&mut self) {
-        let include_reads = self.lists.display().show_progress;
-        self.row_meta.refresh(
-            self.details.as_ref(),
-            self.pages.rows().iter().map(|row| row.gallery.gallery_id),
-            include_reads,
-        );
+    /// Takes `selected` as the selection and marks the rows it flips.
+    fn select(&mut self, selected: Vec<i64>) {
+        let before = std::mem::replace(&mut self.selected, selected);
+        let after = &self.selected;
+        self.pager.pages.mark_where(|row| {
+            let gallery_id = row.gallery.gallery_id;
+            before.contains(&gallery_id) != after.contains(&gallery_id)
+        });
+    }
+
+    /// A favorite changed somewhere: the sheet reads its counts again, and the
+    /// local list reloads when the change touches it.
+    fn favorite_changed(&mut self, feed: Box<dyn FavoriteFeed>, change: Option<FavoriteChange>) {
+        let Some(change) = change else { return };
+        self.base.detach(feed_next(feed, Message::Favorite));
+        self.rebuild_sheet();
+        let touched = FavoriteSlot::from_id(change.slot) == Some(FavoriteSlot::Local)
+            || self.pager.pages.refresh_state().is_loading()
+            || self
+                .rows()
+                .iter()
+                .any(|row| row.gallery.gallery_id == change.gallery_id);
+        if self.category == Category::Local && touched {
+            self.reload_in_place();
+        }
     }
 
     fn deliver(&mut self, message: Message) {
@@ -361,10 +343,12 @@ impl FavoritesModel {
                 if let Err(failure) = result {
                     self.notice = Some(Notice::Failed(failure));
                 }
+                self.rebuild_sheet();
                 self.run(rest, &mut Facts::default());
             }
-            Message::Suggestions(loaded) => self.suggestions_loaded(loaded),
-            Message::Written => {}
+            Message::Bar(Answered::Suggestions(loaded)) => self.suggestions_loaded(loaded),
+            Message::Bar(Answered::Written) => {}
+            Message::Favorite(feed, change) => self.favorite_changed(feed, change),
         }
     }
 }
@@ -375,16 +359,28 @@ impl Model for FavoritesModel {
             category: self.category,
             keyword: self.keyword.clone(),
             navigation: self.navigation.clone(),
-            search_text: self.search_text.clone(),
+            search_text: self.bar.text.clone(),
         })
     }
 
+    fn actions(&mut self) -> Option<&mut GalleryActions> {
+        Some(&mut self.actions)
+    }
+
+    fn search(&mut self) -> Option<&mut dyn Searching> {
+        Some(self)
+    }
+
+    fn account(&mut self) -> Option<&mut AccountButton> {
+        Some(&mut self.account)
+    }
+
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             self.deliver(message);
-            self.changes.bump();
+            self.base.bump();
         }
-        let mut commands = std::mem::take(&mut self.commands);
+        let mut commands = self.base.take_commands();
         commands.extend(self.account.pump());
         commands.extend(self.actions.pump());
         if self.actions.take_downloads_changed() {
@@ -399,19 +395,24 @@ impl Model for FavoritesModel {
 
     fn on_resume(&mut self) {
         self.refresh_row_meta();
+        let shown = std::mem::take(&mut self.sheet);
+        self.rebuild_sheet();
+        if self.sheet != shown {
+            self.base.bump();
+        }
     }
 
     fn drawer_wanted(&self) -> bool {
-        !self.bar.expanded() && self.selected.is_empty()
+        !self.bar.bar.expanded() && self.selected.is_empty()
     }
 
     fn handles_back(&self) -> bool {
-        self.bar.expanded() || self.fab_expanded
+        self.bar.bar.expanded() || self.fab_expanded
     }
 
     fn back(&mut self) -> bool {
-        if self.bar.expanded() {
-            self.search_bar_toggled(false);
+        if self.bar.bar.expanded() {
+            self.set_search_expanded(false);
             true
         } else if self.fab_expanded {
             self.toggle_menu(false);

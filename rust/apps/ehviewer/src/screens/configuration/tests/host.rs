@@ -216,7 +216,7 @@ fn a_changed_location_reaches_the_running_download_manager() {
     location.directory("kept", true).unwrap();
     assert!(fixture.tree_root.join("kept").is_dir());
 
-    config.use_default_directory();
+    fixture.runtime.block_on(config.use_default_directory());
     location.directory("after", true).unwrap();
     assert!(default.join("after").is_dir());
 

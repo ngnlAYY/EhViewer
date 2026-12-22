@@ -7,19 +7,21 @@ use std::time::Duration;
 use ehviewer_domain::download::DownloadState;
 use ehviewer_download::Event;
 use ehviewer_spider::Fatal;
+use ehviewer_testing::site::{
+    GID, OTHER, Site, api_markup, image_bytes, page_markup, preview_html,
+};
+use ehviewer_testing::{Reply, until};
 
-use crate::rig::{Rig, ended, gallery, story, until};
-use crate::server::Reply;
-use crate::site::{GID, OTHER, Site, page_markup, preview_html};
+use crate::rig::{Rig, ended, gallery, story};
 
 /// A site whose images of gallery `stalled` never arrive.
 fn stalled(pages: usize, stalled: i64) -> Site {
     let mut site = Site::new(pages);
     site.image = Arc::new(move |index, request| {
         if request.path().contains(&format!("/img/{stalled}/")) {
-            Reply::ok(crate::site::image_bytes(index)).stalling_after(0)
+            Reply::ok(image_bytes(index)).stalling_after(0)
         } else {
-            Reply::ok(crate::site::image_bytes(index))
+            Reply::ok(image_bytes(index))
         }
     });
     site
@@ -27,7 +29,7 @@ fn stalled(pages: usize, stalled: i64) -> Site {
 
 async fn running(rig: &Rig, gallery_id: i64) {
     let wait = async {
-        while rig.manager.current() != Some(gallery_id) {
+        while rig.library.state(gallery_id) != DownloadState::Downloading {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
@@ -112,7 +114,7 @@ async fn updating_a_download_fetches_only_the_added_pages() {
     for index in [2, 3] {
         assert_eq!(
             std::fs::read(rig.dir(GID).join(format!("{:08}.jpg", index + 1))).expect("new page"),
-            crate::site::image_bytes(index)
+            image_bytes(index)
         );
     }
     let requested = images(&rig);
@@ -193,9 +195,8 @@ async fn updating_a_download_after_pages_are_removed_drops_the_old_files() {
 #[tokio::test]
 async fn downloads_run_one_at_a_time_in_order() {
     let mut site = Site::new(2);
-    site.image = Arc::new(|index, _| {
-        Reply::ok(crate::site::image_bytes(index)).after(Duration::from_millis(150))
-    });
+    site.image =
+        Arc::new(|index, _| Reply::ok(image_bytes(index)).after(Duration::from_millis(150)));
     let rig = Rig::new(&site).await;
     let mut events = rig.library.subscribe();
     rig.manager
@@ -206,8 +207,7 @@ async fn downloads_run_one_at_a_time_in_order() {
         .start_download(&gallery(OTHER, 2), None)
         .await
         .expect("second");
-    assert_eq!(rig.manager.current(), Some(GID));
-    assert_eq!(rig.manager.waiting(), vec![OTHER]);
+    assert_eq!(rig.library.state(GID), DownloadState::Downloading);
     assert_eq!(rig.library.state(OTHER), DownloadState::Waiting);
     ended(&mut events, GID).await;
     let second = ended(&mut events, OTHER).await;
@@ -257,15 +257,14 @@ async fn stopping_all_clears_the_queue_and_start_all_resumes_it() {
     rig.manager.stop_range(&[]).await.expect("nothing");
     rig.manager.start_range(&[GID, OTHER]).await.expect("range");
     running(&rig, GID).await;
-    assert_eq!(rig.manager.waiting(), vec![OTHER]);
+    assert_eq!(rig.library.state(OTHER), DownloadState::Waiting);
     rig.manager
         .stop_range(&[OTHER])
         .await
         .expect("stop waiting");
-    assert_eq!(rig.manager.waiting(), Vec::<i64>::new());
     assert_eq!(rig.library.state(OTHER), DownloadState::None);
     rig.manager.start_all().await.expect("all");
-    assert_eq!(rig.manager.waiting(), vec![OTHER]);
+    assert_eq!(rig.library.state(OTHER), DownloadState::Waiting);
     rig.manager.stop_all().await.expect("stop all");
 }
 
@@ -326,7 +325,7 @@ async fn a_failed_page_fails_the_download_until_it_is_started_again() {
         if index == 1 && flag.load(Ordering::SeqCst) {
             Reply::status(500, "")
         } else {
-            Reply::ok(crate::site::image_bytes(index))
+            Reply::ok(image_bytes(index))
         }
     });
     let rig = Rig::new(&site).await;
@@ -364,9 +363,7 @@ async fn a_gallery_without_pages_fails() {
 async fn an_exhausted_quota_stops_every_download() {
     let mut site = Site::new(2);
     site.page = Arc::new(|index, _| Reply::ok(page_markup(index, "https://ehgt.org/g/509.gif")));
-    site.api = Arc::new(|index, _| {
-        Reply::ok(crate::site::api_markup(index, "https://ehgt.org/g/509.gif"))
-    });
+    site.api = Arc::new(|index, _| Reply::ok(api_markup(index, "https://ehgt.org/g/509.gif")));
     let rig = Rig::new(&site).await;
     let mut events = rig.library.subscribe();
     rig.manager
@@ -418,7 +415,7 @@ async fn non_default_sort_mode_starts_manager_without_reset() {
         )],
     )
     .await;
-    assert_eq!(rig.manager.current(), None);
+    assert!(rig.manager.is_idle());
 }
 
 #[test]

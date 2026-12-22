@@ -11,12 +11,10 @@ use ehviewer_http::{Config as HttpConfig, MemoryJar, Route};
 use ehviewer_reader::decode::Device;
 use ehviewer_spider::storage::{DiskCache, HostDirectory};
 use ehviewer_spider::{BlobCache, Directory};
+use ehviewer_testing::{Reply, Server};
 use ehviewer_thumbnail::downloaded::Galleries;
 use ehviewer_thumbnail::loader::{Config, Services, Thumbnails};
-use ehviewer_thumbnail::memory::MemoryBudget;
 use tempfile::TempDir;
-
-use crate::server::{Reply, Server};
 
 /// The hosts the loopback server answers for.
 pub const HOSTS: [&str; 4] = [
@@ -91,7 +89,7 @@ impl Rig {
         handler: impl Fn(&str) -> Reply + Send + Sync + 'static,
         tweak: impl FnOnce(&mut Config),
     ) -> Self {
-        let server = Server::start(handler).await;
+        let server = Server::start(move |request| handler(request.path())).await;
         let temp = tempfile::tempdir().unwrap();
         let cache = Arc::new(DiskCache::new(temp.path().join("thumb"), 80 << 20).unwrap());
         std::fs::create_dir_all(temp.path().join("download")).unwrap();
@@ -110,7 +108,7 @@ impl Rig {
                 origin: server.origin(),
             })
             .collect();
-        let mut config = Config::new(device(sdk), MemoryBudget { bytes: 8 << 20 });
+        let mut config = Config::new(device(sdk));
         config.request_timeout = Some(Duration::from_secs(5));
         tweak(&mut config);
         let thumbnails = Thumbnails::new(
@@ -143,7 +141,7 @@ impl Rig {
             })
             .collect();
         Thumbnails::new(
-            Config::new(device(34), MemoryBudget { bytes: 8 << 20 }),
+            Config::new(device(34)),
             Services {
                 engine: Engine::new(http, Arc::new(MemoryJar::new())).unwrap(),
                 cache,

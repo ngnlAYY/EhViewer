@@ -52,7 +52,7 @@ private const val FAB_MILLIS = 300
 private const val CLOSED_ROTATION = -135f
 
 /** The easing of the predictive back gesture's progress. */
-private val BackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+internal val BackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
 /** The space one small button takes in the column above the main button: its height and 16 dp. */
 private val FabInterval = 56.dp

@@ -10,13 +10,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ehviewer_data::clock::{Clock, format_file_time};
+use ehviewer_data::settings::TypedRead;
 use ehviewer_domain::settings::catalog;
 use ehviewer_engine::ParseErrorSink;
 use ehviewer_preferences::shared::SharedPreferences;
-
-use crate::services::stored::boolean;
-
-const SAVE_PARSE_ERROR_BODY: &str = catalog::SAVE_PARSE_ERROR_BODY.key;
 
 /// Writes the bodies of unparsable responses into one directory.
 pub struct ParseErrorFiles {
@@ -40,9 +37,7 @@ impl ParseErrorFiles {
 
     fn enabled(&self) -> bool {
         self.settings
-            .read()
-            .ok()
-            .and_then(|preferences| boolean(&preferences, SAVE_PARSE_ERROR_BODY, true).ok())
+            .with(|preferences| preferences.flag(catalog::SAVE_PARSE_ERROR_BODY))
             .unwrap_or(true)
     }
 }

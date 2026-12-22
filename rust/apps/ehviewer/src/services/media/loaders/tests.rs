@@ -240,7 +240,7 @@ async fn a_downloaded_archive_opens_as_its_gallery() {
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for page in ["10.png", "2.png", "1.png"] {
         writer.start_file(page, options).unwrap();
-        std::io::Write::write_all(&mut writer, b"pixels").unwrap();
+        std::io::Write::write_all(&mut writer, page.as_bytes()).unwrap();
     }
     writer.finish().unwrap();
     let opening = loaders(directory.path())
@@ -256,12 +256,11 @@ async fn a_downloaded_archive_opens_as_its_gallery() {
     };
     assert_eq!(opened.loader.title(), "gallery");
     assert_eq!(opened.loader.start_page(), 2);
-    let names: Vec<_> = opened
-        .entries
-        .iter()
-        .map(|entry| entry.name.as_str())
-        .collect();
-    assert_eq!(names, ["10.png", "2.png", "1.png"]);
+    for (index, page) in ["10.png", "2.png", "1.png"].into_iter().enumerate() {
+        let mut saved = Vec::new();
+        assert!(opened.loader.save(index, &mut saved));
+        assert_eq!(saved, page.as_bytes());
+    }
     let progress = opened.loader.close().unwrap();
     assert_eq!((progress.gallery_id, progress.page), (7, 2));
 }

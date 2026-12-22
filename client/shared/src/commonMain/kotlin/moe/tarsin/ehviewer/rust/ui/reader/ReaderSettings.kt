@@ -42,19 +42,54 @@ import kotlin.math.roundToInt
 import uniffi.ehviewer.ChoiceLabel
 import uniffi.ehviewer.ReaderChoice
 import uniffi.ehviewer.ReaderFlag
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 
 /** The test tag of the setting row named [name]. */
 fun settingTag(name: String): String = "reader-setting-$name"
 
-/** A row with a label on the left half and the choice of [options] on the right half. */
+/**
+ * The menu of [options] with the one of the value [selected] checked; picking one closes it and
+ * calls [onSelect] with its value.
+ */
+@Composable
+internal fun ChoiceMenu(
+  expanded: Boolean,
+  options: List<ChoiceLabel>,
+  selected: Int,
+  onDismiss: () -> Unit,
+  onSelect: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+  itemModifier: Modifier = Modifier,
+) {
+  DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = modifier) {
+    options.forEach { option ->
+      DropdownMenuItem(
+        text = { Text(option.label) },
+        onClick = {
+          onDismiss()
+          onSelect(option.value)
+        },
+        modifier = itemModifier,
+        leadingIcon = {
+          if (option.value == selected) Icon(Icons.Default.Check, contentDescription = null)
+        },
+      )
+    }
+  }
+}
+
+/**
+ * The row of the setting [name]: [title] on the left half and on the right half the choice of
+ * [options].
+ */
 @Composable
 private fun SpinnerChoice(
   title: String,
   options: List<ChoiceLabel>,
   value: Int,
-  tag: String,
+  name: String,
   onSelect: (Int) -> Unit,
 ) {
   var expanded by remember { mutableStateOf(false) }
@@ -64,7 +99,7 @@ private fun SpinnerChoice(
         .height(48.dp)
         .clickable { expanded = true }
         .padding(horizontal = 16.dp)
-        .testTag(tag),
+        .testTag(settingTag(name)),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
@@ -82,31 +117,24 @@ private fun SpinnerChoice(
         contentDescription = null,
         modifier = Modifier.size(24.dp),
       )
-      DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-        options.forEach { option ->
-          DropdownMenuItem(
-            text = { Text(option.label) },
-            onClick = {
-              expanded = false
-              onSelect(option.value)
-            },
-            modifier = Modifier.width(192.dp),
-            leadingIcon = {
-              if (option.value == value) Icon(Icons.Default.Check, contentDescription = null)
-            },
-          )
-        }
-      }
+      ChoiceMenu(
+        expanded = expanded,
+        options = options,
+        selected = value,
+        onDismiss = { expanded = false },
+        onSelect = onSelect,
+        itemModifier = Modifier.width(192.dp),
+      )
     }
   }
 }
 
-/** A row with a label and a switch. */
+/** The row of the setting [name] with a label and a switch. */
 @Composable
 private fun SwitchChoice(
   title: String,
   checked: Boolean,
-  tag: String,
+  name: String,
   onChange: (Boolean) -> Unit,
 ) {
   Row(
@@ -115,7 +143,7 @@ private fun SwitchChoice(
         .height(48.dp)
         .clickable { onChange(!checked) }
         .padding(horizontal = 16.dp)
-        .testTag(tag),
+        .testTag(settingTag(name)),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
@@ -164,7 +192,7 @@ private fun sheetModifier(): Modifier =
  */
 @Composable
 internal fun ReaderModeSettings(
-  session: ReaderSession,
+  reader: ReaderInterface,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
   webtoon: Boolean,
@@ -175,42 +203,37 @@ internal fun ReaderModeSettings(
       texts.settingReadingMode,
       options.readingMode,
       settings.readingMode,
-      settingTag("reading-mode"),
+      "reading-mode",
     ) {
-      session.setChoice(ReaderChoice.READING_MODE, it)
+      reader.setChoice(ReaderChoice.READING_MODE, it)
     }
     SpinnerChoice(
       texts.settingOrientation,
       options.orientation,
       settings.orientation,
-      settingTag("orientation"),
+      "orientation",
     ) {
-      session.setChoice(ReaderChoice.ORIENTATION, it)
+      reader.setChoice(ReaderChoice.ORIENTATION, it)
     }
     Spacer(Modifier.size(16.dp))
     Crossfade(targetState = webtoon, label = "Setting") { isWebtoon ->
-      if (isWebtoon) WebtoonSettings(session, settings, texts)
-      else PagerSettings(session, settings, texts)
+      if (isWebtoon) WebtoonSettings(reader, settings, texts)
+      else PagerSettings(reader, settings, texts)
     }
   }
 }
 
 @Composable
 private fun PagerSettings(
-  session: ReaderSession,
+  reader: ReaderInterface,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
 ) {
   val options = texts.options
   Column {
     Heading(texts.pagerViewer)
-    SpinnerChoice(
-      texts.settingNavigation,
-      options.pagerNav,
-      settings.pagerNav,
-      settingTag("pager-nav"),
-    ) {
-      session.setChoice(ReaderChoice.PAGER_NAV, it)
+    SpinnerChoice(texts.settingNavigation, options.pagerNav, settings.pagerNav, "pager-nav") {
+      reader.setChoice(ReaderChoice.PAGER_NAV, it)
     }
     AnimatedVisibility(visible = settings.pagerNav != NAVIGATION_DISABLED) {
       Column {
@@ -218,12 +241,12 @@ private fun PagerSettings(
           texts.settingTappingInverted,
           options.tappingInverted,
           settings.pagerNavInverted,
-          settingTag("pager-nav-inverted"),
+          "pager-nav-inverted",
         ) {
-          session.setChoice(ReaderChoice.PAGER_NAV_INVERTED, it)
+          reader.setChoice(ReaderChoice.PAGER_NAV_INVERTED, it)
         }
-        SwitchChoice(texts.settingNavigatePan, settings.navigateToPan, settingTag("navigate-pan")) {
-          session.setFlag(ReaderFlag.NAVIGATE_TO_PAN, it)
+        SwitchChoice(texts.settingNavigatePan, settings.navigateToPan, "navigate-pan") {
+          reader.setFlag(ReaderFlag.NAVIGATE_TO_PAN, it)
         }
       }
     }
@@ -231,70 +254,56 @@ private fun PagerSettings(
       texts.settingScaleType,
       options.scaleType,
       settings.imageScaleType,
-      settingTag("scale-type"),
+      "scale-type",
     ) {
-      session.setChoice(ReaderChoice.IMAGE_SCALE_TYPE, it)
+      reader.setChoice(ReaderChoice.IMAGE_SCALE_TYPE, it)
     }
     AnimatedVisibility(visible = settings.imageScaleType == SCALE_FIT) {
-      SwitchChoice(
-        texts.settingLandscapeZoom,
-        settings.landscapeZoom,
-        settingTag("landscape-zoom"),
-      ) {
-        session.setFlag(ReaderFlag.LANDSCAPE_ZOOM, it)
+      SwitchChoice(texts.settingLandscapeZoom, settings.landscapeZoom, "landscape-zoom") {
+        reader.setFlag(ReaderFlag.LANDSCAPE_ZOOM, it)
       }
     }
-    SpinnerChoice(
-      texts.settingZoomStart,
-      options.zoomStart,
-      settings.zoomStart,
-      settingTag("zoom-start"),
-    ) {
-      session.setChoice(ReaderChoice.ZOOM_START, it)
+    SpinnerChoice(texts.settingZoomStart, options.zoomStart, settings.zoomStart, "zoom-start") {
+      reader.setChoice(ReaderChoice.ZOOM_START, it)
     }
-    SwitchChoice(texts.settingCropBorders, settings.cropBorders, settingTag("crop-borders")) {
-      session.setFlag(ReaderFlag.CROP_BORDERS, it)
+    SwitchChoice(texts.settingCropBorders, settings.cropBorders, "crop-borders") {
+      reader.setFlag(ReaderFlag.CROP_BORDERS, it)
     }
   }
 }
 
 @Composable
 private fun WebtoonSettings(
-  session: ReaderSession,
+  reader: ReaderInterface,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
 ) {
   val options = texts.options
   Column {
     Heading(texts.webtoonViewer)
-    SpinnerChoice(
-      texts.settingNavigation,
-      options.webtoonNav,
-      settings.webtoonNav,
-      settingTag("webtoon-nav"),
-    ) {
-      session.setChoice(ReaderChoice.WEBTOON_NAV, it)
+    SpinnerChoice(texts.settingNavigation, options.webtoonNav, settings.webtoonNav, "webtoon-nav") {
+      reader.setChoice(ReaderChoice.WEBTOON_NAV, it)
     }
     AnimatedVisibility(visible = settings.webtoonNav != NAVIGATION_DISABLED) {
       SpinnerChoice(
         texts.settingTappingInverted,
         options.tappingInverted,
         settings.webtoonNavInverted,
-        settingTag("webtoon-nav-inverted"),
+        "webtoon-nav-inverted",
       ) {
-        session.setChoice(ReaderChoice.WEBTOON_NAV_INVERTED, it)
+        reader.setChoice(ReaderChoice.WEBTOON_NAV_INVERTED, it)
       }
     }
     SpinnerChoice(
       texts.settingSidePadding,
       options.sidePadding,
       settings.webtoonSidePadding,
-      settingTag("side-padding"),
+      "side-padding",
     ) {
-      session.setChoice(ReaderChoice.WEBTOON_SIDE_PADDING, it)
+      reader.setChoice(ReaderChoice.WEBTOON_SIDE_PADDING, it)
     }
-    SwitchChoice(texts.settingCropBorders, settings.cropBorders, settingTag("crop-borders")) {
-      session.setFlag(ReaderFlag.CROP_BORDERS, it)
+    SwitchChoice(texts.settingCropBorders, settings.cropBorders, "crop-borders") {
+      reader.setFlag(ReaderFlag.CROP_BORDERS, it)
     }
   }
 }
@@ -317,7 +326,7 @@ private fun Heading(text: String) {
 /** The second page of the settings sheet: the general options. */
 @Composable
 internal fun ReaderGeneralSettings(
-  session: ReaderSession,
+  reader: ReaderInterface,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
 ) {
@@ -334,52 +343,48 @@ internal fun ReaderGeneralSettings(
       texts.settingReaderTheme,
       texts.options.readerTheme,
       settings.readerTheme,
-      settingTag("reader-theme"),
+      "reader-theme",
     ) {
-      session.setChoice(ReaderChoice.READER_THEME, it)
+      reader.setChoice(ReaderChoice.READER_THEME, it)
     }
-    SwitchChoice(texts.settingPageNumber, settings.showPageNumber, settingTag("page-number")) {
-      session.setFlag(ReaderFlag.SHOW_PAGE_NUMBER, it)
+    SwitchChoice(texts.settingPageNumber, settings.showPageNumber, "page-number") {
+      reader.setFlag(ReaderFlag.SHOW_PAGE_NUMBER, it)
     }
-    SwitchChoice(texts.settingSeekbar, settings.showSeekbar, settingTag("seekbar")) {
-      session.setFlag(ReaderFlag.SHOW_SEEKBAR, it)
+    SwitchChoice(texts.settingSeekbar, settings.showSeekbar, "seekbar") {
+      reader.setFlag(ReaderFlag.SHOW_SEEKBAR, it)
     }
-    SwitchChoice(texts.settingDoubleTap, settings.doubleTapToZoom, settingTag("double-tap")) {
-      session.setFlag(ReaderFlag.DOUBLE_TAP_TO_ZOOM, it)
+    SwitchChoice(texts.settingDoubleTap, settings.doubleTapToZoom, "double-tap") {
+      reader.setFlag(ReaderFlag.DOUBLE_TAP_TO_ZOOM, it)
     }
-    SwitchChoice(texts.settingFullscreen, settings.fullscreen, settingTag("fullscreen")) {
-      session.setFlag(ReaderFlag.FULLSCREEN, it)
+    SwitchChoice(texts.settingFullscreen, settings.fullscreen, "fullscreen") {
+      reader.setFlag(ReaderFlag.FULLSCREEN, it)
     }
     if (hasCutout) {
       AnimatedVisibility(visible = settings.fullscreen) {
-        SwitchChoice(texts.settingCutout, settings.cutoutShort, settingTag("cutout")) {
-          session.setFlag(ReaderFlag.CUTOUT_SHORT, it)
+        SwitchChoice(texts.settingCutout, settings.cutoutShort, "cutout") {
+          reader.setFlag(ReaderFlag.CUTOUT_SHORT, it)
         }
       }
     }
-    SwitchChoice(texts.settingKeepScreenOn, settings.keepScreenOn, settingTag("keep-screen-on")) {
-      session.setFlag(ReaderFlag.KEEP_SCREEN_ON, it)
+    SwitchChoice(texts.settingKeepScreenOn, settings.keepScreenOn, "keep-screen-on") {
+      reader.setFlag(ReaderFlag.KEEP_SCREEN_ON, it)
     }
-    SwitchChoice(texts.settingLongTap, settings.longTapAction, settingTag("long-tap")) {
-      session.setFlag(ReaderFlag.LONG_TAP_ACTION, it)
+    SwitchChoice(texts.settingLongTap, settings.longTapAction, "long-tap") {
+      reader.setFlag(ReaderFlag.LONG_TAP_ACTION, it)
     }
-    SwitchChoice(
-      texts.settingPageTransitions,
-      settings.pageTransitions,
-      settingTag("page-transitions"),
-    ) {
-      session.setFlag(ReaderFlag.PAGE_TRANSITIONS, it)
+    SwitchChoice(texts.settingPageTransitions, settings.pageTransitions, "page-transitions") {
+      reader.setFlag(ReaderFlag.PAGE_TRANSITIONS, it)
     }
-    SwitchChoice(texts.settingVolumeKeys, settings.volumeKeys, settingTag("volume-keys")) {
-      session.setFlag(ReaderFlag.VOLUME_KEYS, it)
+    SwitchChoice(texts.settingVolumeKeys, settings.volumeKeys, "volume-keys") {
+      reader.setFlag(ReaderFlag.VOLUME_KEYS, it)
     }
     AnimatedVisibility(visible = settings.volumeKeys) {
       SwitchChoice(
         texts.settingVolumeKeysInverted,
         settings.volumeKeysInverted,
-        settingTag("volume-keys-inverted"),
+        "volume-keys-inverted",
       ) {
-        session.setFlag(ReaderFlag.VOLUME_KEYS_INVERTED, it)
+        reader.setFlag(ReaderFlag.VOLUME_KEYS_INVERTED, it)
       }
     }
   }
@@ -388,17 +393,13 @@ internal fun ReaderGeneralSettings(
 /** The third page of the settings sheet: the brightness, the color filter and the page colors. */
 @Composable
 internal fun ReaderColorSettings(
-  session: ReaderSession,
+  reader: ReaderInterface,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
 ) {
   Column(sheetModifier()) {
-    SwitchChoice(
-      texts.settingCustomBrightness,
-      settings.customBrightness,
-      settingTag("custom-brightness"),
-    ) {
-      session.setFlag(ReaderFlag.CUSTOM_BRIGHTNESS, it)
+    SwitchChoice(texts.settingCustomBrightness, settings.customBrightness, "custom-brightness") {
+      reader.setFlag(ReaderFlag.CUSTOM_BRIGHTNESS, it)
     }
     AnimatedVisibility(visible = settings.customBrightness) {
       SliderChoice(
@@ -408,32 +409,28 @@ internal fun ReaderColorSettings(
         value = settings.brightnessValue,
         tag = settingTag("brightness"),
       ) {
-        session.setChoice(ReaderChoice.BRIGHTNESS_VALUE, it)
+        reader.setChoice(ReaderChoice.BRIGHTNESS_VALUE, it)
       }
     }
-    SwitchChoice(texts.settingColorFilter, settings.colorFilter, settingTag("color-filter")) {
-      session.setFlag(ReaderFlag.COLOR_FILTER, it)
+    SwitchChoice(texts.settingColorFilter, settings.colorFilter, "color-filter") {
+      reader.setFlag(ReaderFlag.COLOR_FILTER, it)
     }
     AnimatedVisibility(visible = settings.colorFilter) {
-      ColorSliders(session, settings.colorFilterValue)
+      ColorSliders(reader, settings.colorFilterValue)
     }
     SpinnerChoice(
       texts.settingColorFilterMode,
       texts.options.colorFilterMode,
       settings.colorFilterMode,
-      settingTag("color-filter-mode"),
+      "color-filter-mode",
     ) {
-      session.setChoice(ReaderChoice.COLOR_FILTER_MODE, it)
+      reader.setChoice(ReaderChoice.COLOR_FILTER_MODE, it)
     }
-    SwitchChoice(texts.settingGrayScale, settings.grayScale, settingTag("gray-scale")) {
-      session.setFlag(ReaderFlag.GRAY_SCALE, it)
+    SwitchChoice(texts.settingGrayScale, settings.grayScale, "gray-scale") {
+      reader.setFlag(ReaderFlag.GRAY_SCALE, it)
     }
-    SwitchChoice(
-      texts.settingInvertedColors,
-      settings.invertedColors,
-      settingTag("inverted-colors"),
-    ) {
-      session.setFlag(ReaderFlag.INVERTED_COLORS, it)
+    SwitchChoice(texts.settingInvertedColors, settings.invertedColors, "inverted-colors") {
+      reader.setFlag(ReaderFlag.INVERTED_COLORS, it)
     }
   }
 }
@@ -443,14 +440,14 @@ internal fun ReaderColorSettings(
  * release.
  */
 @Composable
-private fun ColorSliders(session: ReaderSession, argb: UInt) {
+private fun ColorSliders(reader: ReaderInterface, argb: UInt) {
   val color = argb.toInt()
   var alpha by remember(argb) { mutableIntStateOf((color ushr 24) and 0xFF) }
   var red by remember(argb) { mutableIntStateOf((color shr 16) and 0xFF) }
   var green by remember(argb) { mutableIntStateOf((color shr 8) and 0xFF) }
   var blue by remember(argb) { mutableIntStateOf(color and 0xFF) }
   fun store() =
-    session.setChoice(
+    reader.setChoice(
       ReaderChoice.COLOR_FILTER_VALUE,
       (alpha shl 24) or (red shl 16) or (green shl 8) or blue,
     )

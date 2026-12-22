@@ -3,14 +3,12 @@
 use ehviewer_domain::display_rules::rating_bucket;
 use ehviewer_domain::gallery_rules::category_name;
 use ehviewer_i18n::{Arg, Catalog, Str};
-use ehviewer_screens::gallery_actions::Sheet;
 use ehviewer_screens::gallery_detail::{
     ArchiveLabel, ArchiveRow, CostLabel, Dialog, GalleryDetailModel, Notice,
 };
 
-use super::super::access::text;
+use super::super::access::{narrow, text};
 use super::super::comments::plain;
-use super::super::gallery_list::action_sheet;
 use super::records::{
     ArchiveItem, DetailDialog, FundsItem, InfoAction, InfoRow, ReadOffer, TorrentRow,
 };
@@ -65,7 +63,7 @@ pub(super) fn grouped(amount: i64) -> String {
 
 fn archive_item(catalog: Catalog, row: &ArchiveRow) -> ArchiveItem {
     ArchiveItem {
-        source: u32::try_from(row.source).unwrap_or(u32::MAX),
+        source: narrow(row.source),
         name: match &row.name {
             ArchiveLabel::Original => text(catalog, Str::ArchiveOriginal),
             ArchiveLabel::Resample => text(catalog, Str::ArchiveResample),
@@ -135,14 +133,14 @@ pub(super) fn info_rows(catalog: Catalog, model: &GalleryDetailModel, cover: &st
 /// The dialog or the read offer `dialog` asks for.
 pub(super) fn dialog(
     catalog: Catalog,
-    favorite_slot: i32,
     info: impl FnOnce() -> Vec<InfoRow>,
     dialog: &Dialog,
 ) -> (Option<DetailDialog>, Option<ReadOffer>) {
     let asked = |dialog| (Some(dialog), None);
-    let confirm = |key: Str, argument: &str| match catalog.format(key, &[Arg::Text(argument)]) {
-        Ok(text) => text,
-        Err(_) => argument.to_owned(),
+    let confirm = |key: Str, argument: &str| {
+        catalog
+            .format(key, &[Arg::Text(argument)])
+            .unwrap_or_default()
     };
     match dialog {
         Dialog::AddTags => asked(DetailDialog::AddTags {
@@ -185,33 +183,6 @@ pub(super) fn dialog(
         Dialog::Info => asked(DetailDialog::Info {
             title: text(catalog, Str::GalleryInfo),
             rows: info(),
-        }),
-        Dialog::ConfirmRemoveDownload {
-            title,
-            remove_files,
-        } => asked(DetailDialog::Sheet {
-            sheet: action_sheet(
-                catalog,
-                &Sheet::ConfirmRemove {
-                    title: title.clone(),
-                    remove_files: *remove_files,
-                },
-            ),
-        }),
-        Dialog::FavoriteSlot {
-            names,
-            remove_row,
-            note,
-        } => asked(DetailDialog::Sheet {
-            sheet: action_sheet(
-                catalog,
-                &Sheet::FavoriteSlot {
-                    names: names.clone(),
-                    remove_row: *remove_row,
-                    current: favorite_slot,
-                    note: note.clone(),
-                },
-            ),
         }),
         Dialog::Torrents { torrents } => asked(DetailDialog::Torrents {
             title: text(catalog, Str::Torrents),
@@ -264,9 +235,10 @@ pub(super) fn dialog(
 pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     let key = match notice {
         Notice::Event(html) => return plain(html),
-        Notice::VoteFailed(failure)
-        | Notice::RemoveFailed(failure)
-        | Notice::TransferFailed(failure) => return failure.text(catalog),
+        Notice::VoteFailed(failure) | Notice::TransferFailed(failure) => {
+            return failure.text(catalog);
+        }
+        Notice::NoBrowser => Str::NoBrowserInstalled,
         Notice::SignInFirst => Str::SignInFirst,
         Notice::TagsVoted => Str::TagVoteSuccessfully,
         Notice::CacheCleared => Str::ImageCacheCleared,
@@ -279,10 +251,6 @@ pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
         Notice::NoArchives => Str::NoArchives,
         Notice::ArchiveStarted => Str::DownloadArchiveStarted,
         Notice::ArchiveDownloadFailed => Str::DownloadArchiveFailure,
-        Notice::Favorited => Str::AddToFavoriteSuccess,
-        Notice::FavoriteFailed => Str::AddToFavoriteFailure,
-        Notice::Unfavorited => Str::RemoveFromFavoriteSuccess,
-        Notice::UnfavoriteFailed => Str::RemoveFromFavoriteFailure,
     };
     text(catalog, key)
 }

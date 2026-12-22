@@ -218,6 +218,7 @@ fun SearchBarScreen(
         itemsIndexed(
           suggestions,
           key = { _, it -> "${it.opensGallery}:${it.deletable}:${it.keyword}" },
+          contentType = { _, _ -> "suggestion" },
         ) { row, suggestion ->
           ListItem(
             headlineContent = { Text(suggestion.keyword) },

@@ -1,4 +1,4 @@
-use super::{Action, Category, Effect, plan};
+use super::{Action, Category, Effect, update};
 
 use Action::{
     CategoryPicked, CloudPageLoaded, DateChosen, DeleteConfirmed, DeletePlanned, DeleteTapped,
@@ -44,15 +44,15 @@ fn a_category_is_a_number_the_site_gives() {
 
 #[test]
 fn the_list_is_named_after_its_category() {
-    assert_eq!(plan(shown(ALL, false)), vec![NameCloud, TitleName]);
+    assert_eq!(update(shown(ALL, false)), vec![NameCloud, TitleName]);
     for category in 0..=9 {
         assert_eq!(
-            plan(shown(Category::Cloud(category), false)),
+            update(shown(Category::Cloud(category), false)),
             vec![NameCategory, TitleName]
         );
     }
     assert_eq!(
-        plan(shown(Category::Cloud(2), true)),
+        update(shown(Category::Cloud(2), true)),
         vec![NameCategory, TitleNameKeyword]
     );
 }
@@ -60,7 +60,7 @@ fn the_list_is_named_after_its_category() {
 #[test]
 fn the_local_favourites_are_searched_here_and_keep_their_place() {
     assert_eq!(
-        plan(shown(LOCAL, false)),
+        update(shown(LOCAL, false)),
         vec![
             ShowSearchBar,
             NameLocal,
@@ -70,7 +70,7 @@ fn the_local_favourites_are_searched_here_and_keep_their_place() {
         ]
     );
     assert_eq!(
-        plan(shown(LOCAL, true)),
+        update(shown(LOCAL, true)),
         vec![
             ShowSearchBar,
             NameLocal,
@@ -83,9 +83,9 @@ fn the_local_favourites_are_searched_here_and_keep_their_place() {
 
 #[test]
 fn the_sheet_lists_the_cloud_only_when_signed_in() {
-    assert_eq!(plan(SheetShown { signed_in: false }), vec![ListLocal]);
+    assert_eq!(update(SheetShown { signed_in: false }), vec![ListLocal]);
     assert_eq!(
-        plan(SheetShown { signed_in: true }),
+        update(SheetShown { signed_in: true }),
         vec![ListLocal, ListCloud, ListCategories]
     );
 }
@@ -93,7 +93,7 @@ fn the_sheet_lists_the_cloud_only_when_signed_in() {
 #[test]
 fn a_picked_category_loads_and_is_remembered() {
     assert_eq!(
-        plan(CategoryPicked),
+        update(CategoryPicked),
         vec![
             LoadCategory,
             RefreshList,
@@ -102,27 +102,27 @@ fn a_picked_category_loads_and_is_remembered() {
             CloseSheet
         ]
     );
-    assert_eq!(plan(SearchApplied), vec![SearchCategory, RefreshList]);
+    assert_eq!(update(SearchApplied), vec![SearchCategory, RefreshList]);
 }
 
 #[test]
 fn the_search_bar_hides_the_action_button_and_clears_the_selection() {
     assert_eq!(
-        plan(SearchBarToggled { expanded: true }),
+        update(SearchBarToggled { expanded: true }),
         vec![HideFab, ClearSelection]
     );
-    assert_eq!(plan(SearchBarToggled { expanded: false }), vec![ShowFab]);
+    assert_eq!(update(SearchBarToggled { expanded: false }), vec![ShowFab]);
 }
 
 #[test]
 fn only_the_local_favourites_shuffle() {
     assert_eq!(
-        plan(FabShown { category: LOCAL }),
+        update(FabShown { category: LOCAL }),
         vec![OfferShuffle, OfferGoTo, OfferRefresh, OfferLastPage]
     );
     for category in [ALL, Category::Cloud(0), Category::Cloud(9)] {
         assert_eq!(
-            plan(FabShown { category }),
+            update(FabShown { category }),
             vec![OfferGoTo, OfferRefresh, OfferLastPage]
         );
     }
@@ -130,68 +130,71 @@ fn only_the_local_favourites_shuffle() {
 
 #[test]
 fn the_action_buttons_move_the_list() {
-    assert_eq!(plan(ShuffleTapped), vec![OpenRandomLocal]);
-    assert_eq!(plan(GoToTapped), vec![PickDate]);
-    assert_eq!(plan(DateChosen), vec![SeekDate, RefreshList]);
-    assert_eq!(plan(RefreshTapped), vec![ResetPosition, RefreshList]);
-    assert_eq!(plan(ListPulled), vec![ResetPosition, RefreshList]);
-    assert_eq!(plan(LastPageTapped), vec![JumpToOldest, RefreshList]);
+    assert_eq!(update(ShuffleTapped), vec![OpenRandomLocal]);
+    assert_eq!(update(GoToTapped), vec![PickDate]);
+    assert_eq!(update(DateChosen), vec![SeekDate, RefreshList]);
+    assert_eq!(update(RefreshTapped), vec![ResetPosition, RefreshList]);
+    assert_eq!(update(ListPulled), vec![ResetPosition, RefreshList]);
+    assert_eq!(update(LastPageTapped), vec![JumpToOldest, RefreshList]);
 }
 
 #[test]
 fn a_selection_offers_select_all_download_delete_and_move() {
     assert_eq!(
-        plan(SelectionFabShown),
+        update(SelectionFabShown),
         vec![OfferSelectAll, OfferDownload, OfferDelete, OfferMove]
     );
-    assert_eq!(plan(DownloadTapped), vec![TakeSelection, DownloadSelection]);
+    assert_eq!(
+        update(DownloadTapped),
+        vec![TakeSelection, DownloadSelection]
+    );
 }
 
 #[test]
 fn a_delete_takes_the_selection_before_it_asks() {
-    assert_eq!(plan(DeleteTapped), vec![TakeSelection, ConfirmDelete]);
-    assert_eq!(plan(DeleteConfirmed), vec![PlanDelete]);
+    assert_eq!(update(DeleteTapped), vec![TakeSelection, ConfirmDelete]);
+    assert_eq!(update(DeleteConfirmed), vec![PlanDelete]);
     assert_eq!(
-        plan(DeletePlanned { refresh: true }),
+        update(DeletePlanned { refresh: true }),
         vec![RunBatch, RefreshList]
     );
-    assert_eq!(plan(DeletePlanned { refresh: false }), vec![RunBatch]);
+    assert_eq!(update(DeletePlanned { refresh: false }), vec![RunBatch]);
 }
 
 #[test]
 fn a_move_lists_the_cloud_only_when_signed_in_and_runs_unless_it_changes_nothing() {
     assert_eq!(
-        plan(MoveTapped { signed_in: false }),
+        update(MoveTapped { signed_in: false }),
         vec![ListLocal, PickDestination]
     );
     assert_eq!(
-        plan(MoveTapped { signed_in: true }),
+        update(MoveTapped { signed_in: true }),
         vec![ListLocal, ListCategories, PickDestination]
     );
-    assert_eq!(plan(DestinationPicked), vec![TakeSelection, PlanMove]);
+    assert_eq!(update(DestinationPicked), vec![TakeSelection, PlanMove]);
     assert_eq!(
-        plan(MovePlanned { refresh: true }),
+        update(MovePlanned { refresh: true }),
         vec![RunBatch, RefreshList]
     );
-    assert_eq!(plan(MovePlanned { refresh: false }), Vec::new());
+    assert_eq!(update(MovePlanned { refresh: false }), Vec::new());
 }
 
 #[test]
 fn the_local_favourites_page_from_the_device_and_a_cloud_category_by_its_links() {
-    assert_eq!(plan(PagerShown { category: LOCAL }), vec![PageLocal]);
+    assert_eq!(update(PagerShown { category: LOCAL }), vec![PageLocal]);
     for category in [ALL, Category::Cloud(0), Category::Cloud(9)] {
         assert_eq!(
-            plan(PagerShown { category }),
+            update(PagerShown { category }),
             vec![PageCloud, DropRepeatedGalleries]
         );
     }
     assert_eq!(
-        plan(LocalSourceCreated { keyed: false }),
+        update(LocalSourceCreated { keyed: false }),
         vec![LoadAllLocal]
     );
     assert_eq!(
-        plan(LocalSourceCreated { keyed: true }),
+        update(LocalSourceCreated { keyed: true }),
         vec![LoadLocalMatches]
     );
-    assert_eq!(plan(CloudPageLoaded), vec![RememberCategories]);
+    assert_eq!(update(CloudPageLoaded), vec![RememberCategories]);
 }

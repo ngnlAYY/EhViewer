@@ -1,26 +1,28 @@
 //! The Android service and its notifications through JNI.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::Mutex;
 
 use ehviewer_download::notification::{Channel, Importance, Notification, Slot};
-use jni::objects::{JClass, JObject};
-use jni::refs::{Global, LoaderContext};
-use jni::strings::JNIStr;
+use ehviewer_locks::Locked;
+use jni::objects::JObject;
+use jni::refs::Global;
 use jni::sys::jint;
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::adapter::Platform;
 use super::builder;
 use super::intent::{Request, SERVICE_CLASS};
-use super::permission::POST_NOTIFICATIONS;
-use super::resources::Strings;
+use super::text::render;
+use crate::framework::{
+    catalog, create_channel, notification_manager, package_name, permission_granted,
+};
 use crate::runtime::{Error, Runtime};
 
 /// `NotificationManager.IMPORTANCE_LOW`.
 const IMPORTANCE_LOW: jint = 2;
 
-/// `PackageManager.PERMISSION_GRANTED`.
-const PERMISSION_GRANTED: jint = 0;
+/// The runtime permission to post notifications.
+const POST_NOTIFICATIONS: &str = "android.permission.POST_NOTIFICATIONS";
 
 type Reference = Global<JObject<'static>>;
 
@@ -30,41 +32,6 @@ type Reference = Global<JObject<'static>>;
 pub struct System {
     runtime: &'static Runtime,
     service: Mutex<Option<Reference>>,
-}
-
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Loads an application class: threads that Java did not create find only
-/// framework classes by name.
-pub(super) fn application_class<'local>(
-    env: &mut Env<'local>,
-    runtime: &Runtime,
-    name: &JNIStr,
-) -> Result<JClass<'local>, Error> {
-    Ok(LoaderContext::Loader(runtime.class_loader()).load_class(env, name, true)?)
-}
-
-/// `NotificationManagerCompat.from(context)`.
-fn notification_manager<'local>(
-    env: &mut Env<'local>,
-    runtime: &Runtime,
-    context: &JObject<'_>,
-) -> Result<JObject<'local>, Error> {
-    let class = application_class(
-        env,
-        runtime,
-        jni_str!("androidx.core.app.NotificationManagerCompat"),
-    )?;
-    Ok(env
-        .call_static_method(
-            &class,
-            jni_str!("from"),
-            jni_sig!((context: android.content.Context) -> androidx.core.app.NotificationManagerCompat),
-            &[JValue::Object(context)],
-        )?
-        .l()?)
 }
 
 /// An intent for `class` in this application.
@@ -108,12 +75,12 @@ impl System {
 
     /// Remembers the `Service` instance that was created.
     pub(super) fn bind(&self, service: Reference) {
-        *locked(&self.service) = Some(service);
+        *self.service.locked() = Some(service);
     }
 
     /// Forgets the destroyed `Service` instance.
     pub(super) fn unbind(&self) {
-        *locked(&self.service) = None;
+        *self.service.locked() = None;
     }
 
     fn call<T>(
@@ -126,57 +93,26 @@ impl System {
             .inspect_err(|error| log::error!("download service {operation}: {error}"))
             .ok()
     }
-
-    fn service_intent<'local>(
-        env: &mut Env<'local>,
-        context: &JObject<'_>,
-        request: Request,
-    ) -> Result<JObject<'local>, Error> {
-        intent_for(env, context, SERVICE_CLASS, request.action())
-    }
 }
 
 impl Platform for System {
     fn create_channel(&self, channel: &Channel) {
         self.call("channel", |env, context| {
-            let strings = Strings::new(env, context)?;
-            let id = env.new_string(format!("{}.{}", strings.package(), channel.id_suffix))?;
-            let name = strings.java_text(env, &channel.name)?;
+            let catalog = catalog(env, context)?;
+            let package = package_name(env, context)?;
+            let id = format!("{package}.{}", channel.id_suffix);
             let importance = match channel.importance {
                 Importance::Low => IMPORTANCE_LOW,
             };
-            let class = application_class(
+            let manager = notification_manager(env, self.runtime, context)?;
+            create_channel(
                 env,
                 self.runtime,
-                jni_str!("androidx.core.app.NotificationChannelCompat$Builder"),
-            )?;
-            let builder = env.new_object(
-                &class,
-                jni_sig!((id: JString, importance: jint) -> void),
-                &[JValue::Object(&id), JValue::Int(importance)],
-            )?;
-            env.call_method(
-                &builder,
-                jni_str!("setName"),
-                jni_sig!((name: java.lang.CharSequence) -> androidx.core.app.NotificationChannelCompat::Builder),
-                &[JValue::Object(&name)],
-            )?;
-            let channel = env
-                .call_method(
-                    &builder,
-                    jni_str!("build"),
-                    jni_sig!(() -> androidx.core.app.NotificationChannelCompat),
-                    &[],
-                )?
-                .l()?;
-            let manager = notification_manager(env, self.runtime, context)?;
-            env.call_method(
                 &manager,
-                jni_str!("createNotificationChannel"),
-                jni_sig!((channel: androidx.core.app.NotificationChannelCompat) -> void),
-                &[JValue::Object(&channel)],
-            )?;
-            Ok(())
+                &id,
+                &render(&channel.name, catalog),
+                importance,
+            )
         });
     }
 
@@ -197,7 +133,7 @@ impl Platform for System {
     fn foreground(&self, notification: &Notification) {
         self.call("foreground", |env, context| {
             let built = builder::build(env, self.runtime, context, notification)?;
-            let service = locked(&self.service);
+            let service = self.service.locked();
             let Some(service) = service.as_ref() else {
                 return Ok(());
             };
@@ -226,47 +162,17 @@ impl Platform for System {
 
     fn notifications_allowed(&self) -> bool {
         self.call("permission", |env, context| {
-            let class = application_class(
-                env,
-                self.runtime,
-                jni_str!("androidx.core.content.ContextCompat"),
-            )?;
-            let permission = env.new_string(POST_NOTIFICATIONS)?;
-            let state = env
-                .call_static_method(
-                    &class,
-                    jni_str!("checkSelfPermission"),
-                    jni_sig!((context: android.content.Context, permission: JString) -> jint),
-                    &[JValue::Object(context), JValue::Object(&permission)],
-                )?
-                .i()?;
-            Ok(state == PERMISSION_GRANTED)
+            permission_granted(env, self.runtime, context, POST_NOTIFICATIONS)
         })
         .unwrap_or(false)
     }
 
-    fn sdk_level(&self) -> u32 {
-        self.call("sdk level", |env, _| {
-            Ok(env
-                .get_static_field(
-                    jni_str!("android/os/Build$VERSION"),
-                    jni_str!("SDK_INT"),
-                    jni_sig!(jint),
-                )?
-                .i()?)
-        })
-        .and_then(|level| u32::try_from(level).ok())
-        .unwrap_or(0)
-    }
-
     fn start_service(&self, request: Request) {
         self.call("start", |env, context| {
-            let intent = Self::service_intent(env, context, request)?;
-            let class = application_class(
-                env,
-                self.runtime,
-                jni_str!("androidx.core.content.ContextCompat"),
-            )?;
+            let intent = intent_for(env, context, SERVICE_CLASS, request.action())?;
+            let class = self
+                .runtime
+                .load_class(env, jni_str!("androidx.core.content.ContextCompat"))?;
             env.call_static_method(
                 &class,
                 jni_str!("startForegroundService"),
@@ -277,21 +183,8 @@ impl Platform for System {
         });
     }
 
-    fn stop_service(&self) {
-        self.call("stop", |env, context| {
-            let intent = Self::service_intent(env, context, Request::Queued)?;
-            env.call_method(
-                context,
-                jni_str!("stopService"),
-                jni_sig!((intent: android.content.Intent) -> boolean),
-                &[JValue::Object(&intent)],
-            )?;
-            Ok(())
-        });
-    }
-
     fn stop_self(&self) {
-        let service = locked(&self.service);
+        let service = self.service.locked();
         let Some(service) = service.as_ref() else {
             return;
         };

@@ -12,12 +12,17 @@
 //! carries. The cookies stay with the caller; only whether `ExHentai`'s is
 //! set crosses.
 
+use ehviewer_domain::entry_actions::LOCAL_FAVORITED;
+use ehviewer_domain::settings::catalog::FAVORITE_SLOTS;
 use std::fmt;
 
 /// The cloud favourite slots.
-const FAVORITE_SLOTS: i32 = 10;
-/// The stored slot of local favourites.
-const LOCAL_SLOT: i32 = -1;
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "the site has ten categories"
+)]
+const SLOTS: i32 = FAVORITE_SLOTS as i32;
 /// The picker's rows before the cloud slots: "disabled" and local favourites.
 const FIXED_ROWS: i32 = 2;
 const SECONDS_PER_HOUR: i32 = 3600;
@@ -160,8 +165,8 @@ impl std::error::Error for Error {}
 /// warning.
 const fn summary(slot: i32) -> FavSlotSummary {
     match slot {
-        LOCAL_SLOT => FavSlotSummary::Local,
-        0..FAVORITE_SLOTS => FavSlotSummary::Slot(slot),
+        LOCAL_FAVORITED => FavSlotSummary::Local,
+        0..SLOTS => FavSlotSummary::Slot(slot),
         _ => FavSlotSummary::Warning,
     }
 }
@@ -171,7 +176,7 @@ const fn summary(slot: i32) -> FavSlotSummary {
 /// # Errors
 ///
 /// Fails when a picked row or time is out of range.
-pub fn plan(action: Action) -> Result<Plan, Error> {
+pub fn update(action: Action) -> Result<Plan, Error> {
     let effect = match action {
         Action::FavSlotShown { slot } => {
             return Ok(Plan {
@@ -185,12 +190,12 @@ pub fn plan(action: Action) -> Result<Plan, Error> {
         Action::SignOutConfirmed => Effect::SignOut,
         Action::IgneousCleared => Effect::ClearIgneous,
         Action::FavSlotTapped { slot, signed_in } => Effect::PickFavSlot {
-            favorites: if signed_in { FAVORITE_SLOTS } else { 0 },
+            favorites: if signed_in { SLOTS } else { 0 },
             // The sum wraps: a slot the list does not have checks no row.
             selected: slot.wrapping_add(FIXED_ROWS),
         },
         Action::FavSlotPicked { index } => {
-            if !(0..FIXED_ROWS + FAVORITE_SLOTS).contains(&index) {
+            if !(0..FIXED_ROWS + SLOTS).contains(&index) {
                 return Err(Error::FavSlotRow(index));
             }
             Effect::StoreFavSlot {

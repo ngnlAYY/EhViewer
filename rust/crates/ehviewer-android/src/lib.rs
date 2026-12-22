@@ -1,18 +1,16 @@
 //! Android platform adapter for the full Rust application.
 //!
-//! The document, location and record rules run on every target and are tested
-//! on the host; the modules that call the platform are `cfg(target_os =
-//! "android")`. Host coverage percentages never measure those; device IME,
-//! lifecycle, TLS, cookie and storage gates remain separate.
+//! The document, location, entry and service rules run on every target and are
+//! tested on the host; the modules that call the platform are `cfg(target_os =
+//! "android")` and are exempt from host coverage.
 //!
 //! - `entry` reads the intents the activities receive as typed entries and
 //!   queues them for the screens.
-//! - `documents` turns a document store into the spider's `Directory` and
-//!   `Downloads` and the download manager's `Location`.
+//! - `documents` turns a document store into the spider's `Directory` and the
+//!   download manager's `Location`.
 //! - `images` is the reader's platform decoder for HEIC, HEIF and AVIF.
 //! - `location` chooses and checks the download location.
 //! - `provider` names the addresses of the application's file provider.
-//! - `records` keeps the download records in the database.
 //! - `runtime` reaches the JVM and the application `Context`.
 //! - `environment` reads the application's directories and the device's facts.
 //! - `trust` gives TLS the platform's trust store.
@@ -32,6 +30,8 @@
 //!   every target, its platform calls on Android.
 //! - `threads` gives a native thread the priority of an ordinary application
 //!   thread, Android only.
+//! - `framework` is the platform calls several of these modules share, Android
+//!   only.
 
 #[cfg(target_os = "android")]
 pub mod cookies;
@@ -43,12 +43,13 @@ pub mod effects;
 pub mod entry;
 #[cfg(target_os = "android")]
 pub mod environment;
+#[cfg(target_os = "android")]
+mod framework;
 pub mod images;
 #[cfg(target_os = "android")]
 pub mod install;
 pub mod location;
 pub mod provider;
-pub mod records;
 #[cfg(target_os = "android")]
 pub mod runtime;
 #[cfg(target_os = "android")]

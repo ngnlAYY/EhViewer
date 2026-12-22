@@ -1,36 +1,10 @@
 use super::*;
 
 #[test]
-fn entry_reads_progress_only_for_the_unset_gallery_page() {
-    for page in [-1, 0, 8] {
-        for archive in [false, true] {
-            assert_eq!(
-                gallery_entry(page, archive),
-                Entry {
-                    reads_progress: page == -1,
-                    source: if archive {
-                        Source::Archive
-                    } else {
-                        Source::Pages
-                    },
-                }
-            );
-        }
-    }
-    assert_eq!(
-        archive_entry(),
-        Entry {
-            reads_progress: false,
-            source: Source::Archive
-        }
-    );
-    assert_eq!(
-        directory_entry(),
-        Entry {
-            reads_progress: false,
-            source: Source::Directory
-        }
-    );
+fn only_the_unset_gallery_page_reads_the_progress() {
+    assert!(reads_progress(-1));
+    assert!(!reads_progress(0));
+    assert!(!reads_progress(8));
 }
 
 #[test]

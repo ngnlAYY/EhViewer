@@ -4,8 +4,9 @@
 //! list, then the page) and runs the effects the domain decides:
 //! `ehviewer_screen_rules::gallery_detail` for the load and the toolbar,
 //! `gallery_detail_body` for the buttons, chips and rating. Requests run in the
-//! entry's [`Scope`], one [`Slot`] per kind, so a refresh supersedes the load
-//! in flight and a screen that left the stack gets no answer.
+//! entry's [`Scope`](crate::scope::Scope), one [`Slot`] per kind, so a
+//! refresh supersedes the load in flight and a screen that left the stack gets
+//! no answer.
 //!
 //! - **Load.** The model asks for the page whenever it shows neither a page nor
 //!   an error: a cached page is shown at once, otherwise the page is fetched,
@@ -15,6 +16,12 @@
 //!   the preview pages around a position, as many at a time as the download
 //!   thread setting says; with the aggressive preload setting every loaded
 //!   preview also goes to the disk cache.
+//!   [`preview_changes`](GalleryDetailModel::preview_changes) tells which
+//!   positions got their image, and
+//!   [`page_revision`](GalleryDetailModel::page_revision) when the tags and
+//!   the comments preview may read differently.
+//! - **Reading position.** The read button shows the page the reader stopped
+//!   at, kept up to date by the stored reading positions.
 //! - **Toolbar.** Share, add tag, refresh, clear the image cache, open in the
 //!   browser and export as an archive. A platform request (the share sheet, the
 //!   browser, the document picker) goes out as a `Command` and its answer comes
@@ -23,12 +30,11 @@
 //!   filter, the information sheet and the rating. Read navigates to the
 //!   reader destination.
 //! - **Favorites.** The favorite changes of the host update the shown gallery;
-//!   the favorite button changes the status where the default slot says or
-//!   asks.
+//!   the favorite button changes the status as the gallery action sheet does
+//!   ([`GalleryActions`]).
 //! - **Downloads.** The download button follows the events of the download
-//!   manager. It downloads the gallery as the gallery action sheet does
-//!   ([`GalleryActions`]); the button of a downloaded gallery asks to remove
-//!   the download.
+//!   manager. It downloads the gallery, and the button of a downloaded gallery
+//!   asks to remove the download, both as the gallery action sheet does.
 //! - **Comments.** The body previews the first comments and opens the comments
 //!   destination.
 //! - **Torrents and archives.** The torrent button lists the torrents and a
@@ -54,10 +60,9 @@ use std::sync::Arc;
 use ehviewer_domain::contracts::{
     ArchiveListPage, GalleryDetailPage, GalleryItemSummary, GalleryRating,
 };
-use ehviewer_domain::preview_paging::Load;
-use ehviewer_effects::request::Uri;
+use ehviewer_effects::port;
+use ehviewer_effects::request::{Request as Platform, Uri};
 use ehviewer_screen_rules::gallery_detail::{self as steps, Action, Viewer};
-use ehviewer_thumbnail::request::Request;
 
 pub use previews::{Item, LoadState};
 pub use view::{
@@ -66,21 +71,21 @@ pub use view::{
 };
 pub(crate) use view::{list, open_reader};
 
+use crate::base::Base;
 use crate::env::{
     Details, DownloadEvent, DownloadFeed, Failure, FavoriteChange, FavoriteFeed, Fetched, Lists,
-    Torrents,
+    ReadFeed, Torrents,
 };
-use crate::gallery_actions::GalleryActions;
+use crate::gallery_actions::{GalleryActions, feed_next};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
-use deliver::{download_next, feed_next};
+use crate::scope::Slot;
+use deliver::read_next;
 use previews::{Landed, Previews};
 use transfers::Transfer;
 
 enum Message {
     Fetched(Result<Fetched, Failure>),
-    Voted(Result<GalleryDetailPage, Failure>),
+    Voted(Result<Arc<GalleryDetailPage>, Failure>),
     Rated(Result<GalleryRating, Failure>),
     Cleared,
     Exported {
@@ -88,12 +93,7 @@ enum Message {
         result: Result<(), Failure>,
     },
     Previews(Landed),
-    Note(Result<String, Failure>),
-    FavoriteChanged {
-        adding: bool,
-        result: Result<bool, Failure>,
-    },
-    Removed(Result<(), Failure>),
+    Read(Box<dyn ReadFeed>, Option<(i64, i32)>),
     Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
     Download(Box<dyn DownloadFeed>, Option<Box<DownloadEvent>>),
     Warmed,
@@ -111,7 +111,7 @@ type Drawn = Option<(ehviewer_domain::download::DownloadState, i32)>;
 enum Shown {
     Nothing,
     Listed(Box<GalleryItemSummary>),
-    Detail(Box<GalleryDetailPage>),
+    Detail(Arc<GalleryDetailPage>),
 }
 
 /// The slots of the screen's requests.
@@ -124,9 +124,7 @@ struct Slots {
     exports: Slot,
     favorites: Slot,
     download_events: Slot,
-    notes: Slot,
-    changes: Slot,
-    removals: Slot,
+    reads: Slot,
     warms: Slot,
     torrents: Slot,
     archives: Slot,
@@ -145,7 +143,7 @@ pub struct GalleryDetailModel {
     shown: Shown,
     error: Option<Failure>,
     /// The page the effects of the action being run act on.
-    staged: Option<GalleryDetailPage>,
+    staged: Option<Arc<GalleryDetailPage>>,
     staged_rating: Option<GalleryRating>,
     /// The tags a vote sends.
     voting: String,
@@ -156,20 +154,21 @@ pub struct GalleryDetailModel {
     asked: Option<(bool, bool)>,
     content_shown: bool,
     previews: Previews,
-    scope: Scope<Message>,
+    base: Base<Message>,
     slots: Slots,
     dialog: Option<Dialog>,
     notice: Option<Notice>,
     picking: Option<Tag>,
-    /// Whether the favorite dialog offers removing, while the note loads.
-    favoring: Option<bool>,
-    next_tag: Tag,
-    commands: Vec<Command>,
+    /// The tag of the link the browser was asked to open.
+    browsing: Option<Tag>,
     transfer: Transfer,
     actions: GalleryActions,
-    changes: Changes,
     /// The gallery's download as the manager's events last told it.
     download: Drawn,
+    /// The page the reader stopped at.
+    read_page: i32,
+    /// Moves when the tags or the comments of the page may read differently.
+    page_revision: u64,
 }
 
 impl GalleryDetailModel {
@@ -178,12 +177,18 @@ impl GalleryDetailModel {
     #[must_use]
     pub fn new(context: &Context, gallery_id: i64, token: &str, saved: Option<&Saved>) -> Self {
         let details = context.env.details();
-        let mut scope = Scope::new(context.env.handle());
+        let mut base = Base::new(context);
         let slots = Slots::default();
         let feed = details.favorites();
-        scope.spawn(&slots.favorites, feed_next(feed));
+        base.spawn(&slots.favorites, feed_next(feed, Message::Favorite));
         let events = context.env.downloads().events();
-        scope.spawn(&slots.download_events, download_next(events));
+        base.spawn(
+            &slots.download_events,
+            feed_next(events, deliver::downloaded),
+        );
+        // Subscribed before the position is read, so none is missed.
+        base.spawn(&slots.reads, read_next(details.reads()));
+        let read_page = details.read_page(gallery_id);
         let download = details
             .download(gallery_id)
             .map(|download| (download.state, download.pages));
@@ -209,18 +214,17 @@ impl GalleryDetailModel {
                 previews: Vec::new(),
                 total: 0,
             }),
-            scope,
+            base,
             slots,
             dialog: None,
             notice: None,
             picking: None,
-            favoring: None,
-            next_tag: 0,
-            commands: Vec::new(),
+            browsing: None,
             transfer: Transfer::new(context.env.transfers()),
             actions: GalleryActions::new(context),
-            changes: context.changes.clone(),
             download,
+            read_page,
+            page_revision: 1,
         };
         model.settle();
         model
@@ -258,31 +262,12 @@ impl GalleryDetailModel {
         }
     }
 
-    /// The download of the gallery, for the answer to its label question.
-    pub const fn actions_mut(&mut self) -> &mut GalleryActions {
-        &mut self.actions
-    }
-
-    /// The images to load into the caches while the preview at `index` shows.
+    /// Moves when the [`tag_groups`](Self::tag_groups) or the
+    /// [`comments_preview`](Self::comments_preview) may read differently: a
+    /// renderer keeps what it made of them while it stands.
     #[must_use]
-    pub fn prefetch(&self, index: usize) -> Vec<Request> {
-        self.previews.prefetch(index)
-    }
-
-    /// The preview at `position` shows: loads the preview pages it needs.
-    pub fn preview_shown(&mut self, position: i32) {
-        for (load, key) in self.previews.wanted(position) {
-            self.load_previews(load, key);
-        }
-        self.changes.bump();
-    }
-
-    /// Loads the previews again after a failure.
-    pub fn retry_previews(&mut self) {
-        if let Some((load, key)) = self.previews.failed_load() {
-            self.load_previews(load, key);
-        }
-        self.changes.bump();
+    pub const fn page_revision(&self) -> u64 {
+        self.page_revision
     }
 
     /// The share button.
@@ -315,8 +300,8 @@ impl GalleryDetailModel {
     /// Votes `tag` of the loaded page: `1` up, `-1` down, `0` withdraws.
     pub fn vote_tag(&mut self, tag: &str, vote: i32) {
         if let Shown::Detail(page) = &self.shown {
-            self.start_vote((**page).clone(), tag.to_owned(), vote);
-            self.changes.bump();
+            self.start_vote(Arc::clone(page), tag.to_owned(), vote);
+            self.base.bump();
         }
     }
 
@@ -375,13 +360,13 @@ impl GalleryDetailModel {
     /// The shown dialog was dismissed.
     pub fn dismiss_dialog(&mut self) {
         self.dialog = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The message was read.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The load failure to show: a failure without a text shows nothing.
@@ -430,29 +415,12 @@ impl GalleryDetailModel {
             self.run(effect);
         }
         self.settle();
-        self.changes.bump();
+        self.base.bump();
     }
 
-    fn command(&mut self, request: ehviewer_effects::request::Request) -> Tag {
-        let tag = self.next_tag;
-        self.next_tag += 1;
-        self.commands.push(Command::Platform { request, tag });
-        tag
-    }
-
-    fn load_previews(&mut self, load: Load, key: i32) {
-        let pages = self.previews.pages_of(load, key);
-        if pages.is_empty() {
-            return;
-        }
-        self.previews.begin(load, key, &pages);
-        let threads = self.details.preview_settings().threads;
-        let details = Arc::clone(&self.details);
-        let (gallery_id, token) = (self.gallery_id, self.token.clone());
-        let slot = Slot::default();
-        self.scope.spawn(&slot, async move {
-            Message::Previews(previews::read(details, gallery_id, token, pages, threads).await)
-        });
+    /// Opens `url` in the browser.
+    fn browse(&mut self, url: String) {
+        self.browsing = Some(self.base.ask(Platform::OpenUrl(url)));
     }
 }
 
@@ -462,18 +430,31 @@ impl Model for GalleryDetailModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             if self.deliver(message) {
-                self.changes.bump();
+                self.base.bump();
             }
         }
-        let mut commands = std::mem::take(&mut self.commands);
+        let mut commands = self.base.take_commands();
         commands.extend(self.actions.pump());
+        if let Some(note) = self.actions.take_fetched_note()
+            && let Some(gallery) = self.summary_mut()
+        {
+            gallery.favorite_note = Some(note);
+        }
         commands
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
         if self.actions.answered(tag, &answer) || self.opened(tag, &answer) {
+            return;
+        }
+        if self.browsing == Some(tag) {
+            self.browsing = None;
+            if answer == Answer::Failed(port::Error::NoHandler) {
+                self.notice = Some(Notice::NoBrowser);
+                self.base.bump();
+            }
             return;
         }
         if self.picking == Some(tag) {
@@ -482,6 +463,17 @@ impl Model for GalleryDetailModel {
                 self.document_picked(uri);
             }
         }
+    }
+
+    fn actions(&mut self) -> Option<&mut GalleryActions> {
+        Some(&mut self.actions)
+    }
+
+    fn on_resume(&mut self) {
+        self.read_page = self.details.read_page(self.gallery_id);
+        // The display settings may have changed on the screen above.
+        self.page_revision += 1;
+        self.base.bump();
     }
 }
 

@@ -67,7 +67,7 @@ impl Account for Sessions {
     }
 
     fn avatar(&self) -> Option<String> {
-        super::settings_read::read_option(&self.settings, |preferences| {
+        super::settings_read::read(&self.settings, |preferences| {
             match preferences.get(AVATAR) {
                 Some(Value::String(address)) => Some(address.clone()),
                 _ => None,

@@ -1,8 +1,8 @@
 use ehviewer_domain::session::{Failure, GallerySite};
 use ehviewer_engine::Error;
 use ehviewer_net::reader::{mpv, page};
+use ehviewer_testing::Reply;
 
-use crate::server::Reply;
 use crate::support::{EX, PUBLIC, answering, failure, fixture, serving};
 
 const IMAGE: &str = "https://e-hentai.org/fullimg/42/page.jpg?nl=1";

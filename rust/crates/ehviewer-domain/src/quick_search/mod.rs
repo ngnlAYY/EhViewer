@@ -3,6 +3,7 @@
 //! A saved name may end in `@progress`, the gallery ID the search resumes
 //! after. Progress digits are Unicode decimal digits of any script.
 
+use crate::text_spans::is_text_whitespace;
 use crate::{
     InvalidInput,
     library::{QuickSearchSnapshot, quick_search_matches},
@@ -79,7 +80,7 @@ pub fn check(
 /// and checks the result against the latest `names`.
 #[must_use]
 pub fn create(input: &str, save_progress: bool, next: i64, names: &[String]) -> Created {
-    let trimmed = input.trim_matches(is_whitespace);
+    let trimmed = input.trim_matches(is_text_whitespace);
     if trimmed.is_empty() {
         return Created::Rejected(NameError::Empty);
     }
@@ -95,12 +96,6 @@ pub fn create(input: &str, save_progress: bool, next: i64, names: &[String]) -> 
         name,
         position: names.len(),
     }
-}
-
-/// The whitespace a name is trimmed with: Unicode's `White_Space` without
-/// U+0085, and with U+001C to U+001F.
-fn is_whitespace(character: char) -> bool {
-    matches!(character, '\u{1c}'..='\u{1f}') || (character.is_whitespace() && character != '\u{85}')
 }
 
 /// The gallery ID a saved name resumes after: the progress after its last

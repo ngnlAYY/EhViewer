@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ehviewer_codec_limits::AllocationBudget;
+use ehviewer_locks::Locked;
 use flate2::bufread::MultiGzDecoder;
 use lzma_rust2::XzReader;
 
@@ -29,10 +30,7 @@ enum Filter {
 struct Shared<R>(Arc<Mutex<R>>);
 impl<R: Read> Read for Shared<R> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .read(bytes)
+        self.0.locked().read(bytes)
     }
 }
 
@@ -94,11 +92,7 @@ impl<'a, R: Read + Seek + Send + 'a> DecodedSource<'a, R> {
             budget,
         };
         if view.filters.is_empty() {
-            view.length = view
-                .source
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .seek(SeekFrom::End(0))?;
+            view.length = view.source.locked().seek(SeekFrom::End(0))?;
         } else {
             let mut buffer = vec![0; BUFFER];
             while view.read(&mut buffer)? != 0 {}
@@ -117,10 +111,7 @@ impl<'a, R: Read + Seek + Send + 'a> DecodedSource<'a, R> {
     fn rewind(&mut self) -> io::Result<()> {
         // Drop dictionaries before constructing replacements, retaining quota accounting.
         self.reader = Box::new(io::empty());
-        self.source
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .seek(SeekFrom::Start(0))?;
+        self.source.locked().seek(SeekFrom::Start(0))?;
         let mut reader: Box<dyn Read + Send + 'a> = Box::new(Shared(Arc::clone(&self.source)));
         for filter in &self.filters {
             let buffered = BufReader::with_capacity(BUFFER, reader);
@@ -137,10 +128,7 @@ impl<'a, R: Read + Seek + Send + 'a> DecodedSource<'a, R> {
         }
         if self.filters.is_empty() {
             self.reader = Box::new(io::empty());
-            self.source
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .seek(SeekFrom::Start(target))?;
+            self.source.locked().seek(SeekFrom::Start(target))?;
             self.reader = Box::new(Shared(Arc::clone(&self.source)));
             self.position = target;
             return Ok(target);

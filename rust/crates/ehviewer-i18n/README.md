@@ -12,7 +12,7 @@ resource files of the application: `base` (English, the unqualified resources),
 `de`, `es`, `fr`, `ja`, `ko`, `nb-rNO`, `th`, `tr`, `zh-rCN`, `zh-rHK` and
 `zh-rTW`. They are the only source: `build.rs` reads them and generates
 
-- `Str`, one variant per `<string>` of the base (563), and `Plural`, one per
+- `Str`, one variant per `<string>` of the base (562), and `Plural`, one per
   `<plurals>` (8), named from the resource name (`error_509` is
   `Str::Error509`); `name()` gives the resource name, `Str::is_translatable`
   is false for `translatable="false"` (they exist only in the base) and
@@ -54,6 +54,9 @@ language), positions `%1$s`, width, `-` and `0` flags, precision of `%s` and
 `%1$s`, `%2$s`, `%1$d`, `%2$d`, `%2$.2f`, `%3$d`, `%%`) is inside the subset;
 anything else is a build error. A missing or mistyped argument is a
 `FormatError`, never a panic.
+
+`Catalog::one_decimal(value)` is a number with one decimal after the same
+separator, for the sizes and speeds that are built outside a template.
 
 ## Plurals
 

@@ -4,7 +4,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::documents::{DocumentStore, FileStore};
+use crate::documents::DocumentStore;
 
 pub mod display;
 
@@ -27,17 +27,6 @@ pub enum Location {
     Directory(PathBuf),
     /// A document tree reached through the Storage Access Framework.
     Tree(Tree),
-}
-
-impl Location {
-    /// The identifier of the root directory in its [`DocumentStore`].
-    #[must_use]
-    pub fn root(&self) -> String {
-        match self {
-            Self::Directory(path) => path.to_string_lossy().into_owned(),
-            Self::Tree(tree) => tree.root.clone(),
-        }
-    }
 }
 
 /// The grants of document trees the application holds.
@@ -65,17 +54,6 @@ pub trait Permissions {
     /// # Errors
     /// A URI that is not a tree.
     fn root(&self, tree: &str) -> io::Result<String>;
-}
-
-/// What a location is now.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Status {
-    /// The directory exists and, for a tree, its grant is held.
-    Usable,
-    /// The grant of the tree is no longer held.
-    PermissionLost,
-    /// The directory does not exist.
-    Missing,
 }
 
 /// Proves `root` accepts new files by creating and deleting one.
@@ -137,34 +115,10 @@ pub fn choose_tree(
 /// Any failure to create it, or when it does not accept a new file.
 pub fn choose_directory(path: &Path) -> io::Result<Location> {
     std::fs::create_dir_all(path)?;
-    probe(&FileStore, &path.to_string_lossy())?;
+    let probe = path.join(PROBE);
+    std::fs::File::create_new(&probe)?;
+    std::fs::remove_file(probe)?;
     Ok(Location::Directory(path.to_owned()))
-}
-
-/// Whether the location can be used now.
-#[must_use]
-pub fn status(
-    permissions: &impl Permissions,
-    store: &impl DocumentStore,
-    location: &Location,
-) -> Status {
-    let directory = match location {
-        Location::Directory(path) => path.is_dir(),
-        Location::Tree(tree) => {
-            let held = permissions
-                .held()
-                .is_ok_and(|trees| trees.contains(&tree.uri));
-            if !held {
-                return Status::PermissionLost;
-            }
-            store.is_directory(&tree.root)
-        }
-    };
-    if directory {
-        Status::Usable
-    } else {
-        Status::Missing
-    }
 }
 
 #[cfg(test)]

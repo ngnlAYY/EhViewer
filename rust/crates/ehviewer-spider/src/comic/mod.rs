@@ -10,9 +10,9 @@ use ehviewer_net::gallery::GallerySite;
 use crate::den::Den;
 use crate::error::Failure;
 use crate::gallery::Gallery;
-use crate::locks::Locked;
 use crate::queen::blocking;
 use crate::storage::Downloads;
+use ehviewer_locks::Locked;
 
 /// The name of the file in a download directory.
 pub(crate) const FILE_NAME: &str = "ComicInfo.xml";

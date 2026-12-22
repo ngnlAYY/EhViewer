@@ -1,7 +1,10 @@
+use ehviewer_domain::destination::Destination;
 use ehviewer_domain::settings::catalog;
+use ehviewer_effects::port::Error;
 use ehviewer_effects::request::Request;
-use ehviewer_screen_rules::shell::destination::Destination;
+use ehviewer_i18n::Str;
 
+use super::StoredRows;
 use super::about::{AboutModel, Dialog, Notice};
 use super::rows::{Id, Kind, Summary};
 use super::support::{context, find, ids};
@@ -166,5 +169,17 @@ async fn a_dismissed_offer_ends_quietly_and_a_failed_step_shows_its_failure() {
     assert_eq!(
         model.view().notice,
         Some(Notice::UpdateFailed(Failure::new("check")))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_without_a_browser_says_so() {
+    let host = Host::new();
+    let mut model = model(&host);
+    model.open_link("https://github.com/owner/name".to_owned());
+    model.answered(0, Answer::Failed(Error::NoHandler));
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::Failed(Failure::keyed(Str::NoBrowserInstalled)))
     );
 }

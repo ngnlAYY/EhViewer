@@ -21,16 +21,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.image.PickedImage
+import moe.tarsin.ehviewer.rust.ui.shown
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
+import uniffi.ehviewer.ImageSearchScreenInterface
+import uniffi.ehviewer.ImageSearchSnapshot
 
 /** The test tag of the select image button. */
 const val SELECT_IMAGE_TAG = "image-search-select"
@@ -51,10 +53,13 @@ private val PreviewSize = 240.dp
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ImageSearchScreen(surface: ImageSearchSurface, modifier: Modifier = Modifier) {
-  val snapshot by surface.snapshot.collectAsState(null)
-  val state = snapshot ?: return
-  NoticeEffect(state.notice, surface::dismissNotice)
+fun ImageSearchScreen(
+  view: EntryView<ImageSearchScreenInterface, ImageSearchSnapshot>,
+  modifier: Modifier = Modifier,
+) {
+  val state = view.shown() ?: return
+  val search = view.handle
+  NoticeEffect(state.notice, search::dismissNotice)
   Box(modifier.fillMaxSize()) {
     ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
       Column(
@@ -75,7 +80,7 @@ fun ImageSearchScreen(surface: ImageSearchSurface, modifier: Modifier = Modifier
           }
         }
         FilledTonalButton(
-          onClick = surface::selectImage,
+          onClick = search::selectImage,
           modifier = Modifier.fillMaxWidth().padding(8.dp).testTag(SELECT_IMAGE_TAG),
         ) {
           Text(state.selectText)
@@ -83,7 +88,7 @@ fun ImageSearchScreen(surface: ImageSearchSurface, modifier: Modifier = Modifier
       }
     }
     FloatingActionButton(
-      onClick = surface::search,
+      onClick = search::search,
       modifier =
         Modifier.align(Alignment.BottomEnd)
           .padding(16.dp)

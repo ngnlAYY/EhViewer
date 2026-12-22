@@ -37,15 +37,18 @@ pub enum Error {
 
 impl Error {
     /// The catalog key of the text that shows this error, when the catalog
-    /// has one: a timeout, insufficient funds for an original image, a
-    /// Cloudflare challenge, an empty response from the public site (an IP
-    /// ban) and an unparsable response (a parse error). The other errors have
-    /// no catalog text; their own text is what a screen shows.
+    /// has one: a timeout, insufficient funds for an original image or an
+    /// archive, an archive download without an H@H client, a Cloudflare
+    /// challenge, an empty response from the public site (an IP ban) and an
+    /// unparsable response (a parse error). The other errors have no catalog
+    /// text; their own text is what a screen shows.
     #[must_use]
     pub const fn key(&self) -> Option<Str> {
         match self {
             Self::Http(ehviewer_http::Error::Timeout) => Some(Str::ErrorTimeout),
             Self::InsufficientGp => Some(Str::InsufficientGp),
+            Self::Failure(Failure::NoHathClient) => Some(Str::DownloadArchiveFailureNoHath),
+            Self::Failure(Failure::InsufficientFunds) => Some(Str::InsufficientFunds),
             Self::CloudflareChallenge => Some(Str::CloudflareBypassFailed),
             Self::EmptyResponse(GallerySite::Public) => Some(Str::ErrorIpBanned),
             Self::ParseFailure => Some(Str::ErrorParseError),
@@ -64,8 +67,8 @@ impl From<ehviewer_http::Error> for Error {
     }
 }
 
-impl From<ehviewer_net::gallery::Error> for Error {
-    fn from(error: ehviewer_net::gallery::Error) -> Self {
+impl From<ehviewer_net::Error> for Error {
+    fn from(error: ehviewer_net::Error) -> Self {
         Self::Failure(failure_of(error))
     }
 }

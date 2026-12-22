@@ -2,26 +2,29 @@
 
 use std::fs::File;
 use std::io::{self, Write};
+use std::num::NonZeroUsize;
+use std::ops::Range;
 use std::path::Path;
+use std::thread;
 
 use ehviewer_codec_limits::with_decoder_limits;
 use sevenz_rust2::{
-    Archive, EncoderMethod, Error, Password, decompress_with_extract_fn_and_password,
+    Archive, BlockDecoder, EncoderMethod, Error, Password, decompress_with_extract_fn_and_password,
 };
 
 use super::copy::copy_exact;
 use super::scan::{Candidate, check_member_count, image_entries};
-use super::{ImageArchiveError, Locator, Scan};
+use super::{ContainerCache, ImageArchiveError, Locator, Scan};
 use crate::production_zip::{MAX_DICTIONARY_BYTES, MAX_ENTRIES};
 
-/// Indexes the image members; with `validate`, decodes every member to prove
-/// the password.
+/// Indexes the image members and keeps the parsed headers; with `validate`,
+/// decodes every member to prove the password.
 pub(super) fn scan(
     file: &File,
     password: Option<&[u8]>,
     sort: bool,
     validate: bool,
-) -> Result<Scan, ImageArchiveError> {
+) -> Result<(Scan, ContainerCache), ImageArchiveError> {
     with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
         scan_limited(file, password, sort, validate)
     })
@@ -32,7 +35,7 @@ fn scan_limited(
     password: Option<&[u8]>,
     sort: bool,
     validate: bool,
-) -> Result<Scan, ImageArchiveError> {
+) -> Result<(Scan, ContainerCache), ImageArchiveError> {
     let codec_password = codec_password(password)?;
     let mut input = file.try_clone()?;
     let archive = match Archive::read(&mut input, &codec_password) {
@@ -59,76 +62,114 @@ fn scan_limited(
             locator: Locator::SevenZip(position),
         })
         .collect();
-    let (entries, unsafe_path) = image_entries(candidates, sort)?;
+    let entries = image_entries(candidates, sort)?;
 
     if validate && let Err(error) = validate_password(file.try_clone()?, codec_password) {
         return rejected(error, "Failed to validate 7z password");
     }
 
-    Ok(Scan::Complete {
-        entries,
-        encrypted,
-        unsafe_path,
-    })
+    Ok((
+        Scan::Complete { entries, encrypted },
+        ContainerCache::SevenZip(Box::new(archive)),
+    ))
 }
 
 /// A missing or wrong password is a locked archive; any other failure is an
 /// error of the step.
-fn rejected(cause: Error, context: &'static str) -> Result<Scan, ImageArchiveError> {
+fn rejected(
+    cause: Error,
+    context: &'static str,
+) -> Result<(Scan, ContainerCache), ImageArchiveError> {
     if password_failure(&cause) {
-        Ok(Scan::PasswordRequired)
+        Ok((Scan::PasswordRequired, ContainerCache::None))
     } else {
         Err(ImageArchiveError::SevenZip { context, cause })
     }
 }
 
 /// Decodes the stream member `position` (counted among the members that have
-/// a stream) into `output`.
+/// a stream, block by block) into `output`. Only the block holding the member
+/// is decoded, up to the member.
 pub(super) fn extract(
     file: &File,
+    archive: &Archive,
     password: Option<&[u8]>,
     position: usize,
     size: u64,
     output: &mut dyn Write,
 ) -> Result<u64, ImageArchiveError> {
+    const STEP: &str = "Failed to extract 7z image entry";
     with_decoder_limits(MAX_DICTIONARY_BYTES, MAX_ENTRIES, || {
-        let input = file.try_clone()?;
+        let mut input = file.try_clone()?;
         let password = codec_password(password)?;
-        let mut current = 0usize;
+        let threads = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+        let threads = u32::try_from(threads.min(256)).unwrap_or(1);
+        // The files each block decodes, in block order.
+        let blocks: Vec<Range<usize>> = (0..archive.blocks.len())
+            .map(|block| {
+                let start = archive.stream_map.block_first_file_index[block];
+                let decoder = BlockDecoder::new(threads, block, archive, &password, &mut input);
+                start..start + decoder.entry_count()
+            })
+            .collect();
+        let (block, target) = blocks
+            .iter()
+            .enumerate()
+            .flat_map(|(block, files)| files.clone().map(move |index| (block, index)))
+            .filter(|(_, index)| archive.files.get(*index).is_some_and(|e| e.has_stream))
+            .nth(position)
+            .ok_or(ImageArchiveError::SizeMismatch)?;
+        // A member name that climbs out of its directory fails the archive; the
+        // members after the wanted one in its block are not looked at.
+        let unread = target + 1..blocks[block].end;
+        if let Some((_, entry)) = archive
+            .files
+            .iter()
+            .enumerate()
+            .find(|(index, entry)| !unread.contains(index) && climbs_out(&entry.name))
+        {
+            let message = format!(
+                "unsafe entry path escapes destination: {name}",
+                name = entry.name
+            );
+            return Err(ImageArchiveError::SevenZip {
+                context: STEP,
+                cause: Error::Other(message.into()),
+            });
+        }
+        let wanted = &archive.files[target];
         let mut copied = None;
         let mut failure = None;
-        let result = decompress_with_extract_fn_and_password(
-            input,
-            Path::new("."),
-            password,
-            |entry, reader, _| {
-                let index = current;
-                current += usize::from(entry.has_stream);
-                if entry.has_stream && index == position {
-                    match copy_exact(reader, output, size) {
-                        Ok(count) => copied = Some(count),
-                        Err(error) => {
-                            let message = error.to_string();
-                            failure = Some(error);
-                            return Err(Error::Other(message.into()));
-                        }
-                    }
-                    Ok(false)
-                } else {
+        let result = BlockDecoder::new(threads, block, archive, &password, &mut input)
+            .for_each_entries(&mut |entry, reader| {
+                if !std::ptr::eq(entry, wanted) {
                     io::copy(reader, &mut io::sink())?;
-                    Ok(true)
+                    return Ok(true);
                 }
-            },
-        );
+                match copy_exact(reader, output, size) {
+                    Ok(count) => copied = Some(count),
+                    Err(error) => {
+                        let message = error.to_string();
+                        failure = Some(error);
+                        return Err(Error::Other(message.into()));
+                    }
+                }
+                Ok(false)
+            });
         if let Some(error) = failure {
             return Err(error);
         }
         result.map_err(|cause| ImageArchiveError::SevenZip {
-            context: "Failed to extract 7z image entry",
+            context: STEP,
             cause,
         })?;
         copied.ok_or(ImageArchiveError::SizeMismatch)
     })
+}
+
+/// Whether a member name is absolute or has a parent component.
+fn climbs_out(name: &str) -> bool {
+    name.starts_with(['/', '\\']) || name.split(['/', '\\']).any(|part| part == "..")
 }
 
 /// The 7z key derivation takes the password as text.

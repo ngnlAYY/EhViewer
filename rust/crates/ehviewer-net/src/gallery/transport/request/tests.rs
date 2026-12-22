@@ -1,4 +1,13 @@
 use super::*;
+use crate::exchange::Method;
+
+fn text(body: &[(&str, Value)]) -> String {
+    let members: Vec<_> = body
+        .iter()
+        .map(|(name, value)| format!("{}:{value}", Value::from(*name)))
+        .collect();
+    format!("{{{}}}", members.join(","))
+}
 
 fn plan_of(request: &GalleryRequest) -> GalleryRequestPlan {
     build(GallerySite::Public, request)
@@ -173,27 +182,31 @@ fn urls_keep_signed_indices_page_wrap_and_order() {
 
 #[test]
 fn comments_keep_exact_text_field_order_and_new_or_edit_shape() {
-    let comment = |comment_id| GalleryRequest::Comment {
-        url: "https://e-hentai.org/g/7/abc".into(),
-        comment: " x\n\"y\" ".into(),
-        comment_id,
+    let comment = |comment_id| {
+        comment_post(
+            GallerySite::Public,
+            "https://e-hentai.org/g/7/abc",
+            " x\n\"y\" ",
+            comment_id,
+        )
     };
-    let plan = plan_of(&comment(None));
-    assert_eq!(plan.form, [field("commenttext_new", " x\n\"y\" ")]);
+    let plan = comment(None);
+    assert_eq!(plan.method, Method::Post);
+    assert_eq!(plan.form, [Field::text("commenttext_new", " x\n\"y\" ")]);
     assert_eq!(plan.url, "https://e-hentai.org/g/7/abc");
     assert_eq!(
         plan.referer.as_deref(),
         Some("https://e-hentai.org/g/7/abc")
     );
-    assert_eq!(plan.origin, "https://e-hentai.org");
+    assert_eq!(plan.origin.as_deref(), Some("https://e-hentai.org"));
     assert_eq!(
-        plan_of(&comment(Some(0))).form,
+        comment(Some(0)).form,
         [
-            field("commenttext_edit", " x\n\"y\" "),
-            field("edit_comment", "0")
+            Field::text("commenttext_edit", " x\n\"y\" "),
+            Field::text("edit_comment", "0")
         ]
     );
-    assert_eq!(plan_of(&comment(Some(-1))).form.len(), 1);
+    assert_eq!(comment(Some(-1)).form.len(), 1);
 }
 
 #[test]
@@ -203,8 +216,8 @@ fn showpage_rating_and_credentials_preserve_numeric_semantics() {
     assert!(!plan.credentials);
     assert_eq!(plan.url, "https://api.e-hentai.org/api.php");
     assert_eq!(
-        plan.body.as_deref(),
-        Some(r#"{"method":"showpage","gid":7,"page":1,"imgkey":"abc","showkey":null}"#)
+        text(&plan.body),
+        r#"{"method":"showpage","gid":7,"page":1,"imgkey":"abc","showkey":null}"#
     );
     assert_eq!(
         plan_of(&show_page(2, Some("key"), Some("prev")))
@@ -224,8 +237,8 @@ fn showpage_rating_and_credentials_preserve_numeric_semantics() {
         Some("https://e-hentai.org/g/7/abc")
     );
     assert_eq!(
-        plan.body.as_deref(),
-        Some(r#"{"method":"rategallery","gid":7,"token":"abc","rating":5}"#)
+        text(&plan.body),
+        r#"{"method":"rategallery","gid":7,"token":"abc","rating":5}"#
     );
     for (rating, expected) in [
         (f32::NAN, 0),
@@ -255,8 +268,8 @@ fn all_api_shapes_are_ordered_and_credential_free() {
         referer: Some("referer".into()),
     });
     assert_eq!(
-        plan.body.as_deref(),
-        Some(r#"{"method":"gdata","gidlist":[[-1,"a b"],[7,"abc"]],"namespace":1}"#)
+        text(&plan.body),
+        r#"{"method":"gdata","gidlist":[[-1,"a b"],[7,"abc"]],"namespace":1}"#
     );
     assert_eq!(plan.referer.as_deref(), Some("referer"));
     assert!(!plan.credentials);
@@ -269,8 +282,8 @@ fn all_api_shapes_are_ordered_and_credential_free() {
     });
     assert!(plan.credentials);
     assert_eq!(
-        plan.body.as_deref(),
-        Some(r#"{"method":"votecomment","gid":7,"token":"abc","comment_id":-8,"comment_vote":-1}"#)
+        text(&plan.body),
+        r#"{"method":"votecomment","gid":7,"token":"abc","comment_id":-8,"comment_vote":-1}"#
     );
 
     let plan = plan_of(&GalleryRequest::VoteTag {
@@ -281,8 +294,8 @@ fn all_api_shapes_are_ordered_and_credential_free() {
     });
     assert!(plan.credentials);
     assert_eq!(
-        plan.body.as_deref(),
-        Some(r#"{"method":"taggallery","gid":7,"token":"abc","tags":"f:a,b","vote":-1}"#)
+        text(&plan.body),
+        r#"{"method":"taggallery","gid":7,"token":"abc","tags":"f:a,b","vote":-1}"#
     );
 
     let plan = build(
@@ -294,8 +307,8 @@ fn all_api_shapes_are_ordered_and_credential_free() {
         },
     );
     assert_eq!(
-        plan.body.as_deref(),
-        Some(r#"{"method":"gtoken","pagelist":[[7,"abc",-2147483648]]}"#)
+        text(&plan.body),
+        r#"{"method":"gtoken","pagelist":[[7,"abc",-2147483648]]}"#
     );
     assert_eq!(plan.url, "https://s.exhentai.org/api.php");
     assert_eq!(plan.origin, "https://exhentai.org");
@@ -305,29 +318,4 @@ fn all_api_shapes_are_ordered_and_credential_free() {
 fn uri_alphabets_are_stable() {
     assert_eq!(encode(":@!$&'()*+,;=-._~", true), ":@!$&'()*+,;=-._~");
     assert_eq!(encode("中文", false), "%E4%B8%AD%E6%96%87");
-}
-
-#[test]
-fn gallery_urls_are_the_navigation_urls_at_index_zero() {
-    for (site, origin) in [
-        (GallerySite::Public, "https://e-hentai.org"),
-        (GallerySite::ExHentai, "https://exhentai.org"),
-    ] {
-        assert_eq!(
-            gallery_url(site, RequestKind::DetailUrl, 12, "a b"),
-            format!("{origin}/g/12/a%20b")
-        );
-        assert_eq!(
-            gallery_url(site, RequestKind::MpvUrl, 12, "abc"),
-            format!("{origin}/mpv/12/abc")
-        );
-        assert_eq!(
-            gallery_url(site, RequestKind::TorrentUrl, 12, "a b"),
-            format!("{origin}/gallerytorrents.php?gid=12&t=a+b")
-        );
-        assert_eq!(
-            gallery_url(site, RequestKind::AddFavoritesUrl, 12, "abc"),
-            format!("{origin}/gallerypopups.php?gid=12&t=abc&act=addfav")
-        );
-    }
 }

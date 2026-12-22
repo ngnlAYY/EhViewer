@@ -1,18 +1,20 @@
 //! What the gallery detail screen shows.
 
+use std::sync::Arc;
+
 use ehviewer_domain::contracts::{
     ArchiveFunds, GalleryComment, GalleryDetailPage, GalleryItemSummary, GalleryTagGroup,
-    GalleryVersionSummary, TorrentEntry,
+    GalleryTagVote, GalleryVersionSummary, TorrentEntry,
 };
 use ehviewer_domain::display_rules::rating_bucket;
 use ehviewer_domain::download::DownloadState;
 use ehviewer_thumbnail::request::Request;
 
-use super::previews::{Item, LoadState};
+use super::previews::LoadState;
 use super::{GalleryDetailModel, Shown};
 use crate::env::Failure;
 use crate::gallery_actions;
-use crate::navigator::{Command, Target};
+use crate::navigator::{Command, Query, Target, query};
 
 /// A dialog the screen shows; the answers are the model's inputs.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,25 +47,6 @@ pub enum Dialog {
     },
     /// The information sheet of the loaded page.
     Info,
-    /// Removing the gallery's download is confirmed, with a box to delete its
-    /// files too.
-    ConfirmRemoveDownload {
-        /// The gallery's title.
-        title: String,
-        /// Whether the box starts checked.
-        remove_files: bool,
-    },
-    /// Where to put the gallery among the favorites is asked, with the note of
-    /// a cloud favorite: the rows are the removal when `remove_row`, the local
-    /// favorites and then `names`.
-    FavoriteSlot {
-        /// The names of the ten cloud categories.
-        names: Vec<String>,
-        /// Whether the first row removes the favorite.
-        remove_row: bool,
-        /// The note the field starts with.
-        note: String,
-    },
     /// The gallery's torrents; picking one opens its magnet link.
     Torrents {
         /// The torrents in the site's order.
@@ -148,8 +131,6 @@ pub enum Notice {
     Rated,
     /// The rating could not be sent.
     RateFailed,
-    /// The download could not be removed.
-    RemoveFailed(Failure),
     /// The gallery has no torrents.
     NoTorrents,
     /// The gallery has no archives.
@@ -160,14 +141,8 @@ pub enum Notice {
     ArchiveDownloadFailed,
     /// The torrents, the archive options or the archive could not be read.
     TransferFailed(Failure),
-    /// The gallery was added to the favorites.
-    Favorited,
-    /// The gallery could not be added to the favorites.
-    FavoriteFailed,
-    /// The gallery was removed from the favorites.
-    Unfavorited,
-    /// The gallery could not be removed from the favorites.
-    UnfavoriteFailed,
+    /// No browser can open the link.
+    NoBrowser,
 }
 
 /// The gallery's favorite status.
@@ -220,18 +195,12 @@ pub struct Loaded {
     pub favorite: Favorite,
     /// The rating.
     pub rating: Rating,
-    /// The tags by namespace.
-    pub tags: Vec<GalleryTagGroup>,
     /// The newer versions of the gallery.
     pub newer_versions: Vec<GalleryVersionSummary>,
     /// How many torrents the gallery has.
     pub torrents: i32,
     /// Which torrent and archive requests are running.
     pub transferring: Transferring,
-    /// The comments preview; `None` when the setting hides the comments.
-    pub comments: Option<CommentsPreview>,
-    /// The preview grid: every position with its image once loaded.
-    pub previews: Vec<Item>,
     /// Whether previews are loading.
     pub previews_state: LoadState,
 }
@@ -288,20 +257,10 @@ pub struct View {
 
 /// The destination of a link to a gallery's list of galleries.
 pub(crate) fn list(mode: i32, category: i32, keyword: Option<String>) -> Target {
-    Target::GalleryList(crate::navigator::Query {
-        mode,
-        previous: None,
-        next: None,
-        seek: None,
-        range: 0,
+    Target::GalleryList(Query {
         category,
         keyword,
-        image_hash: None,
-        language: -1,
-        advanced_search: -1,
-        minimum_rating: -1,
-        page_from: -1,
-        page_to: -1,
+        ..query::blank(mode)
     })
 }
 
@@ -338,6 +297,30 @@ impl GalleryDetailModel {
         page_count > 0 && page_count != download.pages
     }
 
+    /// The tags of the loaded page by namespace; empty before it loads.
+    #[must_use]
+    pub fn tag_groups(&self) -> &[GalleryTagGroup] {
+        match &self.shown {
+            Shown::Detail(page) => &page.tag_groups,
+            _ => &[],
+        }
+    }
+
+    /// The vote the account cast on the tag `text` of `namespace`, while the
+    /// loaded page shows.
+    #[must_use]
+    pub fn vote_of(&self, namespace: &str, text: &str) -> Option<GalleryTagVote> {
+        if self.shown_error().is_some() {
+            return None;
+        }
+        self.tag_groups()
+            .iter()
+            .filter(|group| group.namespace == namespace)
+            .flat_map(|group| &group.tags)
+            .find(|tag| tag.text == text)
+            .map(|tag| tag.vote)
+    }
+
     /// The columns of the preview grid, as the thumbnail columns setting
     /// says; at least one.
     #[must_use]
@@ -368,7 +351,7 @@ impl GalleryDetailModel {
         };
         Body::Content(Box::new(Content {
             cover: Request::gallery(&gallery.thumbnail_key, self.lists.ex_hentai(), None),
-            read_page: self.details.read_page(self.gallery_id),
+            read_page: self.read_page,
             download: self
                 .details
                 .download(self.gallery_id)
@@ -391,12 +374,9 @@ impl GalleryDetailModel {
                 value: info.rating,
                 count: page.detail.rating_count,
             },
-            tags: page.tag_groups.clone(),
             newer_versions: page.detail.newer_versions.clone(),
             torrents: page.detail.torrent_count,
             transferring: self.transfer.busy,
-            comments: self.comments_preview(),
-            previews: self.previews.items(),
             previews_state: self.previews.state().clone(),
         }
     }
@@ -414,7 +394,7 @@ impl GalleryDetailModel {
         match &mut self.shown {
             Shown::Nothing => None,
             Shown::Listed(gallery) => Some(gallery),
-            Shown::Detail(page) => Some(&mut page.detail.gallery_info),
+            Shown::Detail(page) => Some(&mut Arc::make_mut(page).detail.gallery_info),
         }
     }
 }

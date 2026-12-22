@@ -5,10 +5,10 @@
 //! The caller calls [`pump`](Navigator::pump) after it to perform what the
 //! input asked for.
 
+use ehviewer_domain::destination::DrawerItem;
 use ehviewer_effects::port::Outcome;
 use ehviewer_effects::request::Request;
 use ehviewer_screen_rules::shell::back::BackTarget;
-use ehviewer_screen_rules::shell::destination::DrawerItem;
 use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screen_rules::shell::{Action, Dialog};
 
@@ -77,6 +77,15 @@ impl Navigator {
     /// handled.
     pub fn initialized(&mut self) {
         self.act(Action::Initialized);
+    }
+
+    /// The dictionary of tag translations changed: every screen is read
+    /// again.
+    pub fn translations_changed(&mut self) {
+        for entry in &mut self.stack {
+            entry.model.on_translations();
+            entry.changes.bump();
+        }
     }
 
     /// The drawer settled open or closed after the user's gesture.

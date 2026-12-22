@@ -5,7 +5,5 @@ mod archives;
 mod commands;
 mod lifecycle;
 mod rig;
-mod server;
 mod service;
-mod site;
 mod speed;

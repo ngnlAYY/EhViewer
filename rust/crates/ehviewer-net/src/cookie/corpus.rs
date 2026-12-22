@@ -1,4 +1,4 @@
-//! The Ktor 3.5.0 oracle cases that `parity/ktor-cookies` generates,
+//! The Ktor 3.5.0 oracle cases that `tools/parity/ktor-cookies` generates,
 //! replayed against the ports. Each module's tests replay the operations it
 //! owns, so every owner's coverage comes from its own tests.
 

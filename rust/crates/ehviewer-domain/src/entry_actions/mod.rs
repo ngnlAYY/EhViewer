@@ -9,6 +9,11 @@
 
 use crate::InvalidInput;
 
+/// The stored favourite slot of a gallery that is not a favourite.
+pub const NOT_FAVORITED: i32 = -2;
+/// The stored favourite slot of a local favourite.
+pub const LOCAL_FAVORITED: i32 = -1;
+
 /// Where a favourite lives.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Slot {
@@ -25,7 +30,7 @@ impl Slot {
     #[must_use]
     pub fn from_id(id: i32) -> Option<Self> {
         match id {
-            -1 => Some(Self::Local),
+            LOCAL_FAVORITED => Some(Self::Local),
             0..=9 => u8::try_from(id).ok().map(Self::Cloud),
             _ => None,
         }
@@ -35,7 +40,7 @@ impl Slot {
     #[must_use]
     pub fn id(self) -> i32 {
         match self {
-            Self::Local => -1,
+            Self::Local => LOCAL_FAVORITED,
             Self::Cloud(index) => i32::from(index),
         }
     }

@@ -1,20 +1,18 @@
 //! The settings the services read where they are used: each source returns
 //! the value stored now.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
-use ehviewer_data::settings::Settings;
+use ehviewer_data::settings::{Settings, TypedRead};
 use ehviewer_domain::settings::catalog;
 use ehviewer_download::{Library, SiteSource};
 use ehviewer_http::CookieJar;
+use ehviewer_locks::Locked;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_spider::{Config, Source};
 
 use crate::services::Error;
 use crate::services::session;
-use crate::services::stored::boolean;
-
-const DESKTOP_SITE: &str = catalog::DESKTOP_SITE.key;
 
 /// The spider settings of `library`'s preferences: the site, the workers, the
 /// delay, the image kind and the transfer speed level, and the multi-page
@@ -40,7 +38,7 @@ pub fn spider(
     };
     let last = Mutex::new(read()?);
     Ok(Arc::new(move || {
-        let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut last = last.locked();
         match read() {
             Ok(config) => *last = config,
             Err(error) => log::warn!("spider settings unreadable: {error}"),
@@ -57,7 +55,7 @@ pub fn spider(
 pub fn site(settings: Arc<Settings>) -> Result<SiteSource, Error> {
     let last = Mutex::new(settings.gallery_site()?);
     Ok(Arc::new(move || {
-        let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut last = last.locked();
         match settings.gallery_site() {
             Ok(site) => *last = site,
             Err(error) => log::warn!("gallery site unreadable: {error}"),
@@ -72,9 +70,7 @@ pub fn site(settings: Arc<Settings>) -> Result<SiteSource, Error> {
 pub fn desktop_site(settings: SharedPreferences) -> Arc<dyn Fn() -> bool + Send + Sync> {
     Arc::new(move || {
         settings
-            .with(|preferences| boolean(preferences, DESKTOP_SITE, true).ok())
-            .ok()
-            .flatten()
+            .with(|preferences| preferences.flag(catalog::DESKTOP_SITE))
             .unwrap_or(true)
     })
 }

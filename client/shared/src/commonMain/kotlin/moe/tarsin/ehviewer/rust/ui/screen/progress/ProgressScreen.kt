@@ -12,14 +12,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.shown
+import uniffi.ehviewer.ProgressScreenInterface
+import uniffi.ehviewer.ProgressSnapshot
 
 /** The test tag of the progress screen's content. */
 const val PROGRESS_TAG = "progress-screen"
@@ -31,13 +32,15 @@ const val PROGRESS_TAG = "progress-screen"
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ProgressScreen(session: ProgressSession, modifier: Modifier = Modifier) {
-  val snapshot by session.snapshots.collectAsState(remember(session) { session.read() })
-  val error = snapshot?.error
+fun ProgressScreen(
+  view: EntryView<ProgressScreenInterface, ProgressSnapshot>,
+  modifier: Modifier = Modifier,
+) {
+  val error = view.shown()?.error
   Box(modifier.fillMaxSize().testTag(PROGRESS_TAG), contentAlignment = Alignment.Center) {
     if (error != null) {
       Column(
-        Modifier.clickable(onClick = session::retry),
+        Modifier.clickable(onClick = view.handle::retry),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {

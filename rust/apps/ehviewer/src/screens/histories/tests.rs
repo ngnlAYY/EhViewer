@@ -33,6 +33,7 @@ fn rig() -> Rig {
     let visits = Visits {
         data: Arc::clone(&services.data),
         settings: services.settings.clone(),
+        log: services.visits.clone(),
     };
     Rig {
         runtime,
@@ -117,4 +118,13 @@ fn the_services_serve_the_history() {
     let rig = rig();
     let histories = Env::histories(rig.services.as_ref());
     assert!(histories.options().show_pages);
+}
+
+#[test]
+fn the_generation_counts_the_stored_visits() {
+    let rig = rig();
+    assert_eq!(rig.visits.generation(), 0);
+    rig.visits.log.record(summary());
+    rig.visits.log.wait();
+    assert_eq!(rig.visits.generation(), 1);
 }

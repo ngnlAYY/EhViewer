@@ -15,7 +15,7 @@ use ehviewer_screens::gallery_list::{
 };
 use ehviewer_screens::search_bar::{SearchBar, Suggestion, SuggestionKind};
 
-use super::super::access::{format_one as format, text};
+use super::super::access::{format_one, text};
 use super::records::{
     AccountDialog, AccountSnapshot, AdvancedChoice, AdvancedOption, BarSnapshot, CategoryChoice,
     LimitsBody, LimitsSummary, ListSearchSnapshot, MenuChoice, QuickChoice, QuickSnapshot,
@@ -153,6 +153,15 @@ fn range_error(catalog: Catalog, error: PageRangeError) -> String {
     )
 }
 
+/// The question whether to delete the recorded search `keyword` and the text
+/// of its delete button.
+pub(in crate::ffi) fn delete_search(catalog: Catalog, keyword: &str) -> (String, String) {
+    (
+        format_one(catalog, Str::DeleteSearchHistory, Arg::Text(keyword)),
+        text(catalog, Str::Delete),
+    )
+}
+
 pub(super) fn dialog(catalog: Catalog, dialog: &Dialog) -> Option<SearchDialog> {
     match dialog {
         Dialog::PageRange { from, to, error } => Some(SearchDialog::PageRange {
@@ -183,13 +192,13 @@ pub(super) fn dialog(catalog: Catalog, dialog: &Dialog) -> Option<SearchDialog> 
             }),
         }),
         Dialog::DeleteQuickSearch { name } => Some(SearchDialog::DeleteQuick {
-            message: format(catalog, Str::DeleteQuickSearch, Arg::Text(name)),
+            message: format_one(catalog, Str::DeleteQuickSearch, Arg::Text(name)),
             confirm: text(catalog, Str::Delete),
         }),
-        Dialog::DeleteSearch { keyword } => Some(SearchDialog::DeleteSearch {
-            message: format(catalog, Str::DeleteSearchHistory, Arg::Text(keyword)),
-            confirm: text(catalog, Str::Delete),
-        }),
+        Dialog::DeleteSearch { keyword } => {
+            let (message, confirm) = delete_search(catalog, keyword);
+            Some(SearchDialog::DeleteSearch { message, confirm })
+        }
         Dialog::Page { .. } | Dialog::Date => None,
     }
 }
@@ -229,7 +238,7 @@ pub(super) fn limits(catalog: Catalog, answer: &Answer, refreshing: bool) -> Lim
             gp: view.gp,
             credit: view.credit,
             reset: view.reset_cost.map(|cost| ResetButton {
-                text: format(catalog, Str::ResetCost, Arg::Int(i64::from(cost))),
+                text: format_one(catalog, Str::ResetCost, Arg::Int(i64::from(cost))),
                 description: text(catalog, Str::Reset),
             }),
         },
@@ -258,7 +267,7 @@ pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     match notice {
         Notice::ImageSearchNotQuickSearch => text(catalog, Str::ImageSearchNotQuickSearch),
         Notice::DuplicateQuickSearch(name) => {
-            format(catalog, Str::DuplicateQuickSearch, Arg::Text(name))
+            format_one(catalog, Str::DuplicateQuickSearch, Arg::Text(name))
         }
     }
 }
@@ -335,6 +344,6 @@ pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> ListSearch
             .as_ref()
             .and_then(|asked| dialog(catalog, asked)),
         notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),
-        account: account(catalog, model.account().view()),
+        account: account(catalog, model.account_view()),
     }
 }

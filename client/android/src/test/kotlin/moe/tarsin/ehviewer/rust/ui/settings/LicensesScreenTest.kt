@@ -22,6 +22,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.LicensesSnapshot
 
+/** Longer than the tip of a notice stays. */
+private const val NOTICE_MILLIS = 6_000L
+
 /** The licenses page lists the libraries and opens the web page of one with a tap. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -53,6 +56,16 @@ class LicensesScreenTest {
     rule.onNodeWithTag(libraryTag(1)).performClick()
     rule.onNodeWithTag(libraryTag(2)).performClick()
     assertEquals(listOf("openLibrary 1"), shell.licenses.calls)
+  }
+
+  @Test
+  fun aNoticeShowsAndIsDismissed() {
+    val shell = show(FilterFixtures.licenses(notice = "No web page"))
+    rule.waitForIdle()
+    rule.onNodeWithText("No web page").assertIsDisplayed()
+    rule.mainClock.advanceTimeBy(NOTICE_MILLIS)
+    rule.waitForIdle()
+    assertEquals(listOf("dismissNotice"), shell.licenses.calls)
   }
 
   @Test

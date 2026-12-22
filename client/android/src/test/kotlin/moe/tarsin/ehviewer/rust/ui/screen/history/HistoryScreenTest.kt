@@ -66,7 +66,7 @@ class HistoryScreenTest {
     val surface = FakeHistorySurface(snapshot)
     composeRule.show {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
-        HistoryScreen(surface, labels, onMenu = { menus++ })
+        HistoryScreen(surface.view, surface.bar, surface.actions, labels, onMenu = { menus++ })
       }
     }
     return surface

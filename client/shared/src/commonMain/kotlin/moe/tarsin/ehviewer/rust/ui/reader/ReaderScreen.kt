@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -50,16 +52,20 @@ import kotlinx.coroutines.flow.filterNotNull
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EhTheme
+import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
+import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.ReaderBody
 import uniffi.ehviewer.ReaderDialog
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.ReaderKey
 import uniffi.ehviewer.ReaderMode
 import uniffi.ehviewer.ReaderMove
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 import uniffi.ehviewer.ReadingSnapshot
+import uniffi.ehviewer.ThemeSnapshot
 
 /** The test tag of the reader's root. */
 const val READER_TAG = "reader"
@@ -93,17 +99,22 @@ internal fun readerBackground(theme: Int): Color {
  * their slider, the overlays the settings ask for, and the dialogs and sheets Rust says are open.
  * Everything the screen decides is Rust's; this draws it and reports the viewer's gestures. A page
  * that changes composes its own item, and the viewer takes its moves when Rust counts a new one.
+ * [onBack] is the back button of the top bar.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ReaderScreen(session: ReaderSession, labels: DialogLabels) {
-  val view = remember(session) { ReaderView(session.read()) }
-  LaunchedEffect(session) { session.snapshots.collect(view::show) }
-  val texts = remember(session) { session.texts }
-  val current = view.screen ?: return
+fun ReaderScreen(
+  view: EntryView<ReaderInterface, ReaderView>,
+  labels: DialogLabels,
+  onBack: () -> Unit,
+) {
+  val reader = view.handle
+  val texts = remember(reader) { reader.texts() }
+  val shown = view.shown() ?: return
+  val current = shown.screen
   val settings = current.settings
   val background = readerBackground(settings.readerTheme)
-  NoticeEffect(current.notice, session::dismissNotice)
+  NoticeEffect(current.notice, reader::dismissNotice)
   Box(Modifier.fillMaxSize().background(background).testTag(READER_TAG)) {
     val dark = background != Color.White
     val theme =
@@ -130,17 +141,26 @@ fun ReaderScreen(session: ReaderSession, labels: DialogLabels) {
         }
       ReaderBody.Locked -> Unit
       is ReaderBody.Reading ->
-        ReadingContent(session, body.reading, view.pages, settings, texts, background, theme)
+        ReadingContent(
+          reader,
+          body.reading,
+          shown.pages,
+          settings,
+          texts,
+          background,
+          theme,
+          onBack,
+        )
     }
   }
   when (val dialog = current.dialog) {
-    is ReaderDialog.Password -> PasswordDialog(session, dialog, texts, labels)
-    is ReaderDialog.Page -> PageSheet(session, dialog.index.toInt(), texts)
+    is ReaderDialog.Password -> PasswordDialog(reader, dialog, texts, labels)
+    is ReaderDialog.Page -> PageSheet(reader, dialog.index.toInt(), texts)
     is ReaderDialog.Settings -> {
       val reading = (current.body as? ReaderBody.Reading)?.reading
       val webtoon =
         reading?.mode == ReaderMode.WEBTOON || reading?.mode == ReaderMode.CONTINUOUS_VERTICAL
-      SettingsSheet(session, dialog.page, settings, texts, webtoon)
+      SettingsSheet(reader, dialog.page, settings, texts, webtoon)
     }
     null -> Unit
   }
@@ -149,13 +169,14 @@ fun ReaderScreen(session: ReaderSession, labels: DialogLabels) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReadingContent(
-  session: ReaderSession,
+  reader: ReaderInterface,
   reading: ReadingSnapshot,
   pages: ReaderPages,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
   background: Color,
-  theme: uniffi.ehviewer.ThemeSnapshot,
+  theme: ThemeSnapshot,
+  onBack: () -> Unit,
 ) {
   val count = pages.size
   val webtoon = reading.mode == ReaderMode.WEBTOON || reading.mode == ReaderMode.CONTINUOUS_VERTICAL
@@ -174,10 +195,10 @@ private fun ReadingContent(
   val system = isSystemInDarkTheme()
   StatusBarIcons(if (reading.bars) !system else background == Color.White)
 
-  LaunchedEffect(session) {
+  LaunchedEffect(reader) {
     snapshotFlow { currentReading.value.moves }
       .collect {
-        for (move in session.takeMoves()) {
+        for (move in reader.takeMoves()) {
           perform(
             move,
             pages.size,
@@ -203,10 +224,10 @@ private fun ReadingContent(
         }
         .filterNotNull()
         .drop(1)
-        .collect { session.pageShown(it) }
+        .collect { reader.pageShown(it.toUInt()) }
     } else {
       pagerState.scrollToPage(index)
-      snapshotFlow { pagerState.currentPage }.drop(1).collect { session.pageShown(it) }
+      snapshotFlow { pagerState.currentPage }.drop(1).collect { reader.pageShown(it.toUInt()) }
     }
   }
 
@@ -215,17 +236,17 @@ private fun ReadingContent(
   Box(
     Modifier.fillMaxSize()
       .onPreviewKeyEvent { event ->
-        keyOf(event.key)?.let { session.key(it, event.type == KeyEventType.KeyDown) } ?: false
+        keyOf(event.key)?.let { reader.key(it, event.type == KeyEventType.KeyDown) } ?: false
       }
       .focusRequester(focus)
       .focusable()
-      .pointerInput(session) {
+      .pointerInput(reader) {
         awaitEachGesture {
           awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
           do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
           } while (event.changes.any { it.pressed })
-          session.touchReleased()
+          reader.touchReleased()
         }
       }
   ) {
@@ -239,7 +260,7 @@ private fun ReadingContent(
       Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
         if (webtoon) {
           WebtoonViewer(
-            session,
+            reader,
             reading.mode,
             pages,
             settings,
@@ -250,7 +271,7 @@ private fun ReadingContent(
           )
         } else {
           PagerViewer(
-            session,
+            reader,
             reading.mode,
             pages,
             settings,
@@ -271,7 +292,7 @@ private fun ReadingContent(
         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
       )
     }
-    ReaderAppBars(session, reading, count, settings, texts, onBack = session::back)
+    ReaderAppBars(reader, reading, count, settings, texts, onBack = onBack)
   }
 }
 
@@ -281,9 +302,9 @@ private suspend fun perform(
   count: Int,
   animated: Boolean,
   webtoon: Boolean,
-  pagerState: androidx.compose.foundation.pager.PagerState,
-  listState: androidx.compose.foundation.lazy.LazyListState,
-  zooms: PageZooms,
+  pagerState: PagerState,
+  listState: LazyListState,
+  zooms: ZoomCache,
 ) {
   when (move) {
     is ReaderMove.To -> {

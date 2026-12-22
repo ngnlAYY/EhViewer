@@ -6,7 +6,8 @@ use ehviewer_screens::favorites::{Dialog, FabAction, FavoritesModel, Name, Notic
 
 use super::super::access::text;
 use super::super::gallery_list::convert::{actions_snapshot, item, layout, list_body, list_footer};
-use super::super::list_search::convert::{account, bar_snapshot};
+use super::super::list_search::convert::{account, bar_snapshot, delete_search};
+use super::super::rows::Held;
 use super::records::{
     FavoritesDialog, FavoritesFab, FavoritesItem, FavoritesSheetRow, FavoritesSnapshot,
 };
@@ -72,12 +73,10 @@ fn dialog(catalog: Catalog, dialog: &Dialog, now_millis: i64) -> FavoritesDialog
                 .map(|destination| name_text(catalog, &destination.name))
                 .collect(),
         },
-        Dialog::DeleteSearch { keyword } => FavoritesDialog::DeleteSearch {
-            message: catalog
-                .format(Str::DeleteSearchHistory, &[Arg::Text(keyword)])
-                .unwrap_or_default(),
-            confirm: text(catalog, Str::Delete),
-        },
+        Dialog::DeleteSearch { keyword } => {
+            let (message, confirm) = delete_search(catalog, keyword);
+            FavoritesDialog::DeleteSearch { message, confirm }
+        }
     }
 }
 
@@ -86,9 +85,25 @@ pub(super) fn snapshot(
     model: &FavoritesModel,
     catalog: Catalog,
     now_millis: i64,
+    held: Held,
 ) -> FavoritesSnapshot {
-    let view = model.meta_view();
+    let view = model.view();
     let display = model.display();
+    let rows = model.rows();
+    let (patch, items) = held.patch(model.row_changes(), rows.len(), |index| {
+        let row = &rows[index];
+        let gid = row.gallery.gallery_id;
+        let read = if display.show_progress {
+            model.read_progress(gid)
+        } else {
+            None
+        };
+        FavoritesItem {
+            item: item(model.downloaded(gid), read, row, display),
+            note: row.gallery.favorite_note.clone(),
+            checked: model.is_selected(gid),
+        }
+    });
     let hint_name = name_text(catalog, &view.search.hint);
     FavoritesSnapshot {
         title: title_text(catalog, &view.title),
@@ -99,27 +114,8 @@ pub(super) fn snapshot(
         layout: layout(display),
         body: list_body(&view.body, text(catalog, Str::GalleryListEmptyHit), catalog),
         footer: list_footer(&view.footer, catalog),
-        items: model
-            .rows()
-            .iter()
-            .map(|row| {
-                let gid = row.gallery.gallery_id;
-                FavoritesItem {
-                    item: item(
-                        model.downloaded_cached(gid),
-                        if display.show_progress {
-                            model.read_progress_cached(gid)
-                        } else {
-                            None
-                        },
-                        row,
-                        display,
-                    ),
-                    note: row.gallery.favorite_note.clone(),
-                    checked: model.is_selected(gid),
-                }
-            })
-            .collect(),
+        items,
+        patch,
         refreshing: view.refreshing,
         keep_on_refresh: view.position.keep_on_refresh,
         scroll_resets: view.position.scroll_resets,
@@ -144,7 +140,7 @@ pub(super) fn snapshot(
             .dialog
             .as_ref()
             .map(|asked| dialog(catalog, asked, now_millis)),
-        account: account(catalog, model.account().view()),
+        account: account(catalog, model.account_view()),
         notice: view.notice.as_ref().map(|shown| match shown {
             Notice::Failed(failure) => failure.text(catalog),
         }),

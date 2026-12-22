@@ -45,15 +45,11 @@ import uniffi.ehviewer.CommentCard
  */
 @Composable
 fun commentText(card: CommentCard, onLink: (String) -> Unit): AnnotatedString {
-  val linkStyle =
-    TextLinkStyles(
-      SpanStyle(
-        color = MaterialTheme.colorScheme.primary,
-        textDecoration = TextDecoration.Underline,
-      )
-    )
+  val linkColor = MaterialTheme.colorScheme.primary
   val faint = MaterialTheme.colorScheme.onSurfaceVariant
-  return remember(card, linkStyle, faint, onLink) {
+  return remember(card, linkColor, faint, onLink) {
+    val linkStyle =
+      TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
     buildAnnotatedString {
       for ((index, run) in card.body.withIndex()) {
         when (run) {
@@ -129,7 +125,7 @@ fun commentImages(card: CommentCard, onLink: (String) -> Unit): Map<String, Inli
 
 @Composable
 private fun CommentImage(image: BodyRun.Image, onLink: (String) -> Unit) {
-  val picture = rememberPicture(image.url).value
+  val picture = rememberPicture(image.url)
   val link = image.link
   val modifier =
     Modifier.fillMaxSize()

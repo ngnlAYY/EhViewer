@@ -15,16 +15,17 @@ galleries arrive in.
   or TAR archive, plain or inside gzip and XZ streams, opened from a file by
   content. It indexes the regular members with an image extension (sorted by
   natural name order on request), reports whether a password is needed,
-  checks passwords, lists names, extensions and sizes, flags absolute or
-  parent-climbing paths, and decodes a member into a buffer, a writer or a
-  sink. Passwords are wiped on drop; a 7z password must be UTF-8. Members are
+  checks passwords, lists names, extensions and sizes, and decodes a member
+  into a buffer or a writer. Passwords are wiped on drop; a 7z password must be UTF-8. Members are
   at most 512 MiB and non-empty; RAR 5 members up to that size decode whole.
   RAR is read through `/proc/self/fd`, so the file must be an open Linux or
   Android file; its decoder runs on a scoped thread beside the copy into the
-  writer. 7z decodes under the dictionary limits of ZIP. A 7z archive is
-  extracted in one pass up to the member, so a late member of a solid block
-  costs the earlier ones' decoding, and a member name that climbs out of its
-  directory fails the 7z decode.
+  writer. The parsed RAR and 7z headers stay with the open archive. A member
+  of a RAR archive that is not solid is decoded alone; a solid one decodes
+  every member up to it. 7z decodes under the dictionary limits of ZIP, only
+  the block that holds the member and only up to it, so a late member of a
+  solid block costs the earlier ones' decoding; a member name that climbs out
+  of its directory fails the 7z decode.
 - `update_package`: update ZIP selection and extraction, apart from comics;
   `extract_apk_to_file` extracts into a distinct, emptied regular file and
   empties it again on failure. `package_name` reads the application id an APK
@@ -41,5 +42,5 @@ lzma-rust2 crates are patched in `vendor/` for that. 7z uses `sevenz-rust2`
 Format fixtures sit beside their tests and in `test_data/`; the RAR
 fixtures there are adapted from libarchive's reference archives (see
 `NOTICE.txt`). The encrypted fixtures carry the test-only passwords
-`secret` and `password`. Every source with code has a 95% line and function gate in
-`scripts/check_coverage.py`.
+`secret` and `password`. `cargo xtask coverage` holds every source with code
+to 95% line and function coverage.

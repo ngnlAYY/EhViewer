@@ -2,6 +2,7 @@
 
 use super::super::appearance::CategoryColor;
 use super::super::images::ThumbnailKey;
+use super::super::rows::RowPatch;
 
 /// One gallery of the list, with every text ready to display.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -274,8 +275,10 @@ pub struct GalleryListSnapshot {
     pub body: ListBody,
     /// What follows the galleries.
     pub footer: ListFooter,
-    /// The loaded galleries, first page first.
+    /// The loaded galleries, first page first: those `patch` places.
     pub items: Vec<GalleryItem>,
+    /// Where `items` go in the rows the caller holds.
+    pub patch: RowPatch,
     /// Whether the refresh indicator of a pull shows.
     pub refreshing: bool,
     /// Whether the list can be pulled down.

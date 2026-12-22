@@ -45,6 +45,23 @@ pub(crate) fn unescape_site_entities(input: &str) -> Cow<'_, str> {
     Cow::Owned(output)
 }
 
+/// A number written with grouping commas; zero when it is none or does not fit.
+pub(crate) fn grouped_i32(value: &str) -> i32 {
+    value.replace(',', "").parse().unwrap_or(0)
+}
+
+/// The lowercase hexadecimal digits of `bytes`.
+#[must_use]
+pub fn hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        text.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        text.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    text
+}
+
 #[inline]
 const fn resolve_entity(entity: &str) -> Option<&'static str> {
     match entity.as_bytes() {

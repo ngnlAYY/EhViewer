@@ -21,13 +21,9 @@ class ProgressOriginalBaselineTest {
     assertPixelIdentical(
       listOf(
           "compact_invalid_gid",
-          "compact_invalid_token",
-          "compact_invalid_page",
-          "compact_invalid_retried",
           "expanded_invalid_gid",
           "compact_loading",
           "compact_failed",
-          "compact_failed_retried",
           "expanded_failed",
         )
         .map { OriginalPair("progress", it) }

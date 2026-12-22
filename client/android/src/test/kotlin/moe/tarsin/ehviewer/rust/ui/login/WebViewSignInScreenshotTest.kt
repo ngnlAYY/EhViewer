@@ -30,7 +30,7 @@ class WebViewSignInScreenshotTest {
 
   private fun render() {
     val session = FakeWebViewSession(webViewSnapshot(shown = true))
-    composeRule.show { WebViewSignInScreen(session) }
+    composeRule.show { WebViewSignInScreen(session.view) }
   }
 
   @Test

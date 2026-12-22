@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -23,7 +20,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -40,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.LabeledCheckbox
 import uniffi.ehviewer.RootDialog
 import uniffi.ehviewer.SnackbarSnapshot
@@ -109,7 +106,10 @@ private class BottomPadding(private val padding: State<Dp>) : PaddingValues {
 
 /** Keeps the content above the snackbar host. */
 @Composable
-fun Modifier.snackbarPadding(): Modifier = padding(BottomPadding(LocalSnackbarFabPadding.current))
+fun Modifier.snackbarPadding(): Modifier {
+  val height = LocalSnackbarFabPadding.current
+  return padding(remember(height) { BottomPadding(height) })
+}
 
 /**
  * The root's snackbar host. It reports its height to Rust; [insets] keeps a snackbar clear of the
@@ -191,78 +191,60 @@ fun ToastEffect(toast: ToastSnapshot?, platform: RootPlatform, session: ShellSes
 }
 
 /** The dialog of a startup check. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StartupDialog(dialog: RootDialog, session: ShellSession, labels: DialogLabels) {
+  val confirm = Modifier.testTag(ROOT_DIALOG_CONFIRM_TAG)
+  val cancel = Modifier.testTag(ROOT_DIALOG_CANCEL_TAG)
   when (dialog) {
     is RootDialog.DownloadLocation ->
-      AlertDialog(
+      EhAlertDialog(
         onDismissRequest = session::dismissDialog,
-        confirmButton = { ConfirmButton(dialog.confirm, session) },
-        title = { Text(dialog.title) },
-        text = { Text(dialog.text, style = MaterialTheme.typography.titleMedium) },
-      )
+        onConfirm = session::confirmDialog,
+        confirmText = dialog.confirm,
+        dismissText = null,
+        title = dialog.title,
+        confirmModifier = confirm,
+      ) {
+        Text(dialog.text, style = MaterialTheme.typography.titleMedium)
+      }
     is RootDialog.AppLinks ->
-      AlertDialog(
+      EhAlertDialog(
         onDismissRequest = session::dismissDialog,
-        confirmButton = { ConfirmButton(dialog.confirm, session) },
-        dismissButton = {
-          TextButton(
-            onClick = session::cancelDialog,
-            modifier = Modifier.testTag(ROOT_DIALOG_CANCEL_TAG),
-            shapes = ButtonDefaults.shapes(),
-          ) {
-            Text(labels.dismiss)
-          }
-        },
-        title = { Text(dialog.title) },
-        text = {
-          Column {
-            Text(dialog.text, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(16.dp))
-            LabeledCheckbox(
-              checked = dialog.checked,
-              onCheckedChange = session::checkAppLinkBox,
-              label = dialog.boxLabel,
-              modifier = Modifier.fillMaxWidth().testTag(ROOT_DIALOG_BOX_TAG),
-              indication = null,
-            )
-          }
-        },
-      )
+        onConfirm = session::confirmDialog,
+        confirmText = dialog.confirm,
+        dismissText = labels.dismiss,
+        title = dialog.title,
+        confirmModifier = confirm,
+        dismissModifier = cancel,
+        onDismiss = session::cancelDialog,
+      ) {
+        Column {
+          Text(dialog.text, style = MaterialTheme.typography.titleMedium)
+          Spacer(Modifier.height(16.dp))
+          LabeledCheckbox(
+            checked = dialog.checked,
+            onCheckedChange = session::checkAppLinkBox,
+            label = dialog.boxLabel,
+            modifier = Modifier.fillMaxWidth().testTag(ROOT_DIALOG_BOX_TAG),
+            indication = null,
+          )
+        }
+      }
     is RootDialog.NewVersion ->
-      AlertDialog(
+      EhAlertDialog(
         onDismissRequest = session::dismissDialog,
-        confirmButton = { ConfirmButton(dialog.confirm, session) },
-        dismissButton = {
-          TextButton(
-            onClick = session::dismissDialog,
-            modifier = Modifier.testTag(ROOT_DIALOG_CANCEL_TAG),
-            shapes = ButtonDefaults.shapes(),
-          ) {
-            Text(labels.dismiss)
-          }
-        },
-        title = { Text(dialog.title) },
-        text = {
-          Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(dialog.version, style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(16.dp))
-            Text(dialog.changelog)
-          }
-        },
-      )
-  }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ConfirmButton(text: String, session: ShellSession) {
-  TextButton(
-    onClick = session::confirmDialog,
-    modifier = Modifier.testTag(ROOT_DIALOG_CONFIRM_TAG),
-    shapes = ButtonDefaults.shapes(),
-  ) {
-    Text(text)
+        onConfirm = session::confirmDialog,
+        confirmText = dialog.confirm,
+        dismissText = labels.dismiss,
+        title = dialog.title,
+        confirmModifier = confirm,
+        dismissModifier = cancel,
+      ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+          Text(dialog.version, style = MaterialTheme.typography.headlineSmall)
+          Spacer(Modifier.height(16.dp))
+          Text(dialog.changelog)
+        }
+      }
   }
 }

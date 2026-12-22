@@ -1,11 +1,13 @@
 package moe.tarsin.ehviewer.build.apk
 
-/** Constants and reviewed inventories for verifying the assembled debug APK. */
+import moe.tarsin.ehviewer.build.BuildVersions
+
+/** Constants and reviewed inventories for verifying the assembled APKs. */
 internal object ApkContract {
-  const val MIN_SDK = 23
-  const val TARGET_SDK = 37
-  const val NDK_VERSION = "30.0.16248370"
-  const val BUILD_TOOLS_VERSION = "37.0.0"
+  const val MIN_SDK = BuildVersions.MIN_SDK
+  const val TARGET_SDK = BuildVersions.TARGET_SDK
+  const val NDK_VERSION = BuildVersions.NDK
+  const val BUILD_TOOLS_VERSION = BuildVersions.BUILD_TOOLS
   const val APPLICATION_ID = "moe.tarsin.ehviewer.rust"
 
   // rustls-platform-verifier's Android component, an offline Maven artifact in this repository.
@@ -112,7 +114,7 @@ internal object ApkContract {
         ")(?:\\$[A-Za-z0-9_\$-]+)?" +
         "|ui/(?:(?:component/(?:(?:gallery|search)/)?|image/|login/|reader/|resources/|screen/(?:comments|detail|downloads|favorites|history|list|progress|search)/|settings/))?[A-Za-z0-9_\$-]+" +
         "|shared/R(?:\\$[a-z_]+)?" +
-        "|R(?:\\$(?:bool|drawable|mipmap|plurals|string|style|xml))?);"
+        "|R(?:\\$(?:bool|drawable|mipmap|raw|string|style|xml))?);"
     )
 
   val GENERATED_BINDINGS = Regex("Luniffi/ehviewer/[A-Za-z0-9_\$-]+;")

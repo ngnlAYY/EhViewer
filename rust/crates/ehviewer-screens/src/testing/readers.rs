@@ -10,13 +10,14 @@ use std::time::Duration;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_effects::request::Uri;
+use ehviewer_locks::Locked as _;
 use ehviewer_reader::decode::{Decoder, Error as DecodeError};
 use ehviewer_reader::loader::{Config, PageLoader, PageSource, ReadProgress};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
 use ehviewer_reader::picture::{Content, Format, Frame, Residency};
 
-use super::{Queue, lock};
+use super::Queue;
 use crate::env::{Archive, Failure, Locked, Opened, Platform, Readers, Work};
 use crate::reader::{ReaderSettings, Setting};
 
@@ -36,7 +37,7 @@ pub(crate) struct Pages {
 impl Pages {
     /// Stores the bytes of page `index` and tells `loader`.
     pub fn store(&self, loader: &PageLoader, index: usize) {
-        lock(&self.stored).insert(index);
+        self.stored.locked().insert(index);
         loader.notify_source_ready(index);
     }
 }
@@ -60,7 +61,7 @@ impl PageSource for Source {
     }
 
     fn stored(&self, index: usize) -> bool {
-        lock(&self.pages.stored).contains(&index)
+        self.pages.stored.locked().contains(&index)
     }
 
     fn open(&self, index: usize) -> io::Result<Vec<u8>> {
@@ -69,9 +70,9 @@ impl PageSource for Source {
 
     fn fetch(&self, _loader: &PageLoader, index: usize, force: bool, original: bool) {
         if force {
-            lock(&self.pages.stored).remove(&index);
+            self.pages.stored.locked().remove(&index);
         }
-        lock(&self.pages.fetched).push((index, force, original));
+        self.pages.fetched.locked().push((index, force, original));
     }
 
     fn prefetch(&self, _loader: &PageLoader, _pages: &[usize], _alive: &RangeInclusive<usize>) {}
@@ -90,7 +91,7 @@ struct Pixel(Arc<Pages>);
 
 impl Decoder for Pixel {
     fn set_crop_border(&self, crop: bool) {
-        lock(&self.0.cropped).push(crop);
+        self.0.cropped.locked().push(crop);
     }
 
     fn decode(&self, _source: Vec<u8>) -> Result<Content, DecodeError> {
@@ -157,7 +158,7 @@ impl Locked for Prompt {
     }
 
     fn open(&self) -> Work<Result<PageLoader, Failure>> {
-        let loader = lock(&self.loader).take();
+        let loader = self.loader.locked().take();
         Box::pin(async move { loader.ok_or_else(|| Failure::new("opened before")) })
     }
 }
@@ -217,28 +218,28 @@ impl Readers for ScriptedReaders {
         token: String,
         page: i32,
     ) -> Work<Result<Opened, Failure>> {
-        lock(&self.opened).push((gallery_id, token, page));
+        self.opened.locked().push((gallery_id, token, page));
         let answer = self.galleries.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
 
     fn open_archive(&self, source: String) -> Work<Result<Archive, Failure>> {
-        lock(&self.archived).push(source);
+        self.archived.locked().push(source);
         let answer = self.archives.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
 
     fn settings(&self) -> ReaderSettings {
-        *lock(&self.settings)
+        *self.settings.locked()
     }
 
     fn store(&self, setting: Setting) {
-        lock(&self.settings).apply(setting);
-        lock(&self.stored).push(setting);
+        self.settings.locked().apply(setting);
+        self.stored.locked().push(setting);
     }
 
     fn platform(&self) -> Platform {
-        *lock(&self.platform)
+        *self.platform.locked()
     }
 
     fn provide_image(&self, _loader: PageLoader, _index: usize) -> Work<Option<Uri>> {
@@ -251,6 +252,6 @@ impl Readers for ScriptedReaders {
     }
 
     fn save_progress(&self, progress: ReadProgress) {
-        lock(&self.progress).push(progress);
+        self.progress.locked().push(progress);
     }
 }

@@ -51,7 +51,7 @@ pub enum Effect {
 
 /// The effects the caller runs for one action, in order.
 #[must_use]
-pub fn plan(action: Action) -> Vec<Effect> {
+pub fn update(action: Action) -> Vec<Effect> {
     use Effect::{
         BackupDatabase, CheckForUpdate, ConfirmUpdate, DownloadUpdate, InstallUpdate, ShowFailed,
         ShowLatest,

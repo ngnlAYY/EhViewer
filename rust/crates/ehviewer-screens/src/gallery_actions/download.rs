@@ -3,12 +3,11 @@
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::entry_actions::{DefaultLabel as Default, Start, default_start, partition};
 use ehviewer_effects::request::{Permission, Request};
-use ehviewer_screen_rules::common_operations::{Action as Step, Effect, LabelStart, plan};
+use ehviewer_screen_rules::common_operations::{Action as Step, Effect, LabelStart, update};
 
 use super::{GalleryActions, Message, Notice, PERMISSION_TAG, Sheet, label_of};
 use crate::env::DefaultLabel;
 use crate::navigator::Command;
-use crate::scope::Slot;
 
 impl GalleryActions {
     /// Downloads `galleries`: the notification permission first where the
@@ -20,10 +19,10 @@ impl GalleryActions {
         }
         self.downloading = galleries;
         let notifications = self.downloads.asks_notifications();
-        for effect in plan(Step::DownloadRequested { notifications }) {
+        for effect in update(Step::DownloadRequested { notifications }) {
             if effect == Effect::AskNotifications {
                 self.permission = true;
-                self.commands.push(Command::Platform {
+                self.base.command(Command::Platform {
                     request: Request::RequestPermission(Permission::Notifications),
                     tag: PERMISSION_TAG,
                 });
@@ -33,7 +32,7 @@ impl GalleryActions {
                 self.sort_entries();
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The listed downloads resume, the new ones need a label.
@@ -57,17 +56,15 @@ impl GalleryActions {
             .iter()
             .map(|&position| galleries[position].clone())
             .collect();
-        for effect in plan(Step::EntriesSorted {
+        for effect in update(Step::EntriesSorted {
             existing: !existing.is_empty(),
             added: !self.downloading.is_empty(),
         }) {
             if effect == Effect::ResumeExisting {
                 for gallery in &existing {
                     let work = self.downloads.start(gallery.clone(), None);
-                    self.scope.spawn(
-                        &Slot::default(),
-                        async move { Message::Started(work.await) },
-                    );
+                    self.base
+                        .detach(async move { Message::Started(work.await) });
                 }
             } else if effect == Effect::CheckLabel {
                 self.check_label();
@@ -92,7 +89,7 @@ impl GalleryActions {
             Start::Default => LabelStart::Default,
             Start::Unlabeled => LabelStart::Unlabelled,
         };
-        for effect in plan(Step::LabelChecked(start)) {
+        for effect in update(Step::LabelChecked(start)) {
             if effect == Effect::StartWithDefault {
                 let label = match &default {
                     DefaultLabel::Label(label) => Some(label.as_str()),
@@ -122,7 +119,7 @@ impl GalleryActions {
             return;
         };
         self.sheet = None;
-        for effect in plan(Step::LabelPicked { remember }) {
+        for effect in update(Step::LabelPicked { remember }) {
             if effect == Effect::StartWithPicked {
                 self.start(label.as_deref());
             } else if effect == Effect::RememberLabel {
@@ -137,17 +134,15 @@ impl GalleryActions {
                 self.notice = Some(Notice::Added);
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Starts every new download in `label`.
     pub(super) fn start(&mut self, label: Option<&str>) {
         for gallery in std::mem::take(&mut self.downloading) {
             let work = self.downloads.start(gallery, label.map(str::to_owned));
-            self.scope.spawn(
-                &Slot::default(),
-                async move { Message::Started(work.await) },
-            );
+            self.base
+                .detach(async move { Message::Started(work.await) });
         }
     }
 }

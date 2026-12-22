@@ -1,16 +1,18 @@
 //! Filling the missing pages, tags and artists of downloads from the files of
 //! their download directories.
 
+use std::sync::Arc;
+
 use ehviewer_domain::comic_info::decode_xml;
 use ehviewer_domain::download_metadata::{
     ComicFacts, Observation, Patch, Snapshot, plan_patches, plan_reads,
 };
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_spider::Directory;
-use ehviewer_storage::downloads::{self, Artist};
+use ehviewer_storage::downloads;
 use ehviewer_storage::library;
 
-use super::Library;
+use super::{Library, artist_rows};
 use crate::archive::{COMIC_INFO_FILE, SPIDER_INFO_FILE};
 use crate::error::Error;
 use crate::event::Event;
@@ -30,15 +32,6 @@ impl Pinned {
         Self { item }
     }
 
-    fn snapshot(&self) -> Snapshot {
-        Snapshot {
-            pages: self.item.gallery.pages,
-            tags_missing: self.item.gallery.simple_tags.is_none(),
-            artists_missing: self.item.artists.is_empty(),
-            has_directory: self.item.dirname.is_some(),
-        }
-    }
-
     /// Whether the download in the list still has the fields that were read.
     fn is_current(&self, current: Option<&Item>) -> bool {
         current.is_some_and(|current| {
@@ -47,6 +40,15 @@ impl Pinned {
                 && current.gallery.simple_tags == self.item.gallery.simple_tags
                 && current.artists == self.item.artists
         })
+    }
+}
+
+fn snapshot(item: &Item) -> Snapshot {
+    Snapshot {
+        pages: item.gallery.pages,
+        tags_missing: item.gallery.simple_tags.is_none(),
+        artists_missing: item.artists.is_empty(),
+        has_directory: item.dirname.is_some(),
     }
 }
 
@@ -59,13 +61,17 @@ impl Library {
     /// # Errors
     /// The error of the database write.
     pub fn read_metadata_from_local(&self) -> Result<(), Error> {
+        // Only the downloads that need a read are copied out of the list.
         let pinned: Vec<Pinned> = self
-            .items()
-            .into_iter()
-            .map(|item| Pinned { item })
+            .lists()
+            .items
+            .iter()
+            .filter(|item| !plan_reads(&[snapshot(item)]).is_empty())
+            .map(|item| Pinned { item: item.clone() })
             .collect();
         for batch in pinned.chunks(BATCH) {
-            let snapshots: Vec<Snapshot> = batch.iter().map(Pinned::snapshot).collect();
+            let snapshots: Vec<Snapshot> =
+                batch.iter().map(|pinned| snapshot(&pinned.item)).collect();
             let observations: Vec<Observation> = plan_reads(&snapshots)
                 .into_iter()
                 .map(|read| {
@@ -120,16 +126,9 @@ impl Library {
                 item.artists.clone_from(artists);
             }
             if patch.persist_artists {
-                let rows: Vec<Artist> = item
-                    .artists
-                    .iter()
-                    .map(|artist| Artist {
-                        gid,
-                        artist: artist.clone(),
-                    })
-                    .collect();
+                let rows = artist_rows(gid, &item.artists);
                 self.write(|database| downloads::put_download_artists(database, gid, &rows))?;
-                artists_changed.push(item.clone());
+                artists_changed.push(Arc::new(item.clone()));
             }
             if patch.persist_gallery {
                 galleries.push(item.gallery.clone());

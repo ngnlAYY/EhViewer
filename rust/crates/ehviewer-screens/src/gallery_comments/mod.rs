@@ -4,8 +4,8 @@
 //! holds and runs the effects the domain decides
 //! (`ehviewer_screen_rules::gallery_comments`); the lists of what a comment
 //! offers, the vote messages and the vote rows come from
-//! `ehviewer_domain::gallery_actions`. Requests run in the entry's [`Scope`],
-//! one [`Slot`] per kind. The comments the screen shows are written back to the
+//! `ehviewer_domain::gallery_actions`. Requests run in the entry's
+//! [`Scope`](crate::scope::Scope), one [`Slot`] per kind. The comments the screen shows are written back to the
 //! cached page.
 //!
 //! - **Composer.** The reply button opens it. The draft is text with styles
@@ -36,17 +36,23 @@ use ehviewer_domain::bbcode::{Format, StyledText};
 use ehviewer_domain::contracts::{
     GalleryComment, GalleryCommentVote, GalleryCommentsPage, GalleryDetailPage,
 };
-use ehviewer_domain::gallery_actions::{
-    Anchor, CommentAction, CommentFacts, Direction, comment_anchor, comment_menu,
-};
+use ehviewer_domain::gallery_actions::{Anchor, CommentAction, comment_anchor};
+use ehviewer_effects::port;
 use ehviewer_screen_rules::gallery_comments::{Action, Effect, Link, update};
 
 pub use view::{Dialog, Notice, Padding, View, Voter};
 
+use crate::base::Base;
 use crate::env::{Comments, Details, Failure};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::scope::Slot;
+use crate::view::RowChanges;
+
+/// The comments of a screen without a cached page.
+const NO_COMMENTS: &GalleryCommentsPage = &GalleryCommentsPage {
+    comments: Vec::new(),
+    has_more: false,
+};
 
 enum Message {
     Posted(Result<GalleryCommentsPage, Failure>),
@@ -96,8 +102,9 @@ pub struct GalleryCommentsModel {
     details: Arc<dyn Details>,
     comments: Arc<dyn Comments>,
     gallery_id: i64,
-    page: Option<GalleryDetailPage>,
-    list: GalleryCommentsPage,
+    /// The cached page, which holds the shown comments.
+    page: Option<Arc<GalleryDetailPage>>,
+    rows: RowChanges,
     draft: Draft,
     commenting: bool,
     loading_more: bool,
@@ -105,13 +112,13 @@ pub struct GalleryCommentsModel {
     flow: Flow,
     queue: VecDeque<Effect>,
     waiting: Waiting,
-    scope: Scope<Message>,
+    base: Base<Message>,
     slots: Slots,
     dialog: Option<Dialog>,
     notice: Option<Notice>,
     scroll: Option<usize>,
-    commands: Vec<Command>,
-    changes: Changes,
+    /// The tag of the link the browser was asked to open.
+    browsing: Option<Tag>,
 }
 
 impl GalleryCommentsModel {
@@ -121,9 +128,11 @@ impl GalleryCommentsModel {
     pub fn new(context: &Context, gallery_id: i64, saved: Option<&Saved>) -> Self {
         let details = context.env.details();
         let page = details.cached(gallery_id);
+        let mut rows = RowChanges::default();
+        rows.replaced(page.as_ref().map_or(0, |page| page.comments.comments.len()));
         Self {
-            list: page.as_ref().map_or_default(|page| page.comments.clone()),
             page,
+            rows,
             comments: context.env.comments(),
             details,
             gallery_id,
@@ -134,48 +143,26 @@ impl GalleryCommentsModel {
             flow: Flow::default(),
             queue: VecDeque::new(),
             waiting: Waiting::Nothing,
-            scope: Scope::new(context.env.handle()),
+            base: Base::new(context),
             slots: Slots::default(),
             dialog: None,
             notice: None,
             scroll: None,
-            commands: Vec::new(),
-            changes: context.changes.clone(),
+            browsing: None,
         }
     }
 
-    /// What the screen shows.
+    /// What the screen shows beside the [`comments`](Self::comments).
     #[must_use]
     pub fn view(&self) -> View {
-        self.build_view(true)
-    }
-
-    /// Screen metadata without cloning `comments` (callers read [`Self::comments`]).
-    #[must_use]
-    pub fn meta_view(&self) -> View {
-        self.build_view(false)
-    }
-
-    /// The loaded comments.
-    #[must_use]
-    pub fn comments(&self) -> &[GalleryComment] {
-        &self.list.comments
-    }
-
-    fn build_view(&self, include_comments: bool) -> View {
-        let signed_in = self.details.signed_in();
+        let has_more = self.list().has_more;
         let looks = update(Action::ScreenShown {
-            signed_in,
+            signed_in: self.details.signed_in(),
             commenting: self.commenting,
-            has_more: self.list.has_more,
+            has_more,
         });
         View {
-            comments: if include_comments {
-                self.list.comments.clone()
-            } else {
-                Vec::new()
-            },
-            has_more: self.list.has_more,
+            has_more,
             offer_reply: looks.contains(&Effect::OfferReply),
             padding: if looks.contains(&Effect::PadForComposer) {
                 Padding::Composer
@@ -195,6 +182,25 @@ impl GalleryCommentsModel {
         }
     }
 
+    /// The loaded comments.
+    #[must_use]
+    pub fn comments(&self) -> &[GalleryComment] {
+        &self.list().comments
+    }
+
+    /// Which of the [`comments`](Self::comments) changed. A keystroke in the
+    /// draft, the composer and the dialogs mark none.
+    #[must_use]
+    pub const fn row_changes(&self) -> &RowChanges {
+        &self.rows
+    }
+
+    fn list(&self) -> &GalleryCommentsPage {
+        self.page
+            .as_deref()
+            .map_or(NO_COMMENTS, |page| &page.comments)
+    }
+
     /// The index of the comment the list scrolls to, once.
     pub fn take_scroll(&mut self) -> Option<usize> {
         self.scroll.take()
@@ -204,7 +210,7 @@ impl GalleryCommentsModel {
     /// on the characters they style.
     pub fn set_draft(&mut self, text: &str) {
         self.draft.text.edit(text);
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The draft.
@@ -217,7 +223,7 @@ impl GalleryCommentsModel {
     /// `start..end`.
     pub fn format_draft(&mut self, start: usize, end: usize, format: Format) {
         self.draft.text.format(start, end, format);
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The reply button.
@@ -241,7 +247,7 @@ impl GalleryCommentsModel {
 
     /// The comment at `index` was tapped: offers its actions.
     pub fn comment_tapped(&mut self, index: usize) {
-        let comment = self.list.comments.get(index).cloned();
+        let comment = self.comments().get(index).cloned();
         if comment.is_some() {
             self.start(comment, Action::CommentTapped);
         }
@@ -285,7 +291,7 @@ impl GalleryCommentsModel {
             self.dialog = None;
             self.waiting = Waiting::Nothing;
             self.advance();
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -295,13 +301,13 @@ impl GalleryCommentsModel {
             self.waiting = Waiting::Nothing;
             self.queue.clear();
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The message was read.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The more button: loads every comment.
@@ -317,7 +323,7 @@ impl GalleryCommentsModel {
     /// The author of the comment at `index` was tapped: lists their uploads.
     pub fn author_tapped(&mut self, index: usize) {
         self.flow = Flow {
-            comment: self.list.comments.get(index).cloned(),
+            comment: self.comments().get(index).cloned(),
             ..Flow::default()
         };
         if self.flow.comment.is_some() {
@@ -327,12 +333,7 @@ impl GalleryCommentsModel {
 
     /// `url` was tapped in a comment.
     pub fn link_tapped(&mut self, url: &str) {
-        let ids: Vec<i64> = self
-            .list
-            .comments
-            .iter()
-            .map(|comment| comment.id)
-            .collect();
+        let ids: Vec<i64> = self.comments().iter().map(|comment| comment.id).collect();
         let mut flow = Flow {
             url: url.to_owned(),
             ..Flow::default()
@@ -364,42 +365,20 @@ impl GalleryCommentsModel {
     fn act(&mut self, action: Action) {
         self.queue = update(action).into();
         self.advance();
-        self.changes.bump();
+        self.base.bump();
     }
 
-    /// The actions the shown comment offers.
-    fn menu(&self) -> Vec<CommentAction> {
-        self.flow.comment.as_ref().map_or_else(Vec::new, |comment| {
-            comment_menu(CommentFacts {
-                uploader: comment.uploader,
-                editable: comment.editable,
-                vote_up_able: comment.can_vote_up,
-                vote_up_ed: comment.voted_up,
-                vote_down_able: comment.can_vote_down,
-                vote_down_ed: comment.voted_down,
-                has_vote_state: comment
-                    .vote_state
-                    .as_deref()
-                    .is_some_and(|state| !state.is_empty()),
-            })
-        })
-    }
-
-    fn direction(&self) -> Direction {
-        if self.flow.up {
-            Direction::Up
-        } else {
-            Direction::Down
-        }
-    }
-
-    /// Shows `list` and writes it back to the cached page.
+    /// Shows `list`, marking the comments it changes, and writes it back to
+    /// the cached page.
     fn show(&mut self, list: GalleryCommentsPage) {
-        if let Some(mut page) = self.details.cached(self.gallery_id) {
-            page.comments = list.clone();
-            self.details.cache(page);
+        mark(&mut self.rows, self.page.as_deref(), &list.comments);
+        if let Some(mut cached) = self.details.cached(self.gallery_id) {
+            Arc::make_mut(&mut cached).comments = list;
+            self.details.cache(Arc::clone(&cached));
+            self.page = Some(cached);
+        } else if let Some(page) = &mut self.page {
+            Arc::make_mut(page).comments = list;
         }
-        self.list = list;
     }
 
     fn deliver(&mut self, message: Message) {
@@ -430,6 +409,8 @@ impl GalleryCommentsModel {
             (Message::Reloaded(result), Waiting::Reload) => {
                 if let Ok(list) = result {
                     self.show(list);
+                    // A reload reads every time anew.
+                    self.rows.changed_all();
                 }
                 self.advance();
             }
@@ -446,14 +427,46 @@ impl Model for GalleryCommentsModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             self.deliver(message);
-            self.changes.bump();
+            self.base.bump();
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+    fn answered(&mut self, tag: Tag, answer: Answer) {
+        if self.browsing != Some(tag) {
+            return;
+        }
+        self.browsing = None;
+        if answer == Answer::Failed(port::Error::NoHandler) {
+            self.notice = Some(Notice::NoBrowser);
+            self.base.bump();
+        }
+    }
+
+    fn on_resume(&mut self) {
+        // The times of the comments read relative to now.
+        self.rows.changed_all();
+        self.base.bump();
+    }
+}
+
+/// Marks the rows `new` changes among the comments of `page`.
+fn mark(rows: &mut RowChanges, page: Option<&GalleryDetailPage>, new: &[GalleryComment]) {
+    let old = page.map_or(&[][..], |page| &page.comments.comments);
+    if new.len() < old.len() || old.iter().zip(new).any(|(old, new)| old.id != new.id) {
+        rows.replaced(new.len());
+        return;
+    }
+    for (index, (old, new)) in old.iter().zip(new).enumerate() {
+        if old != new {
+            rows.changed(index);
+        }
+    }
+    if new.len() > old.len() {
+        rows.grown(new.len());
+    }
 }
 
 #[cfg(test)]

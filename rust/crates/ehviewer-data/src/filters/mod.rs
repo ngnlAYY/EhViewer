@@ -1,9 +1,10 @@
 //! The stored filters and the filtering of galleries and comments by them.
 
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 
 use ehviewer_domain::contracts::{GalleryComment, GalleryItemSummary};
 use ehviewer_domain::gallery_filter::{self, CommentView, GalleryView, Mode};
+use ehviewer_locks::Locked;
 use ehviewer_storage::lists::{self, Filter, FilterMode};
 
 use crate::data::{Data, Handles};
@@ -108,13 +109,10 @@ impl Handles {
                     uploader: comment.uploader,
                     commenter: comment.user.as_deref(),
                 };
-                gallery_filter::keep_comment_view(&filters, facts, threshold, |pattern| {
+                gallery_filter::keep_comment(&filters, facts, threshold, |pattern| {
                     let regex = {
-                        let mut cache = self
-                            .comment_patterns
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner);
-                        if let Some(entry) = cache.get(&pattern.to_owned()) {
+                        let mut cache = self.comment_patterns.locked();
+                        if let Some(entry) = cache.get(pattern) {
                             entry.clone()
                         } else {
                             let compiled = Pattern::new(pattern).ok().map(Arc::new);

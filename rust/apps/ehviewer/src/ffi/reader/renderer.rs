@@ -4,6 +4,8 @@ use std::fmt;
 
 use ehviewer_reader::picture::{Content, Renderer, Residency};
 
+use super::super::images::buffer;
+
 /// What keeps the pixels of the reader's still pages on the platform, so the
 /// viewer draws a page without asking Rust for its pixels. The decoder's
 /// thread calls it as a decode ends.
@@ -15,7 +17,7 @@ pub trait PageRenderer: Send + Sync {
     /// bytes are readable until the call returns. `hardware` says the image
     /// is small enough to live in a texture. Returns false when the platform
     /// keeps none of the pixels: Rust keeps them then, and
-    /// [`Reader::page_pixels`](super::Reader::page_pixels) gives them.
+    /// [`Reader::page_pixels`](super::Reader::page_pixels) lends them.
     fn upload(&self, image: u64, width: u32, height: u32, address: u64, hardware: bool) -> bool;
 
     /// Image `image`, which the platform took, is neither cached nor shown
@@ -41,19 +43,15 @@ impl fmt::Debug for Platform {
 
 impl Renderer for Platform {
     fn upload(&self, id: u64, content: &Content) -> bool {
-        let [frame] = content.frames.as_slice() else {
+        // An animation's frames stay in Rust.
+        let Some(pixels) = buffer(content, 0).filter(|_| content.frames.len() == 1) else {
             return false;
         };
-        let bytes = u64::from(content.width) * u64::from(content.height) * 4;
-        // The platform reads as many bytes as the size says.
-        if bytes == 0 || u64::try_from(frame.rgba.len()).ok() != Some(bytes) {
-            return false;
-        }
         self.0.upload(
             id,
-            content.width,
-            content.height,
-            frame.rgba.as_ptr().addr() as u64,
+            pixels.width,
+            pixels.height,
+            pixels.address,
             content.residency == Residency::Hardware,
         )
     }

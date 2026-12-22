@@ -29,10 +29,10 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "client/android/build.gradle.kts"
+        "gradle/libs.versions.toml"
       ],
       "matchStrings": [
-        "ndkVersion = \"(?<currentValue>[^\"]+)\""
+        "\\nndk = \"(?<currentValue>[^\"]+)\""
       ],
       "depNameTemplate": "NDK",
       "datasourceTemplate": "custom.ndk"

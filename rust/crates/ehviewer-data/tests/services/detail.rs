@@ -5,15 +5,15 @@ use ehviewer_domain::contracts::GalleryDetailPage;
 use ehviewer_net::gallery::detail;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_storage::lists::{Filter, FilterMode};
+use ehviewer_testing::{Recorded, Reply};
 
-use crate::server::Reply;
 use crate::support::{DETAIL_URL, Harness, TODAY, fixture, site};
 
 fn page() -> GalleryDetailPage {
     detail::parse(&fixture("gallery_detail.html")).expect("detail")
 }
 
-fn monster_site(request: &crate::server::Recorded) -> Reply {
+fn monster_site(request: &Recorded) -> Reply {
     if request.path().starts_with("/g/") {
         Reply::ok(
             fixture("gallery_detail.html")
@@ -151,7 +151,7 @@ async fn a_cached_page_is_returned_until_it_is_forgotten() {
     let harness = Harness::start().await;
     assert_eq!(harness.data.cached_detail(42), None);
     harness.data.cache_detail(page());
-    assert_eq!(harness.data.cached_detail(42), Some(page()));
+    assert_eq!(harness.data.cached_detail(42).as_deref(), Some(&page()));
     harness.data.forget_detail(42);
     assert_eq!(harness.data.cached_detail(42), None);
 }

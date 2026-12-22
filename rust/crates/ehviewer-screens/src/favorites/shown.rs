@@ -3,28 +3,13 @@
 
 use ehviewer_screen_rules::favorites::{self as steps, Action, Category, Effect};
 use ehviewer_screen_rules::list_selection as selection;
-use ehviewer_thumbnail::prefetch::{DETAIL_LIST_DISTANCE, THUMB_LIST_DISTANCE, around};
-use ehviewer_thumbnail::request::Request;
 
-use super::{
-    Entry, FabAction, FabBar, FavoritesModel, Name, Position, Search, SheetRow, Title, View,
-};
-use crate::gallery_list::{Body, Footer, LoadState};
+use super::{FabAction, FabBar, FavoritesModel, Name, Position, Search, SheetRow, Title, View};
 
 impl FavoritesModel {
-    /// What the screen shows.
+    /// What the screen shows, apart from the rows.
     #[must_use]
     pub fn view(&self) -> View {
-        self.build_view(true)
-    }
-
-    /// Screen metadata without cloning `entries` (callers read [`Self::rows`]).
-    #[must_use]
-    pub fn meta_view(&self) -> View {
-        self.build_view(false)
-    }
-
-    fn build_view(&self, include_entries: bool) -> View {
         let heading = self.heading();
         let selecting = !self.selected.is_empty();
         let mut fab = FabBar {
@@ -32,8 +17,8 @@ impl FavoritesModel {
             hidden: self.fab_hidden && !selecting,
             expanded: self.fab_expanded,
         };
-        let mut drawer_swipe = !self.bar.expanded();
-        for effect in selection::plan(selection::Action::SelectionShown { selecting }) {
+        let mut drawer_swipe = !self.bar.bar.expanded();
+        for effect in selection::update(selection::Action::SelectionShown { selecting }) {
             match effect {
                 selection::Effect::PinMenu => fab.expanded = true,
                 selection::Effect::LockDrawer => drawer_swipe = false,
@@ -48,66 +33,42 @@ impl FavoritesModel {
                     .then(|| self.keyword.clone().unwrap_or_default()),
             },
             search: Search {
-                bar: self.bar.view(&self.search_text),
-                text: self.search_text.clone(),
+                bar: self.bar.bar.view(&self.bar.text),
+                text: self.bar.text.clone(),
                 hint: heading.name,
                 locally: heading.locally,
             },
-            body: self.body(),
-            footer: match self.pages.append_state() {
-                LoadState::Loading => Footer::Loading,
-                LoadState::Error(crate::env::LoadError::NoHits) | LoadState::NotLoading { .. } => {
-                    Footer::None
-                }
-                LoadState::Error(error) => Footer::Failed(error.clone()),
-            },
-            entries: if include_entries {
-                self.pages
-                    .rows()
-                    .iter()
-                    .map(|row| Entry {
-                        row: row.clone(),
-                        checked: self.selected.contains(&row.gallery.gallery_id),
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            },
-            refreshing: self.pulling.refreshing,
+            body: self.pager.body(),
+            footer: self.pager.footer(),
+            refreshing: self.pager.refreshing,
             position: Position {
                 keep_on_refresh: heading.keep_place,
-                scroll_resets: self.scroll_resets,
+                scroll_resets: self.pager.scroll_resets,
                 search_bar_resets: self.search_bar_resets,
             },
             selecting,
             drawer_swipe,
             fab,
-            sheet: self.sheet(),
+            sheet: self
+                .sheet
+                .iter()
+                .map(|row| SheetRow {
+                    selected: row.category == self.category,
+                    ..row.clone()
+                })
+                .collect(),
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
             actions: self.actions.view(),
         }
     }
 
-    /// The covers to load into the caches while the row at `index` shows. `grid`
-    /// is the list of thumbnails, which looks further than the list with
-    /// details.
+    /// The rows whose covers load into the caches while the row at `index`
+    /// shows. `grid` is the list of thumbnails, which looks further than the
+    /// list with details.
     #[must_use]
-    pub fn prefetch(&self, index: usize, grid: bool) -> Vec<Request> {
-        let distance = if grid {
-            THUMB_LIST_DISTANCE
-        } else {
-            DETAIL_LIST_DISTANCE
-        };
-        let mut places: Vec<usize> = around(index, distance, self.pages.rows().len())
-            .into_iter()
-            .flatten()
-            .collect();
-        places.dedup();
-        places
-            .into_iter()
-            .map(|place| self.pages.rows()[place].thumbnail.clone())
-            .collect()
+    pub fn prefetch(&self, index: usize, grid: bool) -> Vec<usize> {
+        self.pager.prefetch(index, grid)
     }
 
     /// The heading of the list's query: how its title, search and reloads
@@ -115,7 +76,7 @@ impl FavoritesModel {
     pub(super) fn heading(&self) -> Heading {
         let keyed = self.keyed();
         let mut heading = Heading::default();
-        for effect in steps::plan(Action::QueryShown {
+        for effect in steps::update(Action::QueryShown {
             category: self.category,
             keyed,
         }) {
@@ -143,8 +104,7 @@ impl FavoritesModel {
             Category::Local => Name::Local,
             Category::All => Name::Cloud,
             Category::Cloud(index) => Name::Category(
-                self.favorites
-                    .names()
+                self.names
                     .get(usize::from(index))
                     .cloned()
                     .unwrap_or_default(),
@@ -152,19 +112,16 @@ impl FavoritesModel {
         }
     }
 
-    fn body(&self) -> Body {
-        match self.pages.refresh_state() {
-            LoadState::Loading if !self.pulling.refreshing => Body::Spinner,
-            LoadState::Error(error) => Body::Failed(error.clone()),
-            LoadState::NotLoading { .. } if self.pages.rows().is_empty() => Body::Empty,
-            _ => Body::Rows,
-        }
+    /// Reads the names and counts of the categories.
+    pub(super) fn rebuild_sheet(&mut self) {
+        self.names = self.favorites.names();
+        self.sheet = self.sheet_rows();
     }
 
-    fn sheet(&self) -> Vec<SheetRow> {
+    fn sheet_rows(&self) -> Vec<SheetRow> {
         let counts = self.favorites.counts();
         let mut rows = Vec::new();
-        for effect in steps::plan(Action::SheetShown {
+        for effect in steps::update(Action::SheetShown {
             signed_in: self.favorites.signed_in(),
         }) {
             let categories: Vec<Category> = match effect {
@@ -185,7 +142,7 @@ impl FavoritesModel {
                     category,
                     name: self.name_of(category),
                     count,
-                    selected: category == self.category,
+                    selected: false,
                 });
             }
         }
@@ -200,7 +157,7 @@ impl FavoritesModel {
                 category: self.category,
             }
         };
-        steps::plan(action)
+        steps::update(action)
             .into_iter()
             .filter_map(|effect| match effect {
                 Effect::OfferShuffle => Some(FabAction::Shuffle),

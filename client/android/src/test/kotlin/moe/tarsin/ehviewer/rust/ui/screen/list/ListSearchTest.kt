@@ -89,7 +89,15 @@ class ListSearchTest {
         LocalThumbnailLoader provides ThumbnailLoader(images),
         LocalHapticFeedback provides recorder,
       ) {
-        GalleryListScreen(list, search, labels, onMenu = { menus++ })
+        GalleryListScreen(
+          list.view,
+          search.view,
+          search.bar,
+          search.account,
+          list.actions,
+          labels,
+          onMenu = { menus++ },
+        )
       }
     }
     return list

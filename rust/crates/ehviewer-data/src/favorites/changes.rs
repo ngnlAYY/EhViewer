@@ -3,14 +3,15 @@
 use ehviewer_domain::contracts::{GalleryFavoritesPage, GalleryItemSummary};
 use ehviewer_domain::favorite_batch::{Action, Plan};
 use ehviewer_domain::library::{LocalFavoriteAction, plan_local_favorite_mutation};
+use ehviewer_locks::Locked;
 use ehviewer_net::gallery::favorite_mutation::{FavoriteMutation, build};
+use ehviewer_storage::library::Gallery;
 
 use std::sync::Arc;
 
 use super::FavoriteStatus;
-use crate::data::{Data, blocking};
+use crate::data::{Data, Handles, blocking};
 use crate::error::Error;
-use crate::library::stored;
 
 /// The destination that removes a cloud favorite.
 const REMOVE: i32 = -1;
@@ -24,7 +25,10 @@ impl Data {
     /// local favorite, adding the local favorite (stored with the slot the
     /// gallery shows before the change) or setting the cloud category with
     /// `note`. The gallery then shows its new slot, category name and note, and
-    /// the new status is published (see [`Self::publish_favorite`]).
+    /// the new status is published: the cached detail page of the gallery takes
+    /// its slot, name and note, every subscriber (see
+    /// [`Self::favorite_events`]) receives it, and the database stores the
+    /// slot of the gallery.
     ///
     /// # Errors
     /// [`Error::InvalidInput`] for a slot outside `-2`, `-1` and `0..=9`, and
@@ -68,7 +72,7 @@ impl Data {
             }
             LocalFavoriteAction::AddLocal => {
                 let handles = self.handles();
-                let row = stored(gallery);
+                let row = Gallery::from(&*gallery);
                 blocking(move || {
                     ehviewer_storage::library::put_local_favorites(
                         &mut handles.database(),
@@ -92,27 +96,7 @@ impl Data {
         gallery.favorite_slot = plan.next_favorite_slot;
         let handles = self.handles();
         let status = FavoriteStatus::of(gallery);
-        blocking(move || {
-            if let Some(page) = handles
-                .details
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .get_mut(&status.gallery_id)
-            {
-                let info = &mut Arc::make_mut(page).detail.gallery_info;
-                info.favorite_slot = status.slot;
-                info.favorite_name.clone_from(&status.name);
-                info.favorite_note.clone_from(&status.note);
-            }
-            let (gallery_id, slot) = (status.gallery_id, status.slot);
-            let _ = handles.statuses.send(status);
-            ehviewer_storage::library::update_favorite_slot(
-                &mut handles.database(),
-                gallery_id,
-                slot,
-            )
-        })
-        .await??;
+        blocking(move || handles.publish_favorite(status)).await??;
         Ok(plan.added)
     }
 
@@ -206,7 +190,7 @@ impl Data {
             }
             (Action::SaveLocal, Some(_)) => {
                 let handles = self.handles();
-                let rows: Vec<_> = galleries.iter().map(stored).collect();
+                let rows: Vec<_> = galleries.iter().map(Gallery::from).collect();
                 blocking(move || {
                     Ok(ehviewer_storage::library::put_local_favorites(
                         &mut handles.database(),
@@ -225,5 +209,23 @@ impl Data {
                 Err(Error::InvalidInput)
             }
         }
+    }
+}
+
+impl Handles {
+    /// Updates the cached detail page, tells the subscribers and stores the
+    /// slot; the status is published even when the database write fails.
+    fn publish_favorite(&self, status: FavoriteStatus) -> Result<(), Error> {
+        if let Some(page) = self.details.locked().get_mut(&status.gallery_id) {
+            let info = &mut Arc::make_mut(page).detail.gallery_info;
+            info.favorite_slot = status.slot;
+            info.favorite_name.clone_from(&status.name);
+            info.favorite_note.clone_from(&status.note);
+        }
+        let (gallery_id, slot) = (status.gallery_id, status.slot);
+        // A send without subscribers is not an error.
+        let _ = self.statuses.send(status);
+        ehviewer_storage::library::update_favorite_slot(&mut self.database(), gallery_id, slot)?;
+        Ok(())
     }
 }

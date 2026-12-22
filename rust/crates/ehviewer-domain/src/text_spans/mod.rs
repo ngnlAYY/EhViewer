@@ -1,6 +1,14 @@
-//! Text-span normalization over byte offsets.
+//! Text-span normalization over byte offsets, and the whitespace texts are
+//! trimmed with.
 
 use crate::InvalidInput;
+
+/// Whether `character` is whitespace to the application's text rules: Unicode's
+/// `White_Space` without U+0085, and U+001C to U+001F.
+#[must_use]
+pub fn is_text_whitespace(character: char) -> bool {
+    matches!(character, '\u{1c}'..='\u{1f}') || (character.is_whitespace() && character != '\u{85}')
+}
 
 /// One observed half-open span of a text, potentially carrying multiple
 /// recognized styles. Offsets are byte offsets on character boundaries.

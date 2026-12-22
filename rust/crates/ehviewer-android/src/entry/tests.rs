@@ -1,14 +1,10 @@
-use std::io::{self, ErrorKind, Write as _};
-
+use ehviewer_domain::destination::Destination;
 use ehviewer_download::service::Command;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
-use ehviewer_screen_rules::shell::destination::Destination;
 use ehviewer_screen_rules::shell::intent::{Intent, Shared, Uri};
 use ehviewer_screen_rules::shell::{Action, Config, Effect, Platform, State};
 
-use super::{CAPACITY, Data, Entries, Entry, Received, Shortcut, SiteLinks, image_hash};
-use crate::documents::memory::{MemoryStore, ROOT};
-use crate::documents::{DocumentStore, FileStore};
+use super::{CAPACITY, Data, Entries, Entry, Received, Shortcut, SiteLinks};
 use crate::service::OPEN_DOWNLOADS_ACTION;
 
 fn data(text: &str, scheme: &str, path: &str) -> Data {
@@ -312,7 +308,7 @@ fn a_shared_image_is_hashed_and_searched() {
     assert!(effects.contains(&Effect::HashImage {
         stream: "content://m/9".to_owned()
     }));
-    let list = ehviewer_screen_rules::shell::destination::Links::image_search_list(
+    let list = ehviewer_domain::destination::Links::image_search_list(
         &SiteLinks,
         "da39a3ee5e6b4b0d3255bfef95601890afd80709",
     );
@@ -325,7 +321,7 @@ fn a_shared_image_is_hashed_and_searched() {
 
 #[test]
 fn site_links_reject_the_other_grammar() {
-    use ehviewer_screen_rules::shell::destination::Links;
+    use ehviewer_domain::destination::Links;
     assert_eq!(
         SiteLinks.page("https://e-hentai.org/g/1/0123456789/", true),
         None
@@ -335,25 +331,6 @@ fn site_links_reject_the_other_grammar() {
         None
     );
     assert_eq!(SiteLinks.list("not a url"), None);
-}
-
-#[test]
-fn an_image_is_hashed_from_a_file_uri_or_a_content_uri() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("a b.png");
-    std::fs::write(&path, b"abc").unwrap();
-    let uri = url::Url::from_file_path(&path).unwrap();
-    let content = MemoryStore::default();
-    let id = content.create_file(ROOT, "x.png", "image/png").unwrap();
-    content.writer(&id).unwrap().write_all(b"abc").unwrap();
-    let expected = "a9993e364706816aba3e25717850c26c9cd0d89d";
-    assert_eq!(
-        image_hash(&FileStore, &content, uri.as_str()).unwrap(),
-        expected
-    );
-    assert_eq!(image_hash(&FileStore, &content, &id).unwrap(), expected);
-    let error: io::Error = image_hash(&FileStore, &content, "file:///no/such/image").unwrap_err();
-    assert_eq!(error.kind(), ErrorKind::NotFound);
 }
 
 #[test]

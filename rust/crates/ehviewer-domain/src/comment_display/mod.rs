@@ -1,9 +1,9 @@
 //! The comment link and image URL grammar.
 //!
-//! A comment shows the `http` and `https` URLs written in its text as links,
-//! and an image URL carries its source and target size in its file name.
-//! Digits are the Unicode decimal digits, so a port or a dimension may be
-//! written in any script's digits.
+//! A comment shows the `http` and `https` URLs written in its text as links
+//! ([`links`]), and an image URL carries its source and target size in its
+//! file name. Digits are the Unicode decimal digits, so a port or a dimension
+//! may be written in any script's digits.
 
 use regex_lite::Regex;
 use std::fmt;
@@ -88,51 +88,41 @@ fn path(unit: char) -> bool {
         )
 }
 
-/// The end of the link starting at `start`, as an index into `text`.
-fn link_end(text: &[char], start: usize) -> Option<usize> {
-    let at = |index: usize| text.get(index).copied();
-    let rest = &text[start..];
-    let mut end = start
-        + if rest.starts_with(&['h', 't', 't', 'p', ':', '/', '/']) {
-            7
-        } else if rest.starts_with(&['h', 't', 't', 'p', 's', ':', '/', '/']) {
-            8
-        } else {
-            return None;
-        };
-    if !at(end).is_some_and(host) {
+/// What follows the host characters `text` starts with; `None` without any.
+fn after_label(text: &str) -> Option<&str> {
+    let rest = text.trim_start_matches(host);
+    (rest.len() < text.len()).then_some(rest)
+}
+
+/// The length in bytes of the link `text` starts with.
+fn link_len(text: &str) -> Option<usize> {
+    let authority = text
+        .strip_prefix("http://")
+        .or_else(|| text.strip_prefix("https://"))?;
+    let mut rest = after_label(authority)?;
+    let mut dotted = false;
+    while let Some(next) = rest.strip_prefix('.').and_then(after_label) {
+        rest = next;
+        dotted = true;
+    }
+    if !dotted {
         return None;
     }
-    while at(end).is_some_and(host) {
-        end += 1;
-    }
-    let mut segments = 0;
-    while at(end) == Some('.') && at(end + 1).is_some_and(host) {
-        segments += 1;
-        end += 1;
-        while at(end).is_some_and(host) {
-            end += 1;
+    if let Some(port) = rest.strip_prefix(':') {
+        let digits: usize = port
+            .chars()
+            .take(5)
+            .take_while(|unit| decimal_digit(*unit).is_some())
+            .map(char::len_utf8)
+            .sum();
+        if digits > 0 {
+            rest = &port[digits..];
         }
     }
-    if segments == 0 {
-        return None;
+    if let Some(after) = rest.strip_prefix('/') {
+        rest = after.trim_start_matches(path);
     }
-    if at(end) == Some(':') {
-        let mut port = end + 1;
-        while port < end + 6 && at(port).is_some_and(|unit| decimal_digit(unit).is_some()) {
-            port += 1;
-        }
-        if port > end + 1 {
-            end = port;
-        }
-    }
-    if at(end) == Some('/') {
-        end += 1;
-        while at(end).is_some_and(path) {
-            end += 1;
-        }
-    }
-    Some(end)
+    Some(text.len() - rest.len())
 }
 
 /// The non-overlapping links of `text` as byte ranges, left to right. A
@@ -140,17 +130,13 @@ fn link_end(text: &[char], start: usize) -> Option<usize> {
 /// labels, an optional port of one to five digits and an optional path.
 #[must_use]
 pub fn links(text: &str) -> Vec<Range<usize>> {
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let units: Vec<char> = chars.iter().map(|(_, unit)| *unit).collect();
-    let byte = |index: usize| chars.get(index).map_or(text.len(), |(offset, _)| *offset);
-    let mut result = Vec::new();
-    let mut index = 0;
-    while index < units.len() {
-        if let Some(end) = link_end(&units, index) {
-            result.push(byte(index)..byte(end));
-            index = end;
-        } else {
-            index += 1;
+    let mut result: Vec<Range<usize>> = Vec::new();
+    for (start, _) in text.match_indices("http") {
+        if result.last().is_some_and(|link| start < link.end) {
+            continue;
+        }
+        if let Some(length) = link_len(&text[start..]) {
+            result.push(start..start + length);
         }
     }
     result

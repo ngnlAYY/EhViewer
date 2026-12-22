@@ -3,8 +3,8 @@
 use ehviewer_data::Error;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_storage::lists::{Filter, FilterMode};
+use ehviewer_testing::{Recorded, Reply};
 
-use crate::server::Reply;
 use crate::support::{FAVORITES_URL, Harness, LIST_URL, site, unrated_list};
 
 const RATED: i64 = 123_456;
@@ -19,7 +19,7 @@ fn filter(mode: FilterMode, text: &str, enable: bool) -> Filter {
     }
 }
 
-fn unrated_site(request: &crate::server::Recorded) -> Reply {
+fn unrated_site(request: &Recorded) -> Reply {
     if request.path() == "/" {
         Reply::ok(unrated_list())
     } else {
@@ -34,7 +34,7 @@ fn ids(page: &ehviewer_domain::contracts::GalleryPage) -> Vec<i64> {
         .collect()
 }
 
-fn api_requests(harness: &Harness) -> Vec<crate::server::Recorded> {
+fn api_requests(harness: &Harness) -> Vec<Recorded> {
     harness
         .server
         .requests()
@@ -52,7 +52,7 @@ async fn a_list_without_missing_metadata_infers_the_language_from_title_and_tags
     assert_eq!(page.items[1].language, None);
     assert_eq!(page.previous.as_deref(), Some("10-2"));
     assert_eq!(page.next.as_deref(), Some("20"));
-    assert!(api_requests(&harness).is_empty());
+    assert_eq!(api_requests(&harness), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -107,7 +107,7 @@ async fn page_counts_not_shown_need_no_request() {
         .unwrap();
     let page = harness.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(ids(&page), vec![PLAIN]);
-    assert!(api_requests(&harness).is_empty());
+    assert_eq!(api_requests(&harness), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -135,7 +135,7 @@ async fn a_tag_filter_requests_the_metadata_when_no_gallery_shows_tags() {
         .add_filter(&filter(FilterMode::Tag, "artist:other", false))
         .unwrap();
     disabled.data.gallery_list(LIST_URL).await.unwrap();
-    assert!(api_requests(&disabled).is_empty());
+    assert_eq!(api_requests(&disabled), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -150,7 +150,7 @@ async fn a_tag_filter_needs_no_request_when_a_gallery_shows_tags() {
         .add_filter(&filter(FilterMode::Tag, "artist:other", true))
         .unwrap();
     harness.data.gallery_list(LIST_URL).await.unwrap();
-    assert!(api_requests(&harness).is_empty());
+    assert_eq!(api_requests(&harness), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -244,7 +244,7 @@ async fn a_setting_of_the_wrong_type_stops_the_list_before_any_request() {
         harness.data.gallery_list(LIST_URL).await,
         Err(Error::SettingType(_))
     ));
-    assert!(harness.server.requests().is_empty());
+    assert_eq!(harness.server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]

@@ -1,9 +1,12 @@
 //! The surface of the `WebView` sign-in screen: the handle of its entry.
 
+use std::sync::Arc;
+
 use ehviewer_screens::web_view_sign_in::{View, WebViewSignInModel};
 use ehviewer_signin::web_page::{Area, Loading};
 
 use super::access::Access;
+use super::shell::Shell;
 
 /// Where the page is in loading.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -77,14 +80,17 @@ pub struct WebViewSignInScreen {
     access: Access,
 }
 
-impl WebViewSignInScreen {
-    pub(super) const fn new(access: Access) -> Self {
-        Self { access }
-    }
-}
-
 #[uniffi::export]
 impl WebViewSignInScreen {
+    /// The handle of the `WebView` sign-in screen at entry `entry` of `shell`'s stack.
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn open(shell: &Arc<Shell>, entry: u64) -> Arc<Self> {
+        Arc::new(Self {
+            access: shell.access(entry),
+        })
+    }
+
     /// The screen as it is now; `None` once the entry left the stack.
     #[must_use]
     pub fn snapshot(&self) -> Option<WebViewSignInSnapshot> {

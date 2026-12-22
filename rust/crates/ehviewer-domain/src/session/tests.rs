@@ -83,14 +83,7 @@ fn successful_status_preserves_every_typed_failure() {
 #[test]
 fn parse_and_unknown_failures_fall_through_to_their_decisions() {
     let mut response = failure_response();
-    response.cause = Cause::Parse {
-        non_html_text: true,
-    };
-    assert_eq!(classify_failure(&response), Action::NonHtmlTextIpBanned);
-
-    response.cause = Cause::Parse {
-        non_html_text: false,
-    };
+    response.cause = Cause::Parse;
     assert_eq!(classify_failure(&response), Action::ParseFailure);
 
     response.cause = Cause::Other;
@@ -119,7 +112,6 @@ fn every_failure_shape_gets_its_decision() {
         cause,
     };
     let other = Cause::Other;
-    let parse = |non_html_text| Cause::Parse { non_html_text };
     let e = "e-hentai.org";
     let cases = [
         (
@@ -169,11 +161,7 @@ fn every_failure_shape_gets_its_decision() {
             Action::Report(Failure::NoHits),
         ),
         (
-            case(e, None, false, None, 200, parse(true)),
-            Action::NonHtmlTextIpBanned,
-        ),
-        (
-            case(e, None, false, None, 299, parse(false)),
+            case(e, None, false, None, 299, Cause::Parse),
             Action::ParseFailure,
         ),
         (case(e, None, false, None, 200, other), Action::Rethrow),
@@ -210,5 +198,19 @@ fn every_failure_has_its_own_message() {
             "IP address banned: until tomorrow",
             "unexpected",
         ]
+    );
+}
+
+#[test]
+fn each_site_has_its_own_host_and_pages() {
+    assert_eq!(GallerySite::Public.host(), "e-hentai.org");
+    assert_eq!(GallerySite::ExHentai.host(), "exhentai.org");
+    assert_eq!(
+        GallerySite::Public.user_config_url(),
+        "https://e-hentai.org/uconfig.php"
+    );
+    assert_eq!(
+        GallerySite::ExHentai.my_tags_url(),
+        "https://exhentai.org/mytags"
     );
 }

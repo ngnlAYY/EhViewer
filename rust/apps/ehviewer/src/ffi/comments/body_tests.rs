@@ -119,16 +119,29 @@ fn links_and_images_keep_their_addresses() {
 }
 
 #[test]
-fn an_address_in_the_text_is_a_link_without_its_closing_punctuation() {
+fn an_address_in_the_text_is_a_link_of_the_comment_link_grammar() {
     assert_eq!(
-        runs("go https://a.b/c, then http://d.e/f). done"),
+        runs("go https://a.b/c, then http://d.e/f中文 http://"),
         [
             text("go "),
-            linked("https://a.b/c", "https://a.b/c"),
-            text(", then "),
+            linked("https://a.b/c,", "https://a.b/c,"),
+            text(" then "),
             linked("http://d.e/f", "http://d.e/f"),
-            text("). done"),
+            text("中文 http://"),
         ]
+    );
+}
+
+#[test]
+fn an_address_runs_through_entities_and_styles_but_not_into_a_link() {
+    let address = "http://a.b/?x=1&y=2";
+    assert_eq!(
+        runs("http://a.b/?x=1&amp;<b></b>y=2"),
+        [linked(address, address)]
+    );
+    assert_eq!(
+        runs("http://a.b/<a href=u>c</a>"),
+        [text("http://a.b/"), linked("c", "u")]
     );
 }
 

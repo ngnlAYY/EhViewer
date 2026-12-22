@@ -1,6 +1,5 @@
 package moe.tarsin.ehviewer.rust.ui.screen.list
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,32 +15,27 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.component.DraggableRow
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
-import moe.tarsin.ehviewer.rust.ui.component.Swipeable
-import moe.tarsin.ehviewer.rust.ui.component.draggedItemAnimation
+import moe.tarsin.ehviewer.rust.ui.component.SideSheetRow
 import moe.tarsin.ehviewer.rust.ui.component.drawerTopAppBarColors
 import moe.tarsin.ehviewer.rust.ui.component.rememberRowDrag
+import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.QuickChoice
 import uniffi.ehviewer.QuickSnapshot
 
@@ -60,12 +54,6 @@ fun quickTag(index: Int): String = "quick-$index"
 /** The test tag of the drag handle of the quick search at [index]. */
 fun quickHandleTag(index: Int): String = "quick-handle-$index"
 
-/** How high a dragged row is lifted, as the shadow elevation of its card. */
-private val DraggedElevation = 8.dp
-
-/** How high a resting row is lifted. */
-private val RestingElevation = 1.dp
-
 /**
  * The side sheet of the quick searches: a bar with the help and add buttons over the saved
  * searches, which a tap opens, a swipe to the start deletes after a question and a drag on the
@@ -78,23 +66,23 @@ internal fun QuickSearchSheet(
   sheet: QuickSnapshot,
   visible: Boolean,
   onDismiss: () -> Unit,
-  surface: ListSearchSurface,
+  search: ListSearchInterface,
   firstVisible: () -> Int,
 ) {
-  LaunchedEffect(visible) { if (visible) surface.quickSheetShown() }
+  LaunchedEffect(visible) { if (visible) search.quickSheetShown() }
   SideSheet(visible = visible, onDismissRequest = onDismiss) {
     TopAppBar(
       title = { Text(sheet.title) },
       actions = {
         IconButton(
-          onClick = surface::quickHelp,
+          onClick = search::quickHelp,
           modifier = Modifier.testTag(QUICK_HELP_TAG),
           shapes = IconButtonDefaults.shapes(),
         ) {
           Icon(EhIcons.Help, contentDescription = sheet.helpText)
         }
         IconButton(
-          onClick = { surface.quickAdd(firstVisible()) },
+          onClick = { search.quickAdd(firstVisible().toUInt()) },
           modifier = Modifier.testTag(QUICK_ADD_TAG),
           shapes = IconButtonDefaults.shapes(),
           enabled = sheet.addEnabled,
@@ -110,10 +98,10 @@ internal fun QuickSearchSheet(
         sheet.rows,
         onTap = {
           onDismiss()
-          surface.quickTapped(it)
+          search.quickTapped(it.toUInt())
         },
-        onSwipe = surface::quickSwiped,
-        onMove = surface::quickMoved,
+        onSwipe = { search.quickSwiped(it.toUInt()) },
+        onMove = { from, to -> search.quickMoved(from.toUInt(), to.toUInt()) },
       )
       sheet.emptyTip?.let {
         Text(it, Modifier.align(Alignment.Center).testTag(QUICK_TIP_TAG))
@@ -137,20 +125,19 @@ private fun QuickRows(
     state = rememberLazyListState(),
     contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues(),
   ) {
-    itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
-      Swipeable(onSwipe = { onSwipe(index) }, modifier = draggedItemAnimation()) {
-        val elevation by
-          animateDpAsState(if (index == drag.dragged) DraggedElevation else RestingElevation)
-        ListItem(
+    itemsIndexed(
+      rows,
+      key = { _, row -> row.id },
+      contentType = { _, _ -> "quick" },
+    ) { index, row ->
+      DraggableRow(drag, index, rows.size, onSwipe = { onSwipe(index) }) { dragged, elevation ->
+        SideSheetRow(
+          text = row.name,
+          selected = false,
           modifier =
-            Modifier.clip(CardDefaults.shape)
-              .clickable { onTap(index) }
-              .onSizeChanged { drag.rowHeight = it.height.toFloat().coerceAtLeast(1f) }
-              .graphicsLayer { translationY = drag.shift(index, rows.size) }
-              .testTag(quickTag(index)),
+            dragged.clip(CardDefaults.shape).clickable { onTap(index) }.testTag(quickTag(index)),
           shadowElevation = elevation,
-          headlineContent = { Text(row.name) },
-          trailingContent = {
+          trailing = {
             Icon(
               EhIcons.Reorder,
               contentDescription = null,
@@ -158,7 +145,6 @@ private fun QuickRows(
                 Modifier.testTag(quickHandleTag(index)).then(drag.handle(index, rows.size, onMove)),
             )
           },
-          colors = ListItemDefaults.colors(containerColor = DrawerDefaults.modalContainerColor),
         )
       }
     }

@@ -1,7 +1,7 @@
 //! The intents the shell receives and how it opens them.
 
-use super::destination::{Destination, Links, url_destination};
 use super::{Effect, State};
+use ehviewer_domain::destination::{Destination, Links, url_destination};
 
 /// The data of a view intent, classified by its scheme.
 #[derive(Clone, Debug, Eq, PartialEq)]

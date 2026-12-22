@@ -8,11 +8,7 @@ use super::language;
 use super::records::{
     ChoiceEntry, LanguageEntry, RowControl, SettingsRow, StyleSpan, StyledText, TextStyle,
 };
-
-/// The text of `key`.
-pub(super) fn plain(catalog: Catalog, key: Str) -> String {
-    catalog.text(key).to_owned()
-}
+use crate::ffi::access::text as plain;
 
 /// The text of `key` with `args`; the template itself when an argument does
 /// not fit.

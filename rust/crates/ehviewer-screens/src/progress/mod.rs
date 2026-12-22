@@ -7,13 +7,13 @@
 
 use std::sync::Arc;
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_screen_rules::progress::{Action, Effect, Message as Text, Outcome, State};
-use ehviewer_screen_rules::shell::destination::Destination;
 
+use crate::base::Base;
 use crate::env::{Details, Failure};
-use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::navigator::{Command, Context, Model, Saved};
+use crate::scope::Slot;
 
 /// The text of the error a broken link shows; the renderer translates it.
 pub const INVALID_LINK: &str = "invalid_link";
@@ -41,16 +41,14 @@ struct Token {
 
 /// The model of the progress screen.
 pub struct ProgressModel {
+    base: Base<Token>,
     details: Arc<dyn Details>,
     gallery_id: i64,
     page_token: String,
     page: i32,
     state: State,
     failure: Option<Failure>,
-    scope: Scope<Token>,
     requests: Slot,
-    commands: Vec<Command>,
-    changes: Changes,
 }
 
 impl ProgressModel {
@@ -74,16 +72,14 @@ impl ProgressModel {
             _ => State::new(gallery_id, page_token, page),
         };
         let mut model = Self {
+            base: Base::new(context),
             details: context.env.details(),
             gallery_id,
             page_token: page_token.to_owned(),
             page,
             state,
             failure: None,
-            scope: Scope::new(context.env.handle()),
             requests: Slot::default(),
-            commands: Vec::new(),
-            changes: context.changes.clone(),
         };
         let effects = model.state.update(Action::Launched { invalid: invalid() });
         model.run(effects);
@@ -108,7 +104,7 @@ impl ProgressModel {
     pub fn retry(&mut self) {
         let effects = self.state.update(Action::Retry { invalid: invalid() });
         self.run(effects);
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn run(&mut self, effects: Vec<Effect>) {
@@ -120,7 +116,7 @@ impl ProgressModel {
                         self.page_token.clone(),
                         self.page,
                     );
-                    self.scope.spawn(&self.requests, async move {
+                    self.base.spawn(&self.requests, async move {
                         Token {
                             job,
                             result: work.await,
@@ -143,7 +139,7 @@ impl Model for ProgressModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(Token { job, result }) = self.scope.try_next() {
+        while let Some(Token { job, result }) = self.base.message() {
             let outcome = match &result {
                 Ok(_) => Outcome::Accepted,
                 Err(failure) => {
@@ -155,23 +151,18 @@ impl Model for ProgressModel {
             };
             for effect in self.state.update(Action::TokenCompleted { job, outcome }) {
                 if let (Effect::OpenGallery { .. }, Ok(token)) = (effect, &result) {
-                    self.commands.push(Command::Pop);
-                    self.commands.push(Command::Navigate {
-                        destination: Destination::GalleryDetail {
-                            gid: self.gallery_id,
-                            token: token.clone(),
-                            page: self.page,
-                        },
-                        single_top: false,
+                    self.base.command(Command::Pop);
+                    self.base.navigate(Destination::GalleryDetail {
+                        gid: self.gallery_id,
+                        token: token.clone(),
+                        page: self.page,
                     });
                 }
             }
-            self.changes.bump();
+            self.base.bump();
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
-
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
 }
 
 #[cfg(test)]

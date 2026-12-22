@@ -1,19 +1,17 @@
-use super::*;
-use ehviewer_preferences::store::PreferencesFile;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
+use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_testing::scratch;
+
+use super::*;
+
+const SHOW_GALLERY_PAGES: &str = catalog::SHOW_GALLERY_PAGES.key;
+const COMMENT_THRESHOLD: &str = catalog::COMMENT_THRESHOLD.key;
+const HIDE_HV_EVENTS: &str = catalog::HIDE_HV_EVENTS.key;
+const HAS_SIGNED_IN: &str = catalog::HAS_SIGNED_IN.key;
 
 fn path() -> PathBuf {
-    let directory = std::env::temp_dir().join(format!(
-        "ehviewer-data-settings-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&directory);
-    std::fs::create_dir_all(&directory).unwrap();
-    directory.join("settings.preferences_pb")
+    scratch().join("settings.preferences_pb")
 }
 
 fn settings_with(entries: &[(&str, Value)]) -> Settings {
@@ -165,7 +163,7 @@ fn settings_over_a_shared_handle_see_what_another_holder_writes() {
     assert_eq!(settings.last_dawn_days().unwrap(), 19_700);
     settings.set_last_dawn_days(19_701).unwrap();
     assert_eq!(
-        shared.read().unwrap().get("last_dawn_days"),
+        shared.with(Clone::clone).unwrap().get("last_dawn_days"),
         Some(&Value::Integer(19_701))
     );
 }
@@ -175,10 +173,10 @@ fn the_gallery_site_is_stored_by_its_number() {
     let settings = settings_with(&[]);
     settings.set_gallery_site(GallerySite::ExHentai).unwrap();
     assert_eq!(settings.gallery_site().unwrap(), GallerySite::ExHentai);
-    assert_eq!(settings.integer(GALLERY_SITE, 5).unwrap(), 1);
+    assert_eq!(settings.number(catalog::GALLERY_SITE).unwrap(), 1);
     settings.set_gallery_site(GallerySite::Public).unwrap();
     assert_eq!(settings.gallery_site().unwrap(), GallerySite::Public);
-    assert_eq!(settings.integer(GALLERY_SITE, 5).unwrap(), 0);
+    assert_eq!(settings.number(catalog::GALLERY_SITE).unwrap(), 0);
 }
 
 #[test]
@@ -195,4 +193,42 @@ fn ten_category_names_are_stored_without_counts() {
         Err(Error::FavoriteCategories)
     ));
     assert_eq!(settings.favorite_categories().unwrap(), names);
+}
+
+#[test]
+fn an_unusable_gallery_site_is_the_public_site_when_a_site_is_required() {
+    let settings = settings_with(&[(GALLERY_SITE, Value::String("x".to_owned()))]);
+    assert_eq!(settings.gallery_site_or_default(), GallerySite::Public);
+}
+
+#[test]
+fn a_typed_read_is_strict_or_falls_back_to_the_default() {
+    let mut preferences = Preferences::default();
+    assert_eq!(preferences.stored_number(catalog::THUMB_COLUMNS), Ok(None));
+    assert_eq!(preferences.try_number(catalog::THUMB_COLUMNS), Ok(3));
+    assert!(preferences.flag(catalog::SHOW_COMMENTS));
+    assert_eq!(preferences.text(catalog::RECENT_TOPLIST), Some("11"));
+    assert_eq!(preferences.text(catalog::DISPLAY_NAME), None);
+
+    preferences.set(COMMENT_THRESHOLD.to_owned(), Value::Boolean(true));
+    preferences.set(HIDE_HV_EVENTS.to_owned(), Value::Integer(1));
+    preferences.set(
+        catalog::RECENT_TOPLIST.key.to_owned(),
+        Value::String("15".to_owned()),
+    );
+    assert_eq!(
+        preferences.try_number(catalog::COMMENT_THRESHOLD),
+        Err(WrongType(COMMENT_THRESHOLD))
+    );
+    assert_eq!(
+        preferences.try_flag(catalog::HIDE_HV_EVENTS),
+        Err(WrongType(HIDE_HV_EVENTS))
+    );
+    assert_eq!(preferences.number(catalog::COMMENT_THRESHOLD), -100);
+    assert!(!preferences.flag(catalog::HIDE_HV_EVENTS));
+    assert_eq!(preferences.text(catalog::RECENT_TOPLIST), Some("15"));
+    assert_eq!(
+        preferences.stored_text(catalog::HIDE_HV_EVENTS),
+        Err(WrongType(HIDE_HV_EVENTS))
+    );
 }

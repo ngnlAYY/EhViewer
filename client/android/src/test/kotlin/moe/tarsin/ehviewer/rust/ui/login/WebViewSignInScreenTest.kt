@@ -28,7 +28,7 @@ class WebViewSignInScreenTest {
   @Test
   fun theWholeWindowIsGivenToThePageInPixels() {
     val session = FakeWebViewSession()
-    composeRule.setContent { EhTheme { WebViewSignInScreen(session) } }
+    composeRule.setContent { EhTheme { WebViewSignInScreen(session.view) } }
     composeRule.waitForIdle()
     // 411 by 891 dp at xhdpi (2x).
     assertEquals(listOf(uniffi.ehviewer.PageArea(0, 0, 822, 1782)), session.areas.distinct())
@@ -37,7 +37,7 @@ class WebViewSignInScreenTest {
   @Test
   fun aPlatformWithoutAPageReportsNoArea() {
     val session = FakeWebViewSession(webViewSnapshot(available = false))
-    composeRule.setContent { EhTheme { WebViewSignInScreen(session) } }
+    composeRule.setContent { EhTheme { WebViewSignInScreen(session.view) } }
     composeRule.waitForIdle()
     assertTrue(session.areas.isEmpty())
   }
@@ -45,7 +45,7 @@ class WebViewSignInScreenTest {
   @Test
   fun anEntryThatLeftTheStackReportsNoArea() {
     val session = FakeWebViewSession(null)
-    composeRule.setContent { EhTheme { WebViewSignInScreen(session) } }
+    composeRule.setContent { EhTheme { WebViewSignInScreen(session.view) } }
     composeRule.waitForIdle()
     assertTrue(session.areas.isEmpty())
   }

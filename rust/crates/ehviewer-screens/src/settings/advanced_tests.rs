@@ -6,6 +6,7 @@ use ehviewer_effects::port::Error;
 use ehviewer_effects::request::{Request, Uri};
 use ehviewer_effects::settings::Screen;
 
+use super::StoredRows;
 use super::advanced::{AdvancedModel, Notice};
 use super::rows::{Id, Kind, Summary};
 use super::support::{context, find, ids, picked};

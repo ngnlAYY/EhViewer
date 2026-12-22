@@ -7,4 +7,3 @@ mod fixtures;
 mod gallery;
 mod loader;
 mod scroll;
-mod server;

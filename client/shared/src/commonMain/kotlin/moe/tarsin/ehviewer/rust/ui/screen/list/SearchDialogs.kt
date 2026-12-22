@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -22,7 +21,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +37,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.drop
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.component.ConfirmDialog
+import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
+import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
+import uniffi.ehviewer.EntrySearchInterface
+import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.SearchDialog
 
 /** The test tag of the page range dialog's minimum field. */
@@ -70,59 +73,55 @@ private fun Int.field(): String = if (this > 0) toString() else ""
  * recorded search's deletion.
  */
 @Composable
-internal fun SearchDialogs(dialog: SearchDialog, surface: ListSearchSurface, labels: DialogLabels) {
+internal fun SearchDialogs(
+  dialog: SearchDialog,
+  search: ListSearchInterface,
+  bar: EntrySearchInterface,
+  labels: DialogLabels,
+) {
   when (dialog) {
-    is SearchDialog.PageRange -> PageRangeDialog(dialog, surface, labels)
+    is SearchDialog.PageRange -> PageRangeDialog(dialog, search, labels)
     is SearchDialog.QuickHelp ->
-      AlertDialog(
-        onDismissRequest = surface::cancelDialog,
-        confirmButton = {
-          TextButton(
-            onClick = surface::cancelDialog,
-            modifier = Modifier.testTag(SEARCH_CONFIRM_TAG),
-          ) {
-            Text(labels.confirm)
-          }
-        },
-        title = { Text(dialog.title) },
-        text = { Text(dialog.message) },
+      NoticeDialog(
+        message = dialog.message,
+        confirmText = labels.confirm,
+        onDismiss = search::cancelDialog,
+        title = dialog.title,
+        confirmModifier = Modifier.testTag(SEARCH_CONFIRM_TAG),
+        expressive = false,
       )
-    is SearchDialog.QuickName -> QuickNameDialog(dialog, surface, labels)
+    is SearchDialog.QuickName -> QuickNameDialog(dialog, search, labels)
     is SearchDialog.DeleteQuick ->
-      Question(dialog.message, dialog.confirm, labels, surface::answerQuickDelete)
+      SearchQuestion(dialog.message, dialog.confirm, labels, search::answerQuickDelete)
     is SearchDialog.DeleteSearch ->
-      Question(dialog.message, dialog.confirm, labels, surface::answerSearchDelete)
+      SearchQuestion(dialog.message, dialog.confirm, labels, bar::answerDelete)
   }
 }
 
 /** A question with [confirm] and the dismiss button; [answer] gets whether it was confirmed. */
 @Composable
-private fun Question(
+private fun SearchQuestion(
   message: String,
   confirm: String,
   labels: DialogLabels,
   answer: (Boolean) -> Unit,
 ) {
-  AlertDialog(
-    onDismissRequest = { answer(false) },
-    confirmButton = {
-      TextButton(onClick = { answer(true) }, modifier = Modifier.testTag(SEARCH_CONFIRM_TAG)) {
-        Text(confirm)
-      }
-    },
-    dismissButton = {
-      TextButton(onClick = { answer(false) }, modifier = Modifier.testTag(SEARCH_DISMISS_TAG)) {
-        Text(labels.dismiss)
-      }
-    },
-    text = { Text(message) },
+  ConfirmDialog(
+    message = message,
+    confirmText = confirm,
+    dismissText = labels.dismiss,
+    onConfirm = { answer(true) },
+    onDismiss = { answer(false) },
+    confirmModifier = Modifier.testTag(SEARCH_CONFIRM_TAG),
+    dismissModifier = Modifier.testTag(SEARCH_DISMISS_TAG),
+    expressive = false,
   )
 }
 
 @Composable
 private fun PageRangeDialog(
   dialog: SearchDialog.PageRange,
-  surface: ListSearchSurface,
+  search: ListSearchInterface,
   labels: DialogLabels,
 ) {
   val from = rememberTextFieldState(dialog.from.field())
@@ -141,116 +140,100 @@ private fun PageRangeDialog(
     snapshotFlow { from.text.toString() to to.text.toString() }
       .drop(1)
       .collect { (low, high) ->
-        surface.editPageRange(low.toIntOrNull() ?: 0, high.toIntOrNull() ?: 0)
+        search.editPageRange(low.toIntOrNull() ?: 0, high.toIntOrNull() ?: 0)
       }
   }
-  AlertDialog(
-    onDismissRequest = surface::cancelDialog,
-    confirmButton = {
-      TextButton(
-        onClick = surface::submitPageRange,
-        modifier = Modifier.testTag(SEARCH_CONFIRM_TAG),
+  EhAlertDialog(
+    onDismissRequest = search::cancelDialog,
+    onConfirm = search::submitPageRange,
+    confirmText = labels.confirm,
+    dismissText = labels.dismiss,
+    title = dialog.title,
+    confirmModifier = Modifier.testTag(SEARCH_CONFIRM_TAG),
+    dismissModifier = Modifier.testTag(SEARCH_DISMISS_TAG),
+    expressive = false,
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly,
       ) {
-        Text(labels.confirm)
+        OutlinedTextField(
+          state = from,
+          modifier = Modifier.width(112.dp).padding(16.dp).testTag(RANGE_FROM_TAG),
+          inputTransformation = DigitsOnly,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          lineLimits = TextFieldLineLimits.SingleLine,
+          isError = dialog.error != null,
+        )
+        Text(dialog.between)
+        OutlinedTextField(
+          state = to,
+          modifier = Modifier.width(112.dp).padding(16.dp).testTag(RANGE_TO_TAG),
+          inputTransformation = DigitsOnly,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          lineLimits = TextFieldLineLimits.SingleLine,
+          isError = dialog.error != null,
+        )
+        Text(dialog.suffix)
       }
-    },
-    dismissButton = {
-      TextButton(onClick = surface::cancelDialog, modifier = Modifier.testTag(SEARCH_DISMISS_TAG)) {
-        Text(labels.dismiss)
+      dialog.error?.let { error ->
+        ListItem(
+          headlineContent = { Text(error, style = MaterialTheme.typography.bodySmall) },
+          leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
+          colors =
+            ListItemDefaults.colors(
+              containerColor = Color.Transparent,
+              headlineColor = MaterialTheme.colorScheme.error,
+              leadingIconColor = MaterialTheme.colorScheme.error,
+            ),
+        )
       }
-    },
-    title = { Text(dialog.title) },
-    text = {
-      Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-          OutlinedTextField(
-            state = from,
-            modifier = Modifier.width(112.dp).padding(16.dp).testTag(RANGE_FROM_TAG),
-            inputTransformation = DigitsOnly,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            lineLimits = TextFieldLineLimits.SingleLine,
-            isError = dialog.error != null,
-          )
-          Text(dialog.between)
-          OutlinedTextField(
-            state = to,
-            modifier = Modifier.width(112.dp).padding(16.dp).testTag(RANGE_TO_TAG),
-            inputTransformation = DigitsOnly,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            lineLimits = TextFieldLineLimits.SingleLine,
-            isError = dialog.error != null,
-          )
-          Text(dialog.suffix)
-        }
-        dialog.error?.let { error ->
-          ListItem(
-            headlineContent = { Text(error, style = MaterialTheme.typography.bodySmall) },
-            leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
-            colors =
-              ListItemDefaults.colors(
-                containerColor = Color.Transparent,
-                headlineColor = MaterialTheme.colorScheme.error,
-                leadingIconColor = MaterialTheme.colorScheme.error,
-              ),
-          )
-        }
-      }
-    },
-  )
+    }
+  }
 }
 
 @Composable
 private fun QuickNameDialog(
   dialog: SearchDialog.QuickName,
-  surface: ListSearchSurface,
+  search: ListSearchInterface,
   labels: DialogLabels,
 ) {
   val name = rememberTextFieldState(dialog.initial)
   var progress by remember { mutableStateOf(dialog.saveProgress) }
-  AlertDialog(
-    onDismissRequest = surface::cancelDialog,
-    confirmButton = {
-      TextButton(
-        onClick = { surface.submitQuickName(name.text.toString(), progress) },
-        modifier = Modifier.testTag(SEARCH_CONFIRM_TAG),
+  EhAlertDialog(
+    onDismissRequest = search::cancelDialog,
+    onConfirm = { search.submitQuickName(name.text.toString(), progress) },
+    confirmText = labels.confirm,
+    dismissText = labels.dismiss,
+    title = dialog.title,
+    confirmModifier = Modifier.testTag(SEARCH_CONFIRM_TAG),
+    dismissModifier = Modifier.testTag(SEARCH_DISMISS_TAG),
+    expressive = false,
+  ) {
+    Column {
+      OutlinedTextField(
+        state = name,
+        modifier = Modifier.fillMaxWidth().testTag(QUICK_NAME_TAG),
+        label = { Text(dialog.hint) },
+        lineLimits = TextFieldLineLimits.SingleLine,
+        isError = dialog.error != null,
+        trailingIcon =
+          dialog.error?.let { { Icon(Icons.Default.Info, contentDescription = null) } },
+        supportingText = dialog.error?.let { { Text(it) } },
+      )
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .toggleable(value = progress, role = Role.Checkbox, onValueChange = { progress = it })
+            .padding(top = 8.dp)
+            .testTag(QUICK_PROGRESS_TAG),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(labels.confirm)
+        Checkbox(checked = progress, onCheckedChange = null)
+        Text(dialog.saveProgressText, modifier = Modifier.padding(start = 8.dp))
       }
-    },
-    dismissButton = {
-      TextButton(onClick = surface::cancelDialog, modifier = Modifier.testTag(SEARCH_DISMISS_TAG)) {
-        Text(labels.dismiss)
-      }
-    },
-    title = { Text(dialog.title) },
-    text = {
-      Column {
-        OutlinedTextField(
-          state = name,
-          modifier = Modifier.fillMaxWidth().testTag(QUICK_NAME_TAG),
-          label = { Text(dialog.hint) },
-          lineLimits = TextFieldLineLimits.SingleLine,
-          isError = dialog.error != null,
-          trailingIcon =
-            dialog.error?.let { { Icon(Icons.Default.Info, contentDescription = null) } },
-          supportingText = dialog.error?.let { { Text(it) } },
-        )
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .toggleable(value = progress, role = Role.Checkbox, onValueChange = { progress = it })
-              .padding(top = 8.dp)
-              .testTag(QUICK_PROGRESS_TAG),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Checkbox(checked = progress, onCheckedChange = null)
-          Text(dialog.saveProgressText, modifier = Modifier.padding(start = 8.dp))
-        }
-      }
-    },
-  )
+    }
+  }
 }

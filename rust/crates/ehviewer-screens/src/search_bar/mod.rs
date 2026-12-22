@@ -7,13 +7,21 @@
 //! word); a tapped suggestion completes or replaces the text, or hands its
 //! offer back; a search collapses the bar, is recorded unless it is empty and
 //! applies. A recorded search's delete button asks first. The work this takes
-//! comes back as [`Step`]s, which the embedding screen runs in its own scope;
-//! the field's text stays with the screen.
+//! comes back as [`Step`]s, which the embedding screen runs in its own scope
+//! with the field's text.
+//!
+//! The list screens keep their bar, its field's text and its work together and
+//! take the same inputs through [`Searching`].
+
+mod host;
 
 use std::convert::Infallible;
 use std::sync::Arc;
 
 use ehviewer_screen_rules::search_bar::{Action, Effect, LoadedTag, ProvidedSuggestion, State};
+
+pub(crate) use host::{Answered, BarHost};
+pub use host::{Input, Searching};
 
 use crate::env::{Searches, Work};
 

@@ -48,7 +48,7 @@ fn files(directory: &Path) -> Vec<String> {
 }
 
 async fn serve(checksum: &'static str, dataset: &'static str) -> Server {
-    Server::start(move |target| match target {
+    Server::start(move |request| match request.target.as_str() {
         "/sha" => Reply::ok(checksum),
         "/data" => Reply::ok(dataset),
         _ => Reply::status(404, ""),
@@ -185,7 +185,7 @@ async fn a_failed_download_leaves_no_staging_file_and_keeps_the_dictionary() {
     let tags = database(root.path(), &first.origin());
     tags.refresh(&engine(&first.origin())).await;
 
-    let broken = Server::start(|target| match target {
+    let broken = Server::start(|request| match request.target.as_str() {
         "/sha" => Reply::ok("two"),
         _ => Reply::status(500, "no"),
     })
@@ -266,7 +266,7 @@ async fn a_checksum_the_site_refuses_is_a_status_error() {
 #[tokio::test]
 async fn a_dataset_the_site_refuses_is_a_status_error() {
     let root = tempfile::tempdir().unwrap();
-    let server = Server::start(|target| match target {
+    let server = Server::start(|request| match request.target.as_str() {
         "/sha" => Reply::ok("one"),
         _ => Reply::status(503, ""),
     })

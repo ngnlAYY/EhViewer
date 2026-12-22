@@ -4,6 +4,7 @@ use super::super::appearance::CategoryColor;
 use super::super::gallery_list::ListLayout;
 use super::super::images::ThumbnailKey;
 use super::super::list_search::BarSnapshot;
+use super::super::rows::RowPatch;
 
 /// What the card's button does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -248,7 +249,7 @@ pub enum DownloadsDialog {
         message: String,
     },
     /// Whether to delete a recorded search, answered with
-    /// `answer_search_delete`.
+    /// `EntrySearch::answer_delete`.
     DeleteSearch {
         /// The question.
         message: String,
@@ -268,8 +269,10 @@ pub struct DownloadsSnapshot {
     pub layout: ListLayout,
     /// What fills the list's area.
     pub body: DownloadsBody,
-    /// The downloads shown, in list order.
+    /// The downloads shown, in list order: those `patch` places.
     pub cards: Vec<DownloadsCard>,
+    /// Where `cards` go in the cards the caller holds.
+    pub patch: RowPatch,
     /// Whether any download is selected; a tap then selects.
     pub selecting: bool,
     /// The action button.

@@ -1,5 +1,7 @@
 //! The records of the comments screen's surface.
 
+use super::super::rows::RowPatch;
+
 /// A run of a comment's text, or an image in it.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Enum)]
 pub enum BodyRun {
@@ -125,8 +127,10 @@ pub enum CommentsDialog {
     reason = "each flag is an independent state of the screen"
 )]
 pub struct CommentsSnapshot {
-    /// The comments, in order.
+    /// The comments `patch` places, in order.
     pub comments: Vec<CommentCard>,
+    /// Where the comments go in the list the caller holds.
+    pub patch: RowPatch,
     /// Whether the more button shows.
     pub has_more: bool,
     /// The more button's text.

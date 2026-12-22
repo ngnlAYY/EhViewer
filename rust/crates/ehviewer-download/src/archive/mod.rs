@@ -11,18 +11,21 @@ mod comic;
 
 use std::fmt;
 use std::io::{self, Write};
+use std::sync::Arc;
 
 use ehviewer_archive::CbzValidationError;
-use ehviewer_archive::production_zip::{self, ProductionZipError, ZipMember, ZipScan};
+use ehviewer_archive::production_zip::{OpenZip, ProductionZipError, ZipMember};
 use ehviewer_archive::writer::CbzWriteError;
 use ehviewer_domain::comic_info::InvalidXml;
 use ehviewer_domain::comic_info_policy;
-use ehviewer_domain::download_files::{page_filename, post_archive_pages};
+use ehviewer_domain::download_files::post_archive_pages;
 use ehviewer_engine::Engine;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_spider::{Directory, Downloads, Gallery, ReadSeek};
 
+pub(crate) use cbz::is_extension;
 pub use cbz::page_files;
+use cbz::{page_name, split_page_name};
 
 /// The name of the comic metadata file of a download directory.
 pub const COMIC_INFO_FILE: &str = ehviewer_archive::COMIC_INFO_ENTRY_NAME;
@@ -131,7 +134,7 @@ pub fn write_archive_cover(
     directory: &dyn Directory,
     gallery_id: i64,
 ) -> Result<Option<String>, Error> {
-    let Some((mut source, pages)) = archive_pages(directory, gallery_id)? else {
+    let Some((mut zip, pages)) = archive_pages(directory, gallery_id)? else {
         return Ok(None);
     };
     let Some((index, extension, member)) = pages.first() else {
@@ -140,21 +143,31 @@ pub fn write_archive_cover(
     if *index != 0 {
         return Ok(None);
     }
-    let name = format!("thumb.{extension}");
+    extract_to(directory, &mut zip, member, &format!("thumb.{extension}"))?;
+    Ok(Some(extension.clone()))
+}
+
+/// Extracts `member` as the file `name`: into a temporary file beside it that
+/// is renamed when complete and deleted when the extraction fails.
+fn extract_to(
+    directory: &dyn Directory,
+    zip: &mut Archive,
+    member: &ZipMember,
+    name: &str,
+) -> Result<(), Error> {
     let temporary = format!("{name}.tmp");
     let written = (|| -> Result<(), Error> {
         let mut output = directory.create(&temporary)?;
-        production_zip::extract(&mut source, None, member, &mut output).map_err(Error::Zip)?;
+        zip.extract(member, &mut output).map_err(Error::Zip)?;
         output.flush()?;
         drop(output);
-        directory.rename(&temporary, &name)?;
+        directory.rename(&temporary, name)?;
         Ok(())
     })();
-    if let Err(error) = written {
+    if written.is_err() {
         let _ = directory.delete(&temporary);
-        return Err(error);
     }
-    Ok(Some(extension.clone()))
+    written
 }
 
 /// Restores the pages of the gallery's archive with indices below `limit`
@@ -170,7 +183,7 @@ pub fn restore_archived_pages(
     gallery_id: i64,
     limit: usize,
 ) -> Result<Option<usize>, Error> {
-    let Some((mut source, pages)) = archive_pages(directory, gallery_id)? else {
+    let Some((mut zip, pages)) = archive_pages(directory, gallery_id)? else {
         return Ok(None);
     };
     let mut count = 0_usize;
@@ -178,20 +191,7 @@ pub fn restore_archived_pages(
         if *index >= limit {
             continue;
         }
-        let name = page_name(*index, extension);
-        let temporary = format!("{name}.tmp");
-        let written = (|| -> Result<(), Error> {
-            let mut output = directory.create(&temporary)?;
-            production_zip::extract(&mut source, None, member, &mut output).map_err(Error::Zip)?;
-            output.flush()?;
-            drop(output);
-            directory.rename(&temporary, &name)?;
-            Ok(())
-        })();
-        if let Err(error) = written {
-            let _ = directory.delete(&temporary);
-            return Err(error);
-        }
+        extract_to(directory, &mut zip, member, &page_name(*index, extension))?;
         count += 1;
     }
     Ok(Some(count))
@@ -213,64 +213,45 @@ pub fn prune_pages(directory: &dyn Directory, pages: usize) -> io::Result<()> {
 
 fn page_file_index(name: &str) -> Option<usize> {
     let name = name.strip_suffix(".tmp").unwrap_or(name);
-    let (number, extension) = name.split_once('.')?;
-    if number.len() != 8
-        || !number.bytes().all(|byte| byte.is_ascii_digit())
-        || extension.is_empty()
-    {
+    let (number, extension) = split_page_name(name)?;
+    if extension.is_empty() {
         return None;
     }
-    number.parse::<usize>().ok()?.checked_sub(1)
+    number.checked_sub(1)
 }
 
-fn page_name(index: usize, extension: &str) -> String {
-    let index = i32::try_from(index).expect("generated page indices fit i32");
-    page_filename(index, '0', extension).expect("ASCII digits are valid characters")
-}
+/// An opened archive of a download directory.
+type Archive = OpenZip<Box<dyn ReadSeek>>;
 
-type ArchivePages = (Box<dyn ReadSeek>, Vec<(usize, String, ZipMember)>);
+/// The pages of an archive: index from zero, extension and member.
+type Pages = Vec<(usize, String, ZipMember)>;
 
 fn archive_pages(
     directory: &dyn Directory,
     gallery_id: i64,
-) -> Result<Option<ArchivePages>, Error> {
+) -> Result<Option<(Archive, Pages)>, Error> {
     let Some(name) = find_archive(directory, gallery_id)? else {
         return Ok(None);
     };
-    let mut source = directory.open_seekable(&name)?;
-    let scan = production_zip::scan(&mut source, None, false).map_err(Error::Zip)?;
-    let ZipScan::Complete(members) = scan else {
-        return Err(Error::Zip(ProductionZipError::Limit));
-    };
-    let pages = page_members(&members)?;
-    Ok(Some((source, pages)))
+    let zip = OpenZip::new(directory.open_seekable(&name)?).map_err(Error::Zip)?;
+    let pages = page_members(zip.members())?;
+    Ok(Some((zip, pages)))
 }
 
-fn page_members(members: &[ZipMember]) -> Result<Vec<(usize, String, ZipMember)>, Error> {
+fn page_members(members: &[ZipMember]) -> Result<Pages, Error> {
     let mut pages = Vec::new();
     for member in members {
         if !member.regular || member.encrypted {
             continue;
         }
-        let Some((number, extension)) = member.name.split_once('.') else {
+        let Some((number, extension)) = split_page_name(&member.name) else {
             continue;
         };
-        if number.len() != 8 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
-            continue;
-        }
-        let Ok(one_based) = number.parse::<usize>() else {
-            continue;
-        };
-        let Some(index) = one_based.checked_sub(1) else {
+        let Some(index) = number.checked_sub(1) else {
             continue;
         };
         let extension = extension.to_ascii_lowercase();
-        if extension.is_empty()
-            || extension.len() > 16
-            || !extension
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        {
+        if !is_extension(&extension) {
             continue;
         }
         pages.push((index, extension, member.clone()));
@@ -301,22 +282,15 @@ fn page_members(members: &[ZipMember]) -> Result<Vec<(usize, String, ZipMember)>
 /// failed validation.
 pub async fn archive(
     context: Context<'_>,
-    directory: std::sync::Arc<dyn Directory>,
+    directory: Arc<dyn Directory>,
     gallery: &mut Gallery,
     expected_pages: usize,
 ) -> Result<(), Error> {
     let name = archive_name(gallery.summary.gallery_id);
     let temporary = format!("{name}.tmp");
     let made: Result<(), Error> = async {
-        comic::prepare_file_async(
-            context,
-            std::sync::Arc::clone(&directory),
-            gallery,
-            expected_pages,
-        )
-        .await?;
-        let (writing, target, finished) =
-            (std::sync::Arc::clone(&directory), temporary.clone(), name);
+        comic::prepare_file(context, &directory, gallery, expected_pages).await?;
+        let (writing, target, finished) = (Arc::clone(&directory), temporary.clone(), name);
         tokio::task::spawn_blocking(move || {
             let output = writing.create(&target)?;
             cbz::write(writing.as_ref(), output, expected_pages)?;
@@ -328,7 +302,7 @@ pub async fn archive(
     }
     .await;
     if made.is_err() {
-        let dir = std::sync::Arc::clone(&directory);
+        let dir = Arc::clone(&directory);
         let temp = temporary;
         if let Ok(Err(error)) = tokio::task::spawn_blocking(move || dir.delete(&temp)).await {
             log::warn!("partial archive not deleted: {error}");
@@ -382,14 +356,14 @@ pub fn post_archive(
 /// one, else the stored pages archived on the way. The page count comes from
 /// the gallery, else from its `ComicInfo.xml`.
 ///
-/// The pages are read and written synchronously; call it where blocking is
+/// The archive is read and written synchronously; call it where blocking is
 /// fine.
 ///
 /// # Errors
 /// [`Error`] for an unusable page count, a missing page or a failed write.
 pub async fn export_as_cbz(
     context: Context<'_>,
-    directory: &dyn Directory,
+    directory: &Arc<dyn Directory>,
     gallery: &mut Gallery,
     out: &mut dyn Write,
 ) -> Result<(), Error> {
@@ -398,9 +372,9 @@ pub async fn export_as_cbz(
         io::copy(&mut source, out)?;
         return Ok(());
     }
-    let expected = comic::resolve_export_pages(directory, gallery)?;
+    let expected = comic::resolve_export_pages(directory.as_ref(), gallery)?;
     comic::prepare_file(context, directory, gallery, expected).await?;
-    cbz::write(directory, out, expected)
+    cbz::write(directory.as_ref(), out, expected)
 }
 
 #[cfg(test)]

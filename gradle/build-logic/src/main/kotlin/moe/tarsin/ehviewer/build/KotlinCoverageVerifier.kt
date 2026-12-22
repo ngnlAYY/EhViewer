@@ -30,6 +30,8 @@ internal object KotlinCoverageVerifier {
       "moe/tarsin/ehviewer/rust/ShellHolder.kt" to "holds the process's Rust session, device only",
       "moe/tarsin/ehviewer/rust/ui/RustShellSession.kt" to
         "starts the Rust shell through the UniFFI library, which loads on a device only",
+      "moe/tarsin/ehviewer/rust/ui/image/RustImageSource.kt" to
+        "asks the Rust image loader, whose tickets need the UniFFI library, device only",
     )
 
   private val CODE_REGEX =

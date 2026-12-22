@@ -1,47 +1,16 @@
 //! The typed image request.
 //!
-//! A [`Request`] names what to load and how: the URL, the keys of the memory
-//! and disk caches, the cache policies, whether the bytes are decoded, the
-//! residency and border-crop switches, and the crossfade and clip a renderer
-//! applies. Images load at their original size.
+//! A [`Request`] names what to load: the URL, the key of the disk cache,
+//! whether the bytes are decoded, the clip a renderer applies and the download
+//! of the gallery. Images load at their original size.
 //!
 //! The constructors set what each place of the application needs:
 //! [`Request::gallery`] for the cover of a gallery, [`Request::preview`] for a
-//! preview of the detail page, [`Request::url`] for the avatar and
-//! [`Request::comment_image`] for images of comments.
+//! preview of the detail page and [`Request::url`] for the avatar and the
+//! images of comments.
 
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind};
 use ehviewer_net::cache_keys::{preview_key, thumb_key, thumb_url};
-
-/// How long the crossfade into a loaded image lasts, in milliseconds.
-pub const CROSSFADE_MILLIS: u32 = 300;
-
-/// The longest side, in pixels, up to which a decoded image may be
-/// hardware-resident when the request does not allow hardware directly.
-pub const DEFAULT_HARDWARE_THRESHOLD: u32 = 16_384;
-
-/// What one cache does for a request.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct CachePolicy {
-    /// Whether the cache is read.
-    pub read: bool,
-    /// Whether the cache is written.
-    pub write: bool,
-}
-
-impl CachePolicy {
-    /// Read and write.
-    pub const ENABLED: Self = Self {
-        read: true,
-        write: true,
-    };
-
-    /// Neither read nor write.
-    pub const DISABLED: Self = Self {
-        read: false,
-        write: false,
-    };
-}
 
 /// What happens to the loaded bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -83,27 +52,10 @@ pub struct Download {
 pub struct Request {
     /// The URL the bytes come from.
     pub url: String,
-    /// The memory cache key; the URL when unset. Requests with a key load one
-    /// at a time.
-    pub memory_key: Option<String>,
     /// The disk cache key; the URL when unset.
     pub disk_key: Option<String>,
-    /// The memory cache policy.
-    pub memory_policy: CachePolicy,
-    /// The disk cache policy.
-    pub disk_policy: CachePolicy,
     /// What happens to the loaded bytes.
     pub decode: Decode,
-    /// Whether the image may be hardware-resident whatever its size.
-    pub allow_hardware: bool,
-    /// The longest side up to which an image is hardware-resident when
-    /// `allow_hardware` is off.
-    pub hardware_threshold: u32,
-    /// Whether a uniform black or white border is cropped away.
-    pub crop_border: bool,
-    /// The crossfade into the image in milliseconds, unless it came from the
-    /// memory cache; `None` shows it at once.
-    pub crossfade_millis: Option<u32>,
     /// The part of the image a sprite preview draws.
     pub clip: Option<Clip>,
     /// The download of the gallery, for its downloaded thumbnail.
@@ -111,51 +63,32 @@ pub struct Request {
 }
 
 impl Request {
-    /// A request for `url` with the application's defaults: both caches on,
-    /// decoded, hardware allowed, no border crop and the crossfade.
+    /// A request that decodes the image at `url`.
     #[must_use]
     pub fn url(url: impl Into<String>) -> Self {
         Self {
             url: url.into(),
-            memory_key: None,
             disk_key: None,
-            memory_policy: CachePolicy::ENABLED,
-            disk_policy: CachePolicy::ENABLED,
             decode: Decode::Image,
-            allow_hardware: true,
-            hardware_threshold: DEFAULT_HARDWARE_THRESHOLD,
-            crop_border: false,
-            crossfade_millis: Some(CROSSFADE_MILLIS),
             clip: None,
             download: None,
         }
     }
 
-    /// An image of a comment: the request for its URL without the crossfade.
-    #[must_use]
-    pub fn comment_image(url: impl Into<String>) -> Self {
-        Self {
-            crossfade_millis: None,
-            ..Self::url(url)
-        }
-    }
-
-    /// The cover of a gallery stored under `key`, for the selected site. Both
-    /// cache keys are `key`; `download` is the gallery's download, when it
-    /// has one.
+    /// The cover of a gallery stored under `key`, for the selected site. The
+    /// disk key is `key`; `download` is the gallery's download, when it has one.
     #[must_use]
     pub fn gallery(key: &str, ex_hentai: bool, download: Option<Download>) -> Self {
         Self {
-            memory_key: Some(key.to_owned()),
             disk_key: Some(key.to_owned()),
             download,
             ..Self::url(thumb_url(key, ex_hentai))
         }
     }
 
-    /// A preview of the detail page. Both cache keys name the image: the
-    /// timed key of a sprite, or the thumbnail key of a standalone preview, so
-    /// the previews of one sprite share one fetch. A sprite preview carries its
+    /// A preview of the detail page. The disk key names the image: the timed
+    /// key of a sprite, or the thumbnail key of a standalone preview, so the
+    /// previews of one sprite share one fetch. A sprite preview carries its
     /// clip.
     #[must_use]
     pub fn preview(preview: &GalleryPreview) -> Self {
@@ -174,38 +107,23 @@ impl Request {
             _ => None,
         };
         Self {
-            memory_key: Some(key.clone()),
             disk_key: Some(key),
             clip,
             ..Self::url(preview.url.as_str())
         }
     }
 
-    /// This request only warms the disk cache: no memory cache, no decoding.
+    /// This request only warms the disk cache: no decoding.
     #[must_use]
     pub fn just_download(mut self) -> Self {
-        self.memory_policy = CachePolicy::DISABLED;
         self.decode = Decode::Discard;
         self
-    }
-
-    /// The key of the memory cache, or `None` when the policy disables it.
-    #[must_use]
-    pub fn memory_cache_key(&self) -> Option<&str> {
-        (self.memory_policy != CachePolicy::DISABLED)
-            .then(|| self.memory_key.as_deref().unwrap_or(&self.url))
     }
 
     /// The key of the disk cache.
     #[must_use]
     pub fn disk_cache_key(&self) -> &str {
         self.disk_key.as_deref().unwrap_or(&self.url)
-    }
-
-    /// The key of the disk cache, or `None` when the policy does not read it.
-    #[must_use]
-    pub fn disk_read_key(&self) -> Option<&str> {
-        self.disk_policy.read.then(|| self.disk_cache_key())
     }
 }
 

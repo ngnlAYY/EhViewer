@@ -6,13 +6,13 @@ use std::time::{Duration, Instant};
 use ehviewer_domain::contracts::GalleryFavoritesPage;
 use ehviewer_domain::session::Failure;
 use ehviewer_net::engine_decision::{FAVORITE_ADD_INTERVAL_MILLIS, check_favorite_category};
+use ehviewer_net::exchange::Plan;
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_net::gallery::favorite_mutation::{FavoriteMutation, FavoriteMutationPlan, build};
+use ehviewer_net::gallery::favorite_mutation::{FavoriteMutation, build};
 use ehviewer_net::gallery::favorites;
 
 use crate::engine::Engine;
 use crate::error::Error;
-use crate::requests;
 
 impl Engine {
     /// Moves a gallery to the favorites category `destination` (`0..=9`)
@@ -42,7 +42,7 @@ impl Engine {
                 note: note.to_owned(),
             },
         )?;
-        self.transport().send_head(&post(plan), None).await?;
+        self.transport().send_head(&plan, None).await?;
         Ok(())
     }
 
@@ -69,7 +69,7 @@ impl Engine {
                 destination,
             },
         )?;
-        self.page(&post(plan), None, |text| Ok(favorites::parse(text)?))
+        self.page(&plan, None, |text| Ok(favorites::parse(text)?))
             .await
     }
 
@@ -97,20 +97,7 @@ impl Engine {
 }
 
 /// Checks the destination, then plans `mutation`.
-fn plan(
-    site: GallerySite,
-    destination: i32,
-    mutation: &FavoriteMutation,
-) -> Result<FavoriteMutationPlan, Error> {
+fn plan(site: GallerySite, destination: i32, mutation: &FavoriteMutation) -> Result<Plan, Error> {
     check_favorite_category(destination).map_err(|invalid| Failure::Other(invalid.to_string()))?;
     Ok(build(site, mutation)?)
-}
-
-fn post(plan: FavoriteMutationPlan) -> ehviewer_net::exchange::Plan {
-    requests::form_post(
-        &plan.url,
-        Some(&plan.referer),
-        Some(&plan.origin),
-        plan.form,
-    )
 }

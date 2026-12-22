@@ -1,11 +1,13 @@
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use ehviewer_engine::Engine;
+use ehviewer_testing::{Chunk, Reply, Server};
 use tempfile::TempDir;
 
 use super::*;
-use crate::testing::{Reply, Server, apk, engine, zip};
+use crate::testing::{apk, engine, zip};
 
 const PACKAGE: &str = "moe.example.app";
 
@@ -64,7 +66,7 @@ async fn an_apk_is_requested_as_a_binary_and_a_zip_is_not() {
     let package = apk(PACKAGE);
     let bundle = zip(&[("app.apk", &package)]);
     let server = Server::start(move |request| {
-        Reply::ok(if request.path.ends_with("zip") {
+        Reply::ok(if request.target.ends_with("zip") {
             &bundle
         } else {
             &package
@@ -106,7 +108,7 @@ async fn a_package_of_another_application_is_refused_and_nothing_stays() {
     let other = apk("moe.other.app");
     let bundle = zip(&[("app.apk", &other)]);
     let server = Server::start(move |request| {
-        Reply::ok(if request.path.ends_with("zip") {
+        Reply::ok(if request.target.ends_with("zip") {
             &bundle
         } else {
             &other
@@ -128,7 +130,7 @@ async fn a_package_of_another_application_is_refused_and_nothing_stays() {
 async fn a_body_that_is_not_a_package_is_refused() {
     let bundle = zip(&[("notes.txt", b"notes")]);
     let two = zip(&[("a.apk", b"a"), ("b.apk", b"b")]);
-    let server = Server::start(move |request| match request.path.as_str() {
+    let server = Server::start(move |request| match request.target.as_str() {
         "/none.zip" => Reply::ok(&bundle),
         "/two.zip" => Reply::ok(&two),
         _ => Reply::ok(b"text"),
@@ -145,9 +147,9 @@ async fn a_body_that_is_not_a_package_is_refused() {
 
 #[tokio::test]
 async fn a_failing_status_and_an_empty_body_publish_nothing() {
-    let server = Server::start(|request| match request.path.as_str() {
+    let server = Server::start(|request| match request.target.as_str() {
         "/empty" => Reply::ok(""),
-        _ => Reply::Body(404, b"gone".to_vec()),
+        _ => Reply::status(404, "gone"),
     })
     .await;
     let directory = TempDir::new().unwrap();
@@ -205,7 +207,7 @@ async fn a_target_without_a_directory_is_refused() {
 
 #[tokio::test(start_paused = true)]
 async fn a_server_that_does_not_answer_is_a_connect_timeout() {
-    let server = Server::start(|_| Reply::After(Duration::from_secs(5), Vec::new())).await;
+    let server = Server::start(|_| Reply::ok("").after(Duration::from_secs(5))).await;
     let directory = TempDir::new().unwrap();
     let target = directory.path().join("update.apk");
     let url = server.url("/");
@@ -216,9 +218,9 @@ async fn a_server_that_does_not_answer_is_a_connect_timeout() {
 }
 
 fn trickle() -> Reply {
-    Reply::Chunks(vec![
-        (Duration::ZERO, vec![1_u8; 64]),
-        (Duration::from_millis(600), vec![2_u8; 64]),
+    Reply::chunked(vec![
+        Chunk::new([1; 64]),
+        Chunk::new([2; 64]).after(Duration::from_millis(600)),
     ])
 }
 
@@ -327,4 +329,22 @@ fn blocking_on_shut_down_runtime_maps_join_error_to_interrupted() {
         fut.as_mut().poll(&mut cx),
         Poll::Ready(Err(Error::Io(std::io::ErrorKind::Interrupted)))
     ));
+}
+
+#[tokio::test]
+async fn a_package_of_several_write_blocks_is_written_whole() {
+    let mut state = 1_u32;
+    let body: Vec<u8> = (0..WRITE_BLOCK)
+        .flat_map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            state.to_le_bytes()
+        })
+        .collect();
+    let bundle = zip(&[("app.apk", &apk(PACKAGE)), ("padding", &body)]);
+    let server = Server::start(move |_| Reply::ok(&bundle)).await;
+    let directory = TempDir::new().unwrap();
+    let target = directory.path().join("update.apk");
+    let (result, _) = fetch_to(&engine(), request(&server.url("/a.zip"), &target)).await;
+    result.unwrap();
+    assert_eq!(fs::read(&target).unwrap(), apk(PACKAGE));
 }

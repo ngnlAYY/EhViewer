@@ -74,6 +74,10 @@ pub trait SessionStore: Send + Sync {
     /// cannot be read.
     fn snapshot(&self) -> Result<SessionLifecycleSnapshot, Error>;
 
+    /// Whether both identity cookies are present, without reading the stored
+    /// settings.
+    fn has_auth_cookies(&self) -> bool;
+
     /// Removes every cookie and resolves once the removal is complete.
     fn clear_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
 

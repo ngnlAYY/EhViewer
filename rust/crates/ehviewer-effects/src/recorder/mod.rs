@@ -4,13 +4,14 @@
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
 use crate::event::{Event, Sink, Tickets};
 use crate::gallery::NewImage;
 use crate::language::AppLanguage;
 use crate::port::{Effects, Error, Outcome, Result, Visible};
 use crate::request::{Permission, Request, Uri};
+use ehviewer_locks::Locked;
 
 #[derive(Default)]
 struct State {
@@ -55,7 +56,7 @@ impl Recorder {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.locked()
     }
 
     /// The requests made so far, in order.

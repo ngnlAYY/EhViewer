@@ -4,6 +4,7 @@ use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::download::progress::DownloadProgressSnapshot;
 use ehviewer_domain::download_catalog::DownloadCatalogEntry;
+use ehviewer_domain::gallery_rules::suitable_title;
 use ehviewer_storage::downloads::{Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 
@@ -72,7 +73,7 @@ impl Item {
         time: i64,
     ) -> Self {
         Self {
-            gallery: stored_gallery(gallery),
+            gallery: Gallery::from(gallery),
             dirname: Some(dirname),
             artists: Vec::new(),
             state: DownloadState::None,
@@ -113,13 +114,18 @@ impl Item {
             gallery: self.gallery.clone(),
             dirname: self.dirname.clone(),
             artists: self.artists.clone(),
-            download: Download {
-                gid: self.gallery.gid,
-                state: state_code(self.state),
-                legacy: self.legacy,
-                time: self.time,
-                label: self.label.clone(),
-            },
+            download: self.download_row(),
+        }
+    }
+
+    /// The stored download row, without the gallery.
+    pub(crate) fn download_row(&self) -> Download {
+        Download {
+            gid: self.gallery.gid,
+            state: state_code(self.state),
+            legacy: self.legacy,
+            time: self.time,
+            label: self.label.clone(),
         }
     }
 
@@ -143,28 +149,7 @@ impl Item {
     /// The gallery as the spider reads it.
     #[must_use]
     pub fn summary(&self) -> GalleryItemSummary {
-        let gallery = &self.gallery;
-        GalleryItemSummary {
-            gallery_id: gallery.gid,
-            title: gallery.title.clone().unwrap_or_default(),
-            token: gallery.token.clone(),
-            title_japanese: gallery.title_jpn.clone(),
-            thumbnail_key: gallery.thumb_key.clone().unwrap_or_default(),
-            category: gallery.category,
-            posted: gallery.posted.clone().unwrap_or_default(),
-            uploader: gallery.uploader.clone(),
-            disowned: false,
-            rating: gallery.rating,
-            rated: false,
-            tags: gallery.simple_tags.clone().unwrap_or_default(),
-            page_count: gallery.pages,
-            thumbnail_width: 0,
-            thumbnail_height: 0,
-            language: gallery.simple_language.clone(),
-            favorite_slot: gallery.favorite_slot,
-            favorite_name: None,
-            favorite_note: None,
-        }
+        GalleryItemSummary::from(self.gallery.clone())
     }
 
     /// Whether `other` takes this download's place in every order and every
@@ -204,56 +189,18 @@ impl Item {
     }
 
     /// The facts the catalog orders and filters by.
-    pub(crate) fn catalog_entry(&self) -> DownloadCatalogEntry {
+    pub(crate) fn catalog_entry(&self) -> DownloadCatalogEntry<'_> {
         DownloadCatalogEntry {
             gallery_id: self.gallery.gid,
-            title: self.gallery.title.clone(),
-            title_jpn: self.gallery.title_jpn.clone(),
+            title: self.gallery.title.as_deref(),
+            title_jpn: self.gallery.title_jpn.as_deref(),
             time: self.time,
             pages: self.gallery.pages,
-            label: self.label.clone(),
+            label: self.label.as_deref(),
             state: state_code(self.state),
-            artists: self.artists.clone(),
-            simple_tags: self.gallery.simple_tags.clone().unwrap_or_default(),
+            artists: &self.artists,
+            simple_tags: self.gallery.simple_tags.as_deref().unwrap_or_default(),
         }
-    }
-}
-
-/// The title shown for a gallery: the preferred one unless it is missing or
-/// empty, else the other one, else an empty text.
-pub(crate) fn suitable_title<'a>(
-    title: Option<&'a str>,
-    japanese: Option<&'a str>,
-    prefer_japanese: bool,
-) -> &'a str {
-    let (preferred, other) = if prefer_japanese {
-        (japanese, title)
-    } else {
-        (title, japanese)
-    };
-    preferred
-        .filter(|title| !title.is_empty())
-        .or(other)
-        .unwrap_or("")
-}
-
-/// The stored form of a listed gallery.
-#[must_use]
-pub fn stored_gallery(gallery: &GalleryItemSummary) -> Gallery {
-    Gallery {
-        gid: gallery.gallery_id,
-        token: gallery.token.clone(),
-        title: Some(gallery.title.clone()),
-        title_jpn: gallery.title_japanese.clone(),
-        thumb_key: Some(gallery.thumbnail_key.clone()),
-        category: gallery.category,
-        posted: Some(gallery.posted.clone()),
-        uploader: gallery.uploader.clone(),
-        rating: gallery.rating,
-        simple_tags: Some(gallery.tags.clone()),
-        pages: gallery.page_count,
-        simple_language: gallery.language.clone(),
-        favorite_slot: gallery.favorite_slot,
     }
 }
 

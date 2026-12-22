@@ -1,12 +1,12 @@
 use ehviewer_http::Error;
+use ehviewer_testing::{Reply, Server};
 
-use crate::loopback::{Reply, Server};
 use crate::support::{default_transport, get};
 
 #[tokio::test]
 async fn the_following_client_returns_the_final_response() {
     let server = Server::start(|request| match request.path() {
-        "/a" => Reply::redirect(302, "/b?x=1"),
+        "/a" => Reply::redirect("/b?x=1"),
         _ => Reply::ok("final"),
     })
     .await;
@@ -23,14 +23,14 @@ async fn the_following_client_returns_the_final_response() {
 
 #[tokio::test]
 async fn the_other_client_returns_the_redirect() {
-    let server = Server::start(|_| Reply::redirect(302, "/b")).await;
+    let server = Server::start(|_| Reply::redirect("/b")).await;
     let (transport, _) = default_transport();
     let response = transport
         .send(&get(&server.url("/a"), false), None)
         .await
         .unwrap();
     assert_eq!(response.status, 302);
-    assert_eq!(response.headers.get("location"), Some("/b"));
+    assert_eq!(response.headers.get("location").as_deref(), Some("/b"));
     assert_eq!(server.paths(), ["/a"]);
 }
 
@@ -46,7 +46,7 @@ async fn every_redirect_status_is_followed_and_others_are_not() {
         (304, false),
     ] {
         let server = Server::start(move |request| match request.path() {
-            "/a" => Reply::redirect(status, "/b"),
+            "/a" => Reply::status(status, "").with("Location", "/b"),
             _ => Reply::ok("b"),
         })
         .await;
@@ -62,10 +62,7 @@ async fn every_redirect_status_is_followed_and_others_are_not() {
 #[tokio::test]
 async fn an_absolute_location_and_the_request_headers_carry_over() {
     let server = Server::start(|request| match request.path() {
-        "/a" => Reply::redirect(
-            302,
-            &format!("http://{}/b", request.header("host").unwrap()),
-        ),
+        "/a" => Reply::redirect(&format!("http://{}/b", request.header("host").unwrap())),
         _ => Reply::ok("b"),
     })
     .await;
@@ -84,7 +81,7 @@ async fn an_absolute_location_and_the_request_headers_carry_over() {
 
 #[tokio::test]
 async fn a_post_redirect_is_not_followed() {
-    let server = Server::start(|_| Reply::redirect(303, "/b")).await;
+    let server = Server::start(|_| Reply::status(303, "").with("Location", "/b")).await;
     let (transport, _) = default_transport();
     let mut plan = get(&server.url("/a"), true);
     plan.method = ehviewer_net::exchange::Method::Post;
@@ -98,7 +95,7 @@ async fn twenty_redirects_are_followed_and_a_twenty_first_is_an_error() {
     let server = Server::start(|request| {
         let hop: u32 = request.path()[2..].parse().unwrap();
         if hop < 20 {
-            Reply::redirect(302, &format!("/r{}", hop + 1))
+            Reply::redirect(&format!("/r{}", hop + 1))
         } else {
             Reply::ok("end")
         }
@@ -112,7 +109,7 @@ async fn twenty_redirects_are_followed_and_a_twenty_first_is_an_error() {
     assert_eq!(response.text(), "end");
     assert_eq!(server.requests().len(), 21);
 
-    let looping = Server::start(|_| Reply::redirect(302, "/loop")).await;
+    let looping = Server::start(|_| Reply::redirect("/loop")).await;
     let error = transport
         .send(&get(&looping.url("/loop"), true), None)
         .await;
@@ -131,7 +128,7 @@ async fn a_redirect_without_location_repeats_the_request_up_to_the_limit() {
 
 #[tokio::test]
 async fn a_redirect_to_another_scheme_is_an_error() {
-    let server = Server::start(|_| Reply::redirect(302, "ftp://example.test/x")).await;
+    let server = Server::start(|_| Reply::redirect("ftp://example.test/x")).await;
     let (transport, _) = default_transport();
     let error = transport.send(&get(&server.url("/a"), true), None).await;
     assert!(matches!(error, Err(Error::InvalidUrl)));
@@ -140,8 +137,8 @@ async fn a_redirect_to_another_scheme_is_an_error() {
 #[tokio::test]
 async fn the_authorization_header_follows_a_redirect_only_within_its_origin() {
     let server = Server::start(|request| match request.path() {
-        "/a" => Reply::redirect(302, "/b"),
-        "/c" => Reply::redirect(302, "http://other.test/d"),
+        "/a" => Reply::redirect("/b"),
+        "/c" => Reply::redirect("http://other.test/d"),
         _ => Reply::ok(""),
     })
     .await;

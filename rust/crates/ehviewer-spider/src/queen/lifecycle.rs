@@ -11,8 +11,8 @@ use crate::comic;
 use crate::den::Den;
 use crate::event::{Event, PageState};
 use crate::info;
-use crate::locks::Locked;
 use crate::storage::BlobCache;
+use ehviewer_locks::Locked;
 
 impl Queen {
     pub(super) async fn prepare(&self) -> Result<usize, Unprepared> {

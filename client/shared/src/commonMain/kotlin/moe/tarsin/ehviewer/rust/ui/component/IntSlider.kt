@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.Dp
 
 /**
  * A slider over the whole numbers of [valueRange] with [steps] stops between its ends. The stops
- * are drawn only while they are fewer than [maxTickCount], so a dense slider shows a plain track.
+ * are drawn only while the window has room for them, so a dense slider shows a plain track.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -27,10 +27,10 @@ fun IntSlider(
   steps: Int,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
-  maxTickCount: Int = defaultMaxTickCount(),
   onValueChangeFinished: (() -> Unit)? = null,
 ) {
   val colors = SliderDefaults.colors()
+  val maxTickCount = maxTickCount()
   Slider(
     value = value,
     onValueChange = onValueChange,
@@ -60,8 +60,9 @@ fun IntSlider(
 }
 
 /** The number of stops that fit a window's width with a gap of one and a half stop widths. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun defaultMaxTickCount(): Int =
+private fun maxTickCount(): Int =
   with(LocalDensity.current) {
     LocalWindowInfo.current.containerSize.width / (SliderDefaults.TickSize.toPx() * 2.5f).toInt()
   }

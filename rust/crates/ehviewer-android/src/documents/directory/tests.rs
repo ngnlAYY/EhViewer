@@ -208,6 +208,17 @@ fn a_large_file_is_written_in_chunks() {
 }
 
 #[test]
+fn a_store_without_files_offers_none_and_a_missing_name_is_not_found() {
+    let (_, directory) = rig();
+    directory.write_file("a", b"x").unwrap();
+    assert!(directory.open_file("a").unwrap().is_none());
+    assert_eq!(
+        directory.open_file("missing").unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
+}
+
+#[test]
 fn a_file_opens_for_random_access() {
     let (_, directory) = rig();
     directory

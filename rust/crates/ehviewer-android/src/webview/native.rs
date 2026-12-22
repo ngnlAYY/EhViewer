@@ -3,11 +3,11 @@
 
 use ehviewer_signin::web_page::{Event, Failure};
 use jni::objects::{JClass, JString};
-use jni::refs::LoaderContext;
 use jni::sys::{jint, jlong};
 use jni::{Env, NativeMethod, jni_str, native_method};
 
 use super::Listeners;
+use crate::framework::register_natives;
 use crate::runtime::{Error, Runtime};
 
 const CLIENT: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.WebPageClient");
@@ -53,21 +53,10 @@ pub(super) fn listeners() -> &'static Listeners {
 /// Registers the native methods of both classes. Registering twice replaces
 /// the methods with themselves.
 pub(super) fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
-    let client = LoaderContext::Loader(runtime.class_loader()).load_class(env, CLIENT, true)?;
-    register_class(env, &client, &[STARTED, FINISHED, HISTORY, FAILED])?;
-    let progress = LoaderContext::Loader(runtime.class_loader()).load_class(env, PROGRESS, true)?;
-    register_class(env, &progress, &[PROGRESS_CHANGED])
-}
-
-#[allow(unsafe_code, reason = "registers native methods with the JVM")]
-fn register_class(
-    env: &mut Env<'_>,
-    class: &JClass<'_>,
-    methods: &[NativeMethod<'static>],
-) -> Result<(), Error> {
-    // SAFETY: every method comes from native_method!, which checks the Rust
-    // function against the static signature declared for its Java class.
-    unsafe { env.register_native_methods(class, methods)? };
+    let client = runtime.load_class(env, CLIENT)?;
+    register_natives(env, &client, &[STARTED, FINISHED, HISTORY, FAILED])?;
+    let progress = runtime.load_class(env, PROGRESS)?;
+    register_natives(env, &progress, &[PROGRESS_CHANGED])?;
     Ok(())
 }
 

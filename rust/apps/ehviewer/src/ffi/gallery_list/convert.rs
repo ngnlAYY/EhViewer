@@ -2,25 +2,23 @@
 
 use ehviewer_domain::catalog_state::seek_days;
 use ehviewer_domain::contracts::GalleryItemSummary;
-use ehviewer_domain::gallery_rules::category_name;
+use ehviewer_domain::entry_actions::{LOCAL_FAVORITED, NOT_FAVORITED};
+use ehviewer_domain::gallery_rules::{category_name, suitable_title};
 use ehviewer_i18n::{Arg, Catalog, Str};
-use ehviewer_screen_rules::gallery_transfers::suitable_title;
 use ehviewer_screens::env::{ListDisplay, LoadError};
 use ehviewer_screens::gallery_actions::{self, Choice, NOTE_LIMIT, Sheet};
 use ehviewer_screens::gallery_list::{Body, Dialog, Fab, Footer, GalleryListModel, Row, Title};
 
-use super::super::access::text;
+use super::super::access::{narrow, text};
 use super::super::appearance::CategoryColor;
 use super::super::images::ThumbnailKey;
+use super::super::rows::Held;
 use super::records::{
     ActionRow, ActionSheet, ActionsSnapshot, ChoiceRow, GalleryAction, GalleryItem,
     GalleryListSnapshot, ListBody, ListDialog, ListFab, ListFooter, ListLayout, ToplistChoice,
     ToplistSheet,
 };
 use ehviewer_screens::gallery_list::{Mode, PageRejection};
-
-/// The cloud favorite categories come after the removal row and the local one.
-const LOCAL_FAVORITE: i32 = -1;
 
 pub(super) fn title_text(catalog: Catalog, title: &Title) -> String {
     match title {
@@ -45,7 +43,8 @@ pub(in crate::ffi) fn error_text(catalog: Catalog, error: &LoadError, empty: Str
     }
 }
 
-fn labels(catalog: Catalog, labels: &[String]) -> Vec<String> {
+/// The rows of a label question: the default group, then `labels`.
+pub(in crate::ffi) fn label_rows(catalog: Catalog, labels: &[String]) -> Vec<String> {
     std::iter::once(text(catalog, Str::DefaultDownloadLabelName))
         .chain(labels.iter().cloned())
         .collect()
@@ -77,7 +76,7 @@ pub(in crate::ffi) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
         },
         Sheet::DownloadLabel { labels: names } => ActionSheet::DownloadLabel {
             title: text(catalog, Str::Download),
-            rows: labels(catalog, names),
+            rows: label_rows(catalog, names),
             remember_text: text(catalog, Str::RememberDownloadLabel),
         },
         Sheet::FavoriteSlot {
@@ -95,7 +94,7 @@ pub(in crate::ffi) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
             }
             rows.push(ChoiceRow {
                 label: text(catalog, Str::LocalFavorites),
-                selected: *current == LOCAL_FAVORITE,
+                selected: *current == LOCAL_FAVORITED,
             });
             rows.extend(names.iter().enumerate().map(|(index, name)| ChoiceRow {
                 label: name.clone(),
@@ -107,7 +106,7 @@ pub(in crate::ffi) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
                 removal: *remove_row,
                 note_hint: text(catalog, Str::FavoriteNote),
                 note: note.clone(),
-                note_limit: u32::try_from(NOTE_LIMIT).unwrap_or(u32::MAX),
+                note_limit: narrow(NOTE_LIMIT),
             }
         }
         Sheet::ConfirmRemove {
@@ -124,7 +123,7 @@ pub(in crate::ffi) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
         },
         Sheet::MoveLabel { labels: names } => ActionSheet::MoveLabel {
             title: text(catalog, Str::DownloadMoveDialogTitle),
-            rows: labels(catalog, names),
+            rows: label_rows(catalog, names),
         },
     }
 }
@@ -230,26 +229,32 @@ pub(in crate::ffi) fn gallery_item(
     GalleryItem {
         gid: gallery.gallery_id,
         title: suitable_title(
-            japanese_title,
-            &gallery.title,
+            Some(&gallery.title),
             gallery.title_japanese.as_deref(),
-        ),
+            japanese_title,
+        )
+        .to_owned(),
         uploader: gallery.uploader.clone().unwrap_or_default(),
         disowned: gallery.disowned,
         rating: gallery.rating,
         badge: CategoryColor::of(gallery.category),
-        favorite: gallery.favorite_slot != -2,
+        favorite: gallery.favorite_slot != NOT_FAVORITED,
         favorite_text: gallery.favorite_name.clone(),
         downloaded,
         language: gallery.language.clone(),
         pages,
         badge_pages,
         posted: gallery.posted.clone(),
-        thumbnail: ThumbnailKey {
-            key: gallery.thumbnail_key.clone(),
-            gid: gallery.gallery_id,
-        },
+        thumbnail: thumbnail(gallery),
         thumbnail_ratio: ratio,
+    }
+}
+
+/// What names the cover of `gallery` to the image loader.
+pub(in crate::ffi) fn thumbnail(gallery: &GalleryItemSummary) -> ThumbnailKey {
+    ThumbnailKey {
+        key: gallery.thumbnail_key.clone(),
+        gid: gallery.gallery_id,
     }
 }
 
@@ -292,9 +297,21 @@ pub(super) fn snapshot(
     model: &GalleryListModel,
     catalog: Catalog,
     now_millis: i64,
+    held: Held,
 ) -> GalleryListSnapshot {
     let view = model.view();
     let display = model.display();
+    let rows = model.rows();
+    let (patch, items) = held.patch(model.row_changes(), rows.len(), |index| {
+        let row = &rows[index];
+        let gid = row.gallery.gallery_id;
+        let read = if display.show_progress {
+            model.read_progress(gid)
+        } else {
+            None
+        };
+        item(model.downloaded(gid), read, row, display)
+    });
     let empty = text(
         catalog,
         if view.mode == Mode::Subscription {
@@ -319,19 +336,8 @@ pub(super) fn snapshot(
         layout: layout(display),
         body: list_body(&view.body, empty, catalog),
         footer: list_footer(&view.footer, catalog),
-        items: model
-            .rows()
-            .iter()
-            .map(|row| {
-                let gid = row.gallery.gallery_id;
-                let read = if display.show_progress {
-                    model.read_progress_cached(gid)
-                } else {
-                    None
-                };
-                item(model.downloaded_cached(gid), read, row, display)
-            })
-            .collect(),
+        items,
+        patch,
         refreshing: view.refreshing,
         pull_offered: view.pull_offered,
         scroll_resets: view.scroll_resets,

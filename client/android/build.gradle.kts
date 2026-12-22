@@ -1,3 +1,4 @@
+import moe.tarsin.ehviewer.build.lockedVersion
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -14,14 +15,14 @@ val requestedAbis =
 
 android {
   namespace = "moe.tarsin.ehviewer.rust"
-  compileSdk = 37
-  buildToolsVersion = "37.0.0"
-  ndkVersion = "30.0.16248370"
+  compileSdk = libs.versions.compile.sdk.get().toInt()
+  buildToolsVersion = libs.versions.build.tools.get()
+  ndkVersion = libs.versions.ndk.get()
 
   defaultConfig {
     applicationId = "moe.tarsin.ehviewer.rust"
-    minSdk = 23
-    targetSdk = 37
+    minSdk = libs.versions.min.sdk.get().toInt()
+    targetSdk = libs.versions.target.sdk.get().toInt()
     versionCode = 2
     versionName = "0.2.0-compose"
     ndk.abiFilters.addAll(requestedAbis)
@@ -63,7 +64,13 @@ android {
     }
     // Signing is configured by ehviewer.android-app; production identity and cutover remain manual.
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
+      // What Rust and JNA reach by name is kept by proguard-rules.pro and res/raw/keep.xml.
+      proguardFiles(
+        getDefaultProguardFile("proguard-android-optimize.txt"),
+        "proguard-rules.pro",
+      )
     }
   }
 
@@ -92,10 +99,9 @@ val verifierVersion =
     .fileContents(rootProject.layout.projectDirectory.file("Cargo.lock"))
     .asText
     .map { text ->
-      val lines = text.lines()
-      val index = lines.indexOf("name = \"rustls-platform-verifier-android\"")
-      require(index >= 0) { "rustls-platform-verifier-android is missing from Cargo.lock" }
-      lines.drop(index + 1).first { it.startsWith("version = ") }.split('"')[1]
+      requireNotNull(lockedVersion(text.lines(), "rustls-platform-verifier-android")) {
+        "rustls-platform-verifier-android is missing from Cargo.lock"
+      }
     }
     .get()
 

@@ -43,6 +43,9 @@ pub enum DefaultLabel {
 pub trait Feed: Send {
     /// The next event, waiting for it; `None` once none can come.
     fn next(&mut self) -> Borrowed<'_, Option<Event>>;
+
+    /// The next event that already waits; `None` when none does.
+    fn try_next(&mut self) -> Option<Event>;
 }
 
 /// The downloads screen's side of the host.

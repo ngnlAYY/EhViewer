@@ -28,7 +28,8 @@ use std::sync::{Arc, Mutex};
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::download_startup::normalize_state;
 use ehviewer_preferences::shared::SharedPreferences;
-use ehviewer_storage::downloads::{self, DownloadInfo};
+use ehviewer_storage::downloads::{self, Artist, Download, DownloadInfo};
+use ehviewer_storage::library::Gallery;
 use ehviewer_storage::lists::{self, DownloadLabel};
 use ehviewer_storage::writer::Writer;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -38,8 +39,19 @@ use crate::error::Error;
 use crate::event::{Event, Events};
 use crate::item::Item;
 use crate::location::Location;
-use crate::locks::Locked;
 use crate::settings::Settings;
+use ehviewer_locks::Locked;
+
+/// The stored rows of the artists of gallery `gid`.
+fn artist_rows(gid: i64, artists: &[String]) -> Vec<Artist> {
+    artists
+        .iter()
+        .map(|artist| Artist {
+            gid,
+            artist: artist.clone(),
+        })
+        .collect()
+}
 
 /// The lists a library keeps in memory.
 pub(crate) struct Lists {
@@ -83,6 +95,12 @@ impl Lists {
 
     pub(crate) fn contains(&self, gid: i64) -> bool {
         self.index.contains_key(&gid)
+    }
+
+    /// Adds `item` at the end.
+    pub(crate) fn push(&mut self, item: Item) {
+        self.index.insert(item.gid(), self.items.len());
+        self.items.push(item);
     }
 }
 
@@ -177,6 +195,13 @@ impl Library {
         self.lists.locked().get(gallery_id).cloned()
     }
 
+    /// Reads the download of gallery `gallery_id` in place, without cloning
+    /// its [`Item`]; `None` when the gallery has none. `read` runs under the
+    /// list's lock and must not call back into the library.
+    pub fn with_item<R>(&self, gallery_id: i64, read: impl FnOnce(&Item) -> R) -> Option<R> {
+        self.lists.locked().get(gallery_id).map(read)
+    }
+
     /// Whether the gallery is in the list.
     #[must_use]
     pub fn contains(&self, gallery_id: i64) -> bool {
@@ -253,18 +278,6 @@ impl Library {
         Ok(operation(&mut self.database.locked())?)
     }
 
-    /// Gives the download of `gallery_id` the state `state` and stores it.
-    pub(crate) fn set_state(&self, gallery_id: i64, state: DownloadState) -> Result<Item, Error> {
-        let item = {
-            let mut lists = self.lists();
-            let item = lists.get_mut(gallery_id).ok_or(Error::InvalidInput)?;
-            item.state = state;
-            item.clone()
-        };
-        self.persist(&item)?;
-        Ok(item)
-    }
-
     /// Stores `pages` as the page count of download `gallery_id` when it is
     /// usable and differs from the stored count, then reports the download
     /// changed.
@@ -283,7 +296,7 @@ impl Library {
         if let Some(stored) = self.lists().get_mut(gallery_id) {
             *stored = item.clone();
         }
-        self.emit(&Event::Changed(item));
+        self.emit(&Event::Changed(item.into()));
         Ok(true)
     }
 
@@ -293,9 +306,22 @@ impl Library {
         self.write(|database| ehviewer_storage::library::put_history(database, &item.gallery, now))
     }
 
-    /// Stores the gallery and the download row of `item`.
+    /// Stores the gallery and the download row of `item`, adding them when
+    /// they are not stored.
     pub(crate) fn persist(&self, item: &Item) -> Result<(), Error> {
         self.write(|database| downloads::put_download_info(database, &item.to_row()))
+    }
+
+    /// Updates the stored gallery and download rows of `items`, one
+    /// transaction for the galleries and one for the downloads. Rows that are
+    /// not stored are not added.
+    pub(crate) fn persist_states(&self, items: &[Arc<Item>]) -> Result<(), Error> {
+        let galleries: Vec<Gallery> = items.iter().map(|item| item.gallery.clone()).collect();
+        let rows: Vec<Download> = items.iter().map(|item| item.download_row()).collect();
+        self.write(|database| {
+            ehviewer_storage::library::update_galleries(database, &galleries)?;
+            downloads::update_downloads(database, &rows)
+        })
     }
 
     /// Adds the downloads and labels a backup import stored.

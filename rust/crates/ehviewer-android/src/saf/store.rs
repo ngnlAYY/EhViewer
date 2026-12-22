@@ -8,8 +8,9 @@ use ehviewer_spider::storage::ReadSeek;
 use jni::objects::{JObject, JObjectArray, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
-use super::{document_uri, optional_text, parse, text, with_resolver};
-use crate::documents::{DocumentStore, Entry, Kind};
+use super::{document_uri, parse, text, with_resolver};
+use crate::documents::{DocumentStore, Entry, Kind, encode_uri_segment};
+use crate::framework::optional_java_string;
 use crate::runtime::{Error, Runtime};
 
 /// `Document.MIME_TYPE_DIR`.
@@ -120,7 +121,7 @@ fn column(env: &mut Env<'_>, cursor: &JObject<'_>, index: i32) -> Result<Option<
             &[JValue::Int(index)],
         )?
         .l()?;
-    optional_text(env, value)
+    Ok(optional_java_string(env, value)?)
 }
 
 fn close(env: &mut Env<'_>, cursor: &JObject<'_>) -> Result<(), Error> {
@@ -132,12 +133,20 @@ fn refused(what: &str) -> io::Error {
     io::Error::other(format!("the provider refused to {what}"))
 }
 
+/// The text every document address of the tree of `parent` starts with: the
+/// address of a one-letter identifier without that letter.
+fn document_prefix(env: &mut Env<'_>, parent: &JObject<'_>) -> Result<String, Error> {
+    let placeholder = env.new_string("x")?;
+    let uri = document_uri(env, parent, &placeholder)?;
+    let mut prefix = text(env, &uri)?;
+    prefix.pop();
+    Ok(prefix)
+}
+
 /// Reads the rows of a children cursor: identifier, display name, MIME type.
-fn rows(
-    env: &mut Env<'_>,
-    cursor: &JObject<'_>,
-    parent: &JObject<'_>,
-) -> Result<Vec<Entry>, Error> {
+/// The entry of a row is the address `prefix` starts, ending in its
+/// identifier.
+fn rows(env: &mut Env<'_>, cursor: &JObject<'_>, prefix: &str) -> Result<Vec<Entry>, Error> {
     let mut entries = Vec::new();
     while env
         .call_method(cursor, jni_str!("moveToNext"), jni_sig!(() -> boolean), &[])?
@@ -151,11 +160,11 @@ fn rows(
             ) else {
                 return Ok(None);
             };
-            let id = env.new_string(id)?;
-            let child = document_uri(env, parent, &id)?;
+            let mut address = prefix.to_owned();
+            encode_uri_segment(&mut address, &id);
             Ok(Some(Entry {
                 name,
-                id: text(env, &child)?,
+                id: address,
                 kind: if mime == DIRECTORY_MIME {
                     Kind::Directory
                 } else {
@@ -197,7 +206,8 @@ impl DocumentStore for ContentStore {
             if cursor.is_null() {
                 return Ok(None);
             }
-            let entries = rows(env, &cursor, &parent);
+            let entries =
+                document_prefix(env, &parent).and_then(|prefix| rows(env, &cursor, &prefix));
             close(env, &cursor)?;
             entries.map(Some)
         })?
@@ -294,6 +304,12 @@ impl DocumentStore for ContentStore {
 
     fn reader(&self, document: &str) -> io::Result<Box<dyn ReadSeek>> {
         Ok(Box::new(self.open(document, "r")?))
+    }
+
+    /// A provider may answer with a pipe, which cannot seek.
+    fn file(&self, document: &str) -> io::Result<Option<File>> {
+        let file = self.open(document, "r")?;
+        Ok(file.metadata()?.is_file().then_some(file))
     }
 
     fn writer(&self, document: &str) -> io::Result<Box<dyn Write + Send>> {

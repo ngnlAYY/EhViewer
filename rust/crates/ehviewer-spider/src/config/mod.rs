@@ -8,26 +8,7 @@ use ehviewer_net::gallery::GallerySite;
 
 use crate::storage::{BlobCache, Downloads};
 
-/// The clocks of a transfer.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Timing {
-    /// How long a request may take until its response head arrives.
-    pub connect: Duration,
-    /// The length of the rolling window the transfer speed is measured over.
-    pub speed_window: Duration,
-    /// How often the speed is compared with the configured level.
-    pub speed_sample: Duration,
-}
-
-impl Default for Timing {
-    fn default() -> Self {
-        Self {
-            connect: Duration::from_secs(10),
-            speed_window: Duration::from_secs(2),
-            speed_sample: Duration::from_secs(1),
-        }
-    }
-}
+pub use ehviewer_http::pace::Timing;
 
 /// The settings a queen reads.
 #[derive(Clone, Debug)]

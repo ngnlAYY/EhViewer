@@ -13,7 +13,7 @@ use super::access::{Access, widen};
 use super::images::ThumbnailKey;
 use super::shell::Shell;
 
-pub(super) use convert::{actions_snapshot, gallery_item, sheet as action_sheet};
+pub(super) use convert::{actions_snapshot, gallery_item, thumbnail};
 pub use records::{
     ActionRow, ActionSheet, ActionsSnapshot, ChoiceRow, GalleryAction, GalleryItem,
     GalleryListSnapshot, ListBody, ListDialog, ListFab, ListFooter, ListLayout, ToplistChoice,
@@ -43,13 +43,14 @@ impl GalleryList {
         })
     }
 
-    /// What the list shows; `None` when the entry left the stack or is not a
+    /// What the list shows to a caller that holds the rows at revision
+    /// `held`, 0 for none; `None` when the entry left the stack or is not a
     /// gallery list.
     #[must_use]
-    pub fn snapshot(&self) -> Option<GalleryListSnapshot> {
+    pub fn snapshot(&self, held: u64) -> Option<GalleryListSnapshot> {
         self.access
-            .snapshot_with(|model: &GalleryListModel, catalog, clock| {
-                clock.map(|clock| convert::snapshot(model, catalog, clock.now_millis()))
+            .snapshot_rows(held, |model: &GalleryListModel, catalog, clock, held| {
+                clock.map(|clock| convert::snapshot(model, catalog, clock.now_millis(), held))
             })
             .flatten()
     }
@@ -61,19 +62,12 @@ impl GalleryList {
         let index = widen(index);
         self.access
             .read(|model: &GalleryListModel| {
-                if index >= model.rows().len() {
-                    return Vec::new();
-                }
-                let grid = model.display().grid;
-                let keys = model.prefetch(index, grid);
+                let rows = model.rows();
                 model
-                    .rows()
-                    .iter()
-                    .filter(|row| keys.contains(&row.thumbnail))
-                    .map(|row| ThumbnailKey {
-                        key: row.gallery.thumbnail_key.clone(),
-                        gid: row.gallery.gallery_id,
-                    })
+                    .prefetch(index, model.display().grid)
+                    .into_iter()
+                    .filter_map(|index| rows.get(index))
+                    .map(|row| convert::thumbnail(&row.gallery))
                     .collect()
             })
             .unwrap_or_default()
@@ -148,52 +142,6 @@ impl GalleryList {
     /// The page or date dialog was cancelled.
     pub fn cancel_dialog(&self) {
         self.write(GalleryListModel::cancel_dialog);
-    }
-
-    /// Shows the list as a grid of thumbnails or as galleries with their
-    /// details, and stores the choice.
-    pub fn set_grid(&self, grid: bool) {
-        self.write(|model| model.set_grid(grid));
-    }
-
-    /// An action of the gallery action menu was picked.
-    pub fn pick_action(&self, action: GalleryAction) {
-        self.write(|model| model.actions_mut().pick(action.into()));
-    }
-
-    /// The label of a new download was picked: row `0` is the default group.
-    pub fn pick_download_label(&self, row: u32, remember: bool) {
-        let row = widen(row);
-        self.write(|model| model.actions_mut().pick_download_label(row, remember));
-    }
-
-    /// The row of the favorite question was picked, with the note typed there.
-    pub fn pick_favorite_slot(&self, row: u32, note: &str) {
-        let row = widen(row);
-        self.write(|model| model.actions_mut().pick_favorite_slot(row, note));
-    }
-
-    /// The removal of the download was confirmed; `files` says whether the
-    /// box to delete the files too was checked.
-    pub fn confirm_remove(&self, files: bool) {
-        self.write(|model| model.actions_mut().confirm_remove(files));
-    }
-
-    /// The label to move the download to was picked: row `0` is the default
-    /// group.
-    pub fn pick_move_label(&self, row: u32) {
-        let row = widen(row);
-        self.write(|model| model.actions_mut().pick_move_label(row));
-    }
-
-    /// The question of the action sheet was dismissed.
-    pub fn dismiss_sheet(&self) {
-        self.write(|model| model.actions_mut().dismiss());
-    }
-
-    /// The message of the action sheet was shown.
-    pub fn dismiss_notice(&self) {
-        self.write(|model| model.actions_mut().dismiss_notice());
     }
 }
 

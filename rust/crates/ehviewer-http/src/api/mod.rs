@@ -2,7 +2,8 @@
 
 use std::fmt;
 
-use ehviewer_net::exchange::{Method, Plan};
+use ehviewer_net::exchange::Plan;
+use ehviewer_net::gallery::request::GalleryRequestPlan;
 use serde_json::Value;
 
 use crate::error::Error;
@@ -47,24 +48,30 @@ pub struct ApiRequest {
     pub origin: Option<String>,
     /// The members of the JSON object, in the order they are written; the
     /// `method` member comes first.
-    pub members: Vec<(String, Value)>,
+    pub members: Vec<(&'static str, Value)>,
     /// Whether the request is signed: `apiuid` and `apikey` follow the
     /// `method` member.
     pub signed: bool,
+}
+
+impl From<GalleryRequestPlan> for ApiRequest {
+    fn from(plan: GalleryRequestPlan) -> Self {
+        Self {
+            url: plan.url,
+            referer: plan.referer,
+            origin: Some(plan.origin),
+            members: plan.body,
+            signed: plan.credentials,
+        }
+    }
 }
 
 impl ApiRequest {
     /// The plan that carries the request: a `POST` that follows redirects.
     pub(crate) fn plan(&self) -> Plan {
         Plan {
-            method: Method::Post,
-            url: self.url.clone(),
-            referer: self.referer.clone(),
             origin: self.origin.clone(),
-            form: Vec::new(),
-            follow_redirects: true,
-            attempts: 1,
-            accept: None,
+            ..Plan::post(self.url.clone(), self.referer.as_deref(), None, Vec::new())
         }
     }
 
@@ -85,7 +92,7 @@ impl ApiRequest {
                 body.push(',');
             }
             push_member(&mut body, name, value);
-            if let (true, Some(key)) = (name == "method", key) {
+            if let (true, Some(key)) = (*name == "method", key) {
                 body.push(',');
                 push_member(&mut body, "apiuid", &Value::from(key.uid));
                 body.push(',');

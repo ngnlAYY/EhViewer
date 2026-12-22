@@ -2,7 +2,7 @@
 
 use ehviewer_domain::label_rules::{self, Label};
 use ehviewer_domain::list_order::{delete_positions, finish_drag};
-use ehviewer_storage::downloads;
+use ehviewer_storage::downloads::{self, Download};
 use ehviewer_storage::lists::{self, DownloadLabel};
 
 use super::Library;
@@ -24,13 +24,6 @@ impl Library {
     #[must_use]
     pub fn labels(&self) -> Vec<DownloadLabel> {
         self.lists().labels.clone()
-    }
-
-    /// Whether a label of that name exists; the default group (`None`) never
-    /// does.
-    #[must_use]
-    pub fn contains_label(&self, label: Option<&str>) -> bool {
-        label_rules::lookup(&names(&self.lists().labels), label).is_some()
     }
 
     /// Adds a label at the end. Returns it with its new id, or `None` for the
@@ -151,20 +144,18 @@ impl Library {
         if !label_rules::can_assign(&names(&lists.labels), label) {
             return Ok(false);
         }
-        let mut rows = Vec::new();
-        let mut changed = Vec::new();
-        for &gid in gallery_ids {
-            if let Some(item) = lists.get(gid) {
-                let mut moved = item.clone();
-                moved.label = label.map(str::to_owned);
-                rows.push(moved.to_row().download);
-                changed.push(moved);
-            }
-        }
+        let rows: Vec<Download> = gallery_ids
+            .iter()
+            .filter_map(|&gid| lists.get(gid))
+            .map(|item| Download {
+                label: label.map(str::to_owned),
+                ..item.download_row()
+            })
+            .collect();
         self.write(|database| downloads::update_downloads(database, &rows))?;
-        for moved in &changed {
-            if let Some(item) = lists.get_mut(moved.gid()) {
-                item.label.clone_from(&moved.label);
+        for row in rows {
+            if let Some(item) = lists.get_mut(row.gid) {
+                item.label = row.label;
             }
         }
         Ok(true)

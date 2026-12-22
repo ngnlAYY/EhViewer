@@ -1,17 +1,12 @@
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_testing::scratch;
 
 use super::{AdvancedSearch, Remembered};
 use crate::error::Error;
 
-fn file(name: &str) -> std::path::PathBuf {
-    let directory = std::env::temp_dir().join(format!(
-        "ehviewer-data-remembered-{}-{name}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&directory);
-    std::fs::create_dir_all(&directory).unwrap();
-    directory.join("Remembered.preferences_pb")
+fn file() -> std::path::PathBuf {
+    scratch().join("Remembered.preferences_pb")
 }
 
 fn put(path: &std::path::Path, key: &str, value: Value) {
@@ -24,7 +19,7 @@ fn put(path: &std::path::Path, key: &str, value: Value) {
 
 #[test]
 fn nothing_is_stored_at_first_and_values_come_back() {
-    let path = file("round-trip");
+    let path = file();
     let remembered = Remembered::new(PreferencesFile::new(&path));
     assert_eq!(remembered.search_category().unwrap(), None);
     assert_eq!(remembered.advanced_search().unwrap(), None);
@@ -43,7 +38,7 @@ fn nothing_is_stored_at_first_and_values_come_back() {
 
 #[test]
 fn the_values_are_cbor_byte_arrays_under_the_screens_names() {
-    let path = file("encoding");
+    let path = file();
     let remembered = Remembered::new(PreferencesFile::new(&path));
     remembered.set_search_category(0x3ff).unwrap();
     remembered
@@ -76,7 +71,7 @@ fn the_values_are_cbor_byte_arrays_under_the_screens_names() {
 
 #[test]
 fn a_map_with_fields_missing_reads_their_defaults() {
-    let path = file("missing-fields");
+    let path = file();
     // An indefinite-length map with only the page range.
     put(
         &path,
@@ -96,7 +91,7 @@ fn a_map_with_fields_missing_reads_their_defaults() {
 
 #[test]
 fn a_value_of_another_shape_is_refused() {
-    let path = file("wrong");
+    let path = file();
     put(&path, "SearchCategory", Value::Integer(3));
     put(&path, "AdvancedSearchOption", Value::Bytes(vec![0xff]));
     let remembered = Remembered::new(PreferencesFile::new(&path));
@@ -136,7 +131,7 @@ fn a_value_of_another_shape_is_refused() {
 
 #[test]
 fn an_unreadable_file_is_a_preferences_error() {
-    let path = file("unreadable");
+    let path = file();
     std::fs::write(&path, [0xff, 0xff, 0xff]).unwrap();
     let remembered = Remembered::new(PreferencesFile::new(&path));
     assert!(matches!(

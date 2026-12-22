@@ -45,9 +45,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
-import moe.tarsin.ehviewer.rust.ui.image.toImageBitmap
-import uniffi.ehviewer.DecodedImage
+import moe.tarsin.ehviewer.rust.ui.image.pixelTiles
 import uniffi.ehviewer.PageState
+import uniffi.ehviewer.PixelBuffer
+import uniffi.ehviewer.PixelSink
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
@@ -95,22 +97,28 @@ class PageBitmap(val width: Int, val height: Int, tiles: List<ImageBitmap>) {
   }
 }
 
-/** The pixels of this image cut into strips of at most [rows] rows. */
-fun DecodedImage.toTiles(rows: Int = TILE_ROWS): List<ImageBitmap> {
+/**
+ * These pixels as a page of strips of at most [rows] rows, in software bitmaps: Rust keeps the
+ * pages the graphics memory does not take. Called inside the call that lends the pixels.
+ */
+fun PixelBuffer.toPageBitmap(rows: Int = TILE_ROWS): PageBitmap {
+  val w = width.toInt()
   val h = height.toInt()
-  val tiles = mutableListOf<ImageBitmap>()
-  var top = 0
-  while (top < h) {
-    val count = minOf(rows, h - top)
-    tiles += toImageBitmap(top, count)
-    top += count
-  }
-  return tiles
+  return PageBitmap(w, h, pixelTiles(address, w, h, hardware = false, rows))
 }
 
-/** The pixels of this image as a page of strips of at most [rows] rows. */
-fun DecodedImage.toPageBitmap(rows: Int = TILE_ROWS): PageBitmap =
-  PageBitmap(width.toInt(), height.toInt(), toTiles(rows))
+/** The page of the pixels [lend] hands to its sink, or null when it hands none. */
+private fun lentPage(lend: (PixelSink) -> Boolean): PageBitmap? {
+  var page: PageBitmap? = null
+  lend(
+    object : PixelSink {
+      override fun pixels(pixels: PixelBuffer) {
+        page = pixels.toPageBitmap()
+      }
+    }
+  )
+  return page
+}
 
 private val InvertMatrix =
   ColorMatrix(
@@ -165,14 +173,12 @@ private class DrawnPage {
  * The bitmap of page [index]'s image whose pixels Rust keeps, or the one the page drew [last] until
  * they are converted. The image is pinned while the page draws it and given back when the page gets
  * another one, stops being ready or leaves; an animated page plays its frames. A bitmap the page
- * already has of this image is drawn again without another conversion. The page gives back as it
- * leaves the composition, while [session] is still open; its coroutines end later, and a conversion
- * that starts as [session] closes gets no pixels.
+ * already has of this image is drawn again without another conversion.
  */
 @Composable
 private fun copiedPage(
-  session: ReaderSession,
-  index: Int,
+  reader: ReaderInterface,
+  index: UInt,
   state: PageState.Ready,
   last: DrawnPage,
 ): PageBitmap? {
@@ -180,21 +186,25 @@ private fun copiedPage(
   val drawn = remember(index, image) { last.of(image) }
   val bitmap by
     produceState(drawn ?: last.bitmap, index, image) {
-      if (!session.pinImage(index, image)) return@produceState
+      if (!reader.pinImage(index, image)) return@produceState
       val shown =
         drawn
-          ?: withContext(Dispatchers.Default) { session.pagePixels(index, image)?.toPageBitmap() }
+          ?: withContext(Dispatchers.Default) {
+              lentPage { reader.pagePixels(index, image, it) }
+            }
             ?.also {
               last.keep(image, it)
               value = it
             }
       if (shown != null && state.frameMillis.size > 1) {
         shown.play(state.frameMillis, state.plays) { frame ->
-          withContext(Dispatchers.Default) { session.pageFrame(index, image, frame)?.toTiles() }
+          withContext(Dispatchers.Default) {
+            lentPage { reader.pageFrame(index, image, frame.toUInt(), it) }?.tiles
+          }
         }
       }
     }
-  DisposableEffect(index, image) { onDispose { session.imageReleased(index, image) } }
+  DisposableEffect(index, image) { onDispose { reader.imageReleased(index, image) } }
   return bitmap
 }
 
@@ -210,7 +220,8 @@ private fun copiedPage(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PageItem(
-  session: ReaderSession,
+  reader: ReaderInterface,
+  pages: ReaderPages,
   page: ReaderPage,
   texts: ReaderTexts,
   modifier: Modifier = Modifier,
@@ -221,10 +232,10 @@ internal fun PageItem(
   val state = page.state
   val waiting = rememberUpdatedState(state is PageState.Wait)
   LaunchedEffect(index) {
-    session.pageVisible(index)
-    snapshotFlow { waiting.value }.drop(1).filter { it }.collect { session.pageVisible(index) }
+    reader.pageVisible(page.index)
+    snapshotFlow { waiting.value }.drop(1).filter { it }.collect { reader.pageVisible(page.index) }
   }
-  DisposableEffect(index) { onDispose { session.pageReleased(index) } }
+  DisposableEffect(index) { onDispose { reader.pageReleased(page.index) } }
   val standIn = modifier.then(placeholder(page.aspect()))
   val last = remember(index) { DrawnPage() }
   when (state) {
@@ -264,8 +275,8 @@ internal fun PageItem(
     }
     is PageState.Ready -> {
       val image = state.image
-      val uploaded = remember(image) { session.uploadedPage(image) }?.also { last.keep(image, it) }
-      val bitmap = uploaded ?: copiedPage(session, index, state, last)
+      val uploaded = remember(image) { pages.uploadedPage(image) }?.also { last.keep(image, it) }
+      val bitmap = uploaded ?: copiedPage(reader, page.index, state, last)
       bitmap?.let { ready(it) } ?: Spacer(standIn)
     }
     is PageState.Failed -> {
@@ -281,7 +292,7 @@ internal fun PageItem(
             style = MaterialTheme.typography.bodyMedium,
           )
           Button(
-            onClick = { session.retry(index, false) },
+            onClick = { reader.retry(page.index, false) },
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.padding(8.dp),
           ) {

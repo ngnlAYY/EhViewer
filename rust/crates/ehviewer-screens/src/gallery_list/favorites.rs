@@ -2,36 +2,20 @@
 //! the host.
 
 use super::{GalleryListModel, Message};
-use crate::account_button::AccountButton;
+use crate::account_button;
 use crate::env::{FavoriteChange, FavoriteFeed};
-use crate::gallery_actions::GalleryActions;
-
-/// Waits for the next favorite change; the feed goes on with the message.
-pub(super) async fn next(mut feed: Box<dyn FavoriteFeed>) -> Message {
-    let change = feed.next().await;
-    Message::Favorite(feed, change)
-}
+use crate::gallery_actions::feed_next;
 
 impl GalleryListModel {
-    /// The account button of the list's bar.
+    /// What the account button of the list's bar shows.
     #[must_use]
-    pub const fn account(&self) -> &AccountButton {
-        &self.account
-    }
-
-    /// The account button of the list's bar, for its inputs.
-    pub const fn account_mut(&mut self) -> &mut AccountButton {
-        &mut self.account
-    }
-
-    /// The gallery action sheet a long press opens.
-    pub fn actions_mut(&mut self) -> &mut GalleryActions {
-        &mut self.actions
+    pub fn account_view(&self) -> account_button::View {
+        self.account.view()
     }
 
     /// The row at `index` was long-pressed: the gallery action sheet opens.
     pub fn long_pressed(&mut self, index: usize) {
-        if let Some(row) = self.pages.rows().get(index) {
+        if let Some(row) = self.pager.pages.rows().get(index) {
             self.actions.open(row.gallery.clone());
         }
     }
@@ -43,8 +27,9 @@ impl GalleryListModel {
         change: Option<FavoriteChange>,
     ) {
         if let Some(change) = change {
-            self.pages.favorite_changed(&change);
-            self.scope.spawn(&self.favorites, next(feed));
+            self.pager.pages.favorite_changed(&change);
+            self.base
+                .spawn(&self.favorites, feed_next(feed, Message::Favorite));
         }
     }
 }

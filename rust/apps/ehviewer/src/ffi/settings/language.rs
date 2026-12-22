@@ -3,11 +3,13 @@
 use ehviewer_domain::settings::language::SYSTEM;
 use ehviewer_i18n::{Catalog, Str};
 
+use crate::ffi::access::text;
+
 /// The name of the language `tag` in that language; the device's language
 /// is named in the catalog's.
 pub(super) fn name(catalog: Catalog, tag: &str) -> String {
     match tag {
-        SYSTEM => catalog.text(Str::AppLanguageSystem).to_owned(),
+        SYSTEM => text(catalog, Str::AppLanguageSystem),
         "en" | "en-US" => "English".to_owned(),
         "de" => "Deutsch".to_owned(),
         "es" => "Español".to_owned(),

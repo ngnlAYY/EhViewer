@@ -1,8 +1,8 @@
 # Pinned WebP animation oracles
 
-Generated offline by scripts/fixtures/generate_webp_goldens.py against pinned
-libwebp 1.6.0, verified by WebPGetDecoderVersion()==0x010600. Mode MODE_rgbA
-(7), threads enabled; no runtime or CI dependency on C reference decoding.
+Generated offline with pinned libwebp 1.6.0, verified by
+WebPGetDecoderVersion()==0x010600. Mode MODE_rgbA (7), threads enabled; no
+runtime or CI dependency on C reference decoding.
 
 lossless-blend and lossy-alpha contain six frames on a 6x4 canvas, finite loop
 count 3, nontransparent ANIM background, offset subrectangles, source replacement,

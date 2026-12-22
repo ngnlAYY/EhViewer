@@ -10,9 +10,9 @@ use ehviewer_spider::PageError;
 
 use super::{Inner, PageLoader};
 use crate::decode;
-use crate::locks::Locked;
 use crate::memory::{Removal, retry_after_trim};
 use crate::picture::{Content, Image, Pin};
+use ehviewer_locks::Locked;
 
 /// Why a page could not be loaded from its bytes.
 #[derive(Debug)]

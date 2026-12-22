@@ -38,8 +38,8 @@ class PageAnimationTest {
         ReaderPage(0u, PageState.Ready(7u, listOf(40u, 40u), 2u), PageSize(40u, 60u)),
         readyPage(1),
       )
-    val session = FakeReaderSession(readerSnapshot(reading(pages, slider = 1)))
-    composeRule.show { ReaderScreen(session, labels) }
+    val session = FakeReader(readerSnapshot(reading(pages, slider = 1)))
+    composeRule.show { ReaderScreen(session.view, labels, onBack = {}) }
     composeRule.waitUntil(5_000) {
       composeRule.mainClock.advanceTimeBy(30)
       "frame 0 7 1" in session.calls
@@ -58,9 +58,9 @@ class PageAnimationTest {
         ReaderPage(0u, PageState.Ready(9u, listOf(40u, 40u, 40u), null), PageSize(40u, 60u)),
         readyPage(1),
       )
-    val session = FakeReaderSession(readerSnapshot(reading(pages, slider = 1)))
+    val session = FakeReader(readerSnapshot(reading(pages, slider = 1)))
     session.frameNullAfter = 1
-    composeRule.show { ReaderScreen(session, labels) }
+    composeRule.show { ReaderScreen(session.view, labels, onBack = {}) }
     composeRule.waitUntil(5_000) {
       composeRule.mainClock.advanceTimeBy(30)
       "frame 0 9 2" in session.calls

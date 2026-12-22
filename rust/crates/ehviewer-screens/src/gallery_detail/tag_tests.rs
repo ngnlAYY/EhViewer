@@ -36,9 +36,10 @@ async fn titled(
     let answer = host.details.fetches.expect();
     let mut model = model(host);
     let mut page = fetched();
-    page.page.detail.gallery_info.title = title.to_owned();
-    page.page.detail.gallery_info.uploader = uploader.map(str::to_owned);
-    page.page.tag_groups = groups;
+    let edited = std::sync::Arc::make_mut(&mut page.page);
+    edited.detail.gallery_info.title = title.to_owned();
+    edited.detail.gallery_info.uploader = uploader.map(str::to_owned);
+    edited.tag_groups = groups;
     answer.send(Ok(page)).unwrap();
     pumped(&mut model).await;
     model

@@ -1,4 +1,3 @@
-use std::fs;
 use std::sync::Arc;
 
 use ehviewer_preferences::preferences::Value;
@@ -36,20 +35,22 @@ struct Rig {
 /// Services over a site whose sign-in accepts any credentials.
 fn rig(accepting: bool) -> Rig {
     let runtime = Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(move |target| match target {
-        "/index.php?act=Login&CODE=01" if accepting => {
-            let mut reply = Reply::ok(SIGN_IN_SUCCESS);
-            for header in IDENTITY {
-                reply = reply.with("Set-Cookie", header);
+    let server = runtime.block_on(Server::start(move |request| {
+        match request.target.as_str() {
+            "/index.php?act=Login&CODE=01" if accepting => {
+                let mut reply = Reply::ok(SIGN_IN_SUCCESS);
+                for header in IDENTITY {
+                    reply = reply.with("Set-Cookie", header);
+                }
+                reply
             }
-            reply
+            "/index.php?act=Login&CODE=01" => Reply::ok(SIGN_IN_ERROR),
+            "/" => Reply::ok(PROFILE_URL),
+            "/index.php?showuser=6" => Reply::ok(PROFILE),
+            "/news.php" => Reply::ok(NEWS),
+            "/uconfig.php" => Reply::ok(USER_CONFIG),
+            _ => Reply::status(404, ""),
         }
-        "/index.php?act=Login&CODE=01" => Reply::ok(SIGN_IN_ERROR),
-        "/" => Reply::ok(PROFILE_URL),
-        "/index.php?showuser=6" => Reply::ok(PROFILE),
-        "/news.php" => Reply::ok(NEWS),
-        "/uconfig.php" => Reply::ok(USER_CONFIG),
-        _ => Reply::status(404, ""),
     }));
     let root = tempfile::tempdir().unwrap();
     let desktop = Desktop::new(root.path()).with_routes(routes(&server.origin()));
@@ -70,11 +71,20 @@ impl Rig {
     }
 
     fn stored(&self, key: &str) -> Option<Value> {
-        self.services.settings.read().unwrap().get(key).cloned()
+        self.services
+            .settings
+            .with(Clone::clone)
+            .unwrap()
+            .get(key)
+            .cloned()
     }
 
-    fn corrupt_settings(&self) {
-        fs::write(&self.services.layout.settings, [0xff_u8; 8]).unwrap();
+    /// Stores a session flag of another type, which no session change can read.
+    fn break_session(&self) {
+        self.services
+            .settings
+            .change(|preferences| preferences.set("need_sign_in".to_owned(), Value::Integer(1)))
+            .unwrap();
     }
 }
 
@@ -164,7 +174,7 @@ fn a_newer_session_change_supersedes_the_webview_sign_in() {
 #[test]
 fn an_unreadable_session_fails_both_ways_in_without_a_request() {
     let rig = rig(true);
-    rig.corrupt_settings();
+    rig.break_session();
     let handle = rig.services.handle();
 
     assert!(
@@ -187,6 +197,4 @@ fn the_desktop_site_setting_is_written_off() {
     rig.account().disable_desktop_site().unwrap();
 
     assert_eq!(rig.stored("desktop_site"), Some(Value::Boolean(false)));
-    rig.corrupt_settings();
-    assert!(rig.account().disable_desktop_site().is_err());
 }

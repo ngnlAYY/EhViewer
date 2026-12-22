@@ -1,6 +1,11 @@
 //! A `Notification` as an `androidx.core.app.NotificationCompat.Builder`.
 
-use ehviewer_download::notification::{Action, Category, Icon, Intent, Notification, Style};
+use std::sync::OnceLock;
+
+use ehviewer_download::notification::{
+    Action, CHANNEL, Category, Icon, Intent, Notification, Style, Text,
+};
+use ehviewer_i18n::Catalog;
 use jni::objects::{JObject, JString};
 use jni::sys::jint;
 use jni::{Env, JValue, jni_sig, jni_str};
@@ -8,8 +13,9 @@ use jni::{Env, JValue, jni_sig, jni_str};
 use super::intent::{
     ACTIVITY_CLASS, CLEAR_EXTRA, GALLERY_ID_EXTRA, OPEN_DOWNLOADS_ACTION, Target, target,
 };
-use super::resources::Strings;
-use super::system::{application_class, intent_for};
+use super::system::intent_for;
+use super::text::render;
+use crate::framework::{catalog, package_name, resource_id};
 use crate::runtime::{Error, Runtime};
 
 /// `PendingIntent.FLAG_UPDATE_CURRENT`.
@@ -21,21 +27,49 @@ const FLAG_IMMUTABLE: jint = 0x0400_0000;
 /// The application drawable of the stop action.
 const STOP_ACTION_ICON: &str = "v_pause_x24";
 
-/// The drawable of `icon`: a system drawable or one of the application.
-fn icon_identifier<'local>(
-    env: &mut Env<'local>,
-    strings: &Strings<'local>,
-    icon: Icon,
+/// The identifier of a drawable of `package`, looked up once per process.
+fn drawable(
+    env: &mut Env<'_>,
+    context: &JObject<'_>,
+    found: &OnceLock<jint>,
+    name: &str,
+    package: &str,
 ) -> Result<jint, Error> {
+    if let Some(id) = found.get() {
+        return Ok(*id);
+    }
+    let id = resource_id(env, context, name, "drawable", package)?;
+    Ok(*found.get_or_init(|| id))
+}
+
+/// The drawable of `icon`: a system drawable or one of the application.
+fn icon_identifier(env: &mut Env<'_>, context: &JObject<'_>, icon: Icon) -> Result<jint, Error> {
+    static DOWNLOADING: OnceLock<jint> = OnceLock::new();
+    static DOWNLOADED: OnceLock<jint> = OnceLock::new();
+    static WARNING: OnceLock<jint> = OnceLock::new();
     match icon {
-        Icon::Downloading => strings.identifier(env, "stat_sys_download", "drawable", "android"),
-        Icon::Downloaded => {
-            strings.identifier(env, "stat_sys_download_done", "drawable", "android")
-        }
+        Icon::Downloading => drawable(env, context, &DOWNLOADING, "stat_sys_download", "android"),
+        Icon::Downloaded => drawable(
+            env,
+            context,
+            &DOWNLOADED,
+            "stat_sys_download_done",
+            "android",
+        ),
         Icon::Warning => {
-            strings.identifier(env, "ic_baseline_warning_24", "drawable", strings.package())
+            let package = package_name(env, context)?;
+            drawable(env, context, &WARNING, "ic_baseline_warning_24", package)
         }
     }
+}
+
+/// `text` rendered, as a Java string.
+fn java_text<'local>(
+    env: &mut Env<'local>,
+    catalog: Catalog,
+    text: &Text,
+) -> Result<JString<'local>, Error> {
+    Ok(env.new_string(render(text, catalog))?)
 }
 
 const fn category_name(category: Category) -> Option<&'static str> {
@@ -53,15 +87,11 @@ pub(super) fn build<'local>(
     context: &JObject<'_>,
     notification: &Notification,
 ) -> Result<JObject<'local>, Error> {
-    let strings = Strings::new(env, context)?;
-    let channel = env.new_string(format!(
-        "{}.{}",
-        strings.package(),
-        ehviewer_download::notification::CHANNEL.id_suffix
-    ))?;
-    let class = application_class(
+    let catalog = catalog(env, context)?;
+    let package = package_name(env, context)?;
+    let channel = env.new_string(format!("{package}.{}", CHANNEL.id_suffix))?;
+    let class = runtime.load_class(
         env,
-        runtime,
         jni_str!("androidx.core.app.NotificationCompat$Builder"),
     )?;
     let builder = env.new_object(
@@ -69,7 +99,7 @@ pub(super) fn build<'local>(
         jni_sig!((context: android.content.Context, channel: JString) -> void),
         &[JValue::Object(context), JValue::Object(&channel)],
     )?;
-    let icon = icon_identifier(env, &strings, notification.icon)?;
+    let icon = icon_identifier(env, context, notification.icon)?;
     env.call_method(
         &builder,
         jni_str!("setSmallIcon"),
@@ -77,11 +107,11 @@ pub(super) fn build<'local>(
         &[JValue::Int(icon)],
     )?;
     if let Some(title) = &notification.title {
-        let title = strings.java_text(env, title)?;
+        let title = java_text(env, catalog, title)?;
         set_text(env, &builder, "setContentTitle", &title)?;
     }
     if let Some(text) = &notification.text {
-        let text = strings.java_text(env, text)?;
+        let text = java_text(env, catalog, text)?;
         set_text(env, &builder, "setContentText", &text)?;
     }
     if let Some(sub_text) = &notification.sub_text {
@@ -100,9 +130,9 @@ pub(super) fn build<'local>(
             ],
         )?;
     }
-    style(env, runtime, &strings, &builder, &notification.style)?;
+    style(env, runtime, catalog, &builder, &notification.style)?;
     for action in &notification.actions {
-        add_action(env, context, &strings, &builder, action)?;
+        add_action(env, context, catalog, &builder, action)?;
     }
     if let Some(intent) = notification.content {
         let pending = pending_intent(env, context, intent)?;
@@ -218,23 +248,22 @@ fn flag(
     Ok(())
 }
 
-fn style<'local>(
-    env: &mut Env<'local>,
+fn style(
+    env: &mut Env<'_>,
     runtime: &Runtime,
-    strings: &Strings<'local>,
+    catalog: Catalog,
     builder: &JObject<'_>,
     style: &Style,
 ) -> Result<(), Error> {
     let object = match style {
         Style::Plain => return Ok(()),
         Style::BigText(text) => {
-            let class = application_class(
+            let class = runtime.load_class(
                 env,
-                runtime,
                 jni_str!("androidx.core.app.NotificationCompat$BigTextStyle"),
             )?;
             let object = env.new_object(&class, jni_sig!(() -> void), &[])?;
-            let text = strings.java_text(env, text)?;
+            let text = java_text(env, catalog, text)?;
             env.call_method(
                 &object,
                 jni_str!("bigText"),
@@ -244,13 +273,12 @@ fn style<'local>(
             object
         }
         Style::Inbox { title, lines } => {
-            let class = application_class(
+            let class = runtime.load_class(
                 env,
-                runtime,
                 jni_str!("androidx.core.app.NotificationCompat$InboxStyle"),
             )?;
             let object = env.new_object(&class, jni_sig!(() -> void), &[])?;
-            let title = strings.java_text(env, title)?;
+            let title = java_text(env, catalog, title)?;
             env.call_method(
                 &object,
                 jni_str!("setBigContentTitle"),
@@ -258,13 +286,17 @@ fn style<'local>(
                 &[JValue::Object(&title)],
             )?;
             for line in lines {
-                let line = strings.java_text(env, line)?;
-                env.call_method(
-                    &object,
-                    jni_str!("addLine"),
-                    jni_sig!((line: java.lang.CharSequence) -> androidx.core.app.NotificationCompat::InboxStyle),
-                    &[JValue::Object(&line)],
-                )?;
+                // One frame for each line: there is a line per ended download.
+                env.with_local_frame(4, |env| -> Result<(), Error> {
+                    let line = java_text(env, catalog, line)?;
+                    env.call_method(
+                        &object,
+                        jni_str!("addLine"),
+                        jni_sig!((line: java.lang.CharSequence) -> androidx.core.app.NotificationCompat::InboxStyle),
+                        &[JValue::Object(&line)],
+                    )?;
+                    Ok(())
+                })?;
             }
             object
         }
@@ -278,15 +310,17 @@ fn style<'local>(
     Ok(())
 }
 
-fn add_action<'local>(
-    env: &mut Env<'local>,
+fn add_action(
+    env: &mut Env<'_>,
     context: &JObject<'_>,
-    strings: &Strings<'local>,
+    catalog: Catalog,
     builder: &JObject<'_>,
     action: &Action,
 ) -> Result<(), Error> {
-    let icon = strings.identifier(env, STOP_ACTION_ICON, "drawable", strings.package())?;
-    let text = strings.java_text(env, &action.text)?;
+    static STOP: OnceLock<jint> = OnceLock::new();
+    let package = package_name(env, context)?;
+    let icon = drawable(env, context, &STOP, STOP_ACTION_ICON, package)?;
+    let text = java_text(env, catalog, &action.text)?;
     let pending = pending_intent(env, context, action.intent)?;
     env.call_method(
         builder,

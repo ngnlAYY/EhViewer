@@ -10,7 +10,7 @@ use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::file_rules;
 
 use super::{Directory, Downloads, ReadSeek};
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 /// A directory of the host file system.
 #[derive(Clone, Debug)]

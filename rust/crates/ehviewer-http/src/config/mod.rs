@@ -1,6 +1,8 @@
 //! The transport's settings.
 
-use ehviewer_net::http_defaults::{CLIENT_TIMEOUTS, TRANSFER_TIMEOUTS, Timeouts};
+use std::time::Duration;
+
+use ehviewer_net::http_defaults::{CLIENT_TIMEOUTS, Timeouts};
 
 /// The most bytes a page read buffers, 512 KiB; a longer body is an error.
 pub const BODY_LIMIT: usize = 0x80000;
@@ -28,10 +30,11 @@ pub struct Config {
     pub chrome_version: String,
     /// Whether the "Desktop site" setting is on at the start.
     pub desktop_site: bool,
-    /// The timeouts of page reads.
+    /// The timeouts of page reads; the connect and read timeouts apply to
+    /// transfers too.
     pub timeouts: Timeouts,
-    /// The timeouts of speed-tracked transfers, which replace `timeouts`.
-    pub transfer_timeouts: Timeouts,
+    /// The longest a speed-tracked transfer may take, body included.
+    pub transfer_timeout: Option<Duration>,
     /// The most bytes a page read buffers.
     pub body_limit: usize,
     /// DER-encoded root certificates trusted in addition to the platform's
@@ -49,7 +52,7 @@ impl Config {
             chrome_version: chrome_version.into(),
             desktop_site: false,
             timeouts: CLIENT_TIMEOUTS,
-            transfer_timeouts: TRANSFER_TIMEOUTS,
+            transfer_timeout: None,
             body_limit: BODY_LIMIT,
             extra_roots: Vec::new(),
             routes: Vec::new(),

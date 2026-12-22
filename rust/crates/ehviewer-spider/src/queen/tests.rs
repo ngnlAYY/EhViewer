@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::Cancel;
+use super::cancel::Cancel;
 use super::cancel::Reason;
 
 #[tokio::test]

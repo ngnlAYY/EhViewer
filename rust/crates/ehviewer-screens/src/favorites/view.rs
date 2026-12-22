@@ -4,7 +4,7 @@ use ehviewer_screen_rules::favorites::Category;
 
 use crate::env::Failure;
 use crate::gallery_actions;
-use crate::gallery_list::{Body, Footer, Row};
+use crate::gallery_list::{Body, Footer};
 use crate::search_bar::SearchBar;
 
 /// What a list or a row of the category sheet is named after.
@@ -38,15 +38,6 @@ pub struct Search {
     pub hint: Name,
     /// Whether a search runs on the device.
     pub locally: bool,
-}
-
-/// One favorite of the list.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Entry {
-    /// The gallery and its cover request.
-    pub row: Row,
-    /// Whether the gallery is selected.
-    pub checked: bool,
 }
 
 /// An action button.
@@ -148,7 +139,7 @@ pub struct Position {
     pub search_bar_resets: u64,
 }
 
-/// What the screen shows, apart from the rows' covers.
+/// What the screen shows, apart from the rows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
     /// The title.
@@ -159,8 +150,6 @@ pub struct View {
     pub body: Body,
     /// What follows the rows.
     pub footer: Footer,
-    /// The loaded favorites.
-    pub entries: Vec<Entry>,
     /// Whether the refresh indicator of a pull shows.
     pub refreshing: bool,
     /// How the list's position follows a reload and a new query.

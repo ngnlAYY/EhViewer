@@ -504,3 +504,26 @@ fn raw_stored_zip(entries: &[(&[u8], &[u8])]) -> Vec<u8> {
     bytes.extend_from_slice(&0_u16.to_le_bytes());
     bytes
 }
+
+#[test]
+fn an_open_zip_extracts_each_member_it_lists() {
+    let bytes = fixture(CompressionMethod::Deflated, None);
+    let mut zip = OpenZip::new(Cursor::new(&bytes)).unwrap();
+    let member = zip.members()[0].clone();
+    for _ in 0..2 {
+        let mut output = Vec::new();
+        zip.extract(&member, &mut output).unwrap();
+        assert_eq!(output, PAGE);
+    }
+
+    let empty = ZipWriter::new(Cursor::new(Vec::new()))
+        .finish()
+        .unwrap()
+        .into_inner();
+    let mut zip = OpenZip::new(Cursor::new(&empty)).unwrap();
+    assert_eq!(zip.members().len(), 0);
+    assert!(matches!(
+        zip.extract(&member, &mut Vec::new()),
+        Err(ProductionZipError::ChangedMember)
+    ));
+}

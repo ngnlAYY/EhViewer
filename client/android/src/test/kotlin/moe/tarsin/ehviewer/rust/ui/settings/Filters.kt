@@ -71,13 +71,14 @@ internal object FilterFixtures {
         "This blocking system filters the result of EHentai website blocking system.\n\nTitle Blocker: exclude the gallery whose title contains the word.\n\nUploader Blocker: exclude the gallery which was uploaded by the uploader.\n\nTag Blocker: exclude the gallery which contain the tag, it takes more time to get gallery list.\n\nTag Namespace Blocker: exclude the gallery which contain the tag namespace, it takes more time to get gallery list.\n\nCommenter Blocker: exclude the comments posted by the commenter.\n\nComment Blocker: exclude the comments matching the regex.",
     )
 
-  fun licenses() =
+  fun licenses(notice: String? = null) =
     LicensesSnapshot(
       libraries =
         listOf(
           LibraryEntry("anyhow", "1.0.86", listOf("MIT", "Apache-2.0"), true),
           LibraryEntry("tokio", "1.40.0", listOf("MIT"), true),
           LibraryEntry("vendored", "0.1.0", listOf("Apache-2.0"), false),
-        )
+        ),
+      notice = notice,
     )
 }

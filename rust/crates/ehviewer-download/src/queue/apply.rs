@@ -15,7 +15,8 @@ use super::{Current, Held, Manager, blocking};
 use crate::archive;
 use crate::error::Error;
 use crate::event::Event;
-use crate::locks::Locked;
+use crate::item::Item;
+use ehviewer_locks::Locked;
 
 /// What an existing archive means for a download that starts.
 enum ArchiveStart {
@@ -43,7 +44,6 @@ impl Manager {
         plan: DownloadQueuePlan,
         completion: Option<Completion>,
     ) -> Result<(), Error> {
-        let mut deferred = None;
         if let Some(gallery_id) = plan.cancel_gallery_id {
             self.detach(gallery_id, true).await?;
         }
@@ -70,37 +70,27 @@ impl Manager {
                     item.apply(&reset.snapshot);
                 }
                 item.state = change.current;
-                item.clone()
+                Arc::new(item.clone())
             };
             changed.push(item);
         }
-        if !changed.is_empty() {
+        let persisted = if changed.is_empty() {
+            Ok(())
+        } else {
             let library = Arc::clone(&self.library);
             let to_persist = changed.clone();
-            let persist_error = blocking(move || {
-                let mut first_error = None;
-                for item in &to_persist {
-                    if let Err(error) = library.persist(item) {
-                        first_error.get_or_insert(error);
-                    }
-                }
-                first_error
-            })
-            .await?;
-            if let Some(error) = persist_error {
-                deferred.get_or_insert(error);
-            }
-        }
+            blocking(move || library.persist_states(&to_persist)).await?
+        };
 
         for item in changed
             .into_iter()
             .filter(|item| Some(item.gid()) != plan.start_gallery_id)
         {
             if Some(item.gid()) == plan.cancel_gallery_id {
-                self.library.emit(&Event::Cancelled(item.clone()));
+                self.library.emit(&Event::Cancelled(Arc::clone(&item)));
             }
             if completed == Some(item.gid()) {
-                self.library.emit(&Event::Finished(item.clone()));
+                self.library.emit(&Event::Finished(Arc::clone(&item)));
             }
             self.library.emit(&Event::Changed(item));
         }
@@ -108,7 +98,7 @@ impl Manager {
         if let Some(gallery_id) = plan.start_gallery_id {
             self.start(gallery_id).await?;
         }
-        deferred.map_or(Ok(()), Err)
+        persisted
     }
 
     /// Ends the running download with `result`: its counters and state are
@@ -119,9 +109,14 @@ impl Manager {
         result: &Completion,
     ) -> Result<i64, Error> {
         let gallery_id = result.gallery_id;
-        let item = self.library.item(gallery_id).ok_or(Error::InvalidInput)?;
+        let progress = self
+            .library
+            .lists()
+            .get(gallery_id)
+            .map(Item::progress)
+            .ok_or(Error::InvalidInput)?;
         let finished = plan_download_progress(
-            item.progress(),
+            progress,
             DownloadProgressCommand::Finish {
                 finished: result.finished,
                 downloaded: result.downloaded,
@@ -223,7 +218,7 @@ impl Manager {
         gallery_id: i64,
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
         Box::pin(async move {
-            let item = self.library.item(gallery_id).ok_or(Error::InvalidInput)?;
+            let item = Arc::new(self.library.item(gallery_id).ok_or(Error::InvalidInput)?);
             let token = {
                 let mut queue = self.queue.locked();
                 queue.tokens += 1;
@@ -238,7 +233,7 @@ impl Manager {
                 token
             };
             let library = Arc::clone(&self.library);
-            let probe_item = item.clone();
+            let probe_item = Arc::clone(&item);
             let state = blocking(move || -> Result<ArchiveStart, Error> {
                 let directory = library.directory_of(&probe_item).ok().flatten();
                 let archived = match directory.as_deref() {
@@ -272,7 +267,7 @@ impl Manager {
             .await??;
             let save_as_cbz = match state {
                 ArchiveStart::Archived => {
-                    self.library.emit(&Event::Changed(item.clone()));
+                    self.library.emit(&Event::Changed(Arc::clone(&item)));
                     let pages = item.gallery.pages;
                     self.settle(token, move |manager| async move {
                         let _ = manager.finish(token, pages, pages, pages, false).await;
@@ -280,7 +275,7 @@ impl Manager {
                     return Ok(());
                 }
                 ArchiveStart::Failed => {
-                    self.library.emit(&Event::Changed(item.clone()));
+                    self.library.emit(&Event::Changed(Arc::clone(&item)));
                     let total = item.gallery.pages.max(0);
                     self.settle(token, move |manager| async move {
                         let _ = manager.finish(token, 0, 0, total, true).await;
@@ -314,7 +309,7 @@ impl Manager {
                     });
                 }
             }
-            self.library.emit(&Event::Started(item.clone()));
+            self.library.emit(&Event::Started(Arc::clone(&item)));
             self.library.emit(&Event::Changed(item));
             Ok(())
         })

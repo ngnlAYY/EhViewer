@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use ehviewer_spider::{Error, Mode};
+use ehviewer_testing::site::Site;
 
 use crate::rig::{Rig, gallery, ready};
-use crate::site::Site;
 
 #[tokio::test]
 async fn a_gallery_has_one_queen_for_all_its_references() {

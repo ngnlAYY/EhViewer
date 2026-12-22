@@ -1,16 +1,16 @@
 //! List queries over synthetic copies of the current `EhDatabase`.
 
 use super::support::{
-    copy_with as db_copy_with, current_ro as current, forged_eh_ro as forged, open_ro as open,
+    copy_with as db_copy_with, current_unchecked as current, forged_eh as forged, open_eh as open,
+    search_store,
 };
 use ehviewer_database::schema::Database;
 use ehviewer_storage::{
-    inspection,
     lists::{self, DownloadLabel, Filter, FilterMode, LabelMatch, QuickSearch},
     query::Error,
 };
 use rusqlite::Connection;
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 
 /// DDL of `version` plus caller rows.
 fn copy_with(database: Database, version: u32, rows: &str) -> PathBuf {
@@ -53,7 +53,6 @@ fn quick_searches_follow_table_order_and_int_mapping() {
             (13,'tie-b',0,0,NULL,0,0,0,0,1),
             (14,'wrapped',0,0,NULL,0,0,0,0,2147483648);",
     );
-    let before = fs::read(&path).unwrap();
     let copy = open(&path);
     assert_eq!(
         lists::quick_searches(&copy).unwrap(),
@@ -66,8 +65,6 @@ fn quick_searches_follow_table_order_and_int_mapping() {
             quick(14, "wrapped", None, [0, 0, 0, 0, 0, 0, i32::MIN]),
         ]
     );
-    drop(copy);
-    assert_eq!(fs::read(&path).unwrap(), before);
     assert_eq!(lists::quick_searches(&current("")).unwrap(), Vec::new());
 }
 
@@ -224,7 +221,7 @@ fn download_label_search_uses_android_icu_like() {
         ),
         "[LabelMatch([redacted])]"
     );
-    let previous = open(&copy_with(Database::Eh, 24, ""));
+    let previous = search_store();
     assert_eq!(
         lists::search_download_labels(&previous, "%", 1),
         Err(Error::UnsupportedSchema)
@@ -255,7 +252,7 @@ fn containing_search_wraps_the_keyword_in_wildcards() {
 
 #[test]
 fn queries_run_only_on_the_current_eh_schema() {
-    let previous = open(&copy_with(Database::Eh, 24, ""));
+    let previous = search_store();
     assert_eq!(
         lists::quick_searches(&previous),
         Err(Error::UnsupportedSchema)
@@ -275,11 +272,6 @@ fn queries_run_only_on_the_current_eh_schema() {
     );
     assert_eq!(
         lists::filter(&previous, "x", 0),
-        Err(Error::UnsupportedSchema)
-    );
-    let search = inspection::open(&copy_with(Database::Search, 2, ""), Database::Search).unwrap();
-    assert_eq!(
-        lists::quick_searches(&search),
         Err(Error::UnsupportedSchema)
     );
     // Version 23 declarations labelled 25 are the current schema.
@@ -381,5 +373,4 @@ fn errors_and_rows_are_redacted() {
     );
     assert!(!debug.contains("private-marker"));
     assert_eq!(format!("{:?}", *copy), "Store([redacted])");
-    assert_eq!(copy.schema().version, 25);
 }

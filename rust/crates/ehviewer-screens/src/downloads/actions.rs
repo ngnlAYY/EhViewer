@@ -3,18 +3,16 @@
 
 use std::sync::Arc;
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::entry_actions::label_selection;
 use ehviewer_download::sort_mode::menu;
 use ehviewer_screen_rules::common_operations::{self as operations, Moving, Removal};
 use ehviewer_screen_rules::list_selection::{self as selection, Tap};
-use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::{Dialog, DownloadsModel, Message, Notice};
 use crate::env::SortMode;
 use crate::gallery_detail::open_reader;
-use crate::navigator::Command;
-use crate::scope::Slot;
 
 impl DownloadsModel {
     /// A card was tapped: it selects or deselects while anything is selected,
@@ -47,7 +45,7 @@ impl DownloadsModel {
 
     fn selecting(&mut self, action: selection::Action, gallery_id: i64) {
         let mut selection_changed = false;
-        for effect in selection::plan(action) {
+        for effect in selection::update(action) {
             match effect {
                 selection::Effect::CheckItem => {
                     if self.shown.contains(&gallery_id) && !self.selected.contains(&gallery_id) {
@@ -79,7 +77,7 @@ impl DownloadsModel {
         if selection_changed {
             self.rebuild_cards();
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Opens the reader on a download; with `visit` the visit is recorded in
@@ -93,7 +91,7 @@ impl DownloadsModel {
             self.details.record_history(gallery.clone());
         }
         let page = self.details.read_page(gallery_id);
-        self.commands.push(open_reader(&gallery, page));
+        self.base.command(open_reader(&gallery, page));
     }
 
     /// Opens a random download of the list in the reader.
@@ -105,29 +103,18 @@ impl DownloadsModel {
         let at = (range * self.shown.len() / 100).min(self.shown.len() - 1);
         self.open_reader(self.shown[at], false);
         self.fab.expanded = false;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The cover of a download was tapped: its detail screen opens.
     pub fn open_detail(&mut self, gallery_id: i64) {
         if let Some(item) = self.items.iter().find(|item| item.gid() == gallery_id) {
-            self.commands.push(Command::Navigate {
-                destination: Destination::GalleryDetail {
-                    gid: gallery_id,
-                    token: item.gallery.token.clone(),
-                    page: 0,
-                },
-                single_top: false,
+            self.base.navigate(Destination::GalleryDetail {
+                gid: gallery_id,
+                token: item.gallery.token.clone(),
+                page: 0,
             });
         }
-    }
-
-    /// The image search button of the expanded search bar.
-    pub fn open_image_search(&mut self) {
-        self.commands.push(Command::Navigate {
-            destination: Destination::ImageSearch,
-            single_top: false,
-        });
     }
 
     /// The button of a card starts its download.
@@ -193,7 +180,7 @@ impl DownloadsModel {
         if !taken.is_empty() {
             self.rebuild_cards();
         }
-        self.changes.bump();
+        self.base.bump();
         taken
     }
 
@@ -203,7 +190,7 @@ impl DownloadsModel {
             return;
         }
         self.pending = self.take_selection();
-        for effect in operations::plan(operations::Action::RemoveRequested) {
+        for effect in operations::update(operations::Action::RemoveRequested) {
             if effect == operations::Effect::ConfirmRemove {
                 self.dialog = Some(Dialog::RemoveSelected {
                     count: self.pending.len(),
@@ -227,7 +214,7 @@ impl DownloadsModel {
             .cloned()
             .collect();
         let (mut delete, mut files) = (false, false);
-        for effect in operations::plan(operations::Action::RemovalConfirmed(Removal::Range {
+        for effect in operations::update(operations::Action::RemovalConfirmed(Removal::Range {
             remove_files,
         })) {
             match effect {
@@ -241,7 +228,7 @@ impl DownloadsModel {
         }
         if delete {
             let downloads = Arc::clone(&self.downloads);
-            self.scope.spawn(&Slot::default(), async move {
+            self.base.detach(async move {
                 let removed = downloads.delete_range(ids).await;
                 if removed.is_ok() && files {
                     Message::Done(downloads.delete_files(items).await)
@@ -250,7 +237,7 @@ impl DownloadsModel {
                 }
             });
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Asks which label the selected downloads move to.
@@ -259,7 +246,7 @@ impl DownloadsModel {
             return;
         }
         self.pending = self.take_selection();
-        for effect in operations::plan(operations::Action::MoveRequested) {
+        for effect in operations::update(operations::Action::MoveRequested) {
             if effect == operations::Effect::PickLabel {
                 self.dialog = Some(Dialog::MoveSelected {
                     count: self.pending.len(),
@@ -281,7 +268,7 @@ impl DownloadsModel {
         let label = slot.map(|slot| labels[slot].clone());
         self.dialog = None;
         let ids = std::mem::take(&mut self.pending);
-        for effect in operations::plan(operations::Action::LabelChosen(Moving::Range)) {
+        for effect in operations::update(operations::Action::LabelChosen(Moving::Range)) {
             if effect == operations::Effect::ChangeLabel
                 && let Err(failure) = self.downloads.change_label(&ids, label.as_deref())
             {
@@ -289,7 +276,7 @@ impl DownloadsModel {
             }
         }
         self.reload();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Opens the sort menu.
@@ -304,7 +291,7 @@ impl DownloadsModel {
             group: current.group,
         });
         self.fab.expanded = false;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// A sort mode was picked; `group` is the state of the box that groups by
@@ -322,7 +309,7 @@ impl DownloadsModel {
             self.notice = Some(Notice::Failed(failure));
         }
         self.reload();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Opens the menu of the states to show.
@@ -346,7 +333,7 @@ impl DownloadsModel {
             states,
         });
         self.fab.expanded = false;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// A state was picked.
@@ -360,13 +347,13 @@ impl DownloadsModel {
         self.filter.state = *state;
         self.dialog = None;
         self.reload();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Opens the confirmation that forgets every reading progress.
     pub fn reset_progress(&mut self) {
         self.dialog = Some(Dialog::ResetProgress);
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Forgets how far every download was read.
@@ -379,6 +366,6 @@ impl DownloadsModel {
             self.notice = Some(Notice::Failed(failure));
         }
         self.reload();
-        self.changes.bump();
+        self.base.bump();
     }
 }

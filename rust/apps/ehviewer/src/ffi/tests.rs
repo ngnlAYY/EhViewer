@@ -2,16 +2,17 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+use ehviewer_domain::destination::DrawerItem;
 use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_screen_rules::shell::destination::DrawerItem;
-use ehviewer_screens::navigator::Blank;
+use ehviewer_screens::settings::SettingsModel;
 use ehviewer_screens::sign_in::SignInModel;
 
 use super::launch::{self, Started};
 use super::{
-    Destination, DrawerDestination, ListQuery, Notifications, PageRenderer, Phase, PlatformFacts,
-    SavedEntry, SavedStack, Shell, ShellIntent, ShellListener, ShellSnapshot,
+    Destination, DrawerDestination, EntryAccount, EntryActions, EntrySearch, GalleryAction,
+    ListQuery, Notifications, PageRenderer, Phase, PlatformFacts, SavedEntry, SavedStack, Shell,
+    ShellIntent, ShellListener, ShellSnapshot,
 };
 use crate::screens::Facts;
 use crate::services::testing::{closed_origin, routes};
@@ -381,16 +382,69 @@ fn a_sign_in_replaces_the_gated_stack_and_notifies_the_entry() {
 }
 
 #[test]
+fn a_change_inside_one_entry_does_not_report_the_shell() {
+    let (shell, notices) = running(&[], None, |_| ());
+    let gated = until(&shell, &notices, ready);
+    let sign_in = gated.stack[0].id;
+    let _ = notices.try_iter().count();
+
+    shell
+        .access(sign_in)
+        .write::<SignInModel, _>(SignInModel::toggle_password_visibility)
+        .unwrap();
+    // The same effective locale leaves the snapshot equal too.
+    shell.set_locales(tags(&["en-US"]));
+    let told: Vec<_> = notices.try_iter().collect();
+    assert!(told.contains(&Notice::Entry(sign_in)));
+    assert!(!told.contains(&Notice::Changed));
+
+    shell.tip("snack".to_owned(), false);
+    assert!(notices.try_iter().any(|notice| notice == Notice::Changed));
+}
+
+#[test]
+fn an_entry_without_a_shared_part_ignores_its_inputs() {
+    let (shell, notices) = running(&[], None, |_| ());
+    let gated = until(&shell, &notices, ready);
+    let entry = gated.stack[0].id;
+
+    let actions = EntryActions::open(&shell, entry);
+    actions.pick(GalleryAction::Read);
+    actions.pick_download_label(0, false);
+    actions.pick_favorite_slot(0, "");
+    actions.confirm_remove(false);
+    actions.pick_move_label(0);
+    actions.dismiss();
+    actions.dismiss_notice();
+    let search = EntrySearch::open(&shell, entry);
+    search.set_expanded(true);
+    search.set_text("a");
+    search.submit("a");
+    search.tap_suggestion(0);
+    search.delete_suggestion(0);
+    search.answer_delete(true);
+    search.open_image_search();
+    let account = EntryAccount::open(&shell, entry);
+    account.tapped();
+    account.sign_in_confirmed();
+    account.reset_limits();
+    account.dismiss_dialog();
+    account.dismiss_notice();
+
+    assert_eq!(destinations(&shell.snapshot()), [Destination::SignIn]);
+}
+
+#[test]
 fn an_access_reaches_the_model_of_its_entry_by_type() {
     let (shell, notices) = running(&[], None, signed_in);
     let snapshot = until(&shell, &notices, ready);
     let access = shell.access(snapshot.stack[0].id);
     assert_eq!(access.entry().number(), snapshot.stack[0].id);
     assert_eq!(access.read::<SignInModel, _>(|_| 1), None);
-    assert_eq!(access.write::<Blank, _>(|_| 1), None);
-    assert!(shell.access(99).read::<Blank, _>(|_| 1).is_none());
+    assert_eq!(access.write::<SettingsModel, _>(|_| 1), None);
+    assert!(shell.access(99).read::<SettingsModel, _>(|_| 1).is_none());
     let (idle, _) = started(&[], || Err("none".to_owned()));
-    assert!(idle.access(0).read::<Blank, _>(|_| 1).is_none());
+    assert!(idle.access(0).read::<SettingsModel, _>(|_| 1).is_none());
 }
 
 /// The saved stack of `shell` once the detail on top failed to load from the

@@ -1,7 +1,8 @@
 //! An in-process cookie store.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
+use ehviewer_locks::Locked;
 use ehviewer_net::cookie::{client, server};
 use url::Url;
 
@@ -46,17 +47,14 @@ impl MemoryJar {
 impl MemoryJar {
     /// Removes every cookie.
     pub fn clear(&self) {
-        self.entries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        self.entries.locked().clear();
     }
 }
 
 impl CookieJar for MemoryJar {
     fn stored(&self, url: &Url) -> Option<String> {
         let host = url.host_str()?;
-        let entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        let entries = self.entries.locked();
         let cookies: Vec<_> = entries
             .iter()
             .filter(|entry| entry.serves(host))
@@ -83,7 +81,7 @@ impl CookieJar for MemoryJar {
         let Some(domain) = attribute.or_else(|| url.host_str().map(str::to_owned)) else {
             return;
         };
-        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut entries = self.entries.locked();
         entries.retain(|entry| !(entry.domain == domain && entry.name == cookie.name));
         if cookie.max_age != Some(0) {
             entries.push(Entry {

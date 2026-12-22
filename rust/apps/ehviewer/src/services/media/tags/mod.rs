@@ -5,12 +5,14 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use ehviewer_engine::Engine;
-use ehviewer_net::exchange::{Method, Plan};
+use ehviewer_locks::Locked;
+use ehviewer_net::exchange::Plan;
 use ehviewer_net::tag_translation::{MAX_INPUT_BYTES, Query, TagIndex, TagSuggestion};
+use tokio::sync::watch;
 
 const DAY: Duration = Duration::from_hours(24);
 /// The suffix of the cached dataset, which holds the published JSON.
@@ -97,7 +99,8 @@ impl From<ehviewer_http::Error> for Error {
 pub struct TagDatabase {
     directory: PathBuf,
     source: Source,
-    index: RwLock<Option<Arc<TagIndex>>>,
+    index: Mutex<Option<Arc<TagIndex>>>,
+    loads: watch::Sender<()>,
     update: tokio::sync::Mutex<()>,
 }
 
@@ -108,7 +111,8 @@ impl TagDatabase {
         Self {
             directory: directory.into(),
             source,
-            index: RwLock::new(None),
+            index: Mutex::new(None),
+            loads: watch::Sender::new(()),
             update: tokio::sync::Mutex::new(()),
         }
     }
@@ -117,6 +121,12 @@ impl TagDatabase {
     #[must_use]
     pub fn initialized(&self) -> bool {
         self.current().is_some()
+    }
+
+    /// A receiver that changes with every dictionary loaded from now on.
+    #[must_use]
+    pub fn loads(&self) -> watch::Receiver<()> {
+        self.loads.subscribe()
     }
 
     /// The translation of `tag` under the namespace `prefix`, when the
@@ -233,21 +243,16 @@ impl TagDatabase {
     }
 
     fn publish(&self, index: TagIndex) {
-        *self
-            .index
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(index));
+        *self.index.locked() = Some(Arc::new(index));
+        self.loads.send_replace(());
     }
 
     fn current(&self) -> Option<Arc<TagIndex>> {
-        self.index
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        self.index.locked().clone()
     }
 
     async fn fetch_text(&self, engine: &Engine, url: &str) -> Result<String, Error> {
-        let response = engine.transport().send(&plan(url), None).await?;
+        let response = engine.transport().send(&Plan::get(url, None), None).await?;
         if response.is_success() {
             Ok(response.text())
         } else {
@@ -259,7 +264,7 @@ impl TagDatabase {
     async fn fetch_data(&self, engine: &Engine, target: &Path) -> Result<(), Error> {
         let mut download = engine
             .transport()
-            .stream(&plan(&self.source.data_url), None)
+            .stream(&Plan::get(self.source.data_url.as_str(), None), None)
             .await?;
         if !(200..300).contains(&download.status) {
             return Err(Error::Status(download.status));
@@ -299,19 +304,6 @@ fn load_stored(path: &Path) -> Result<(TagIndex, SystemTime), Error> {
     let index = open(path)?;
     let modified = fs::metadata(path).and_then(|metadata| metadata.modified())?;
     Ok((index, modified))
-}
-
-fn plan(url: &str) -> Plan {
-    Plan {
-        method: Method::Get,
-        url: url.to_owned(),
-        referer: None,
-        origin: None,
-        form: Vec::new(),
-        follow_redirects: true,
-        attempts: 1,
-        accept: None,
-    }
 }
 
 fn open(path: &Path) -> Result<TagIndex, Error> {

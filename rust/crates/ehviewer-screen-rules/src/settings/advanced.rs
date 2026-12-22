@@ -155,12 +155,6 @@ impl State {
         Self::default()
     }
 
-    /// Whether a favourites backup is running.
-    #[must_use]
-    pub const fn backup_running(&self) -> bool {
-        self.backup.is_some()
-    }
-
     /// Applies one action and returns the effects to run, in order.
     ///
     /// # Errors

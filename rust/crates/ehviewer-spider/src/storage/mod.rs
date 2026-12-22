@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 
-pub use disk_cache::{DEFAULT_READ_CACHE_MIB, DiskCache};
+pub use disk_cache::DiskCache;
 pub use host::{HostDirectory, HostDownloads};
 
 /// A file that can be read and repositioned.
@@ -120,6 +120,12 @@ pub trait BlobCache: Send + Sync {
     /// # Errors
     /// Any failure to read an entry that exists.
     fn read(&self, key: &str) -> io::Result<Option<Blob>>;
+
+    /// The tag of the blob of `key`, marking it recently used; `None` when
+    /// there is no readable entry.
+    fn tag(&self, key: &str) -> Option<String> {
+        self.read(key).ok().flatten().map(|blob| blob.tag)
+    }
 
     /// Stores a blob, replacing the entry of `key`.
     ///

@@ -1,6 +1,7 @@
 //! The downloads screen's view data as the records of the surface.
 
 use ehviewer_domain::download::DownloadState;
+use ehviewer_domain::entry_actions::NOT_FAVORITED;
 use ehviewer_download::sort_mode::{SortField, SortMode, SortOrder};
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::downloads::{
@@ -9,19 +10,17 @@ use ehviewer_screens::downloads::{
 };
 use ehviewer_screens::env::FilterMode;
 
-use super::super::access::text;
+use super::super::access::{narrow, text};
 use super::super::appearance::CategoryColor;
-use super::super::gallery_list::ListLayout;
-use super::super::images::ThumbnailKey;
-use super::super::list_search::convert::bar_snapshot;
+use super::super::gallery_list::convert::{label_rows, layout};
+use super::super::gallery_list::{ListLayout, thumbnail};
+use super::super::list_search::convert::{bar_snapshot, delete_search};
+use super::super::rows::Held;
 use super::records::{
     DownloadsBody, DownloadsButton, DownloadsCard, DownloadsDialog, DownloadsFab,
     DownloadsFabAction, DownloadsGroupKind, DownloadsGroupRow, DownloadsMenu, DownloadsProgress,
     DownloadsSheet, DownloadsSnapshot,
 };
-
-/// The stored favorite slot of a gallery that is not a favorite.
-const NOT_FAVORITED: i32 = -2;
 
 fn with_text(catalog: Catalog, key: Str, argument: &str) -> String {
     catalog
@@ -113,10 +112,7 @@ fn card(catalog: Catalog, card: &Card) -> DownloadsCard {
         rating: gallery.rating,
         badge: CategoryColor::of(gallery.category),
         favorite: gallery.favorite_slot != NOT_FAVORITED,
-        thumbnail: ThumbnailKey {
-            key: gallery.thumbnail_key.clone(),
-            gid: gallery.gallery_id,
-        },
+        thumbnail: thumbnail(gallery),
         status,
         progress,
         badge_pages: badge_pages(card),
@@ -210,10 +206,6 @@ fn state_key(state: Option<DownloadState>) -> Str {
     }
 }
 
-fn index(position: usize) -> u32 {
-    u32::try_from(position).unwrap_or(u32::MAX)
-}
-
 fn dialog(catalog: Catalog, dialog: &Dialog) -> DownloadsDialog {
     match dialog {
         Dialog::Sort {
@@ -226,7 +218,7 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> DownloadsDialog {
                 .iter()
                 .map(|mode| text(catalog, sort_key(*mode)))
                 .collect(),
-            selected: selected.map(index),
+            selected: selected.map(narrow),
             group_text: text(catalog, Str::GroupByDownloadLabel),
             group: *group,
         },
@@ -236,7 +228,7 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> DownloadsDialog {
                 .iter()
                 .map(|state| text(catalog, state_key(*state)))
                 .collect(),
-            selected: index(*selected),
+            selected: narrow(*selected),
         },
         Dialog::Grouping { .. } => DownloadsDialog::Grouping {
             title: text(catalog, Str::SelectGroupingMode),
@@ -261,9 +253,7 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> DownloadsDialog {
         },
         Dialog::MoveSelected { labels, .. } => DownloadsDialog::Move {
             title: text(catalog, Str::DownloadMoveDialogTitle),
-            rows: std::iter::once(text(catalog, Str::DefaultDownloadLabelName))
-                .chain(labels.iter().cloned())
-                .collect(),
+            rows: label_rows(catalog, labels),
         },
         Dialog::LabelName {
             renaming,
@@ -302,15 +292,15 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> DownloadsDialog {
                 .map(|key| text(catalog, key))
                 .chain(labels.iter().cloned())
                 .collect(),
-            selected: index(*selected),
+            selected: narrow(*selected),
         },
         Dialog::ResetProgress => DownloadsDialog::ResetProgress {
             message: text(catalog, Str::ResetReadingProgressMessage),
         },
-        Dialog::DeleteSearch { keyword } => DownloadsDialog::DeleteSearch {
-            message: with_text(catalog, Str::DeleteSearchHistory, keyword),
-            confirm: text(catalog, Str::Delete),
-        },
+        Dialog::DeleteSearch { keyword } => {
+            let (message, confirm) = delete_search(catalog, keyword);
+            DownloadsDialog::DeleteSearch { message, confirm }
+        }
     }
 }
 
@@ -321,8 +311,12 @@ fn notice(catalog: Catalog, notice: &Notice) -> String {
 }
 
 /// The snapshot of `model` in the texts of `catalog`.
-pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog) -> DownloadsSnapshot {
-    let view: View = model.meta_view();
+pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog, held: Held) -> DownloadsSnapshot {
+    let shown = model.cards();
+    let (patch, cards) = held.patch(model.row_changes(), shown.len(), |index| {
+        card(catalog, &shown[index])
+    });
+    let view: View = model.view();
     let display = model.display();
     let title = title(catalog, &view.title);
     let mode = if view.sheet.editable {
@@ -335,9 +329,7 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog) -> DownloadsSna
         title,
         layout: ListLayout {
             grid: view.layout == Layout::Grid,
-            thumb_columns: u32::try_from(display.thumb_columns).unwrap_or(1).max(1),
-            wide_columns: display.wide_columns,
-            thumb_size: u32::try_from(display.thumb_size).unwrap_or_default(),
+            ..layout(display)
         },
         body: match view.body {
             Body::Restoring => DownloadsBody::Restoring,
@@ -346,11 +338,8 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog) -> DownloadsSna
             },
             Body::Cards => DownloadsBody::Cards,
         },
-        cards: model
-            .cards()
-            .iter()
-            .map(|shown| card(catalog, shown))
-            .collect(),
+        cards,
+        patch,
         selecting: view.selecting,
         fab: fab(&view.fab),
         menu: DownloadsMenu {

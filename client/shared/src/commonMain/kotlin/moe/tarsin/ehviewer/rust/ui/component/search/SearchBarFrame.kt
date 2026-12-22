@@ -54,8 +54,6 @@ fun EhSearchBar(
   onSearch: (String) -> Unit,
   onMenu: () -> Unit,
   modifier: Modifier = Modifier,
-  menuDescription: String? = null,
-  backDescription: String? = null,
   menuModifier: Modifier = Modifier,
   offsetY: () -> Int = { 0 },
   trailing: @Composable () -> Unit = {},
@@ -90,9 +88,9 @@ fun EhSearchBar(
               shapes = IconButtonDefaults.shapes(),
             ) {
               if (expanded) {
-                Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = backDescription)
+                Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
               } else {
-                Icon(Icons.Default.Menu, contentDescription = menuDescription)
+                Icon(Icons.Default.Menu, contentDescription = null)
               }
             }
           },

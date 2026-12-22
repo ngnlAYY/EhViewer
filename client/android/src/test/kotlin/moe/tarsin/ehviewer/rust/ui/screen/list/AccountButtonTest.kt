@@ -47,9 +47,18 @@ class AccountButtonTest {
 
   private fun show(snapshot: ListSearchSnapshot, theme: ThemeSnapshot = light): FakeSearchSurface {
     val search = FakeSearchSurface(snapshot)
+    val list = FakeSurface(fakeList())
     composeRule.show(theme) {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
-        GalleryListScreen(FakeSurface(fakeList()), search, labels, onMenu = {})
+        GalleryListScreen(
+          list.view,
+          search.view,
+          search.bar,
+          search.account,
+          list.actions,
+          labels,
+          onMenu = {},
+        )
       }
     }
     return search

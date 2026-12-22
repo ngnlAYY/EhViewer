@@ -25,10 +25,10 @@ use ehviewer_screen_rules::web_view_sign_in::Outcome;
 use ehviewer_signin::web_page::{Area, Event, Failure as PageFailure, Loading, Request, Screen};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
+use crate::base::Base;
 use crate::env::{Cookies, Failure, Handoff, Sink, Surface, WebPage};
-use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::navigator::{Command, Context, Model, Saved};
+use crate::scope::{self, Slot};
 
 /// What the screen shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -95,14 +95,12 @@ type PageScreen = Screen<PlatformSurface, PlatformCookies>;
 
 /// The model of the `WebView` sign-in screen.
 pub struct WebViewSignInModel {
+    base: Base<Message>,
     account: std::sync::Arc<dyn crate::env::Account>,
     screen: Option<PageScreen>,
     events: UnboundedReceiver<Event>,
     handoff: Option<Box<dyn Handoff>>,
-    scope: Scope<Message>,
     slot: Slot,
-    commands: Vec<Command>,
-    changes: Changes,
 }
 
 impl fmt::Debug for WebViewSignInModel {
@@ -121,17 +119,16 @@ impl WebViewSignInModel {
         let (sender, events) = unbounded_channel();
         let sink: Sink = std::sync::Arc::new(move |event| {
             let _ = sender.send(event);
+            scope::wake();
         });
         let page = context.env.web_pages().and_then(|pages| pages.open(sink));
         let mut model = Self {
+            base: Base::new(context),
             account: context.env.account(),
             screen: None,
             events,
             handoff: None,
-            scope: Scope::new(context.env.handle()),
             slot: Slot::default(),
-            commands: Vec::new(),
-            changes: context.changes.clone(),
         };
         if let Some(WebPage {
             surface,
@@ -145,7 +142,7 @@ impl WebViewSignInModel {
             model.screen = Some(screen);
             model.run(requests);
         } else {
-            model.commands.push(Command::Pop);
+            model.base.command(Command::Pop);
         }
         model
     }
@@ -176,7 +173,7 @@ impl WebViewSignInModel {
     pub fn place(&mut self, area: Area) {
         if let Some(screen) = &mut self.screen {
             screen.place(area);
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -191,7 +188,7 @@ impl WebViewSignInModel {
             match request {
                 Request::BeginSignIn => {
                     let work = self.account.begin_web_sign_in();
-                    self.scope
+                    self.base
                         .spawn(&self.slot, async move { Message::Begun(work.await) });
                 }
                 Request::DisableDesktopSite => {
@@ -202,11 +199,11 @@ impl WebViewSignInModel {
                 Request::CompleteSignIn => {
                     if let Some(handoff) = self.handoff.take() {
                         let work = handoff.complete();
-                        self.scope
+                        self.base
                             .spawn(&self.slot, async move { Message::Completed(work.await) });
                     }
                 }
-                Request::PopBack => self.commands.push(Command::Pop),
+                Request::PopBack => self.base.command(Command::Pop),
             }
         }
     }
@@ -222,13 +219,13 @@ impl WebViewSignInModel {
             }
             Message::Begun(Err(_)) => {
                 log::warn!("The session could not begin a sign-in");
-                self.commands.push(Command::Pop);
+                self.base.command(Command::Pop);
                 return;
             }
             Message::Completed(result) => {
                 let outcome = match result {
                     Ok(true) => {
-                        self.commands.push(Command::SignedIn);
+                        self.base.command(Command::SignedIn);
                         Outcome::Committed
                     }
                     Ok(false) => Outcome::Superseded,
@@ -266,17 +263,15 @@ impl Model for WebViewSignInModel {
                 self.run(requests);
             }
         }
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             moved = true;
             self.finished(message);
         }
         if moved {
-            self.changes.bump();
+            self.base.bump();
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
-
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
 
     fn handles_back(&self) -> bool {
         self.screen

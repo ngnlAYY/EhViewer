@@ -1,10 +1,10 @@
+use ehviewer_domain::destination::Destination;
 use ehviewer_screen_rules::search_bar::LoadedTag;
-use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::tests::{host, ids, model, pumped};
 use super::{Body, Dialog, INITIAL_LOAD};
 use crate::navigator::{Command, Model};
-use crate::search_bar::{Suggestion, SuggestionKind};
+use crate::search_bar::{Searching as _, Suggestion, SuggestionKind};
 use crate::testing::{HistoryCall as Call, Wrote, settle};
 
 fn recorded(keyword: &str) -> Suggestion {
@@ -28,7 +28,7 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_locks_the_drawer() {
     pumped(&mut model).await;
     assert!(model.view().search_bar.image_search_offered);
 
-    model.set_search_bar_expanded(true);
+    model.set_search_expanded(true);
     assert!(!model.view().drawer_swipe);
     pumped(&mut model).await;
     let bar = model.view().search_bar;
@@ -36,7 +36,7 @@ async fn expanding_the_bar_suggests_the_recent_searches_and_locks_the_drawer() {
     assert_eq!(bar.suggestions, [recorded("cats"), recorded("dogs")]);
     assert_eq!(host.searches.terms(), Vec::<String>::new());
 
-    model.set_search_bar_expanded(false);
+    model.set_search_expanded(false);
     assert!(model.view().drawer_swipe);
     assert!(!model.view().search_bar.expanded);
 }
@@ -50,7 +50,7 @@ async fn typing_suggests_the_matching_searches_then_the_tags_of_the_last_word() 
         hint: Some("neko".to_owned()),
     }];
     let mut model = model(&host);
-    model.set_search_bar_expanded(true);
+    model.set_search_expanded(true);
     // An answer to a text that was replaced before it arrived never shows.
     model.search_text_changed("d");
     model.search_text_changed("cat");
@@ -100,7 +100,7 @@ async fn typing_in_a_collapsed_bar_loads_nothing() {
 async fn a_submitted_search_is_recorded_collapses_the_bar_and_searches() {
     let host = host([1, 2, 12]);
     let mut model = model(&host);
-    model.set_search_bar_expanded(true);
+    model.set_search_expanded(true);
     pumped(&mut model).await;
     model.search_submitted("  gallery 1 ");
     assert!(!model.view().search_bar.expanded);
@@ -110,7 +110,7 @@ async fn a_submitted_search_is_recorded_collapses_the_bar_and_searches() {
         [Wrote::Record("gallery 1".to_owned())]
     );
     assert_eq!(model.view().keyword.as_deref(), Some("gallery 1"));
-    assert_eq!(ids(&model.view()), [1, 12]);
+    assert_eq!(ids(&model), [1, 12]);
 
     model.search_submitted("");
     pumped(&mut model).await;
@@ -123,7 +123,7 @@ async fn deleting_a_recorded_search_asks_first() {
     let host = host([1]);
     remember(&host, &["cats", "dogs"]);
     let mut model = model(&host);
-    model.set_search_bar_expanded(true);
+    model.set_search_expanded(true);
     pumped(&mut model).await;
 
     model.suggestion_delete_tapped(0);

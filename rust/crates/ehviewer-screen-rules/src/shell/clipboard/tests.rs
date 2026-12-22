@@ -1,6 +1,6 @@
 use super::{ClipboardSnapshot, ClipboardTarget, clipboard_target, clipboard_text, text_hash};
-use crate::shell::destination::{GalleryRef, PageRef};
 use crate::shell::tests::FakeLinks;
+use ehviewer_domain::destination::{GalleryRef, PageRef};
 
 fn snapshot(confidence: Option<f32>, text: Option<&str>) -> ClipboardSnapshot {
     ClipboardSnapshot {

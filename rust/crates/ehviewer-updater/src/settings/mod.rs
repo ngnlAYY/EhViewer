@@ -110,10 +110,10 @@ impl Settings {
         default: T,
         pick: impl FnOnce(&Value) -> Option<T>,
     ) -> Result<T, Error> {
-        match self.file.read()?.get(key) {
+        self.file.with(|preferences| match preferences.get(key) {
             None => Ok(default),
             Some(value) => pick(value).ok_or(Error::SettingType(key)),
-        }
+        })?
     }
 
     fn write(&self, key: &str, value: Value) -> Result<(), Error> {

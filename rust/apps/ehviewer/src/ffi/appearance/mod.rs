@@ -1,7 +1,7 @@
 //! The values the Compose theme, the category badges and the list rows take
 //! from the settings.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use ehviewer_domain::gallery_rules::{
     CATEGORY_ARTIST_CG, CATEGORY_ASIAN_PORN, CATEGORY_COSPLAY, CATEGORY_DOUJINSHI,
@@ -9,6 +9,7 @@ use ehviewer_domain::gallery_rules::{
     CATEGORY_PRIVATE, CATEGORY_UNKNOWN, CATEGORY_WESTERN, category_color,
 };
 use ehviewer_domain::settings::catalog;
+use ehviewer_locks::Locked;
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
 
@@ -131,7 +132,7 @@ impl Appearance {
     }
 
     fn last(&self) -> MutexGuard<'_, ThemeSnapshot> {
-        self.last.lock().unwrap_or_else(PoisonError::into_inner)
+        self.last.locked()
     }
 
     /// The stored values; a missing file, an unreadable one or a value of

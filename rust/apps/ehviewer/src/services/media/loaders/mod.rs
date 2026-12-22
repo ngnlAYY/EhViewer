@@ -1,16 +1,18 @@
 //! The reader's page loaders, built over the services.
 
+use ehviewer_domain::gallery_rules::suitable_title;
 use std::fs::File;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_locks::Locked;
 use ehviewer_preferences::preferences::Preferences;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_reader::archive::{
     ArchiveError, ArchiveFile, ArchiveGallery, ArchivePageLoader, Opening,
 };
 use ehviewer_reader::decode::{DecodeOptions, Device, PlatformDecoder, StandardDecoder};
-use ehviewer_reader::eh::{EhPageLoader, OpenError, suitable_title};
+use ehviewer_reader::eh::{EhPageLoader, OpenError};
 use ehviewer_reader::loader::{Config, PageLoader};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::picture::Renderer;
@@ -59,7 +61,7 @@ impl Loaders {
     /// Gives the pixels of the still pages to `renderer`, in the loaders
     /// opened from now on.
     pub fn render_with(&self, renderer: Arc<dyn Renderer>) {
-        *self.renderer.lock().unwrap_or_else(PoisonError::into_inner) = Some(renderer);
+        *self.renderer.locked() = Some(renderer);
     }
 
     /// The device the loaders decode for.
@@ -71,9 +73,9 @@ impl Loaders {
     fn startup(&self) -> Startup {
         let stored = self
             .settings
-            .read()
+            .with(Startup::from_preferences)
             .map_err(crate::services::Error::Settings)
-            .and_then(|preferences| Startup::from_preferences(&preferences));
+            .and_then(|startup| startup);
         stored.unwrap_or_else(|error| {
             log::warn!("reader settings unreadable: {error}");
             Startup::from_preferences(&Preferences::default())
@@ -94,9 +96,7 @@ impl Loaders {
         };
         let mut config = Config::new(self.memory, Arc::new(decoder));
         config.prefetch_pages = startup.preload_pages;
-        config
-            .renderer
-            .clone_from(&self.renderer.lock().unwrap_or_else(PoisonError::into_inner));
+        config.renderer.clone_from(&self.renderer.locked());
         config
     }
 
@@ -164,7 +164,12 @@ impl Loaders {
             name,
             gallery: Some(ArchiveGallery {
                 id: gallery.gallery_id,
-                title: suitable_title(gallery, startup.japanese_title),
+                title: suitable_title(
+                    Some(&gallery.title),
+                    gallery.title_japanese.as_deref(),
+                    startup.japanese_title,
+                )
+                .to_owned(),
             }),
         };
         ArchivePageLoader::open(archive, &[], config)

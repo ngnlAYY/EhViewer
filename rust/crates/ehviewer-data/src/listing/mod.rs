@@ -3,13 +3,11 @@
 
 use ehviewer_domain::catalog_state::Navigation;
 use ehviewer_domain::contracts::{GalleryFavoritesPage, GalleryItemSummary, GalleryPage};
-use ehviewer_domain::entry_actions::Slot;
+use ehviewer_domain::entry_actions::{LOCAL_FAVORITED, Slot};
 use ehviewer_domain::favorite_batch::needs_local_overlay;
 use ehviewer_domain::gallery_enrichment::language_tag;
 use ehviewer_domain::gallery_enrichment::{MetadataFacts, infer_language};
-use ehviewer_domain::gallery_filter::{
-    keep_after_enrichment_view, keep_before_enrichment_view, needs_tags,
-};
+use ehviewer_domain::gallery_filter::{keep_after_enrichment, keep_before_enrichment, needs_tags};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::favorites_url::{self, FavoritesUrlRequest};
 use ehviewer_net::gallery::list_url::{self, GalleryListMode, GalleryListUrlRequest};
@@ -19,7 +17,6 @@ use crate::clock::format_posted;
 use crate::data::{Data, Handles, blocking};
 use crate::error::Error;
 use crate::filters::filtered_fields;
-use crate::library::LOCAL_FAVORITED;
 
 impl Data {
     /// The request URL of the gallery list `query` describes, for the stored
@@ -36,7 +33,7 @@ impl Data {
         query: &GalleryListUrlState,
         session_signed_in: bool,
     ) -> Result<String, Error> {
-        let mode = list_mode(query.mode).ok_or(Error::InvalidInput)?;
+        let mode = GalleryListMode::from_code(query.mode).ok_or(Error::InvalidInput)?;
         let request = GalleryListUrlRequest {
             site: self.site()?,
             signed_in: self.settings().has_signed_in(session_signed_in)?,
@@ -173,8 +170,7 @@ impl Data {
         })
         .await??;
         if filter {
-            galleries
-                .retain(|gallery| keep_before_enrichment_view(&filters, filtered_fields(gallery)));
+            galleries.retain(|gallery| keep_before_enrichment(&filters, filtered_fields(gallery)));
         }
         let facts = MetadataFacts {
             filter,
@@ -194,8 +190,7 @@ impl Data {
                 .await?;
         }
         if filter {
-            galleries
-                .retain(|gallery| keep_after_enrichment_view(&filters, filtered_fields(gallery)));
+            galleries.retain(|gallery| keep_after_enrichment(&filters, filtered_fields(gallery)));
         }
         let handles = self.handles();
         let mut owned = std::mem::take(galleries);
@@ -238,18 +233,4 @@ impl Handles {
         }
         Ok(())
     }
-}
-
-/// The list mode a numeric mode code names.
-const fn list_mode(code: i32) -> Option<GalleryListMode> {
-    Some(match code {
-        0 => GalleryListMode::Normal,
-        1 => GalleryListMode::Uploader,
-        2 => GalleryListMode::Tag,
-        3 => GalleryListMode::WhatsHot,
-        4 => GalleryListMode::ImageSearch,
-        5 => GalleryListMode::Subscription,
-        6 => GalleryListMode::Toplist,
-        _ => return None,
-    })
 }

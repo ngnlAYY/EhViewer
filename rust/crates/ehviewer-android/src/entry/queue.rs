@@ -1,9 +1,10 @@
 //! The entries that wait for the screens.
 
 use std::collections::VecDeque;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
 use ehviewer_download::service::Command;
+use ehviewer_locks::Locked;
 use ehviewer_screen_rules::shell::intent::Intent;
 
 use super::{Entry, Shortcut};
@@ -35,7 +36,8 @@ impl Entries {
     }
 
     /// Takes every waiting entry, oldest first.
-    pub fn take(&self) -> Vec<Entry> {
+    #[cfg(test)]
+    pub(super) fn take(&self) -> Vec<Entry> {
         self.lock().drain(..).collect()
     }
 
@@ -75,6 +77,6 @@ impl Entries {
     }
 
     fn lock(&self) -> MutexGuard<'_, VecDeque<Entry>> {
-        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+        self.waiting.locked()
     }
 }

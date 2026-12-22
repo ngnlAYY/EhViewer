@@ -7,8 +7,7 @@ use ehviewer_domain::session::Failure;
 use ehviewer_engine::{Engine, Error};
 use ehviewer_http::{Config, MemoryJar, Route};
 use ehviewer_net::gallery::GallerySite;
-
-use crate::server::{Recorded, Reply, Server};
+use ehviewer_testing::{Recorded, Reply, Server};
 
 pub const CHROME: &str = "141.0.7390.122";
 

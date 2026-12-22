@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 use ehviewer_domain::contracts::{
     GalleryDetailPage, GalleryItemSummary, GalleryPreviewPage, GalleryRating,
@@ -23,7 +24,7 @@ pub type Borrowed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub struct Fetched {
     /// The page, prepared for the lists and the database, its comments
     /// filtered.
-    pub page: GalleryDetailPage,
+    pub page: Arc<GalleryDetailPage>,
     /// The site's event pane as a notice; `None` when the page has none or the
     /// settings hide it.
     pub notice: Option<String>,
@@ -68,16 +69,23 @@ pub trait FavoriteFeed: Send {
     fn next(&mut self) -> Borrowed<'_, Option<FavoriteChange>>;
 }
 
+/// The reading positions stored after a subscription.
+pub trait ReadFeed: Send {
+    /// The next `(gallery, page)`, waiting for it; `None` once no position can
+    /// come.
+    fn next(&mut self) -> Borrowed<'_, Option<(i64, i32)>>;
+}
+
 /// The detail screen's side of the host.
 pub trait Details: Send + Sync {
     /// The link of the gallery's detail page on the stored site.
     fn url(&self, gallery_id: i64, token: &str) -> String;
 
     /// The cached page of a gallery.
-    fn cached(&self, gallery_id: i64) -> Option<GalleryDetailPage>;
+    fn cached(&self, gallery_id: i64) -> Option<Arc<GalleryDetailPage>>;
 
     /// Caches a page under its gallery.
-    fn cache(&self, page: GalleryDetailPage);
+    fn cache(&self, page: Arc<GalleryDetailPage>);
 
     /// Forgets the cached page of a gallery.
     fn forget(&self, gallery_id: i64);
@@ -107,13 +115,17 @@ pub trait Details: Send + Sync {
     /// answered.
     fn vote_tags(
         &self,
-        page: GalleryDetailPage,
+        page: Arc<GalleryDetailPage>,
         tags: String,
         vote: i32,
-    ) -> Work<Result<GalleryDetailPage, Failure>>;
+    ) -> Work<Result<Arc<GalleryDetailPage>, Failure>>;
 
     /// Rates the page's gallery with `rating` stars.
-    fn rate(&self, page: GalleryDetailPage, rating: f32) -> Work<Result<GalleryRating, Failure>>;
+    fn rate(
+        &self,
+        page: Arc<GalleryDetailPage>,
+        rating: f32,
+    ) -> Work<Result<GalleryRating, Failure>>;
 
     /// Clears the gallery's cached images.
     fn clear_image_cache(&self, gallery: GalleryItemSummary) -> Work<()>;
@@ -182,6 +194,9 @@ pub trait Details: Send + Sync {
 
     /// The favorite changes from now on.
     fn favorites(&self) -> Box<dyn FavoriteFeed>;
+
+    /// The reading positions stored from now on.
+    fn reads(&self) -> Box<dyn ReadFeed>;
 
     /// Whether an account is signed in; a guest is not.
     fn signed_in(&self) -> bool;

@@ -1,6 +1,5 @@
 //! The ways a page fails.
 
-use std::fmt::Write as _;
 use std::io::{self, Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,11 +10,11 @@ use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_spider::event::PageState;
 use ehviewer_spider::storage::ReadSeek;
 use ehviewer_spider::{Directory, Downloads, Event, Fatal, Queen};
+use ehviewer_testing::site::{GID, Site, api_markup, image_bytes, page_markup};
+use ehviewer_testing::{Reply, until};
 use sha1::{Digest, Sha1};
 
-use crate::rig::{Rig, failure, gallery, ready, until};
-use crate::server::Reply;
-use crate::site::{GID, Site, api_markup, image_bytes, page_markup};
+use crate::rig::{Rig, failure, gallery, ready};
 
 /// Requests page `index` and returns the events up to its failure, and the message.
 async fn failing(rig: &Rig, index: usize) -> (Arc<Queen>, Vec<Event>, Option<String>) {
@@ -58,7 +57,7 @@ async fn the_quota_placeholder_is_a_fatal_failure() {
         failure(&mut events, 0).await.as_deref(),
         Some("Image quota exhausted")
     );
-    assert!(rig.server.under("/img/").is_empty());
+    assert_eq!(rig.server.under("/img/"), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -157,7 +156,7 @@ async fn an_image_that_does_not_match_its_hash_fails() {
     site.page = Arc::new(move |index, _| Reply::ok(page_markup(index, &url)));
     let rig = Rig::new(&site).await;
     let (queen, _, message) = failing(&rig, 0).await;
-    let actual = hex(&Sha1::digest(image_bytes(0)));
+    let actual = ehviewer_net::hex(&Sha1::digest(image_bytes(0)));
     assert_eq!(
         message,
         Some(format!(
@@ -167,16 +166,9 @@ async fn an_image_that_does_not_match_its_hash_fails() {
     assert!(queen.page_image(0).is_err());
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        write!(text, "{byte:02x}").unwrap();
-        text
-    })
-}
-
 #[tokio::test]
 async fn an_image_that_matches_its_hash_is_stored() {
-    let hash = hex(&Sha1::digest(image_bytes(0)));
+    let hash = ehviewer_net::hex(&Sha1::digest(image_bytes(0)));
     let mut site = Site::new(7);
     let url = format!("http://img.test/img/h/{hash}/0.jpg");
     site.page = Arc::new(move |index, _| Reply::ok(page_markup(index, &url)));
@@ -340,7 +332,7 @@ async fn a_directory_that_cannot_be_listed_fails_the_page_before_any_request() {
         failure(&mut events, 0).await.as_deref(),
         Some("listing failed")
     );
-    assert!(rig.server.under("/s/").is_empty());
+    assert_eq!(rig.server.under("/s/"), [] as [_; 0]);
 }
 
 #[tokio::test]

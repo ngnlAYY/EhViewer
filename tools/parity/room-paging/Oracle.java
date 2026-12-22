@@ -1,6 +1,4 @@
-import androidx.paging.PagingConfig;
 import androidx.paging.PagingSource;
-import androidx.paging.PagingState;
 import androidx.room.RoomRawQuery;
 import androidx.room.paging.util.RoomPagingUtil;
 import java.io.BufferedReader;
@@ -20,14 +18,12 @@ import kotlin.jvm.functions.Function3;
  *
  * <pre>
  * L kind key loadSize itemCount total -> limit offset size prevKey nextKey itemsBefore itemsAfter | error
- * K anchor initialLoadSize            -> refreshKey | config
  * </pre>
  *
- * kind is R, P or A; "-" is null. convertRows answers like SQLite would for a
+ * kind is R or A; "-" is null. convertRows answers like SQLite would for a
  * source of {@code total} rows: a negative LIMIT is unbounded and a negative
  * OFFSET is zero. "error" is the IllegalArgumentException LoadResult.Page throws
- * (Room's load turns it into LoadResult.Error); "config" is a PagingConfig the
- * Paging library rejects. Anything else fails the run.
+ * (Room's load turns it into LoadResult.Error). Anything else fails the run.
  */
 public final class Oracle {
   static final String SOURCE = "SELECT id FROM source_rows WHERE id < ? ORDER BY id";
@@ -47,8 +43,6 @@ public final class Oracle {
     switch (kind) {
       case "R":
         return new PagingSource.LoadParams.Refresh<>(key, loadSize, false);
-      case "P":
-        return new PagingSource.LoadParams.Prepend<>(key, loadSize, false);
       case "A":
         return new PagingSource.LoadParams.Append<>(key, loadSize, false);
       default:
@@ -128,35 +122,16 @@ public final class Oracle {
         + page.getItemsAfter();
   }
 
-  static String refreshKey(String[] field) {
-    PagingConfig config;
-    try {
-      config = new PagingConfig(1, 1, true, Integer.parseInt(field[2]));
-    } catch (IllegalArgumentException rejected) {
-      return "config";
-    }
-    PagingState<Integer, Integer> state =
-        new PagingState<>(new ArrayList<>(), key(field[1]), config, 0);
-    return text(RoomPagingUtil.getClippedRefreshKey(state));
-  }
-
   public static void main(String[] arguments) throws Exception {
     BufferedReader input =
         new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
     StringBuilder output = new StringBuilder();
     for (String line = input.readLine(); line != null; line = input.readLine()) {
       String[] field = line.split(" ", -1);
-      switch (field[0]) {
-        case "L":
-          output.append(load(field));
-          break;
-        case "K":
-          output.append(refreshKey(field));
-          break;
-        default:
-          throw new IllegalStateException("unknown case kind");
+      if (!field[0].equals("L")) {
+        throw new IllegalStateException("unknown case kind");
       }
-      output.append('\n');
+      output.append(load(field)).append('\n');
     }
     System.out.print(output);
   }

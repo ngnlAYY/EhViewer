@@ -34,9 +34,10 @@ use ehviewer_effects::port::{Effects, Error as EffectError, Outcome, Visible};
 use ehviewer_effects::request::{Permission, Request, Uri};
 use ehviewer_effects::sdk::Sdk;
 use ehviewer_effects::share::SendIntent;
-use jni::objects::{JObject, JString};
-use jni::{Env, JValue, jni_sig, jni_str};
+use jni::Env;
+use jni::objects::JObject;
 
+use crate::framework::sdk_int;
 use crate::runtime::{Error, Runtime};
 
 static INSTALLED: OnceLock<Arc<Android>> = OnceLock::new();
@@ -69,7 +70,7 @@ pub fn install(runtime: &'static Runtime, sink: Sink) -> Result<Arc<Android>, Er
         return Ok(Arc::clone(android));
     }
     runtime.with_env(|env, _| native::register(env, runtime))?;
-    let level = runtime.with_env(|env, _| window::sdk_level(env))?;
+    let level = runtime.with_env(|env, _| Ok::<_, Error>(sdk_int(env)?))?;
     native::set_sink(sink.clone());
     let android = Arc::new(Android {
         runtime,
@@ -276,51 +277,4 @@ impl Effects for Android {
     fn delete_image(&self, image: &Uri) -> Result<(), EffectError> {
         gallery::delete(self, image)
     }
-}
-
-/// `Context.getString` of the application string resource `name`.
-fn string_resource<'local>(
-    env: &mut Env<'local>,
-    context: &JObject<'_>,
-    name: &str,
-) -> Result<JString<'local>, Error> {
-    let resources = env
-        .call_method(
-            context,
-            jni_str!("getResources"),
-            jni_sig!(() -> android.content.res.Resources),
-            &[],
-        )?
-        .l()?;
-    let package = env
-        .call_method(
-            context,
-            jni_str!("getPackageName"),
-            jni_sig!(() -> JString),
-            &[],
-        )?
-        .l()?;
-    let name = env.new_string(name)?;
-    let kind = env.new_string("string")?;
-    let id = env
-        .call_method(
-            &resources,
-            jni_str!("getIdentifier"),
-            jni_sig!((name: JString, kind: JString, package: JString) -> jint),
-            &[
-                JValue::Object(&name),
-                JValue::Object(&kind),
-                JValue::Object(&package),
-            ],
-        )?
-        .i()?;
-    let text = env
-        .call_method(
-            context,
-            jni_str!("getString"),
-            jni_sig!((id: jint) -> JString),
-            &[JValue::Int(id)],
-        )?
-        .l()?;
-    Ok(env.cast_local::<JString<'_>>(text)?)
 }

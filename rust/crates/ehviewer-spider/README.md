@@ -4,7 +4,7 @@ The spider: the per-gallery page fetcher the reader and the downloads share.
 A `Queen` serves one gallery: it resolves page tokens, asks the site for each
 page's image, downloads it and stores it in the gallery's download directory or
 in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
-`ehviewer-http` and `ehviewer-engine`.
+`ehviewer-http`, `ehviewer-engine`, `ehviewer-i18n` and `ehviewer-locks`.
 
 ## Modules
 
@@ -22,7 +22,7 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   references; `Registry::new` reads a `Source` for each new queen; `Registry::release` takes the `save_as_cbz` setting and reports whether the last reference ended and
   the queen stopped.
 - Private: `info` (the metadata file and token map), `den` (where pages
-  live), `speed` (low-speed watchdog), `comic` (`ComicInfo.xml`).
+  live), `comic` (`ComicInfo.xml`).
 
 ## Behaviour
 
@@ -44,12 +44,13 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   A failed attempt retries up to twice with the transitions of
   `ehviewer_domain::reader::fetch`.
 - A transfer fails when no response head arrives within `Timing::connect` or the
-  rolling speed falls below the configured level.
+  rolling speed falls below the configured level (`ehviewer_http::pace`).
 - Pages go to the download directory (through a `.tmp` file, written in
   blocks of 256 KiB) when the gallery has one, else to the read cache while the
   queen is in read mode. The caches read and write the contents of their files
   outside the lock of their index, each write through a scratch file of its
-  own. A read mode
+  own; the order of use outlives the process through the files' modification
+  times. A read mode
   queen that receives a download reference copies cached pages into the
   directory instead of fetching them again.
 - A failed page reports a `PageError`: its text in the base locale and, for

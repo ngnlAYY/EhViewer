@@ -194,7 +194,6 @@
     <string name="format_italic"><i>斜体</i></string>
     <string name="format_underline"><u>下線</u></string>
     <string name="format_strikethrough"><strike>打ち消し線</strike></string>
-    <string name="format_url">URL</string>
     <string name="format_plain">プレーンテキスト</string>
     <!-- Gallery Previews -->
     <string name="go_to">ページに移動</string>
@@ -362,7 +361,6 @@
     <string name="settings_about_commit_time">%s にコミットされました</string>
     <string name="settings_about_check_for_updates">更新を確認</string>
     <string name="license">ライセンス</string>
-    <string name="settings_restart">変更を適用して再起動しますか？</string>
     <string name="cant_read_the_file">ファイルを読み取れませんでした</string>
     <string name="app_language_system">システム言語 (デフォルト)</string>
     <!-- ExcludedLanguagesScene -->

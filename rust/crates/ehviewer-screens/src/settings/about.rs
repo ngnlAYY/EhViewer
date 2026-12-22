@@ -2,18 +2,19 @@
 
 use std::sync::Arc;
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_domain::settings::catalog;
-use ehviewer_screen_rules::about::{Action, Effect, plan};
-use ehviewer_screen_rules::shell::destination::Destination;
-
-use super::rows::{Id, Kind, Row, Summary};
-use super::store;
-use crate::env::{Configuration, Failure, Offer};
-use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use ehviewer_screen_rules::about::{Action, Effect, update};
 
 use ehviewer_effects::request::Request;
+
+use super::page::{PageBase, StoredRows};
+use super::rows::{Id, Kind, Row, Summary};
+use super::store;
+use crate::base::Base;
+use crate::env::{Failure, Offer};
+use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
+use crate::scope::Slot;
 
 /// A dialog the page shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -31,6 +32,12 @@ pub enum Notice {
     UpdateFailed(Failure),
     /// A setting could not be stored.
     Failed(Failure),
+}
+
+impl From<Failure> for Notice {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
 }
 
 /// What the page shows.
@@ -61,13 +68,10 @@ enum Step {
 
 /// The model of the about page.
 pub struct AboutModel {
-    config: Arc<dyn Configuration>,
-    scope: Scope<Message>,
+    base: Base<Message>,
+    page: PageBase<Option<Notice>>,
     slot: Slot,
-    changes: Changes,
-    commands: Vec<Command>,
     dialog: Option<Dialog>,
-    notice: Option<Notice>,
     running: bool,
 }
 
@@ -76,13 +80,10 @@ impl AboutModel {
     #[must_use]
     pub fn new(context: &Context) -> Self {
         Self {
-            config: context.env.configuration(),
-            scope: Scope::new(context.env.handle()),
+            base: Base::new(context),
+            page: PageBase::new(context),
             slot: Slot::default(),
-            changes: context.changes.clone(),
-            commands: Vec::new(),
             dialog: None,
-            notice: None,
             running: false,
         }
     }
@@ -90,7 +91,7 @@ impl AboutModel {
     /// What the page shows.
     #[must_use]
     pub fn view(&self) -> View {
-        let config = &*self.config;
+        let config = &*self.page.config;
         let build = config.build();
         let repository = format!("https://github.com/{}", build.repository);
         View {
@@ -113,7 +114,7 @@ impl AboutModel {
             ],
             busy: self.running,
             dialog: self.dialog.clone(),
-            notice: self.notice.clone(),
+            notice: self.page.notices.clone(),
         }
     }
 
@@ -123,39 +124,21 @@ impl AboutModel {
         if id == Id::CheckForUpdates && !self.running {
             self.act(Action::CheckTapped, None, None);
         } else if id == Id::License {
-            self.commands.push(Command::Navigate {
-                destination: Destination::Licenses,
-                single_top: false,
-            });
-            self.changes.bump();
+            self.base.navigate(Destination::Licenses);
+            self.base.bump();
         }
     }
 
     /// A link row was tapped: opens `url` in the browser.
     pub fn open_link(&mut self, url: String) {
-        self.commands.push(Command::Platform {
-            request: Request::OpenUrl(url),
-            tag: 0,
-        });
-    }
-
-    /// A switch was set.
-    pub fn set_switch(&mut self, id: Id, on: bool) {
-        let stored = store::flip(&*self.config, id, on);
-        self.stored(stored);
-    }
-
-    /// An entry of a choice was picked.
-    pub fn choose(&mut self, id: Id, value: i32) {
-        let stored = store::choose(&*self.config, id, value);
-        self.stored(stored);
+        self.base.ask(Request::OpenUrl(url));
     }
 
     /// The new version dialog's download button: backs the database up when
     /// the setting says so, downloads the package and installs it.
     pub fn confirm_update(&mut self) {
         if let Some(Dialog::NewVersion(offer)) = self.dialog.take() {
-            let backup = self.config.flag(catalog::BACKUP_BEFORE_UPDATE);
+            let backup = self.page.config.flag(catalog::BACKUP_BEFORE_UPDATE);
             self.act(Action::UpdateConfirmed { backup }, Some(offer), None);
         }
     }
@@ -163,38 +146,25 @@ impl AboutModel {
     /// The dialog was dismissed.
     pub fn dismiss(&mut self) {
         self.dialog = None;
-        self.changes.bump();
-    }
-
-    /// The message was read.
-    pub fn dismiss_notice(&mut self) {
-        self.notice = None;
-        self.changes.bump();
-    }
-
-    fn stored(&mut self, result: Result<(), Failure>) {
-        if let Err(failure) = result {
-            self.notice = Some(Notice::Failed(failure));
-        }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn act(&mut self, action: Action, offer: Option<Offer>, mut failure: Option<Failure>) {
         let mut steps = Vec::new();
-        for effect in plan(action) {
+        for effect in update(action) {
             match effect {
                 Effect::CheckForUpdate => {
-                    let work = self.config.check_update(true);
+                    let work = self.page.config.check_update(true);
                     self.running = true;
-                    self.scope
+                    self.base
                         .spawn(&self.slot, async move { Message::Checked(work.await) });
                 }
                 Effect::ConfirmUpdate => {
                     self.dialog = offer.clone().map(Dialog::NewVersion);
                 }
-                Effect::ShowLatest => self.notice = Some(Notice::AlreadyLatest),
+                Effect::ShowLatest => self.page.notices = Some(Notice::AlreadyLatest),
                 Effect::ShowFailed => {
-                    self.notice = failure.take().map(Notice::UpdateFailed);
+                    self.page.notices = failure.take().map(Notice::UpdateFailed);
                 }
                 Effect::BackupDatabase => steps.push(Step::Backup),
                 Effect::DownloadUpdate => steps.push(Step::Download),
@@ -204,13 +174,13 @@ impl AboutModel {
         if let (false, Some(offer)) = (steps.is_empty(), offer) {
             self.update(offer, steps);
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn update(&mut self, offer: Offer, steps: Vec<Step>) {
-        let config = Arc::clone(&self.config);
+        let config = Arc::clone(&self.page.config);
         self.running = true;
-        self.scope.spawn(&self.slot, async move {
+        self.base.spawn(&self.slot, async move {
             for step in steps {
                 let done = match step {
                     Step::Backup => config.backup_database().await,
@@ -226,13 +196,21 @@ impl AboutModel {
     }
 }
 
+impl StoredRows for AboutModel {
+    type Notices = Option<Notice>;
+
+    fn page(&mut self) -> &mut PageBase<Option<Notice>> {
+        &mut self.page
+    }
+}
+
 impl Model for AboutModel {
     fn saved(&self) -> Saved {
         Saved::Blank
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             self.running = false;
             match message {
                 Message::Checked(Ok(offer)) => {
@@ -244,10 +222,12 @@ impl Model for AboutModel {
                 }
                 Message::Updated(Ok(())) => {}
             }
-            self.changes.bump();
+            self.base.bump();
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+    fn answered(&mut self, _tag: Tag, answer: Answer) {
+        self.page.link_answered(&answer);
+    }
 }

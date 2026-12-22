@@ -1,25 +1,15 @@
-//! Shared helpers for reading and writing [`SharedPreferences`] from screen
-//! hosts without cloning the underlying preference map.
+//! The screen hosts' reads and writes of the settings. A read takes the
+//! settings lock once however many settings it picks, and clones no map.
 
 use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
 
-/// Runs `pick` against the current in-memory [`Preferences`] snapshot without
-/// cloning the map.
-pub(super) fn read_with<T>(
-    settings: &SharedPreferences,
-    pick: impl FnOnce(&Preferences) -> T,
-) -> Option<T> {
-    settings.with(pick).ok()
-}
-
-/// Runs `pick` against the current in-memory [`Preferences`] snapshot and
-/// flattens an optional result.
-pub(super) fn read_option<T>(
-    settings: &SharedPreferences,
-    pick: impl FnOnce(&Preferences) -> Option<T>,
-) -> Option<T> {
-    settings.with(pick).ok().flatten()
+/// Runs `pick` over the stored settings, or over empty ones, where every
+/// setting is absent, when the file cannot be read.
+pub(super) fn read<T>(settings: &SharedPreferences, pick: impl Fn(&Preferences) -> T) -> T {
+    settings
+        .with(&pick)
+        .unwrap_or_else(|_| pick(&Preferences::default()))
 }
 
 /// Writes or clears `key` in `settings`, logging any persistence failure.

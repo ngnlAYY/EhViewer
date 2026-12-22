@@ -9,7 +9,7 @@ use crate::env::{DefaultLabel, FilterMode};
 use crate::navigator::Command;
 
 impl DownloadsModel {
-    pub(super) fn sheet(&self) -> Sheet {
+    pub(super) fn read_sheet(&self) -> Sheet {
         let custom = self.filter.mode == FilterMode::Custom;
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         let mut ungrouped = 0;
@@ -57,16 +57,17 @@ impl DownloadsModel {
     /// and `None` the downloads without a group.
     pub(super) fn show_group(&mut self, label: Option<&str>) {
         self.downloads.set_recent_label(label);
+        self.options = self.downloads.options();
         self.filter.label = label.map(str::to_owned);
         self.fab.hidden = false;
         self.reload();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// A group of the side sheet was tapped; the sheet closes.
     pub fn select_group(&mut self, label: Option<&str>) {
         self.show_group(label);
-        self.commands.push(Command::CloseSideSheet);
+        self.base.command(Command::CloseSideSheet);
     }
 
     /// Opens the menu of what the list groups by.
@@ -74,7 +75,7 @@ impl DownloadsModel {
         self.dialog = Some(Dialog::Grouping {
             selected: self.filter.mode,
         });
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// A grouping was picked: the list shows every download grouped by it.
@@ -95,7 +96,7 @@ impl DownloadsModel {
             text: String::new(),
             rejection: None,
         });
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Opens the dialog that renames a label.
@@ -105,7 +106,7 @@ impl DownloadsModel {
             text: label.to_owned(),
             rejection: None,
         });
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The name typed in the label dialog.
@@ -118,7 +119,7 @@ impl DownloadsModel {
         {
             text.clone_into(typed);
             *rejection = None;
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -143,7 +144,7 @@ impl DownloadsModel {
                 text,
                 rejection,
             });
-            self.changes.bump();
+            self.base.bump();
             return;
         }
         self.dialog = None;
@@ -160,13 +161,13 @@ impl DownloadsModel {
             }
         }
         self.reload();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Asks to delete a label.
     pub fn delete_label(&mut self, label: &str) {
         self.dialog = Some(Dialog::DeleteLabel(label.to_owned()));
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The deletion was confirmed: the label goes and its downloads return to
@@ -181,7 +182,7 @@ impl DownloadsModel {
             self.show_group(Some(""));
         }
         self.reload();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// A label was dragged from position `from` to position `to`.
@@ -189,7 +190,8 @@ impl DownloadsModel {
         if let Err(failure) = self.downloads.move_label(from, to) {
             self.notice = Some(Notice::Failed(failure));
         }
-        self.changes.bump();
+        self.rebuild_sheet();
+        self.base.bump();
     }
 
     /// Opens the menu of the label new downloads use.
@@ -205,7 +207,7 @@ impl DownloadsModel {
             selected: label_rules::default_selection(&names, name.as_deref(), has_default),
             labels,
         });
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// A choice of the default label menu: 0 asks, 1 is the default group and
@@ -228,6 +230,7 @@ impl DownloadsModel {
                 .set_default_label(DefaultLabel::Label(labels[slot].clone())),
         }
         self.dialog = None;
-        self.changes.bump();
+        self.options = self.downloads.options();
+        self.base.bump();
     }
 }

@@ -1,34 +1,16 @@
 //! Ktor's percent codec and cookie value encodings, with the text rules they
 //! rely on.
 
+use ehviewer_domain::text_spans::is_text_whitespace;
+
 use super::{CookieEncoding, CookieError, CookieErrorKind, base64};
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
-/// Ktor's whitespace set: the Unicode `White_Space` and space-separator
-/// characters plus the ASCII separators. Unlike Rust's `char::is_whitespace` it includes
-/// U+001C to U+001F and excludes U+0085.
-#[must_use]
-pub fn is_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\t'..='\r'
-            | '\u{1c}'..=' '
-            | '\u{a0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200a}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202f}'
-            | '\u{205f}'
-            | '\u{3000}'
-    )
-}
-
-/// Trims Ktor's whitespace from both ends.
+/// Trims whitespace from both ends as Ktor does.
 #[must_use]
 pub fn trim(text: &str) -> &str {
-    text.trim_matches(is_whitespace)
+    text.trim_matches(is_text_whitespace)
 }
 
 /// Removes one pair of surrounding double quotes.
@@ -42,7 +24,7 @@ pub(crate) fn remove_quotes(text: &str) -> &str {
 
 /// Ktor's `shouldEscapeInCookies`.
 pub(crate) fn should_escape_in_cookies(c: char) -> bool {
-    is_whitespace(c) || c < ' ' || matches!(c, ';' | ',' | '"')
+    is_text_whitespace(c) || c < ' ' || matches!(c, ';' | ',' | '"')
 }
 
 fn push_percent(output: &mut String, byte: u8) {
@@ -167,8 +149,10 @@ pub fn encode_cookie_value(value: &str, encoding: CookieEncoding) -> Result<Stri
 pub fn decode_cookie_value(encoded: &str, encoding: CookieEncoding) -> Result<String, CookieError> {
     match encoding {
         CookieEncoding::Raw | CookieEncoding::Dquotes => {
-            let quoted = encoded.trim_start_matches(is_whitespace).starts_with('"')
-                && encoded.trim_end_matches(is_whitespace).ends_with('"');
+            let quoted = encoded
+                .trim_start_matches(is_text_whitespace)
+                .starts_with('"')
+                && encoded.trim_end_matches(is_text_whitespace).ends_with('"');
             Ok(if quoted {
                 remove_quotes(trim(encoded)).to_owned()
             } else {

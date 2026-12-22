@@ -1,11 +1,14 @@
 //! The surface of the site's own pages in a `WebView`: the handle of the
 //! entry of my tags and of the user configuration.
 
+use std::sync::Arc;
+
 use ehviewer_i18n::{Catalog, Str};
 use ehviewer_screens::settings::site_page::{Notice, SitePageModel, View};
 use ehviewer_signin::web_page::Area;
 
-use super::access::Access;
+use super::access::{Access, text};
+use super::shell::Shell;
 use super::web_view_sign_in::{PageArea, PageLoading};
 
 /// What a site page's screen shows.
@@ -40,7 +43,7 @@ fn snapshot_of(view: View, catalog: Catalog) -> SitePageSnapshot {
         failure_code: view.failure.map(|failure| failure.code),
         can_apply: view.can_apply,
         notice: view.notice.map(|notice| match notice {
-            Notice::ApplyTip => catalog.text(Str::ApplyTip).to_owned(),
+            Notice::ApplyTip => text(catalog, Str::ApplyTip),
         }),
     }
 }
@@ -54,20 +57,22 @@ pub struct SitePageScreen {
     access: Access,
 }
 
-impl SitePageScreen {
-    pub(super) const fn new(access: Access) -> Self {
-        Self { access }
-    }
-}
-
 #[uniffi::export]
 impl SitePageScreen {
+    /// The handle of the site page (my tags or the user configuration) at entry `entry` of `shell`'s stack.
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn open(shell: &Arc<Shell>, entry: u64) -> Arc<Self> {
+        Arc::new(Self {
+            access: shell.access(entry),
+        })
+    }
+
     /// The screen as it is now; `None` once the entry left the stack.
     #[must_use]
     pub fn snapshot(&self) -> Option<SitePageSnapshot> {
-        let catalog = self.access.catalog();
         self.access
-            .read::<SitePageModel, _>(|model| snapshot_of(model.view(), catalog))
+            .snapshot_with(|model: &SitePageModel, catalog, _| snapshot_of(model.view(), catalog))
     }
 
     /// The area of the window the page fills; the `WebView` shows with the

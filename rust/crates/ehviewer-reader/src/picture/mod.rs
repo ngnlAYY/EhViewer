@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 /// The container format an image was decoded from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

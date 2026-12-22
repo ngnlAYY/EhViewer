@@ -88,35 +88,22 @@ fn a_rethrown_error_survives_a_good_response() {
 #[test]
 fn parser_errors_become_business_failures() {
     use ehviewer_net::Error as Net;
-    use ehviewer_net::gallery::Error as Gallery;
     let failure = |rejection: Rejection| match rejection {
         Rejection::Failure(failure) => failure,
         other => panic!("{other:?}"),
     };
-    assert_eq!(
-        failure(Net::Failed("m".into()).into()),
-        Failure::Other("m".into())
-    );
-    assert_eq!(failure(Net::NeedLogin.into()), Failure::NeedLogin);
-    assert_eq!(
-        failure(Net::IpBanned("d".into()).into()),
-        Failure::IpBanned("d".into())
-    );
-    assert_eq!(
-        failure(Net::InsufficientFunds.into()),
-        Failure::InsufficientFunds
-    );
     let cases = [
-        (Gallery::NoHits, Failure::NoHits),
-        (Gallery::NoWatched, Failure::NoWatched),
-        (Gallery::NoHathClient, Failure::NoHathClient),
-        (Gallery::InsufficientFunds, Failure::InsufficientFunds),
+        (Net::NoHits, Failure::NoHits),
+        (Net::NoWatched, Failure::NoWatched),
+        (Net::NoHathClient, Failure::NoHathClient),
+        (Net::InsufficientFunds, Failure::InsufficientFunds),
+        (Net::NeedLogin, Failure::NeedLogin),
         (
-            Gallery::GalleryUnavailable("r".into()),
+            Net::GalleryUnavailable("r".into()),
             Failure::GalleryUnavailable("r".into()),
         ),
-        (Gallery::IpBanned("d".into()), Failure::IpBanned("d".into())),
-        (Gallery::Invalid("m".into()), Failure::Other("m".into())),
+        (Net::IpBanned("d".into()), Failure::IpBanned("d".into())),
+        (Net::Invalid("m".into()), Failure::Other("m".into())),
     ];
     for (error, expected) in cases {
         assert_eq!(failure(error.into()), expected);

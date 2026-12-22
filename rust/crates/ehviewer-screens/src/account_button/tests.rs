@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_screen_rules::image_limits::{Funds, Limits, Summary};
-use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::{AccountButton, Answer, Dialog};
 use crate::env::{Failure, Usage};

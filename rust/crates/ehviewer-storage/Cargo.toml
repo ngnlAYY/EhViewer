@@ -8,9 +8,13 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ehviewer-domain.workspace = true
 ehviewer-database.workspace = true
+ehviewer-domain.workspace = true
 rusqlite.workspace = true
+
+[dev-dependencies]
+ehviewer-database = { workspace = true, features = ["history"] }
+ehviewer-testing.workspace = true
 
 [lints]
 workspace = true

@@ -54,9 +54,14 @@ pub trait Favorites: Send + Sync {
     /// The number of local favorites.
     fn local_count(&self) -> usize;
 
-    /// The page of the local favorites that starts at `offset`, narrowed to
-    /// the galleries `keyword` matches when there is one.
-    fn local(&self, keyword: Option<String>, offset: usize) -> Work<Result<LocalPage, Failure>>;
+    /// The page of at most `limit` local favorites that starts at `offset`,
+    /// narrowed to the galleries `keyword` matches when there is one.
+    fn local(
+        &self,
+        keyword: Option<String>,
+        offset: usize,
+        limit: usize,
+    ) -> Work<Result<LocalPage, Failure>>;
 
     /// One local favorite chosen at random, when there is one.
     fn random_local(&self) -> Option<GalleryItemSummary>;

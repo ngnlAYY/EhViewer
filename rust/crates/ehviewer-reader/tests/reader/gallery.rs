@@ -9,17 +9,17 @@ use ehviewer_engine::Engine;
 use ehviewer_http::{Config as HttpConfig, MemoryJar, Route};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_reader::decode::StandardDecoder;
-use ehviewer_reader::eh::{EhPageLoader, OpenError, suitable_title};
+use ehviewer_reader::eh::{EhPageLoader, OpenError};
 use ehviewer_reader::loader::{Config, PageLoader};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
 use ehviewer_spider::storage::{DiskCache, HostDownloads};
 use ehviewer_spider::{Gallery, Mode, Registry, Services, Timing};
+use ehviewer_testing::{Recorded, Reply, Server};
 use tempfile::TempDir;
 use tokio::sync::Notify;
 
 use crate::fixtures::{bytes, options};
-use crate::server::{Recorded, Reply, Server};
 
 const GID: i64 = 42;
 const HOSTS: [&str; 6] = [
@@ -65,13 +65,13 @@ fn site(
             Reply::ok(format!(
                 "<html><body><script>var showkey=\"show{index}\";</script><img src=\"http://img.test/img/{index}.jpg\" style=\"width:1px\"><a onclick=\"return nl('skip{index}')\">retry</a></body></html>"
             ))
-        } else if path == "/api.php" && request.body.contains("\"gdata\"") {
+        } else if path == "/api.php" && request.body_text().contains("\"gdata\"") {
             Reply::ok(format!(
                 "{{\"gmetadata\":[{{\"gid\":{GID},\"title\":\"Title\",\"title_jpn\":\"\",\"category\":\"Misc\",\"thumb\":\"https://ehgt.org/key.jpg\",\"uploader\":null,\"posted\":\"1\",\"filecount\":\"{pages}\",\"rating\":\"4.5\",\"tags\":[\"language:english\"]}}]}}"
             ))
         } else if path == "/api.php" {
             let page = request
-                .body
+                .body_text()
                 .split("\"page\":")
                 .nth(1)
                 .and_then(|rest| rest.split([',', '}']).next())
@@ -334,7 +334,7 @@ async fn jumping_ahead_cancels_the_queued_preloads_behind() {
     .await;
     let loader = open(&rig, 20, 2).await;
     loader.request(0).unwrap();
-    rig.server.wait_prefix("/img/0.jpg", 1).await;
+    rig.server.wait_under("/img/0.jpg", 1).await;
     loader.request(12).unwrap();
     gate.notify_waiters();
     for index in 0..3 {
@@ -394,7 +394,7 @@ async fn a_dropped_open_gives_its_reference_back() {
         false,
         loader_config(2),
     ));
-    rig.server.wait_prefix("/g/", 1).await;
+    rig.server.wait_under("/g/", 1).await;
     opening.abort();
     assert!(
         opening
@@ -463,17 +463,7 @@ async fn dropping_a_gallery_loader_or_closing_it_twice_stops_its_pump_cleanly() 
 }
 
 #[test]
-fn the_title_prefers_the_selected_language_and_falls_back_to_the_other() {
-    let mut gallery = summary(1);
-    assert_eq!(suitable_title(&gallery, false), "Title");
-    assert_eq!(suitable_title(&gallery, true), "タイトル");
-    gallery.title_japanese = Some(String::new());
-    assert_eq!(suitable_title(&gallery, true), "Title");
-    gallery.title = String::new();
-    gallery.title_japanese = Some("タイトル".to_owned());
-    assert_eq!(suitable_title(&gallery, false), "タイトル");
-    gallery.title_japanese = None;
-    assert_eq!(suitable_title(&gallery, false), "");
+fn a_loader_error_opens_with_its_own_message() {
     let error = OpenError::from(ehviewer_reader::loader::Error::NoPages);
     assert_eq!(error.to_string(), "the gallery has no pages");
 }

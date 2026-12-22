@@ -153,7 +153,11 @@ fn the_save_progress_choice_is_a_setting_that_starts_on() {
     searches.set_save_progress(false);
     assert!(!searches.save_progress());
     assert_eq!(
-        services.settings.read().unwrap().get("qs_save_progress"),
+        services
+            .settings
+            .with(Clone::clone)
+            .unwrap()
+            .get("qs_save_progress"),
         Some(&Value::Boolean(false))
     );
     services
@@ -216,13 +220,14 @@ fn the_fingerprint_is_the_sha1_of_the_picked_file() {
 fn a_loaded_dictionary_suggests_tags_with_their_hints() {
     const DATASET: &str = r#"{"data":[{"namespace":"rows","data":{"female":{"name":"F"}}},{"namespace":"female","data":{"aa":{"name":"hint"}}}]}"#;
     let (services, _root) = start();
-    let dictionary = services
-        .handle()
-        .block_on(Server::start(|target| match target {
-            "/sha" => Reply::ok("one"),
-            "/data" => Reply::ok(DATASET),
-            _ => Reply::status(404, ""),
-        }));
+    let dictionary =
+        services
+            .handle()
+            .block_on(Server::start(|request| match request.target.as_str() {
+                "/sha" => Reply::ok("one"),
+                "/data" => Reply::ok(DATASET),
+                _ => Reply::status(404, ""),
+            }));
     let origin = dictionary.origin();
     let directory = tempfile::tempdir().unwrap();
     let tags = Arc::new(TagDatabase::new(

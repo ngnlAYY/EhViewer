@@ -10,10 +10,10 @@
 //!   its labels in the device's locale and the root's state, and its inputs
 //!   are the drawer, Back, URLs and intents, the saved stack, the
 //!   notification permission and the locale.
-//! - [`ShellListener`] is told when the snapshot or the view data of an entry
-//!   changed. The navigator is pumped on the services' runtime, when its
-//!   revision moves, when a screen's work delivers a result and at an idle
-//!   interval for the sources that cannot wake it; every input pumps it too.
+//! - [`ShellListener`] is told when the shell's snapshot differs from the one
+//!   it was last told about. The navigator is pumped on the services' runtime,
+//!   when its revision moves and when a screen's work delivers a result; every
+//!   input pumps it too.
 //! - [`Appearance`] reads the settings the theme takes (`ThemeSnapshot`) and
 //!   [`category_colors`] lists the category badges.
 //! - [`SitePageScreen`] is the handle of my tags and of the user configuration
@@ -22,13 +22,20 @@
 //! - [`ProgressScreen`] is the handle of the screen that resolves a link to a
 //!   page of a gallery: the spinner or the error a tap retries.
 //! - A screen's surface follows [`Access`]: a handle object for one entry
-//!   with a `snapshot` and its inputs, found by the entry id of the stack.
+//!   with a `snapshot` and its inputs, opened with the shell and the entry id
+//!   of the stack. [`EntryActions`], [`EntrySearch`] and [`EntryAccount`] are
+//!   the handles of the parts that several screens share.
+//! - A snapshot that lists rows is read with the revision the caller holds and
+//!   carries only the rows that changed since, described by a [`RowPatch`].
 
 mod access;
 mod appearance;
 mod comments;
 mod destination;
 mod downloads;
+mod entry_account;
+mod entry_actions;
+mod entry_search;
 mod favorites;
 mod gallery_detail;
 mod gallery_list;
@@ -40,6 +47,7 @@ mod launch;
 mod list_search;
 mod progress;
 mod reader;
+mod rows;
 mod settings;
 mod shell;
 mod sign_in;
@@ -62,18 +70,22 @@ pub use appearance::{
 pub use comments::*;
 pub use destination::{Destination, ListQuery};
 pub use downloads::*;
+pub use entry_account::EntryAccount;
+pub use entry_actions::EntryActions;
+pub use entry_search::EntrySearch;
 pub use favorites::*;
 pub use gallery_detail::*;
 pub use gallery_list::*;
 pub use history::{HistoryBody, HistoryDialog, HistoryScreen, HistorySnapshot};
 pub use images::{
-    DecodedImage, ImageFailure, ImageListener, ImageLoader, ImageTicket, PreviewClip, PreviewKey,
-    ThumbnailKey,
+    ImageFailure, ImageListener, ImageLoader, ImageTicket, PixelBuffer, PixelSink, PreviewClip,
+    PreviewKey, ThumbnailKey,
 };
 pub use intent::ShellIntent;
 pub use list_search::*;
 pub use progress::{ProgressScreen, ProgressSnapshot};
 pub use reader::*;
+pub use rows::{Held, RowPatch};
 pub use settings::{
     AddFilterDialog, ChoiceEntry, DeleteFilterDialog, FilterEntry, FilterGroup, FilterMode,
     FilterModeEntry, FilterPage, FilterSnapshot, HelpDialog, LanguageEntry, LibraryEntry,

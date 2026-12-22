@@ -6,34 +6,7 @@ use ehviewer_screen_rules::gallery_list::Keyword;
 use crate::env::SearchOptions;
 use crate::navigator::Query;
 
-/// The mode code of the home list.
-pub const HOME: i32 = 0;
-/// The mode code of What's hot.
-pub const WHATS_HOT: i32 = 3;
-/// The mode code of the subscriptions.
-pub const SUBSCRIPTION: i32 = 5;
-/// The mode code of a toplist.
-pub const TOPLIST: i32 = 6;
-
-/// The query of a list in `mode` without keyword, category or paging.
-#[must_use]
-pub const fn blank(mode: i32) -> Query {
-    Query {
-        mode,
-        previous: None,
-        next: None,
-        seek: None,
-        range: 0,
-        category: -1,
-        keyword: None,
-        image_hash: None,
-        language: -1,
-        advanced_search: -1,
-        minimum_rating: -1,
-        page_from: -1,
-        page_to: -1,
-    }
-}
+pub use crate::navigator::query::{HOME, SUBSCRIPTION, TOPLIST, WHATS_HOT, blank};
 
 /// The query of the toplist `keyword`.
 #[must_use]

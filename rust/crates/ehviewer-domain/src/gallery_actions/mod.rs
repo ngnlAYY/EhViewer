@@ -8,6 +8,7 @@
 //! tell the user afterwards.
 
 use crate::comment_display::parse_integer;
+use crate::text_spans::is_text_whitespace;
 
 /// A vote direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,19 +150,6 @@ pub enum TagAction {
     Withdraw(Direction),
 }
 
-impl TagAction {
-    /// The vote value the action sends: 1 or -1 for a vote; a withdrawal
-    /// sends the opposite of the vote it removes. Other actions send none.
-    #[must_use]
-    pub const fn vote_value(self) -> Option<i32> {
-        match self {
-            Self::Vote(Direction::Up) | Self::Withdraw(Direction::Down) => Some(1),
-            Self::Vote(Direction::Down) | Self::Withdraw(Direction::Up) => Some(-1),
-            _ => None,
-        }
-    }
-}
-
 /// A tag's menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TagMenu<'a> {
@@ -209,27 +197,8 @@ pub struct VoteRow<'a> {
     pub vote: &'a str,
 }
 
-/// Whether `unit` is whitespace: the control separators U+0009 to U+000D and
-/// U+001C to U+001F, and every space, line and paragraph separator
-/// (including the no-break spaces).
-const fn is_whitespace(unit: char) -> bool {
-    matches!(
-        unit,
-        '\u{9}'..='\u{d}'
-            | '\u{1c}'..='\u{20}'
-            | '\u{a0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200a}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202f}'
-            | '\u{205f}'
-            | '\u{3000}'
-    )
-}
-
 fn trim(text: &str) -> &str {
-    text.trim_matches(is_whitespace)
+    text.trim_matches(is_text_whitespace)
 }
 
 /// The vote-status rows of a vote state text: split on every comma (keeping

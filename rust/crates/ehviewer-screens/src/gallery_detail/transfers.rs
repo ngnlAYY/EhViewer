@@ -6,20 +6,19 @@ use std::sync::Arc;
 use ehviewer_domain::contracts::{ArchiveListPage, ArchiveOption};
 use ehviewer_domain::display_rules::{ArchiveCost, ArchiveFacts, ArchiveName, archive_options};
 use ehviewer_domain::file_rules::{archive_name, archive_public_path};
+use ehviewer_domain::gallery_rules::suitable_title;
 use ehviewer_effects::request::Request as Platform;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::request::{Navigation, navigation_url};
-use ehviewer_screen_rules::gallery_transfers::{
-    self as steps, Action, Effect, magnet_link, suitable_title,
-};
+use ehviewer_screen_rules::gallery_transfers::{self as steps, Action, Effect, magnet_link};
 
 use super::view::{ArchiveLabel, ArchiveRow, CostLabel, Dialog, Notice, Transferring};
 use super::{GalleryDetailModel, Message, Shown};
 use crate::env::{Failure, Torrents, Transfers};
 use crate::navigator::{Answer, Tag};
 
-/// The media type of an archive.
-const ARCHIVE_MIME: &str = "application/zip";
+/// The media type of an archive the site offers.
+const SITE_ZIP_MIME: &str = "application/zip";
 
 /// What an opened address is, to follow up on how it went.
 enum Opening {
@@ -71,7 +70,7 @@ impl GalleryDetailModel {
                 _ => {}
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn load_torrents(&mut self) {
@@ -87,7 +86,7 @@ impl GalleryDetailModel {
             .transfer
             .port
             .torrents(self.gallery_id, self.token.clone());
-        self.scope.spawn(&self.slots.torrents, async move {
+        self.base.spawn(&self.slots.torrents, async move {
             Message::Torrents(work.await)
         });
     }
@@ -141,7 +140,7 @@ impl GalleryDetailModel {
         let link = magnet_link(&torrent.info_hash, &torrent.name, &tracker);
         self.dialog = None;
         if steps::update(Action::TorrentChosen).contains(&Effect::OpenMagnet) {
-            let tag = self.command(Platform::OpenWith {
+            let tag = self.base.ask(Platform::OpenWith {
                 url: link.clone(),
                 mime: None,
             });
@@ -149,7 +148,7 @@ impl GalleryDetailModel {
                 .opening
                 .push((tag, Opening::Magnet(link.clone())));
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The archive button.
@@ -165,7 +164,7 @@ impl GalleryDetailModel {
                 _ => {}
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn load_archives(&mut self) {
@@ -181,7 +180,7 @@ impl GalleryDetailModel {
             .transfer
             .port
             .archives(self.gallery_id, self.token.clone());
-        self.scope.spawn(&self.slots.archives, async move {
+        self.base.spawn(&self.slots.archives, async move {
             Message::Archives(work.await)
         });
     }
@@ -229,7 +228,7 @@ impl GalleryDetailModel {
         if steps::update(Action::ArchiveChosen).contains(&Effect::RequestArchive) {
             self.request_archive(option);
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn request_archive(&mut self, option: ArchiveOption) {
@@ -238,7 +237,7 @@ impl GalleryDetailModel {
             .transfer
             .port
             .request_archive(self.gallery_id, self.token.clone(), option);
-        self.scope.spawn(&self.slots.requests, async move {
+        self.base.spawn(&self.slots.requests, async move {
             Message::ArchiveRequested(work.await)
         });
     }
@@ -256,9 +255,9 @@ impl GalleryDetailModel {
         }) {
             match (effect, &address) {
                 (Effect::OpenArchive, Some(url)) => {
-                    let tag = self.command(Platform::OpenWith {
+                    let tag = self.base.ask(Platform::OpenWith {
                         url: url.clone(),
-                        mime: Some(ARCHIVE_MIME.to_owned()),
+                        mime: Some(SITE_ZIP_MIME.to_owned()),
                     });
                     let opening = Opening::Archive {
                         url: url.clone(),
@@ -274,15 +273,13 @@ impl GalleryDetailModel {
 
     /// The name of the archive of the shown gallery.
     fn archive_file_name(&self) -> String {
-        let (title, japanese) = self.summary().map_or((String::new(), None), |gallery| {
-            (gallery.title.clone(), gallery.title_japanese.clone())
-        });
+        let shown = self.summary();
         let title = suitable_title(
+            shown.map(|gallery| gallery.title.as_str()),
+            shown.and_then(|gallery| gallery.title_japanese.as_deref()),
             self.transfer.port.prefers_japanese_title(),
-            &title,
-            japanese.as_deref(),
         );
-        archive_name(self.gallery_id, &title)
+        archive_name(self.gallery_id, title)
     }
 
     fn transfer_failed(&mut self, failure: Failure) {
@@ -316,7 +313,7 @@ impl GalleryDetailModel {
         if taken && !matches!(opening, Opening::Magnet(_)) {
             self.archive_delivered();
         }
-        self.changes.bump();
+        self.base.bump();
         true
     }
 
@@ -346,7 +343,7 @@ impl GalleryDetailModel {
             .transfer
             .port
             .write_archive_metadata(page.detail.gallery_info.clone(), page.tag_groups.clone());
-        self.scope.spawn(&self.slots.metadata, async move {
+        self.base.spawn(&self.slots.metadata, async move {
             Message::ArchiveMetadata(work.await)
         });
     }
@@ -370,7 +367,7 @@ impl GalleryDetailModel {
                     url: url.clone(),
                     path,
                 };
-                let tag = self.command(request);
+                let tag = self.base.ask(request);
                 self.transfer.opening.push((tag, Opening::Download));
                 return;
             }
@@ -380,7 +377,7 @@ impl GalleryDetailModel {
             }
             _ => return,
         };
-        self.command(request);
+        self.base.ask(request);
     }
 }
 

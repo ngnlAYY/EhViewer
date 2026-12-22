@@ -1,8 +1,9 @@
 //! The sink that receives the bodies of responses that failed to parse.
 
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 
 use super::Engine;
+use ehviewer_locks::Locked;
 
 /// Receives a response body that failed to parse.
 ///
@@ -19,20 +20,11 @@ impl Engine {
     /// Makes `sink` receive the body of every response that fails to parse,
     /// replacing the sink set before; clones of the engine share it.
     pub fn set_parse_error_sink(&self, sink: Arc<dyn ParseErrorSink>) {
-        *self
-            .shared
-            .parse_errors
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(sink);
+        *self.shared.parse_errors.locked() = Some(sink);
     }
 
     pub(super) fn record_parse_failure(&self, cause: &str, body: &[u8]) {
-        let sink = self
-            .shared
-            .parse_errors
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let sink = self.shared.parse_errors.locked().clone();
         if let Some(sink) = sink {
             sink.record(cause, body);
         }

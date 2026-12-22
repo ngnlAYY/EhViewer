@@ -2,6 +2,7 @@
 
 use super::super::gallery_list::{ActionsSnapshot, GalleryItem, ListBody, ListFooter, ListLayout};
 use super::super::list_search::{AccountSnapshot, BarSnapshot};
+use super::super::rows::RowPatch;
 
 /// One favorite of the list.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -77,7 +78,7 @@ pub enum FavoritesDialog {
         rows: Vec<String>,
     },
     /// Whether to delete a recorded search, answered with
-    /// `answer_search_delete`.
+    /// `EntrySearch::answer_delete`.
     DeleteSearch {
         /// The question.
         message: String,
@@ -105,8 +106,10 @@ pub struct FavoritesSnapshot {
     pub body: ListBody,
     /// What follows the favorites.
     pub footer: ListFooter,
-    /// The loaded favorites, first page first.
+    /// The loaded favorites, first page first: those `patch` places.
     pub items: Vec<FavoritesItem>,
+    /// Where `items` go in the rows the caller holds.
+    pub patch: RowPatch,
     /// Whether the refresh indicator of a pull shows.
     pub refreshing: bool,
     /// Whether the list keeps its place when it reloads.

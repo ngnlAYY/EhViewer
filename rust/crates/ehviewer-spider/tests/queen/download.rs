@@ -3,22 +3,23 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use ehviewer_domain::comic_info::{ComicInfoTag, ComicInfoTagGroup, ComicInfoTagPower};
+use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_spider::event::PageState;
 use ehviewer_spider::{Gallery, Mode};
+use ehviewer_testing::Reply;
+use ehviewer_testing::site::{GID, Site, image_bytes, preview_html, ptoken};
 
 use crate::rig::{Rig, finished, gallery, ready};
-use crate::server::Reply;
-use crate::site::{GID, Site, image_bytes, preview_html, ptoken};
 
 fn detailed() -> Gallery {
     let mut gallery = gallery(3);
-    gallery.tag_groups = Some(vec![ComicInfoTagGroup {
+    gallery.tag_groups = Some(vec![GalleryTagGroup {
         namespace: "artist".to_owned(),
-        tags: vec![ComicInfoTag {
+        tags: vec![GalleryTag {
             text: "someone".to_owned(),
-            power: ComicInfoTagPower::Solid,
+            power: GalleryTagPower::Solid,
+            vote: GalleryTagVote::None,
         }],
     }]);
     gallery
@@ -185,8 +186,9 @@ async fn a_gallery_that_gained_pages_downloads_only_the_new_ones() {
     let mut site = Site::new(3);
     let per = site.per_preview;
     let shown = Arc::clone(&total);
-    site.previews =
-        Arc::new(move |page, _| Reply::ok(preview_html(shown.load(Ordering::SeqCst), per, page)));
+    site.previews = Arc::new(move |page, _| {
+        Reply::ok(preview_html(shown.load(Ordering::SeqCst), per, page, GID))
+    });
     let rig = Rig::new(&site).await;
     let first = rig.registry();
     let queen = first.obtain(gallery(3), Mode::Download).unwrap();
@@ -238,7 +240,7 @@ async fn a_gained_gallery_keeps_its_old_pages_when_the_previews_fail() {
         if total == 4 {
             Reply::status(503, "")
         } else {
-            Reply::ok(preview_html(total, per, page))
+            Reply::ok(preview_html(total, per, page, GID))
         }
     });
     let rig = Rig::new(&site).await;
@@ -279,7 +281,7 @@ async fn a_failing_page_fails_the_download() {
         rig.server
             .under("/img/")
             .iter()
-            .filter(|r| r.path() == "/img/2.jpg")
+            .filter(|r| r.path() == "/img/42/2.jpg")
             .count(),
         3
     );
@@ -297,7 +299,7 @@ async fn pages_read_before_the_download_are_copied_from_the_cache() {
     let again = registry.obtain(gallery(3), Mode::Download).unwrap();
     assert!(Arc::ptr_eq(&queen, &again));
     assert_eq!(finished(&mut events).await, (3, 3, false));
-    assert_eq!(rig.server.under("/img/0.jpg").len(), 1);
+    assert_eq!(rig.server.under("/img/42/0.jpg").len(), 1);
     assert_eq!(
         std::fs::read(rig.directory().join("00000001.jpg")).unwrap(),
         image_bytes(0)

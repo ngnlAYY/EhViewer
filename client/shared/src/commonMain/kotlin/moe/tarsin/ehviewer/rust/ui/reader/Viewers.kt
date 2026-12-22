@@ -43,6 +43,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.delay
 import uniffi.ehviewer.ReaderDoubleTap
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.ReaderMode
 import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.ReaderSettingsView
@@ -59,9 +60,6 @@ internal const val SCROLL_FRACTION = 0.75f
 
 /** The gap between the pages of the continuous vertical mode. */
 private val PAGE_GAP = 15.dp
-
-/** The zoom state cache for pages of the pager, by page index. */
-internal typealias PageZooms = ZoomCache
 
 /** The factor that scales a page of [source] pixels to the viewer's [target] for the scale type. */
 fun scaleFactor(type: Int, source: Size, target: Size): Float {
@@ -96,23 +94,23 @@ fun zoomStartAlignment(value: Int, rtl: Boolean, vertical: Boolean): Float =
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PagerViewer(
-  session: ReaderSession,
+  reader: ReaderInterface,
   mode: ReaderMode,
   pages: ReaderPages,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
   pagerState: PagerState,
-  zooms: PageZooms,
+  zooms: ZoomCache,
   modifier: Modifier = Modifier,
 ) {
   val rtl = mode == ReaderMode.RIGHT_TO_LEFT
   val vertical = mode == ReaderMode.VERTICAL
   val systemRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-  val layout = remember(rtl, vertical, systemRtl) { session.pagerLayout(rtl, systemRtl, vertical) }
+  val layout = remember(rtl, vertical, systemRtl) { reader.pagerLayout(rtl, systemRtl, vertical) }
   val content: @Composable (Int) -> Unit = { index ->
-    PagerPage(session, pages[index], layout.rtl, vertical, settings, texts, zooms)
+    PagerPage(reader, pages, pages[index], layout.rtl, vertical, settings, texts, zooms)
   }
-  val wheel = modifier.pointerInput(session) { turnOnWheel(session) }
+  val wheel = modifier.pointerInput(reader) { turnOnWheel(reader) }
   if (vertical) {
     VerticalPager(
       state = pagerState,
@@ -134,7 +132,7 @@ internal fun PagerViewer(
 }
 
 /** Sends each turn of the mouse wheel to Rust before the pager can scroll with it. */
-private suspend fun PointerInputScope.turnOnWheel(session: ReaderSession) {
+private suspend fun PointerInputScope.turnOnWheel(reader: ReaderInterface) {
   awaitPointerEventScope {
     while (true) {
       val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -142,7 +140,7 @@ private suspend fun PointerInputScope.turnOnWheel(session: ReaderSession) {
       val delta = event.changes.fold(0f) { sum, change -> sum + change.scrollDelta.y }
       if (delta != 0f) {
         event.changes.forEach { it.consume() }
-        session.wheel(delta > 0f)
+        reader.wheel(delta > 0f)
       }
     }
   }
@@ -150,13 +148,14 @@ private suspend fun PointerInputScope.turnOnWheel(session: ReaderSession) {
 
 @Composable
 private fun PagerPage(
-  session: ReaderSession,
+  reader: ReaderInterface,
+  pages: ReaderPages,
   page: ReaderPage,
   rtl: Boolean,
   vertical: Boolean,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
-  zooms: PageZooms,
+  zooms: ZoomCache,
 ) {
   val index = page.index.toInt()
   val zoom = remember(zooms, index) { zooms.getOrPut(index) { ZoomState(PAGER_MAX_ZOOM) } }
@@ -175,7 +174,7 @@ private fun PagerPage(
           onTap = { position ->
             val size = zoom.viewport
             if (size != Size.Zero) {
-              session.tap(
+              reader.tap(
                 position.x / size.width,
                 position.y / size.height,
                 zoom.remainingLeft,
@@ -184,7 +183,7 @@ private fun PagerPage(
             }
           },
           onDoubleTap = { position ->
-            when (session.doubleTap(zoom.fraction)) {
+            when (reader.doubleTap(zoom.fraction)) {
               ReaderDoubleTap.IGNORE -> Unit
               ReaderDoubleTap.RESET_ZOOM -> zoom.reset()
               ReaderDoubleTap.ZOOM_IN ->
@@ -194,12 +193,12 @@ private fun PagerPage(
                 )
             }
           },
-          onLongPress = { if (current.value.longTapAction) session.pagePressed(index) },
+          onLongPress = { if (current.value.longTapAction) reader.pagePressed(page.index) },
         )
       },
     contentAlignment = Alignment.Center,
   ) {
-    PageItem(session, page, texts, placeholder = { Modifier.fillMaxSize() }) { bitmap ->
+    PageItem(reader, pages, page, texts, placeholder = { Modifier.fillMaxSize() }) { bitmap ->
       val viewport = zoom.viewport
       if (viewport != Size.Zero) {
         val source = Size(bitmap.width.toFloat(), bitmap.height.toFloat())
@@ -254,7 +253,7 @@ private const val LANDSCAPE_ZOOM_DELAY = 500L
  */
 @Composable
 internal fun WebtoonViewer(
-  session: ReaderSession,
+  reader: ReaderInterface,
   mode: ReaderMode,
   pages: ReaderPages,
   settings: ReaderSettingsView,
@@ -298,11 +297,11 @@ internal fun WebtoonViewer(
           onTap = { position ->
             val size = zoom.viewport
             if (size != Size.Zero) {
-              session.tap(position.x / size.width, position.y / size.height, null, null)
+              reader.tap(position.x / size.width, position.y / size.height, null, null)
             }
           },
           onDoubleTap = { position ->
-            when (session.doubleTap(zoom.fraction)) {
+            when (reader.doubleTap(zoom.fraction)) {
               ReaderDoubleTap.IGNORE -> Unit
               ReaderDoubleTap.RESET_ZOOM -> zoom.reset()
               ReaderDoubleTap.ZOOM_IN ->
@@ -321,7 +320,7 @@ internal fun WebtoonViewer(
                 listState.layoutInfo.visibleItemsInfo.find {
                   it.offset <= y && it.offset + it.size > y
                 }
-              if (hit != null) session.pagePressed(hit.index)
+              if (hit != null) reader.pagePressed(hit.index.toUInt())
             }
           },
         )
@@ -340,7 +339,7 @@ internal fun WebtoonViewer(
       verticalArrangement = Arrangement.spacedBy(if (gaps) PAGE_GAP else 0.dp),
     ) {
       items(pages.size, key = { it }, contentType = { "page" }) { index ->
-        PageItem(session, pages[index], texts) { bitmap ->
+        PageItem(reader, pages, pages[index], texts) { bitmap ->
           Canvas(
             Modifier.fillMaxWidth()
               .aspectRatio(bitmap.width.toFloat() / bitmap.height)

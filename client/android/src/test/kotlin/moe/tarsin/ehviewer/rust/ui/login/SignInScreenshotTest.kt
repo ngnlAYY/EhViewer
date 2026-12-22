@@ -40,7 +40,7 @@ class SignInScreenshotTest {
 
   private fun render() = composeRule.show {
     focus = LocalFocusManager.current
-    SignInScreen(session)
+    SignInScreen(session.view)
   }
 
   private fun type(tag: String, text: String) =

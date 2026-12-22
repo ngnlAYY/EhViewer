@@ -21,39 +21,35 @@ pub(super) fn composite(
     frame: &Frame,
     has_previous: bool,
 ) {
+    let row_bytes = frame.width as usize * 4;
+    let blend = frame.blend && has_previous;
     for row in 0..frame.height as usize {
         let target = ((row + frame.y as usize) * width as usize + frame.x as usize) * 4;
-        let source = row * frame.width as usize * 4;
-        for (src, dst) in raster[source..source + frame.width as usize * 4]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(
-                canvas[target..target + frame.width as usize * 4]
-                    .as_chunks_mut::<4>()
-                    .0
-                    .iter_mut(),
-            )
-        {
-            let a = u32::from(src[3]);
-            for channel in 0..3 {
-                let premultiplied = u32::from(src[channel]) * a / 255;
-                let background = if frame.blend && has_previous {
-                    u32::from(dst[channel]) * (256 - a) / 256
-                } else {
-                    0
-                };
-                dst[channel] = u8::try_from(premultiplied + background)
-                    .expect("premultiplied channel is bounded");
+        let source = row * row_bytes;
+        let pixels = raster[source..source + row_bytes].as_chunks::<4>().0;
+        let shown = canvas[target..target + row_bytes].as_chunks_mut::<4>().0;
+        if blend {
+            for (src, dst) in pixels.iter().zip(shown) {
+                let through = 256 - u32::from(src[3]);
+                let over = premultiplied(*src);
+                for (byte, color) in dst.iter_mut().zip(over) {
+                    // The sum stays within a byte: the color is at most the
+                    // alpha, and the background at most what it lets through.
+                    *byte = (u32::from(color) + u32::from(*byte) * through / 256).to_le_bytes()[0];
+                }
             }
-            let background = if frame.blend && has_previous {
-                u32::from(dst[3]) * (256 - a) / 256
-            } else {
-                0
-            };
-            dst[3] = u8::try_from(a + background).expect("premultiplied alpha is bounded");
+        } else {
+            for (src, dst) in pixels.iter().zip(shown) {
+                *dst = premultiplied(*src);
+            }
         }
     }
+}
+
+/// `pixel` with its colors multiplied by its alpha, rounding down.
+fn premultiplied([red, green, blue, alpha]: [u8; 4]) -> [u8; 4] {
+    let scale = |color: u8| (u32::from(color) * u32::from(alpha) / 255).to_le_bytes()[0];
+    [scale(red), scale(green), scale(blue), alpha]
 }
 
 pub(super) struct FrameSource<'a> {

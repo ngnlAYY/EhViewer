@@ -4,8 +4,8 @@ use ehviewer_domain::session::Failure;
 use ehviewer_engine::{Engine, Error};
 use ehviewer_http::{Config, MemoryJar};
 use ehviewer_net::gallery::favorites;
+use ehviewer_testing::{Reply, Server};
 
-use crate::server::{Reply, Server};
 use crate::support::{
     CHROME, EX, PUBLIC, answering, failure, fixture, routed, serving, serving_without_timeouts,
     unreachable_engine,
@@ -84,7 +84,7 @@ async fn a_category_outside_the_range_sends_nothing() {
         );
         let result = engine.modify_favorites(PUBLIC, &[1], 0, category).await;
         assert!(matches!(failure(result), Failure::Other(_)));
-        assert!(server.requests().is_empty());
+        assert_eq!(server.requests(), [] as [_; 0]);
     }
 }
 
@@ -172,5 +172,5 @@ async fn adding_stops_at_the_first_failure() {
         .add_favorites(PUBLIC, &[(1, "t".to_owned())], 10)
         .await;
     assert!(matches!(failure(result), Failure::Other(_)));
-    assert!(server.requests().is_empty());
+    assert_eq!(server.requests(), [] as [_; 0]);
 }

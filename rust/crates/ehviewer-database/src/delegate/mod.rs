@@ -1,19 +1,18 @@
-//! Room 2.8.4's generated open delegates and invalidation tracker arguments.
+//! Room 2.8.4's generated open delegates.
 //!
 //! [`delegate`] returns, as data, what `EhDatabase_Impl`/`SearchDatabase_Impl`
-//! hand to `RoomConnectionManager` and `InvalidationTracker`: the version and
-//! identity hashes, `createAllTables`, the `onOpen`/`onPreMigrate`/
-//! `onPostMigrate` steps, `onValidateSchema`'s expected `TableInfo` and
-//! `FtsTableInfo` in generated order, and the tracked tables with their shadow
-//! map. `parity/room-delegate` generates the data and `--check` rejects drift.
-//! Nothing here runs SQL.
+//! hand to `RoomConnectionManager`: the version and identity hashes,
+//! `createAllTables`, the `onOpen`/`onPreMigrate`/`onPostMigrate` steps and
+//! `onValidateSchema`'s expected `TableInfo` and `FtsTableInfo` in generated
+//! order. `tools/parity/room-delegate` generates the data and `--check` rejects
+//! drift. Nothing here runs SQL.
 
 use crate::schema::Database;
 use std::fmt;
 
 mod data;
 
-/// One database's generated `RoomOpenDelegate` and tracker arguments.
+/// One database's generated `RoomOpenDelegate`.
 pub struct Delegate {
     /// `RoomOpenDelegate.version`.
     pub version: u32,
@@ -23,7 +22,7 @@ pub struct Delegate {
     pub legacy_identity_hash: &'static str,
     /// `createAllTables`, in generated order (ends with the identity setup).
     pub create_all_tables: &'static [&'static str],
-    /// `onOpen` runs `PRAGMA foreign_keys = ON` before the tracker setup.
+    /// `onOpen` runs `PRAGMA foreign_keys = ON`.
     pub foreign_keys_on_open: bool,
     /// `onPreMigrate` runs `dropFtsSyncTriggers`.
     pub drops_fts_sync_triggers: bool,
@@ -31,10 +30,6 @@ pub struct Delegate {
     pub post_migrate: &'static [&'static str],
     /// `onValidateSchema`'s expected tables, in the order it compares them.
     pub expected: &'static [Expected],
-    /// `InvalidationTracker` table names, in constructor order.
-    pub tracked_tables: &'static [&'static str],
-    /// `InvalidationTracker` shadow map: (table, shadowed table).
-    pub shadow_tables: &'static [(&'static str, &'static str)],
 }
 
 /// One expected table of `onValidateSchema`.

@@ -34,3 +34,4 @@ pub mod updater;
 pub mod user_config;
 
 pub use error::Error;
+pub use text::hex;

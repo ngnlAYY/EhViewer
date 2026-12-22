@@ -46,16 +46,20 @@ pub struct SettingsPage {
 }
 
 impl SettingsPage {
-    fn read<R>(&self, read: impl FnOnce(&dyn Page) -> R) -> Option<R> {
-        let access = &self.access;
+    fn view(&self) -> Option<SettingsSnapshot> {
         match self.kind {
-            SettingsKind::Hub => access.read::<SettingsModel, _>(|model| read(model)),
-            SettingsKind::Eh => access.read::<EhModel, _>(|model| read(model)),
-            SettingsKind::Privacy => access.read::<PrivacyModel, _>(|model| read(model)),
-            SettingsKind::Advanced => access.read::<AdvancedModel, _>(|model| read(model)),
-            SettingsKind::Download => access.read::<DownloadModel, _>(|model| read(model)),
-            SettingsKind::About => access.read::<AboutModel, _>(|model| read(model)),
+            SettingsKind::Hub => self.shown::<SettingsModel>(),
+            SettingsKind::Eh => self.shown::<EhModel>(),
+            SettingsKind::Privacy => self.shown::<PrivacyModel>(),
+            SettingsKind::Advanced => self.shown::<AdvancedModel>(),
+            SettingsKind::Download => self.shown::<DownloadModel>(),
+            SettingsKind::About => self.shown::<AboutModel>(),
         }
+    }
+
+    fn shown<M: Page>(&self) -> Option<SettingsSnapshot> {
+        self.access
+            .snapshot_with(|model: &M, catalog, _| model.view(catalog))
     }
 
     fn write(&self, input: impl FnOnce(&mut dyn Page)) {
@@ -86,8 +90,7 @@ impl SettingsPage {
     /// What the page shows; `None` once the entry left the stack.
     #[must_use]
     pub fn snapshot(&self) -> Option<SettingsSnapshot> {
-        let catalog = self.access.catalog();
-        self.read(|page| page.view(catalog))
+        self.view()
     }
 
     /// A row that opens a page or runs an action was tapped.

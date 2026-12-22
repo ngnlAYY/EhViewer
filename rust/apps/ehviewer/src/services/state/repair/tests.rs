@@ -18,7 +18,7 @@ fn settings(entries: &[(&str, Value)]) -> (tempfile::TempDir, SharedPreferences)
 }
 
 fn read(shared: &SharedPreferences) -> Preferences {
-    shared.read().unwrap()
+    shared.with(Clone::clone).unwrap()
 }
 
 #[test]

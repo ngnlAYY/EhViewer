@@ -1,5 +1,5 @@
 //! The licenses page's side of the host: the libraries the application is
-//! built from, from the list `scripts/export_licenses.py` writes.
+//! built from, from the list `cargo xtask licenses` writes.
 
 use ehviewer_screens::env::{Libraries, Library};
 

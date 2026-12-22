@@ -70,13 +70,6 @@ impl Sdk {
     pub const fn requests_notification_permission(self) -> bool {
         self.0 >= 33
     }
-
-    /// Whether writing the pictures directory needs the storage permission
-    /// (before Android 10).
-    #[must_use]
-    pub const fn requests_storage_permission(self) -> bool {
-        !self.scoped_storage()
-    }
 }
 
 #[cfg(test)]

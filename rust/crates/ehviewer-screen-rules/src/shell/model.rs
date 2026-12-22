@@ -1,11 +1,11 @@
 //! The shell's inputs, actions, effects and view.
 
 use super::clipboard::ClipboardSnapshot;
-use super::destination::{Destination, DrawerItem, Screen};
 use super::intent::Intent;
 use super::snackbar::{Snackbar, SnackbarResult};
 use super::startup::Dialog;
-use super::system_bars::{BarsAction, BarsEffect, SystemBars};
+use ehviewer_domain::destination::{Destination, DrawerItem, Screen};
+use ehviewer_domain::system_bars::{BarsAction, BarsEffect, SystemBars};
 
 /// What the shell cannot start with.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

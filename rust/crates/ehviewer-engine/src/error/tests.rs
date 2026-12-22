@@ -23,13 +23,13 @@ fn http_errors_map_to_the_engine_errors_that_name_them() {
 }
 
 #[test]
-fn gallery_errors_map_to_business_failures() {
+fn net_errors_map_to_business_failures() {
     assert!(matches!(
-        Error::from(ehviewer_net::gallery::Error::NoHits),
+        Error::from(ehviewer_net::Error::NoHits),
         Error::Failure(Failure::NoHits)
     ));
     assert!(matches!(
-        Error::from(ehviewer_net::gallery::Error::Invalid("m".into())),
+        Error::from(ehviewer_net::Error::Invalid("m".into())),
         Error::Failure(Failure::Other(message)) if message == "m"
     ));
 }
@@ -63,6 +63,15 @@ fn the_catalog_texts_have_keys() {
         Some(Str::ErrorTimeout)
     );
     assert_eq!(Error::InsufficientGp.key(), Some(Str::InsufficientGp));
+    assert_eq!(
+        Error::Failure(Failure::NoHathClient).key(),
+        Some(Str::DownloadArchiveFailureNoHath)
+    );
+    assert_eq!(
+        Error::Failure(Failure::InsufficientFunds).key(),
+        Some(Str::InsufficientFunds)
+    );
+    assert_eq!(Error::Failure(Failure::NoHits).key(), None);
     assert_eq!(
         Error::CloudflareChallenge.key(),
         Some(Str::CloudflareBypassFailed)

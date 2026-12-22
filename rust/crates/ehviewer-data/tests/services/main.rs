@@ -8,6 +8,5 @@ mod filters;
 mod library;
 mod listing;
 mod quick_searches;
-mod server;
 mod session;
 mod support;

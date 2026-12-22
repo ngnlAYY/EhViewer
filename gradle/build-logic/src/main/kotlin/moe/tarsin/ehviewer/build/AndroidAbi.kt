@@ -35,9 +35,15 @@ internal enum class AndroidAbi(val abi: String, val triple: String, val clang: S
 
 /**
  * The environment that points Cargo and the C and C++ build scripts of its dependencies at the
- * NDK's compilers and linker for [abi].
+ * NDK's compilers and linker for [abi]. [packRelocations] stores the library's dynamic relocations
+ * in Android's packed format, which the loader reads from API 23 on.
  */
-internal fun ndkEnvironment(ndk: File, abi: AndroidAbi, apiLevel: Int): Map<String, String> {
+internal fun ndkEnvironment(
+  ndk: File,
+  abi: AndroidAbi,
+  apiLevel: Int,
+  packRelocations: Boolean,
+): Map<String, String> {
   val host =
     when {
       System.getProperty("os.name").startsWith("Mac") -> "darwin-x86_64"
@@ -47,6 +53,7 @@ internal fun ndkEnvironment(ndk: File, abi: AndroidAbi, apiLevel: Int): Map<Stri
   val bin = ndk.resolve("toolchains/llvm/prebuilt/$host/bin")
   val key = abi.triple.replace('-', '_')
   val clang = bin.resolve("${abi.clang}$apiLevel-clang").path
+  val packing = if (packRelocations) " -C link-arg=-Wl,--pack-dyn-relocs=android" else ""
   return mapOf(
     "CC_$key" to clang,
     "CXX_$key" to bin.resolve("${abi.clang}$apiLevel-clang++").path,
@@ -54,7 +61,7 @@ internal fun ndkEnvironment(ndk: File, abi: AndroidAbi, apiLevel: Int): Map<Stri
     "CARGO_TARGET_${key.uppercase()}_LINKER" to clang,
     // Every segment of the library aligns to the 16-KiB page size; the NDK's default is 4 KiB for
     // 32-bit Arm.
-    "CARGO_TARGET_${key.uppercase()}_RUSTFLAGS" to "-C link-arg=-Wl,-z,max-page-size=16384",
+    "CARGO_TARGET_${key.uppercase()}_RUSTFLAGS" to "-C link-arg=-Wl,-z,max-page-size=16384$packing",
   )
 }
 

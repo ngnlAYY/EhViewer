@@ -208,7 +208,6 @@
     <string name="format_italic"><i>Italic</i></string>
     <string name="format_underline"><u>Underline</u></string>
     <string name="format_strikethrough"><strike>Strikethrough</strike></string>
-    <string name="format_url">URL</string>
     <string name="format_plain">Plain text</string>
     <!-- Gallery Previews -->
     <string name="go_to">Go to</string>
@@ -380,7 +379,6 @@
     <string name="settings_about_commit_time">Committed at %s</string>
     <string name="settings_about_check_for_updates">Check for updates</string>
     <string name="license">License</string>
-    <string name="settings_restart">Restart to apply changes?</string>
     <string name="cant_read_the_file">Can\'t read the file</string>
     <string name="app_language_system">System Language (Default)</string>
     <!-- ExcludedLanguagesScene -->

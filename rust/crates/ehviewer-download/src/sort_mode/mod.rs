@@ -3,9 +3,8 @@
 //! The mode is stored as one integer: the group bit, the field code and the
 //! direction ([`SortMode::encode`]).
 
-pub use ehviewer_domain::display_rules::DownloadSort as SortMode;
 pub use ehviewer_domain::download_catalog::{
-    DownloadSortField as SortField, DownloadSortOrder as SortOrder,
+    DownloadSort as SortMode, DownloadSortField as SortField, DownloadSortOrder as SortOrder,
 };
 
 /// The stored flag of [`DEFAULT`].

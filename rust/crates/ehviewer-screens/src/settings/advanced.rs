@@ -13,12 +13,13 @@ use ehviewer_effects::request::{Request, Uri};
 use ehviewer_effects::settings::Screen;
 use ehviewer_screen_rules::advanced::{Action, Effect, State};
 
+use super::page::{Notices as _, PageBase, StoredRows};
 use super::rows::{Id, Kind, Row, Summary};
 use super::store;
-use crate::env::{Backup, Configuration, Failure, FavoritesPage};
+use crate::base::Base;
+use crate::env::{Backup, Failure, FavoritesPage};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::scope::Slot;
 
 const LOG: Tag = 0;
 const EXPORT: Tag = 1;
@@ -58,6 +59,12 @@ pub enum Notice {
     Failed(Failure),
 }
 
+impl From<Failure> for Notice {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
 /// What the page shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
@@ -89,16 +96,13 @@ enum Round {
 
 /// The model of the advanced settings page.
 pub struct AdvancedModel {
-    config: Arc<dyn Configuration>,
+    base: Base<Message>,
+    page: PageBase<VecDeque<Notice>>,
     effects: Arc<dyn Effects>,
     state: State,
     backup: Option<Arc<dyn Backup>>,
-    scope: Scope<Message>,
     steps: Slot,
     rounds: Slot,
-    changes: Changes,
-    commands: Vec<Command>,
-    notices: VecDeque<Notice>,
 }
 
 impl AdvancedModel {
@@ -106,23 +110,20 @@ impl AdvancedModel {
     #[must_use]
     pub fn new(context: &Context) -> Self {
         Self {
-            config: context.env.configuration(),
+            base: Base::new(context),
+            page: PageBase::new(context),
             effects: context.env.effects(),
             state: State::new(),
             backup: None,
-            scope: Scope::new(context.env.handle()),
             steps: Slot::default(),
             rounds: Slot::default(),
-            changes: context.changes.clone(),
-            commands: Vec::new(),
-            notices: VecDeque::new(),
         }
     }
 
     /// What the page shows.
     #[must_use]
     pub fn view(&self) -> View {
-        let config = &*self.config;
+        let config = &*self.page.config;
         let row = |id| store::row(config, id);
         let fixed = |id| row(id).with(Summary::Fixed);
         let action = |id| Row::new(id, Kind::Action).with(Summary::Fixed);
@@ -159,13 +160,13 @@ impl AdvancedModel {
         rows.push(Row::new(Id::OpenByDefault, Kind::Action));
         View {
             rows,
-            notice: self.notices.front().cloned(),
+            notice: self.page.notices.front().cloned(),
         }
     }
 
     /// A row that runs an action was tapped.
     pub fn tap(&mut self, id: Id) {
-        let stamp = self.config.file_stamp();
+        let stamp = self.page.config.file_stamp();
         let (request, tag) = match id {
             Id::DumpLog => (
                 Request::CreateDocument {
@@ -191,29 +192,7 @@ impl AdvancedModel {
             Id::BackupFavorites => return self.backup_tapped(),
             _ => return,
         };
-        self.commands.push(Command::Platform { request, tag });
-    }
-
-    /// A switch was set.
-    pub fn set_switch(&mut self, id: Id, on: bool) {
-        let stored = if id == Id::SaveCrashLog {
-            self.config.set_save_crash_log(on)
-        } else {
-            store::flip(&*self.config, id, on)
-        };
-        self.stored(stored);
-    }
-
-    /// An entry of a choice was picked.
-    pub fn choose(&mut self, id: Id, value: i32) {
-        let stored = store::choose(&*self.config, id, value);
-        self.stored(stored);
-    }
-
-    /// A slider was moved to `value`.
-    pub fn slide(&mut self, id: Id, value: i32) {
-        let stored = store::slide(&*self.config, id, value).map(drop);
-        self.stored(stored);
+        self.base.command(Command::Platform { request, tag });
     }
 
     /// The language `tag` (`system` for the device's) was picked.
@@ -222,38 +201,22 @@ impl AdvancedModel {
             .effects
             .perform(Request::SetAppLanguage(AppLanguage::from_setting(tag)));
         if let Err(error) = requested {
-            self.notices
-                .push_back(Notice::Failed(Failure::new(error.to_string())));
+            self.page.notices.failed(Failure::new(error.to_string()));
         }
-        self.changes.bump();
-    }
-
-    /// The message was read.
-    pub fn dismiss_notice(&mut self) {
-        self.notices.pop_front();
-        self.changes.bump();
-    }
-
-    fn stored(&mut self, result: Result<(), Failure>) {
-        if let Err(failure) = result {
-            self.notices.push_back(Notice::Failed(failure));
-        }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn backup_tapped(&mut self) {
-        self.backup = Some(Arc::from(self.config.favorites_backup()));
+        self.backup = Some(Arc::from(self.page.config.favorites_backup()));
         self.update(Action::BackupTapped, None);
     }
 
     fn update(&mut self, action: Action, document: Option<&Uri>) {
         match self.state.update(action) {
             Ok(effects) => self.run(effects, document),
-            Err(error) => self
-                .notices
-                .push_back(Notice::Failed(Failure::new(error.to_string()))),
+            Err(error) => self.page.notices.failed(Failure::new(error.to_string())),
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn run(&mut self, effects: Vec<Effect>, document: Option<&Uri>) {
@@ -267,15 +230,15 @@ impl AdvancedModel {
                 Effect::LoadNextFavorites => rounds.push(Round::Load(true)),
                 Effect::StoreFavorites => rounds.push(Round::Store),
                 Effect::WaitDownloadDelay => {
-                    let millis = self.config.number(catalog::DOWNLOAD_DELAY);
+                    let millis = self.page.config.number(catalog::DOWNLOAD_DELAY);
                     let millis = u64::try_from(millis).unwrap_or_default();
                     rounds.push(Round::Wait(Duration::from_millis(millis)));
                 }
-                notice => self.notices.extend(notice_of(notice, document)),
+                notice => self.page.notices.extend(notice_of(notice, document)),
             }
         }
         if let (false, Some(backup)) = (rounds.is_empty(), self.backup.clone()) {
-            self.scope.spawn(&self.rounds, async move {
+            self.base.spawn(&self.rounds, async move {
                 Message::Loaded(round(&*backup, rounds).await)
             });
         }
@@ -286,11 +249,11 @@ impl AdvancedModel {
             return;
         };
         let work = match step {
-            Step::Log => self.config.dump_log(document.clone()),
-            Step::Export => self.config.export_database(document.clone()),
-            Step::Import => self.config.import_database(document.clone()),
+            Step::Log => self.page.config.dump_log(document.clone()),
+            Step::Export => self.page.config.export_database(document.clone()),
+            Step::Import => self.page.config.import_database(document.clone()),
         };
-        self.scope.spawn(&self.steps, async move {
+        self.base.spawn(&self.steps, async move {
             Message::Ended(step, document, work.await)
         });
     }
@@ -339,13 +302,30 @@ fn notice_of(effect: Effect, document: Option<&Uri>) -> Option<Notice> {
     })
 }
 
+impl StoredRows for AdvancedModel {
+    type Notices = VecDeque<Notice>;
+
+    fn page(&mut self) -> &mut PageBase<VecDeque<Notice>> {
+        &mut self.page
+    }
+
+    fn set_switch(&mut self, id: Id, on: bool) {
+        if id == Id::SaveCrashLog {
+            let stored = self.page.config.set_save_crash_log(on);
+            self.page.stored(stored);
+        } else {
+            self.page.set_switch(id, on);
+        }
+    }
+}
+
 impl Model for AdvancedModel {
     fn saved(&self) -> Saved {
         Saved::Blank
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             match message {
                 Message::Ended(step, document, result) => {
                     let succeeded = result.is_ok();
@@ -361,7 +341,7 @@ impl Model for AdvancedModel {
                 Message::Loaded(Err(_)) => self.update(Action::BackupFailed, None),
             }
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
@@ -379,7 +359,7 @@ impl Model for AdvancedModel {
                     Answer::Failed(Error::NoHandler | Error::Unsupported)
                 ) =>
             {
-                self.commands.push(Command::Platform {
+                self.base.command(Command::Platform {
                     request: Request::OpenSettings(Screen::ApplicationDetails),
                     tag: DETAILS,
                 });

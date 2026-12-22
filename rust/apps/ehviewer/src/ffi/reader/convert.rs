@@ -1,22 +1,19 @@
 //! The reader's view data as the surface's records.
 
 use ehviewer_i18n::{Arg, Catalog, Str};
-use ehviewer_reader::page::{Page, PageStatus};
+use ehviewer_reader::page::PageStatus;
 use ehviewer_screens::reader::{
     Body, Choice, Dialog, Flag, Notice, PasswordError, ReaderModel, ReaderSettings, Reading, View,
-    stand_in_sizes,
 };
 use ehviewer_spider::PageError;
 
+use super::super::access::narrow;
+use super::super::rows::Held;
 use super::ReaderSnapshot;
 use super::records::{
     NavRegion, OverlayColor, PageSize, PageState, ReaderBody, ReaderDialog, ReaderPage,
     ReaderSettingsView, ReadingSnapshot,
 };
-
-fn narrow(value: usize) -> u32 {
-    u32::try_from(value).unwrap_or(u32::MAX)
-}
 
 /// The text of a failed page: the catalog string of its key in the locale of
 /// `catalog`, or the text the site, the transfer or the storage gave.
@@ -51,23 +48,29 @@ pub(super) fn state(status: &PageStatus, catalog: Catalog) -> PageState {
     }
 }
 
-fn reading(reading: &Reading, pages: &[Page], catalog: Catalog) -> ReadingSnapshot {
-    let decoded: Vec<_> = pages.iter().map(Page::size).collect();
+fn reading(
+    reading: &Reading,
+    model: &ReaderModel,
+    catalog: Catalog,
+    held: Held,
+) -> ReadingSnapshot {
+    let loaded = model.pages();
+    let (patch, pages) = held.patch(model.row_changes(), loaded.len(), |index| {
+        let page = &loaded[index];
+        ReaderPage {
+            index: narrow(page.index()),
+            state: state(&page.status(), catalog),
+            size: model.page_size(index).map(|size| PageSize {
+                width: size.width,
+                height: size.height,
+            }),
+        }
+    });
     ReadingSnapshot {
         title: reading.title.clone(),
         mode: reading.mode.into(),
-        pages: pages
-            .iter()
-            .zip(stand_in_sizes(&decoded))
-            .map(|(page, size)| ReaderPage {
-                index: narrow(page.index()),
-                state: state(&page.status(), catalog),
-                size: size.map(|size| PageSize {
-                    width: size.width,
-                    height: size.height,
-                }),
-            })
-            .collect(),
+        pages,
+        patch,
         slider: narrow(reading.slider),
         moves: reading.moves,
         reversed: reading.reversed,
@@ -167,13 +170,13 @@ fn settings(settings: &ReaderSettings) -> ReaderSettingsView {
 }
 
 /// The screen as `model` shows it.
-pub(super) fn snapshot(model: &ReaderModel, catalog: Catalog) -> ReaderSnapshot {
+pub(super) fn snapshot(model: &ReaderModel, catalog: Catalog, held: Held) -> ReaderSnapshot {
     let View {
         body,
         dialog: open,
         notice: message,
         settings: stored,
-    } = model.meta_view();
+    } = model.view();
     ReaderSnapshot {
         body: match &body {
             Body::Opening => ReaderBody::Opening,
@@ -182,7 +185,7 @@ pub(super) fn snapshot(model: &ReaderModel, catalog: Catalog) -> ReaderSnapshot 
             },
             Body::Locked => ReaderBody::Locked,
             Body::Reading(shown) => ReaderBody::Reading {
-                reading: reading(shown, model.pages(), catalog),
+                reading: reading(shown, model, catalog, held),
             },
         },
         dialog: open.as_ref().map(|open| dialog(open, catalog)),

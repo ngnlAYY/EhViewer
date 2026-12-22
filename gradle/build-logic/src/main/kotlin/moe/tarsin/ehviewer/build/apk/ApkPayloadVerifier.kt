@@ -11,6 +11,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
+import moe.tarsin.ehviewer.build.lockedVersion
 
 /** Verifies the APK ZIP payload, ELF ABI/alignment/exports, and DEX/framework class inventory. */
 internal object ApkPayloadVerifier {
@@ -34,17 +35,14 @@ internal object ApkPayloadVerifier {
   }
 
   fun verifyVerifierComponent(root: Path): Path {
-    val lines = Files.readAllLines(root.resolve("Cargo.lock"))
-    val index = lines.indexOf("""name = "rustls-platform-verifier-android"""")
-    if (index < 0) {
-      throw IllegalArgumentException("rustls-platform-verifier-android is missing from Cargo.lock")
-    }
-    val versionLine =
-      lines.drop(index + 1).firstOrNull { it.startsWith("version = ") }
+    val version =
+      lockedVersion(
+        Files.readAllLines(root.resolve("Cargo.lock")),
+        "rustls-platform-verifier-android",
+      )
         ?: throw IllegalArgumentException(
           "rustls-platform-verifier-android is missing from Cargo.lock"
         )
-    val version = versionLine.split('"')[1]
     if (!VERIFIER_SEMVER_REGEX.matches(version)) {
       throw IllegalArgumentException("Unsupported rustls-platform-verifier-android version")
     }
@@ -290,7 +288,9 @@ internal object ApkPayloadVerifier {
         descriptor.startsWith(ApkContract.NAMESPACE) &&
           !ApkContract.APPLICATION_CLASS.matches(descriptor)
       ) {
-        throw IllegalArgumentException("APK has application classes outside the reviewed inventory")
+        throw IllegalArgumentException(
+          "APK has an application class outside the reviewed inventory: '${descriptor.take(240)}'"
+        )
       }
       if (
         descriptor.startsWith(ApkContract.NAMESPACE) ||
@@ -321,6 +321,28 @@ internal object ApkPayloadVerifier {
       ProcessRunner.checkOutput(listOf(tools.resolve("dexdump").toString(), dex.toString()))
     },
   ) {
+    verifyClassDescriptors(dexDescriptors(apk, runDexdump), framework)
+  }
+
+  /**
+   * Fails when the release APK's DEX lacks a class of [required]: one that Rust or JNA reaches by
+   * name and R8 removed or renamed.
+   */
+  fun verifyKeptClasses(
+    apk: Path,
+    tools: Path,
+    required: Set<String>,
+    runDexdump: (Path) -> ByteArray = { dex ->
+      ProcessRunner.checkOutput(listOf(tools.resolve("dexdump").toString(), dex.toString()))
+    },
+  ) {
+    val missing = required - dexDescriptors(apk, runDexdump)
+    if (missing.isNotEmpty()) {
+      throw IllegalArgumentException("Release APK lacks classes used by name: ${missing.sorted()}")
+    }
+  }
+
+  private fun dexDescriptors(apk: Path, runDexdump: (Path) -> ByteArray): Set<String> {
     val descriptors = linkedSetOf<String>()
     val temporary = Files.createTempDirectory("eh-rust-dex-")
     try {
@@ -348,7 +370,7 @@ internal object ApkPayloadVerifier {
     } finally {
       temporary.toFile().deleteRecursively()
     }
-    verifyClassDescriptors(descriptors, framework)
+    return descriptors
   }
 
   fun verifyNativeExports(

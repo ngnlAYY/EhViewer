@@ -2,8 +2,8 @@
 
 use std::sync::Mutex;
 
-use super::lock;
 use crate::env::{Libraries, Library};
+use ehviewer_locks::Locked;
 
 /// A list of libraries a test sets.
 #[derive(Default)]
@@ -13,6 +13,6 @@ pub(crate) struct ScriptedLibraries {
 
 impl Libraries for ScriptedLibraries {
     fn libraries(&self) -> Vec<Library> {
-        lock(&self.libraries).clone()
+        self.libraries.locked().clone()
     }
 }

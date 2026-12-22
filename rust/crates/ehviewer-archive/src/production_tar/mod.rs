@@ -8,6 +8,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use tar::Header;
 use thiserror::Error;
 
+use crate::bounded::with_position;
 use pax::Extensions;
 #[cfg(test)]
 use pax::{decimal, parse_pax};
@@ -58,9 +59,6 @@ pub enum TarError {
     /// Unrecognized sparse format cannot be treated as an image payload.
     #[error("TAR sparse format is unsupported")]
     UnsupportedSparse,
-    /// Header identity does not match the scanned view.
-    #[error("TAR member changed between scan and extraction")]
-    ChangedMember,
 }
 
 /// Recognize a complete checksummed TAR header, including signed checksums.
@@ -91,29 +89,9 @@ pub fn scan<R: Read + Seek>(source: &mut R) -> Result<Vec<TarMember>, TarError> 
     with_position(source, |source| scan_inner(source))
 }
 
-/// Copy one member, reconstructing holes with a fixed zero buffer.
-///
-/// # Errors
-/// Rejects changed identity, oversized output, corrupt/truncated data and output failure.
-pub fn extract<R: Read + Seek, W: Write + ?Sized>(
-    source: &mut R,
-    member: &TarMember,
-    output: &mut W,
-) -> Result<u64, TarError> {
-    with_position(source, |source| {
-        if !member.regular || member.size > crate::production_zip::MAX_MEMBER_BYTES {
-            return Err(TarError::Limit);
-        }
-        let members = scan_inner(source)?;
-        if members.get(member.index) != Some(member) {
-            return Err(TarError::ChangedMember);
-        }
-        extract_member_body(source, member, output)
-    })
-}
-
-/// Copy a member whose header and layout have already been validated for `source`.
-pub(crate) fn extract_validated<R: Read + Seek, W: Write + ?Sized>(
+/// Copy one member, reconstructing holes with a fixed zero buffer. The member's
+/// header and layout come from a scan of `source`.
+pub(crate) fn extract<R: Read + Seek, W: Write + ?Sized>(
     source: &mut R,
     member: &TarMember,
     output: &mut W,
@@ -324,23 +302,6 @@ fn fill_zeros<W: Write + ?Sized>(
         count -= length as u64;
     }
     Ok(())
-}
-
-fn with_position<R: Read + Seek, T>(
-    source: &mut R,
-    operation: impl FnOnce(&mut R) -> Result<T, TarError>,
-) -> Result<T, TarError> {
-    let position = source.stream_position()?;
-    source.seek(SeekFrom::Start(0))?;
-    let result = operation(source);
-    let restore = source.seek(SeekFrom::Start(position));
-    match result {
-        Err(error) => Err(error),
-        Ok(value) => {
-            restore?;
-            Ok(value)
-        }
-    }
 }
 
 #[cfg(test)]

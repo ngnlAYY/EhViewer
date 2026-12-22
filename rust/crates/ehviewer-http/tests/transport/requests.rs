@@ -6,9 +6,9 @@ use ehviewer_http::{Config, Credentials, Error};
 use ehviewer_net::exchange::Exchange;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::http_defaults::{ACCEPT, ACCEPT_LANGUAGE, user_agent};
+use ehviewer_testing::{Reply, Server};
 use flate2::{Compression, write::GzEncoder};
 
-use crate::loopback::{Reply, Server};
 use crate::support::{CHROME, default_transport, get, with_config};
 
 const LISTED: [&str; 6] = [
@@ -121,12 +121,7 @@ async fn the_encodings_the_engine_decodes_are_advertised_and_decoded() {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(b"compressed page").unwrap();
     let packed = encoder.finish().unwrap();
-    let server = Server::start(move |_| Reply::Http {
-        status: 200,
-        headers: vec![("Content-Encoding".to_owned(), "gzip".to_owned())],
-        body: packed.clone(),
-    })
-    .await;
+    let server = Server::start(move |_| Reply::ok(&packed).with("Content-Encoding", "gzip")).await;
     let (transport, _) = default_transport();
     let response = transport
         .send(&get(&server.url("/"), true), None)
@@ -187,7 +182,7 @@ async fn a_form_that_needs_credentials_sends_nothing_without_them() {
     plan.url = server.url("/");
     let error = transport.send(&plan, None).await;
     assert!(matches!(error, Err(Error::MissingCredentials)));
-    assert!(server.requests().is_empty());
+    assert_eq!(server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -242,7 +237,7 @@ async fn the_head_is_returned_without_reading_a_body_over_the_limit() {
     let head = transport.send_head(&plan, None).await.unwrap();
     assert_eq!(head.status, 500);
     assert_eq!(head.url.as_str(), plan.url);
-    assert_eq!(head.headers.get("x-kind"), Some("page"));
+    assert_eq!(head.headers.get("x-kind").as_deref(), Some("page"));
 }
 
 #[tokio::test]

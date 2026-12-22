@@ -10,16 +10,11 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.component.ConfirmDialog
 import moe.tarsin.ehviewer.rust.ui.component.ConfirmRemoveDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
@@ -37,6 +33,8 @@ import moe.tarsin.ehviewer.rust.ui.component.LabeledCheckbox
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.choiceTag
 import uniffi.ehviewer.DownloadsDialog
+import uniffi.ehviewer.DownloadsScreenInterface
+import uniffi.ehviewer.EntrySearchInterface
 
 /** The test tag of the confirm button of a downloads dialog. */
 const val DOWNLOADS_CONFIRM_TAG = "downloads-confirm"
@@ -50,22 +48,25 @@ const val SORT_GROUP_TAG = "sort-group"
 /** The test tag of the box of the removal question that deletes the files. */
 const val REMOVE_FILES_TAG = "downloads-remove-files"
 
-/** The question or the menu of the downloads screen; the answers go to [surface]. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * The question or the menu of the downloads screen; the answers go to [downloads], the recorded
+ * search's to [bar].
+ */
 @Composable
 internal fun DownloadsDialogs(
   dialog: DownloadsDialog,
-  surface: DownloadsSurface,
+  downloads: DownloadsScreenInterface,
+  bar: EntrySearchInterface,
   labels: DialogLabels,
 ) {
-  val dismiss = surface::dismissDialog
+  val dismiss = downloads::dismissDialog
   when (dialog) {
     is DownloadsDialog.Sort -> {
       var group by remember(dialog) { mutableStateOf(dialog.group) }
       SelectItemDialog(
         rows = dialog.rows,
         onDismissRequest = dismiss,
-        onPick = { surface.sortPicked(it, group) },
+        onPick = { downloads.sortPicked(it.toUInt(), group) },
         rowTag = ::choiceTag,
         title = dialog.title,
         selected = dialog.selected?.toInt(),
@@ -85,7 +86,7 @@ internal fun DownloadsDialogs(
           dialog.rows.forEachIndexed { index, text ->
             Row(
               modifier =
-                Modifier.clickable { surface.statePicked(index) }
+                Modifier.clickable { downloads.statePicked(index.toUInt()) }
                   .fillMaxWidth()
                   .padding(horizontal = 8.dp)
                   .testTag(choiceTag(index)),
@@ -93,7 +94,7 @@ internal fun DownloadsDialogs(
             ) {
               RadioButton(
                 selected = index == dialog.selected.toInt(),
-                onClick = { surface.statePicked(index) },
+                onClick = { downloads.statePicked(index.toUInt()) },
               )
               Text(text = text)
             }
@@ -105,7 +106,7 @@ internal fun DownloadsDialogs(
       SelectItemDialog(
         rows = dialog.rows,
         onDismissRequest = dismiss,
-        onPick = surface::groupingPicked,
+        onPick = { downloads.groupingPicked(it.toUInt()) },
         rowTag = ::choiceTag,
         title = dialog.title,
       )
@@ -113,7 +114,7 @@ internal fun DownloadsDialogs(
       SelectItemDialog(
         rows = dialog.rows,
         onDismissRequest = dismiss,
-        onPick = surface::moveTo,
+        onPick = { downloads.moveTo(it.toUInt()) },
         rowTag = ::choiceTag,
         title = dialog.title,
       )
@@ -121,7 +122,7 @@ internal fun DownloadsDialogs(
       SelectItemDialog(
         rows = dialog.rows,
         onDismissRequest = dismiss,
-        onPick = surface::defaultLabelPicked,
+        onPick = { downloads.defaultLabelPicked(it.toUInt()) },
         rowTag = ::choiceTag,
         title = dialog.title,
         selected = dialog.selected.toInt(),
@@ -134,42 +135,39 @@ internal fun DownloadsDialogs(
         filesText = dialog.filesText,
         initialFiles = dialog.files,
         labels = labels,
-        onConfirm = surface::confirmRemove,
+        onConfirm = downloads::confirmRemove,
         onDismiss = dismiss,
         confirmTag = DOWNLOADS_CONFIRM_TAG,
         filesTag = REMOVE_FILES_TAG,
       )
-    is DownloadsDialog.LabelName -> LabelNameDialog(dialog, surface, labels)
+    is DownloadsDialog.LabelName -> LabelNameDialog(dialog, downloads, labels)
     is DownloadsDialog.DeleteLabel ->
-      EhAlertDialog(
-        onDismissRequest = dismiss,
-        onConfirm = surface::confirmDeleteLabel,
+      ConfirmDialog(
+        message = dialog.message,
         confirmText = dialog.confirmText,
         dismissText = labels.dismiss,
+        onConfirm = downloads::confirmDeleteLabel,
+        onDismiss = dismiss,
         confirmModifier = Modifier.testTag(DOWNLOADS_CONFIRM_TAG),
-      ) {
-        Text(dialog.message)
-      }
+      )
     is DownloadsDialog.ResetProgress ->
-      EhAlertDialog(
-        onDismissRequest = dismiss,
-        onConfirm = surface::confirmReset,
+      ConfirmDialog(
+        message = dialog.message,
         confirmText = labels.confirm,
         dismissText = labels.dismiss,
+        onConfirm = downloads::confirmReset,
+        onDismiss = dismiss,
         confirmModifier = Modifier.testTag(DOWNLOADS_CONFIRM_TAG),
-      ) {
-        Text(dialog.message)
-      }
+      )
     is DownloadsDialog.DeleteSearch ->
-      EhAlertDialog(
-        onDismissRequest = { surface.answerSearchDelete(false) },
-        onConfirm = { surface.answerSearchDelete(true) },
+      ConfirmDialog(
+        message = dialog.message,
         confirmText = dialog.confirm,
         dismissText = labels.dismiss,
+        onConfirm = { bar.answerDelete(true) },
+        onDismiss = { bar.answerDelete(false) },
         confirmModifier = Modifier.testTag(DOWNLOADS_CONFIRM_TAG),
-      ) {
-        Text(dialog.message)
-      }
+      )
   }
 }
 
@@ -183,35 +181,28 @@ private fun DialogTitle(title: String) {
 }
 
 /** The name of a new or renamed label; the dialog stays, with the reason, while Rust rejects it. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LabelNameDialog(
   dialog: DownloadsDialog.LabelName,
-  surface: DownloadsSurface,
+  downloads: DownloadsScreenInterface,
   labels: DialogLabels,
 ) {
   val field = rememberTextFieldState(dialog.text)
-  AlertDialog(
-    onDismissRequest = surface::dismissDialog,
-    confirmButton = {
-      TextButton(
-        onClick = { surface.confirmLabel(field.text.toString()) },
-        modifier = Modifier.testTag(DOWNLOADS_CONFIRM_TAG),
-        shapes = ButtonDefaults.shapes(),
-      ) {
-        Text(labels.confirm)
-      }
-    },
-    title = { Text(dialog.title) },
-    text = {
-      OutlinedTextField(
-        state = field,
-        modifier = Modifier.testTag(LABEL_NAME_TAG),
-        label = { Text(dialog.hint) },
-        trailingIcon = dialog.error?.let { { Icon(Icons.Filled.Info, contentDescription = null) } },
-        supportingText = dialog.error?.let { { Text(it) } },
-        isError = dialog.error != null,
-      )
-    },
-  )
+  EhAlertDialog(
+    onDismissRequest = downloads::dismissDialog,
+    onConfirm = { downloads.confirmLabel(field.text.toString()) },
+    confirmText = labels.confirm,
+    dismissText = null,
+    title = dialog.title,
+    confirmModifier = Modifier.testTag(DOWNLOADS_CONFIRM_TAG),
+  ) {
+    OutlinedTextField(
+      state = field,
+      modifier = Modifier.testTag(LABEL_NAME_TAG),
+      label = { Text(dialog.hint) },
+      trailingIcon = dialog.error?.let { { Icon(Icons.Filled.Info, contentDescription = null) } },
+      supportingText = dialog.error?.let { { Text(it) } },
+      isError = dialog.error != null,
+    )
+  }
 }

@@ -1,27 +1,17 @@
+use reqwest::header::HeaderValue;
+
 use super::*;
 
-fn headers() -> Headers {
-    Headers::from_pairs(vec![
-        ("Set-Cookie".to_owned(), "a=1".to_owned()),
-        ("location".to_owned(), "/next".to_owned()),
-        ("set-cookie".to_owned(), "b=2".to_owned()),
-    ])
-}
-
 #[test]
-fn lookups_ignore_case_and_keep_order() {
-    let headers = headers();
-    assert_eq!(headers.get("LOCATION"), Some("/next"));
+fn lookups_ignore_case_and_return_the_first_value() {
+    let mut map = HeaderMap::new();
+    map.append("set-cookie", HeaderValue::from_static("a=1"));
+    map.append("location", HeaderValue::from_static("/next"));
+    map.append("set-cookie", HeaderValue::from_static("b=2"));
+    map.append("x-bytes", HeaderValue::from_bytes(b"\xff").unwrap());
+    let headers = Headers::new(map);
+    assert_eq!(headers.get("LOCATION").as_deref(), Some("/next"));
+    assert_eq!(headers.get("Set-Cookie").as_deref(), Some("a=1"));
+    assert_eq!(headers.get("x-bytes").as_deref(), Some("\u{fffd}"));
     assert_eq!(headers.get("etag"), None);
-    assert_eq!(
-        headers.get_all("Set-Cookie").collect::<Vec<_>>(),
-        ["a=1", "b=2"]
-    );
-}
-
-#[test]
-fn iteration_yields_every_pair_in_order() {
-    let headers = headers();
-    let names: Vec<_> = headers.iter().map(|(name, _)| name).collect();
-    assert_eq!(names, ["Set-Cookie", "location", "set-cookie"]);
 }

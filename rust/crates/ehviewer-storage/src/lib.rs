@@ -1,13 +1,12 @@
 //! `SQLite` storage adapter for the application databases (bundled engine).
 //!
-//! Callers pass copies; nothing here discovers application paths or live data.
+//! Callers pass database paths; nothing here discovers them.
 
 pub mod backup;
 pub mod downloads;
 mod framework_open;
 pub mod icu_like;
 pub mod inspection;
-pub mod invalidation;
 pub mod library;
 pub mod lists;
 pub mod paging;

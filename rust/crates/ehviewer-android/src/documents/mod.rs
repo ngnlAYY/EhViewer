@@ -2,29 +2,29 @@
 //! document tree a flat directory of named files.
 //!
 //! A [`DocumentStore`] is the platform: the Storage Access Framework on
-//! Android, the file system for app-private paths. [`DocumentDirectory`] and
-//! [`DocumentDownloads`] implement the spider's storage traits over any store, and
-//! [`DocumentLocation`] the download manager's location.
+//! Android. [`DocumentDirectory`] implements the spider's directory over any
+//! store, and [`DocumentLocation`] the download manager's location.
+//! [`encode_uri_segment`] spells a document identifier inside a document
+//! address. Plain paths are not documents: they are read through the file
+//! system (`ehviewer_download::HostLocation`).
 
 mod directory;
-mod downloads;
-mod files;
 mod location;
 mod mime;
-mod subdirectories;
+mod uri;
 
 #[cfg(test)]
 pub(crate) mod memory;
 
+use std::fs::File;
 use std::io::{self, Write};
 
 use ehviewer_spider::storage::ReadSeek;
 
 pub use directory::DocumentDirectory;
-pub use downloads::{DocumentDownloads, DownloadRecords};
-pub use files::FileStore;
 pub use location::DocumentLocation;
 pub use mime::mime_type;
+pub use uri::encode_uri_segment;
 
 /// What a document is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -92,6 +92,15 @@ pub trait DocumentStore: Send + Sync {
     /// Any failure to open.
     fn reader(&self, document: &str) -> io::Result<Box<dyn ReadSeek>>;
 
+    /// The document as a seekable file, when the store can open one; `None`
+    /// when it offers only a stream.
+    ///
+    /// # Errors
+    /// Any failure to open.
+    fn file(&self, _document: &str) -> io::Result<Option<File>> {
+        Ok(None)
+    }
+
     /// Opens a file for writing; the content is replaced.
     ///
     /// # Errors
@@ -108,10 +117,4 @@ pub(crate) fn check_name(name: &str) -> io::Result<()> {
         ));
     }
     Ok(())
-}
-
-pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

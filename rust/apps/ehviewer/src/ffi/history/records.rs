@@ -2,6 +2,7 @@
 
 use super::super::gallery_list::{ActionsSnapshot, GalleryItem, ListLayout};
 use super::super::list_search::BarSnapshot;
+use super::super::rows::RowPatch;
 
 /// What fills the history's area.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -33,7 +34,7 @@ pub enum HistoryDialog {
         confirm: String,
     },
     /// Whether to delete a recorded search, answered with
-    /// `answer_search_delete`.
+    /// `EntrySearch::answer_delete`.
     DeleteSearch {
         /// The question.
         message: String,
@@ -51,8 +52,10 @@ pub struct HistorySnapshot {
     pub search_hint: String,
     /// What fills the area.
     pub body: HistoryBody,
-    /// The galleries, newest visit first.
+    /// The galleries, newest visit first: those `patch` places.
     pub items: Vec<GalleryItem>,
+    /// Where `items` go in the rows the caller holds.
+    pub patch: RowPatch,
     /// Whether another page loads after the last gallery.
     pub loading_more: bool,
     /// How the rows are laid out.

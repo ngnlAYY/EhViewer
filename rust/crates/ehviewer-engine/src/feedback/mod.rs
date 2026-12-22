@@ -1,17 +1,18 @@
 //! Feedback on a gallery: comments, ratings and votes.
 
+use std::borrow::Cow;
+
 use ehviewer_domain::contracts::{
     GalleryCommentVote, GalleryCommentsPage, GalleryRating, GalleryTags,
 };
-use ehviewer_http::ApiKey;
+use ehviewer_http::{ApiKey, ApiRequest};
 use ehviewer_net::exchange::Exchange;
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_net::gallery::request::{GalleryRequest, GalleryRequestPlan, build};
+use ehviewer_net::gallery::request::{GalleryRequest, GalleryRequestPlan, build, comment_post};
 use ehviewer_net::gallery::{comment_vote, comments, rate, tag_vote};
 
 use crate::engine::Engine;
 use crate::error::Error;
-use crate::requests;
 
 impl Engine {
     /// Posts a comment on the gallery at `url`, or edits the comment
@@ -29,24 +30,11 @@ impl Engine {
         comment: &str,
         comment_id: Option<i64>,
     ) -> Result<GalleryCommentsPage, Error> {
-        let plan = build(
-            site,
-            &GalleryRequest::Comment {
-                url: url.to_owned(),
-                comment: comment.to_owned(),
-                comment_id,
-            },
-        );
-        let post = requests::form_post(
-            &plan.url,
-            plan.referer.as_deref(),
-            Some(&plan.origin),
-            plan.form,
-        );
+        let post = comment_post(site, url, comment, comment_id);
         let response = self.transport().send(&post, None).await?;
         let read = Exchange::CommentResult {
             url: url.to_owned(),
-            location: response.headers.get("Location").map(str::to_owned),
+            location: response.headers.get("Location").map(Cow::into_owned),
         }
         .plan(site);
         self.page(&read, None, |text| Ok(comments::parse(text)?))
@@ -137,6 +125,6 @@ impl Engine {
         key: &ApiKey,
         parse: impl FnOnce(&str) -> crate::engine::Parsed<T>,
     ) -> Result<T, Error> {
-        self.api(&requests::api(plan), Some(key), parse).await
+        self.api(&ApiRequest::from(plan), Some(key), parse).await
     }
 }

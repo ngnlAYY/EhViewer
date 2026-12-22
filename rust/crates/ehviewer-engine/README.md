@@ -27,7 +27,6 @@ parsed domain page or a typed [`Error`]. Depends on `ehviewer-domain`,
 - `reader`: original image location, page tokens, reader pages (HTML and API)
   and gallery tokens.
 - `transfers`: torrent list and key, archive list and download.
-- Private: `requests` (the net plans as transport requests).
 
 The steps the application runs around these calls (filters, database overlays,
 history, local favorites, the event notice) are in `ehviewer-data`.
@@ -42,8 +41,11 @@ history, local favorites, the event notice) are in `ehviewer-data`.
   five requests of 25 galleries.
 - `user_config` on `exhentai.org` makes two attempts and reports the second's
   failure.
+- The archive list of `exhentai.org` requests the funds and archive pages
+  together and reports the funds page's failure when both fail.
 - `Error::key` names the catalog string of an IP ban (empty response from the
-  public site) and of a parse failure; their `Display` text is the base
+  public site), of the archive refusals (no H@H client, insufficient funds)
+  and of a parse failure; their `Display` text is the base
   locale's. The Sad Panda text of `exhentai.org` is a fixed message.
 - Sign-in fields come from `ehviewer_http::Credentials` and the signed API
   requests from `ehviewer_http::ApiKey`; neither is stored.

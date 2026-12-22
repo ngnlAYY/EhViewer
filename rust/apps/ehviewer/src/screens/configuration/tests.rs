@@ -150,7 +150,8 @@ impl Fixture {
 
 fn start() -> Fixture {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(|target| {
+    let server = runtime.block_on(Server::start(|request| {
+        let target = request.target.as_str();
         if target.starts_with("/favorites.php") {
             Reply::ok(fixture("gallery_favorites.html"))
         } else if target == "/api.php" {
@@ -398,7 +399,7 @@ fn the_download_location_is_chosen_and_stored() {
 
     config.release_permissions();
     assert_eq!(*fixture.locations.released.lock().unwrap(), 1);
-    config.use_default_directory();
+    fixture.runtime.block_on(config.use_default_directory());
     assert_eq!(config.shown_location(), default.display().to_string());
 
     fixture

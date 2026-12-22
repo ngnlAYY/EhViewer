@@ -87,6 +87,7 @@ abstract class CargoBuildTask @Inject constructor(private val execOperations: Ex
           ndkDirectory.get().asFile,
           AndroidAbi.byTriple(requireNotNull(triple)),
           apiLevel.get(),
+          packRelocations = profile.get() == "release",
         )
       } else {
         emptyMap()

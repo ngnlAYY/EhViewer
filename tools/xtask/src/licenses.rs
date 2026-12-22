@@ -1,4 +1,4 @@
-//! Application license list exporter/checker (1:1 port of `export_licenses.py`).
+//! Application license list exporter and checker.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;

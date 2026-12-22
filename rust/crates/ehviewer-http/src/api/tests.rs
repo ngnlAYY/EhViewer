@@ -1,5 +1,7 @@
 use serde_json::json;
 
+use ehviewer_net::exchange::Method;
+
 use super::*;
 
 fn request(signed: bool) -> ApiRequest {
@@ -8,10 +10,10 @@ fn request(signed: bool) -> ApiRequest {
         referer: Some("https://referer.test/".to_owned()),
         origin: Some("https://origin.test".to_owned()),
         members: vec![
-            ("method".to_owned(), json!("rategallery")),
-            ("gid".to_owned(), json!(7)),
-            ("note".to_owned(), json!("a \"quoted\" \u{e9}")),
-            ("absent".to_owned(), Value::Null),
+            ("method", json!("rategallery")),
+            ("gid", json!(7)),
+            ("note", json!("a \"quoted\" \u{e9}")),
+            ("absent", Value::Null),
         ],
         signed,
     }

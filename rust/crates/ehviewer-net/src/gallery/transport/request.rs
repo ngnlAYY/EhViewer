@@ -3,24 +3,13 @@
 //! The caller attaches credentials and performs HTTP; plans never contain
 //! `apiuid`/`apikey` values or cookies.
 
-use crate::gallery::{FormField, GallerySite};
+use crate::exchange::{Field, Plan};
+use crate::gallery::GallerySite;
+use ehviewer_domain::text_spans::is_text_whitespace;
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 
 const WIKI_PREFIX: &str = "https://ehwiki.org/wiki/";
-
-/// Gallery-scoped navigation URLs that `gallery_url` builds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RequestKind {
-    /// Gallery Detail navigation URL.
-    DetailUrl,
-    /// Multi-page-viewer navigation URL.
-    MpvUrl,
-    /// Add-favorites popup URL.
-    AddFavoritesUrl,
-    /// Torrent-list URL.
-    TorrentUrl,
-}
 
 /// Ordered gallery identity in one metadata batch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,18 +20,9 @@ pub struct RequestIdentity {
     pub token: String,
 }
 
-/// One complete API or form request with exactly the data it needs.
+/// One API request with exactly the data it needs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GalleryRequest {
-    /// Comment creation/editing form.
-    Comment {
-        /// Comment endpoint URL, also used as the referer.
-        url: String,
-        /// Exact submitted comment text.
-        comment: String,
-        /// Comment identifier; `None` or `-1` creates a new comment.
-        comment_id: Option<i64>,
-    },
     /// Reader page API.
     ShowPage {
         /// Gallery identifier.
@@ -165,39 +145,55 @@ pub enum Navigation {
     },
 }
 
-/// Complete credential-free plan.
-#[derive(Debug, PartialEq, Eq)]
+/// Complete credential-free API plan.
+#[derive(Debug, PartialEq)]
 pub struct GalleryRequestPlan {
-    /// Request/navigation target.
+    /// API endpoint.
     pub url: String,
     /// Optional Referer.
     pub referer: Option<String>,
     /// Origin header.
     pub origin: String,
-    /// Ordered comment form fields.
-    pub form: Vec<FormField>,
-    /// JSON body without API credentials.
-    pub body: Option<String>,
+    /// The members of the JSON object, in the order they are written, without
+    /// API credentials.
+    pub body: Vec<(&'static str, Value)>,
     /// Whether the caller inserts `apiuid`/`apikey` immediately after the method.
     pub credentials: bool,
 }
 
-/// Builds one complete immutable plan for `request` on `site`.
+/// The form `POST` that posts a comment on the gallery at `url`, which is also
+/// the referer; a `comment_id` of `None` or `-1` creates a comment, any other
+/// edits it.
+#[must_use]
+pub fn comment_post(site: GallerySite, url: &str, comment: &str, comment_id: Option<i64>) -> Plan {
+    let form = match comment_id.filter(|id| *id != -1) {
+        None => vec![Field::text("commenttext_new", comment)],
+        Some(id) => vec![
+            Field::text("commenttext_edit", comment),
+            Field::text("edit_comment", id.to_string()),
+        ],
+    };
+    let origin = format!("https://{}", site.host());
+    Plan::post(url, Some(url), Some(&origin), form)
+}
+
+/// Builds one complete immutable API plan for `request` on `site`.
 #[must_use]
 pub fn build(site: GallerySite, request: &GalleryRequest) -> GalleryRequestPlan {
     let origin = format!("https://{}", site.host());
-    let mut plan = api_plan(site, &origin);
+    let mut plan = GalleryRequestPlan {
+        url: match site {
+            GallerySite::Public => "https://api.e-hentai.org/api.php",
+            GallerySite::ExHentai => "https://s.exhentai.org/api.php",
+        }
+        .to_owned(),
+        referer: Some(origin.clone()),
+        origin: origin.clone(),
+        body: Vec::new(),
+        credentials: false,
+    };
     let text = |value: &str| Value::String(value.to_owned());
     match request {
-        GalleryRequest::Comment {
-            url,
-            comment,
-            comment_id,
-        } => {
-            plan.url.clone_from(url);
-            plan.referer = Some(url.clone());
-            plan.form = comment_fields(comment, *comment_id);
-        }
         GalleryRequest::ShowPage {
             gid,
             token,
@@ -205,14 +201,11 @@ pub fn build(site: GallerySite, request: &GalleryRequest) -> GalleryRequestPlan 
             show_key,
             previous_token,
         } => {
-            plan.referer = if *index > 0 {
-                previous_token
-                    .as_ref()
-                    .map(|previous| page_url(&origin, *gid, index - 1, previous, None))
-            } else {
-                None
-            };
-            plan.body = Some(body(vec![
+            plan.referer = previous_token
+                .as_ref()
+                .filter(|_| *index > 0)
+                .map(|previous| page_url(&origin, *gid, index - 1, previous, None));
+            plan.body = vec![
                 ("method", text("showpage")),
                 ("gid", json!(gid)),
                 ("page", json!(index.wrapping_add(1))),
@@ -221,24 +214,32 @@ pub fn build(site: GallerySite, request: &GalleryRequest) -> GalleryRequestPlan 
                     "showkey",
                     show_key.as_ref().map_or(Value::Null, |key| text(key)),
                 ),
-            ]));
+            ];
         }
         GalleryRequest::Rate { gid, token, rating } => {
             plan.referer = Some(detail_url(&origin, *gid, token, 0, false));
             plan.credentials = true;
-            plan.body = Some(body(vec![
+            plan.body = vec![
                 ("method", text("rategallery")),
                 ("gid", json!(gid)),
                 ("token", text(token)),
                 ("rating", json!(rating_steps(*rating))),
-            ]));
+            ];
         }
         GalleryRequest::Metadata {
             identities,
             referer,
         } => {
             plan.referer.clone_from(referer);
-            plan.body = Some(metadata_body(identities));
+            let rows: Vec<Value> = identities
+                .iter()
+                .map(|identity| json!([identity.gid, identity.token]))
+                .collect();
+            plan.body = vec![
+                ("method", text("gdata")),
+                ("gidlist", Value::Array(rows)),
+                ("namespace", json!(1)),
+            ];
         }
         GalleryRequest::VoteComment {
             gid,
@@ -247,13 +248,13 @@ pub fn build(site: GallerySite, request: &GalleryRequest) -> GalleryRequestPlan 
             vote,
         } => {
             plan.credentials = true;
-            plan.body = Some(body(vec![
+            plan.body = vec![
                 ("method", text("votecomment")),
                 ("gid", json!(gid)),
                 ("token", text(token)),
                 ("comment_id", json!(comment_id)),
                 ("comment_vote", json!(vote)),
-            ]));
+            ];
         }
         GalleryRequest::VoteTag {
             gid,
@@ -262,67 +263,22 @@ pub fn build(site: GallerySite, request: &GalleryRequest) -> GalleryRequestPlan 
             vote,
         } => {
             plan.credentials = true;
-            plan.body = Some(body(vec![
+            plan.body = vec![
                 ("method", text("taggallery")),
                 ("gid", json!(gid)),
                 ("token", text(token)),
                 ("tags", text(tags)),
                 ("vote", json!(vote)),
-            ]));
+            ];
         }
         GalleryRequest::Token { gid, token, index } => {
-            plan.body = Some(body(vec![
+            plan.body = vec![
                 ("method", text("gtoken")),
                 ("pagelist", json!([[gid, token, index.wrapping_add(1)]])),
-            ]));
+            ];
         }
     }
     plan
-}
-
-/// The navigation URL for `kind` with index 0, for the exchanges
-/// `crate::exchange` plans.
-pub(crate) fn gallery_url(site: GallerySite, kind: RequestKind, gid: i64, token: &str) -> String {
-    let token = token.to_owned();
-    let navigation = match kind {
-        RequestKind::DetailUrl => Navigation::Detail {
-            gid,
-            token,
-            index: 0,
-            all_comments: false,
-        },
-        RequestKind::MpvUrl => Navigation::Mpv { gid, token },
-        RequestKind::AddFavoritesUrl => Navigation::AddFavorites { gid, token },
-        RequestKind::TorrentUrl => Navigation::Torrent { gid, token },
-    };
-    navigation_url(site, &navigation)
-}
-
-fn api_plan(site: GallerySite, origin: &str) -> GalleryRequestPlan {
-    GalleryRequestPlan {
-        url: match site {
-            GallerySite::Public => "https://api.e-hentai.org/api.php",
-            GallerySite::ExHentai => "https://s.exhentai.org/api.php",
-        }
-        .to_owned(),
-        referer: Some(origin.to_owned()),
-        origin: origin.to_owned(),
-        form: Vec::new(),
-        body: None,
-        credentials: false,
-    }
-}
-
-fn metadata_body(identities: &[RequestIdentity]) -> String {
-    let rows: Vec<Value> = identities
-        .iter()
-        .map(|identity| json!([identity.gid, identity.token]))
-        .collect();
-    body(vec![
-        ("method", Value::String("gdata".to_owned())),
-        ("gidlist", json!(rows)),
-        ("namespace", json!(1)),
-    ])
 }
 
 /// Builds the URL for `navigation` on `site`.
@@ -342,16 +298,8 @@ pub fn navigation_url(site: GallerySite, navigation: &Navigation) -> String {
             index,
             nl,
         } => page_url(&origin, *gid, *index, token, nl.as_deref()),
-        Navigation::AddFavorites { gid, token } => format!(
-            "{origin}/gallerypopups.php?gid={gid}&t={}&act=addfav",
-            encode(token, false)
-        ),
-        Navigation::Torrent { gid, token } => {
-            format!(
-                "{origin}/gallerytorrents.php?gid={gid}&t={}",
-                encode(token, false)
-            )
-        }
+        Navigation::AddFavorites { gid, token } => add_favorites_url(&origin, *gid, token),
+        Navigation::Torrent { gid, token } => torrent_url(&origin, *gid, token),
         Navigation::Tracker { gid, key } => {
             let mut url = format!("https://ehtracker.org/{gid}/");
             if let Some(key) = key {
@@ -364,43 +312,29 @@ pub fn navigation_url(site: GallerySite, navigation: &Navigation) -> String {
         Navigation::TagDefinition { tag } => {
             format!("{WIKI_PREFIX}{}", tag.replace(' ', "_"))
         }
-        Navigation::Mpv { gid, token } => {
-            format!("{origin}/mpv/{gid}/{}", encode(token, true))
-        }
+        Navigation::Mpv { gid, token } => mpv_url(&origin, *gid, token),
     }
 }
 
-fn comment_fields(comment: &str, comment_id: Option<i64>) -> Vec<FormField> {
-    let id = comment_id.unwrap_or(-1);
-    if id == -1 {
-        vec![field("commenttext_new", comment)]
-    } else {
-        vec![
-            field("commenttext_edit", comment),
-            field("edit_comment", id.to_string()),
-        ]
-    }
+/// The add-favorites popup of a gallery.
+pub(crate) fn add_favorites_url(origin: &str, gid: i64, token: &str) -> String {
+    format!(
+        "{origin}/gallerypopups.php?gid={gid}&t={}&act=addfav",
+        encode(token, false)
+    )
 }
 
-fn field(name: &str, value: impl Into<String>) -> FormField {
-    FormField {
-        name: name.to_owned(),
-        value: value.into(),
-    }
+/// The torrent popup of a gallery.
+pub(crate) fn torrent_url(origin: &str, gid: i64, token: &str) -> String {
+    format!(
+        "{origin}/gallerytorrents.php?gid={gid}&t={}",
+        encode(token, false)
+    )
 }
 
-fn body(fields: Vec<(&str, Value)>) -> String {
-    let mut result = String::from("{");
-    for (index, (name, value)) in fields.into_iter().enumerate() {
-        if index != 0 {
-            result.push(',');
-        }
-        result.push_str(&serde_json::to_string(name).expect("string serialization"));
-        result.push(':');
-        result.push_str(&serde_json::to_string(&value).expect("finite JSON serialization"));
-    }
-    result.push('}');
-    result
+/// The multi-page viewer of a gallery.
+pub(crate) fn mpv_url(origin: &str, gid: i64, token: &str) -> String {
+    format!("{origin}/mpv/{gid}/{}", encode(token, true))
 }
 
 #[allow(
@@ -411,7 +345,14 @@ fn rating_steps(rating: f32) -> i32 {
     f64::from(rating * 2.0).ceil() as i32
 }
 
-fn detail_url(origin: &str, gid: i64, token: &str, index: i32, comments: bool) -> String {
+/// The detail page of a gallery.
+pub(crate) fn detail_url(
+    origin: &str,
+    gid: i64,
+    token: &str,
+    index: i32,
+    comments: bool,
+) -> String {
     let mut result = format!("{origin}/g/{gid}/{}", encode(token, true));
     if index != 0 {
         write!(result, "?p={index}").expect("String write");
@@ -428,7 +369,7 @@ fn page_url(origin: &str, gid: i64, index: i32, token: &str, nl: Option<&str>) -
         encode(token, true),
         index.wrapping_add(1)
     );
-    if let Some(nl) = nl.filter(|value| !value.chars().all(is_blank)) {
+    if let Some(nl) = nl.filter(|value| !value.chars().all(is_text_whitespace)) {
         result.push_str("?nl=");
         result.push_str(&encode(nl, false));
     }
@@ -456,12 +397,6 @@ fn encode(value: &str, path: bool) -> String {
         }
     }
     result
-}
-
-/// Whitespace for the blank-`nl` check: Unicode whitespace except U+0085, plus
-/// the ASCII separators U+001C to U+001F.
-fn is_blank(value: char) -> bool {
-    (value.is_whitespace() && value != '\u{0085}') || matches!(value, '\u{001c}'..='\u{001f}')
 }
 
 #[cfg(test)]

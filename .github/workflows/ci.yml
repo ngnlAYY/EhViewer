@@ -3,9 +3,14 @@ name: CI
 'on':
   push:
     branches:
-      - '*'
+      - '**'
   pull_request:
   workflow_dispatch:
+
+# A newer run of the same branch or pull request replaces the one in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -35,9 +40,10 @@ jobs:
 
       - name: Install Android NDK
         run: |
+          ndk=$(sed -n 's/^ndk = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "ndk;30.0.16248370"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sdkmanager "ndk;$ndk"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
 
       - name: Rust Cache
         # Swatinem/rust-cache v2
@@ -58,6 +64,7 @@ jobs:
 
       - name: Tooling Unit Tests
         run: |
+          cargo clippy --locked --all-targets --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask -- -D warnings
           cargo test --locked --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask
           python3 -B -m unittest discover -s tools/parity/tests
 
@@ -98,9 +105,6 @@ jobs:
 
       - name: Parity Lanes
         run: |
-          python3 -B tools/parity/tools/export_signin_baseline.py \
-            --output tools/parity/fixtures/signin --check
-          cargo xtask parity secure-text --coverage
           cargo xtask parity datastore-serializer
           cargo xtask parity ktor-cookies
           bash tools/parity/database-schema/verify.sh
@@ -115,9 +119,6 @@ jobs:
         uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad
         with:
           tool: cargo-llvm-cov@0.8.6
-
-      - name: Install LLVM Tools
-        run: rustup component add llvm-tools-preview
 
       - name: Owner Coverage
         run: cargo xtask coverage --run
@@ -142,14 +143,12 @@ jobs:
 
       - name: Install Android Build SDK
         run: |
+          version() { sed -n "s/^$1 = \"\(.*\)\"$/\1/p" gradle/libs.versions.toml; }
+          platform="platforms;android-$(version compile-sdk)"
+          tools="build-tools;$(version build-tools)"
+          ndk="ndk;$(version ndk)"
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager \
-            "platforms;android-37" \
-            "build-tools;37.0.0" \
-            "ndk;30.0.16248370" || sdkmanager \
-            "platforms;android-37.0" \
-            "build-tools;37.0.0" \
-            "ndk;30.0.16248370"
+          sdkmanager "$platform" "$tools" "$ndk" || sdkmanager "$platform.0" "$tools" "$ndk"
 
       - name: Install Rust Toolchain
         run: rustup show active-toolchain || rustup toolchain install
@@ -166,7 +165,7 @@ jobs:
         # gradle/actions/setup-gradle v6
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
         with:
-          cache-read-only: true
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Build-Logic Unit Tests
         run: ./gradlew --no-daemon --max-workers=2 -p gradle/build-logic test

@@ -1,30 +1,31 @@
 //! The events the download manager reports, as one typed stream.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ehviewer_spider::Fatal;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::item::Item;
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
-/// One observation of the download list or of the running download.
+/// One observation of the download list or of the running download. The
+/// download is shared by every subscriber.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// A failure the user must act on; every download is stopped after it.
     Fatal(Fatal),
     /// A download started.
-    Started(Item),
+    Started(Arc<Item>),
     /// The running download made progress.
-    Progress(Item),
+    Progress(Arc<Item>),
     /// The running download ended, finished or failed.
-    Finished(Item),
+    Finished(Arc<Item>),
     /// The running download was stopped.
-    Cancelled(Item),
+    Cancelled(Arc<Item>),
     /// A download changed: its state, progress, label or artists.
-    Changed(Item),
+    Changed(Arc<Item>),
     /// A download was removed from the list.
-    Removed(Item),
+    Removed(Arc<Item>),
 }
 
 /// The subscribers of the events.

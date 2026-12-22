@@ -1,38 +1,48 @@
 package moe.tarsin.ehviewer.rust.ui.settings
 
-import kotlinx.coroutines.flow.Flow
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.flow
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
+import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
-import moe.tarsin.ehviewer.rust.ui.login.SignInSession
-import moe.tarsin.ehviewer.rust.ui.login.WebViewSignInSession
-import moe.tarsin.ehviewer.rust.ui.reader.ReaderSession
-import moe.tarsin.ehviewer.rust.ui.screen.comments.CommentsSession
-import moe.tarsin.ehviewer.rust.ui.screen.detail.GalleryDetailSession
-import moe.tarsin.ehviewer.rust.ui.screen.downloads.DownloadsSurface
-import moe.tarsin.ehviewer.rust.ui.screen.favorites.FavoritesSurface
-import moe.tarsin.ehviewer.rust.ui.screen.history.HistorySurface
+import moe.tarsin.ehviewer.rust.ui.reader.ReaderView
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImages
-import moe.tarsin.ehviewer.rust.ui.screen.list.GalleryListSurface
-import moe.tarsin.ehviewer.rust.ui.screen.list.ListSearchSurface
-import moe.tarsin.ehviewer.rust.ui.screen.progress.ProgressSession
-import moe.tarsin.ehviewer.rust.ui.screen.search.ImageSearchSurface
+import uniffi.ehviewer.CommentsScreenInterface
+import uniffi.ehviewer.CommentsSnapshot
 import uniffi.ehviewer.Destination
+import uniffi.ehviewer.DetailSnapshot
+import uniffi.ehviewer.DownloadsScreenInterface
+import uniffi.ehviewer.DownloadsSnapshot
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.DrawerSnapshot
+import uniffi.ehviewer.EntryAccountInterface
+import uniffi.ehviewer.EntryActionsInterface
+import uniffi.ehviewer.EntrySearchInterface
+import uniffi.ehviewer.FavoritesScreenInterface
+import uniffi.ehviewer.FavoritesSnapshot
 import uniffi.ehviewer.FilterMode
 import uniffi.ehviewer.FilterPageInterface
 import uniffi.ehviewer.FilterSnapshot
+import uniffi.ehviewer.GalleryDetailScreenInterface
+import uniffi.ehviewer.GalleryListInterface
+import uniffi.ehviewer.GalleryListSnapshot
+import uniffi.ehviewer.HistoryScreenInterface
+import uniffi.ehviewer.HistorySnapshot
+import uniffi.ehviewer.ImageSearchScreenInterface
+import uniffi.ehviewer.ImageSearchSnapshot
 import uniffi.ehviewer.LicensesPageInterface
 import uniffi.ehviewer.LicensesSnapshot
+import uniffi.ehviewer.ListSearchInterface
+import uniffi.ehviewer.ListSearchSnapshot
 import uniffi.ehviewer.Notifications
 import uniffi.ehviewer.Phase
+import uniffi.ehviewer.ProgressScreenInterface
+import uniffi.ehviewer.ProgressSnapshot
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.RootSnapshot
 import uniffi.ehviewer.RowId
 import uniffi.ehviewer.SavedStack
@@ -40,8 +50,14 @@ import uniffi.ehviewer.SettingsKind
 import uniffi.ehviewer.SettingsPageInterface
 import uniffi.ehviewer.SettingsSnapshot
 import uniffi.ehviewer.ShellSnapshot
+import uniffi.ehviewer.SignInScreenInterface
+import uniffi.ehviewer.SignInSnapshot
+import uniffi.ehviewer.SitePageScreenInterface
+import uniffi.ehviewer.SitePageSnapshot
 import uniffi.ehviewer.StackEntry
 import uniffi.ehviewer.ThemeSnapshot
+import uniffi.ehviewer.WebViewSignInScreenInterface
+import uniffi.ehviewer.WebViewSignInSnapshot
 
 /** A settings handle whose snapshot a test sets and whose inputs it records. */
 internal class FakeSettingsPage(var current: SettingsSnapshot?) : SettingsPageInterface {
@@ -158,6 +174,10 @@ internal class FakeLicensesPage(var current: LicensesSnapshot?) : LicensesPageIn
   override fun openLibrary(index: UInt) {
     calls += "openLibrary $index"
   }
+
+  override fun dismissNotice() {
+    calls += "dismissNotice"
+  }
 }
 
 /** The entry id every test page has. */
@@ -243,35 +263,60 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
 
   override fun dismissDialog() = Unit
 
-  override fun signIn(entry: ULong): SignInSession = error("no sign-in screen in this test")
+  override fun signIn(entry: ULong): EntryView<SignInScreenInterface, SignInSnapshot> =
+    error("no sign-in screen in this test")
 
-  override fun webViewSignIn(entry: ULong): WebViewSignInSession =
+  override fun webViewSignIn(
+    entry: ULong
+  ): EntryView<WebViewSignInScreenInterface, WebViewSignInSnapshot> =
     error("no WebView sign-in screen in this test")
 
-  override fun sitePage(entry: ULong): SitePageSession = error("no site page in this test")
+  override fun sitePage(entry: ULong): EntryView<SitePageScreenInterface, SitePageSnapshot> =
+    error("no site page in this test")
 
   override val thumbnails: ThumbnailLoader = ThumbnailLoader(FakeImages())
 
-  override fun galleryList(entry: ULong): GalleryListSurface = error("no gallery list in this test")
+  override fun galleryList(entry: ULong): EntryView<GalleryListInterface, GalleryListSnapshot> =
+    error("no gallery list in this test")
 
-  override fun favorites(entry: ULong): FavoritesSurface = error("no favorites in this test")
+  override fun favorites(entry: ULong): EntryView<FavoritesScreenInterface, FavoritesSnapshot> =
+    error("no favorites in this test")
 
-  override fun listSearch(entry: ULong): ListSearchSurface = error("no list search in this test")
+  override fun listSearch(entry: ULong): EntryView<ListSearchInterface, ListSearchSnapshot> =
+    error("no list search in this test")
 
-  override fun history(entry: ULong): HistorySurface = error("no history in this test")
+  override fun history(entry: ULong): EntryView<HistoryScreenInterface, HistorySnapshot> =
+    error("no history in this test")
 
-  override fun imageSearch(entry: ULong): ImageSearchSurface = error("no image search in this test")
+  override fun imageSearch(
+    entry: ULong
+  ): EntryView<ImageSearchScreenInterface, ImageSearchSnapshot> =
+    error("no image search in this test")
 
-  override fun galleryDetail(entry: ULong): GalleryDetailSession =
+  override fun galleryDetail(
+    entry: ULong
+  ): EntryView<GalleryDetailScreenInterface, DetailSnapshot> =
     error("no gallery detail in this test")
 
-  override fun comments(entry: ULong): CommentsSession = error("no comments in this test")
+  override fun comments(entry: ULong): EntryView<CommentsScreenInterface, CommentsSnapshot> =
+    error("no comments in this test")
 
-  override fun progress(entry: ULong): ProgressSession = error("no progress screen in this test")
+  override fun progress(entry: ULong): EntryView<ProgressScreenInterface, ProgressSnapshot> =
+    error("no progress screen in this test")
 
-  override fun reader(entry: ULong): ReaderSession = error("no reader in this test")
+  override fun reader(entry: ULong): EntryView<ReaderInterface, ReaderView> =
+    error("no reader in this test")
 
-  override fun downloads(entry: ULong): DownloadsSurface = error("no downloads in this test")
+  override fun downloads(entry: ULong): EntryView<DownloadsScreenInterface, DownloadsSnapshot> =
+    error("no downloads in this test")
+
+  override fun entryActions(entry: ULong): EntryActionsInterface =
+    error("no action sheet in this test")
+
+  override fun entrySearch(entry: ULong): EntrySearchInterface = error("no search bar in this test")
+
+  override fun entryAccount(entry: ULong): EntryAccountInterface =
+    error("no account button in this test")
 
   override fun saveStack(): SavedStack? = null
 
@@ -281,17 +326,21 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
     themeReloads++
   }
 
-  override fun entryChanges(entry: ULong): Flow<ULong> = flow {
-    emit(entry)
-    emitAll(changes.filter { it == entry })
-  }
-
-  override fun settingsPage(entry: ULong, kind: SettingsKind): SettingsPageInterface {
+  override fun settingsPage(
+    entry: ULong,
+    kind: SettingsKind,
+  ): EntryView<SettingsPageInterface, SettingsSnapshot> {
     kinds += kind
-    return settings
+    return view(entry, settings, settings::snapshot)
   }
 
-  override fun filterPage(entry: ULong): FilterPageInterface = filter
+  override fun filterPage(entry: ULong): EntryView<FilterPageInterface, FilterSnapshot> =
+    view(entry, filter, filter::snapshot)
 
-  override fun licensesPage(entry: ULong): LicensesPageInterface = licenses
+  override fun licensesPage(entry: ULong): EntryView<LicensesPageInterface, LicensesSnapshot> =
+    view(entry, licenses, licenses::snapshot)
+
+  /** The view of a page of [entry]: it reads again when [changes] names the entry. */
+  private fun <H, S : Any> view(entry: ULong, page: H, read: () -> S?): EntryView<H, S> =
+    EntryView(page, read, changes.filter { it == entry }, read, EmptyCoroutineContext)
 }

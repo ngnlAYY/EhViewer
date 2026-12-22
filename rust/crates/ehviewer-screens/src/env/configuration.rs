@@ -62,6 +62,14 @@ pub trait Configuration: Send + Sync {
     /// The text stored under `setting`.
     fn text(&self, setting: Setting) -> Option<String>;
 
+    /// A number that moves with every write of a stored setting, so that what
+    /// follows settings reads them again only then.
+    fn revision(&self) -> u64;
+
+    /// Has every later write of a stored setting call `notify`, on the thread
+    /// that wrote. The first call decides.
+    fn on_change(&self, notify: fn());
+
     /// Stores a flag.
     ///
     /// # Errors
@@ -175,6 +183,7 @@ pub trait Configuration: Send + Sync {
     /// Releases the persisted document permissions.
     fn release_permissions(&self);
 
-    /// Makes the default directory the download location.
-    fn use_default_directory(&self);
+    /// Makes the default directory the download location and takes in the
+    /// downloads it holds.
+    fn use_default_directory(&self) -> Work<()>;
 }

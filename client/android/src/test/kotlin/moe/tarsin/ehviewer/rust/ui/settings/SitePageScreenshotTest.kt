@@ -30,7 +30,7 @@ class SitePageScreenshotTest {
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
   private fun render(session: FakeSitePageSession, title: String) {
-    composeRule.show { SitePageScreen(session, title) }
+    composeRule.show { SitePageScreen(session.view, title, onBack = session::back) }
   }
 
   @Test

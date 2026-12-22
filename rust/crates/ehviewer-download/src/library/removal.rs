@@ -1,5 +1,8 @@
 //! Removing downloads from the list and their files from the disk.
 
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use ehviewer_storage::downloads;
 
 use super::Library;
@@ -26,14 +29,13 @@ impl Library {
         let rows: Vec<_> = removed.iter().map(Item::to_row).collect();
         self.write(|database| downloads::remove_download_infos(database, &rows))?;
         {
+            let gone: HashSet<i64> = removed.iter().map(Item::gid).collect();
             let mut lists = self.lists();
-            lists
-                .items
-                .retain(|item| !removed.iter().any(|gone| gone.gid() == item.gid()));
+            lists.items.retain(|item| !gone.contains(&item.gid()));
             lists.rebuild_index();
         }
         for item in &removed {
-            self.emit(&Event::Removed(item.clone()));
+            self.emit(&Event::Removed(Arc::new(item.clone())));
         }
         Ok(removed)
     }

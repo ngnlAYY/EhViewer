@@ -26,12 +26,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,8 +37,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
-import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
+import moe.tarsin.ehviewer.rust.ui.component.ConfirmDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.EmptyState
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
@@ -60,9 +58,13 @@ import moe.tarsin.ehviewer.rust.ui.component.search.FollowSearchText
 import moe.tarsin.ehviewer.rust.ui.component.search.SearchBarScreen
 import moe.tarsin.ehviewer.rust.ui.component.search.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
-import moe.tarsin.ehviewer.rust.ui.screen.list.shown
+import moe.tarsin.ehviewer.rust.ui.screen.list.toSuggestions
+import moe.tarsin.ehviewer.rust.ui.shown
+import uniffi.ehviewer.EntryActionsInterface
+import uniffi.ehviewer.EntrySearchInterface
 import uniffi.ehviewer.HistoryBody
 import uniffi.ehviewer.HistoryDialog
+import uniffi.ehviewer.HistoryScreenInterface
 import uniffi.ehviewer.HistorySnapshot
 
 /** The test tag of the search bar's clear all button. */
@@ -77,23 +79,26 @@ const val HISTORY_CONFIRM_TAG = "history-confirm"
 /**
  * The history of an entry: the search bar over the visited galleries, newest first, each a card of
  * the gallery list that a swipe to the left deletes, with the clear all button, its question and
- * the empty state. The state is the [surface]'s snapshot; [onMenu] opens the drawer.
+ * the empty state. The state is the snapshot of [view]; the search bar's inputs go to [bar] and the
+ * action sheet's to [actions]. [onMenu] opens the drawer.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
-  surface: HistorySurface,
+  view: EntryView<HistoryScreenInterface, HistorySnapshot>,
+  bar: EntrySearchInterface,
+  actions: EntryActionsInterface,
   labels: DialogLabels,
   onMenu: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val snapshot by surface.snapshot.collectAsState(null)
-  val state = snapshot ?: return
+  val state = view.shown() ?: return
+  val history = view.handle
   val navigation = WindowInsets.navigationBars.asPaddingValues()
   val direction = LocalLayoutDirection.current
   val margin = listMarginHorizontal()
   val field = rememberTextFieldState()
-  FollowSearchText(field, state.bar.text, surface::textChanged)
+  FollowSearchText(field, state.bar.text, bar::setText)
   val offset = rememberSearchBarOffset()
   val list = rememberLazyListState()
   Box(modifier.fillMaxSize()) {
@@ -102,18 +107,18 @@ fun HistoryScreen(
       title = state.title,
       hint = state.searchHint,
       expanded = state.bar.expanded,
-      onExpandedChange = surface::setExpanded,
-      onSearch = surface::submit,
+      onExpandedChange = bar::setExpanded,
+      onSearch = bar::submit,
       onMenu = onMenu,
-      suggestions = state.bar.suggestions.shown(),
-      onSuggestion = surface::tapSuggestion,
-      onDeleteSuggestion = surface::deleteSuggestion,
-      onImageSearch = surface::openImageSearch,
+      suggestions = state.bar.suggestions.toSuggestions(),
+      onSuggestion = { bar.tapSuggestion(it.toUInt()) },
+      onDeleteSuggestion = { bar.deleteSuggestion(it.toUInt()) },
+      onImageSearch = bar::openImageSearch,
       modifier = Modifier.fillMaxSize(),
       offset = offset,
       trailing = {
         IconButton(
-          onClick = surface::clearTapped,
+          onClick = history::clearTapped,
           modifier = Modifier.testTag(HISTORY_CLEAR_TAG),
           shapes = IconButtonDefaults.shapes(),
         ) {
@@ -123,7 +128,7 @@ fun HistoryScreen(
     ) { barPadding ->
       HistoryContent(
         state,
-        surface,
+        history,
         margin,
         PaddingValues(
           start = navigation.calculateStartPadding(direction),
@@ -134,27 +139,27 @@ fun HistoryScreen(
         list,
       )
     }
-    NoticeEffect(state.notice, surface::dismissNotice)
-    NoticeEffect(state.actions.notice, surface::dismissSheetNotice)
+    NoticeEffect(state.notice, history::dismissNotice)
+    NoticeEffect(state.actions.notice, actions::dismissNotice)
   }
-  state.dialog?.let { HistoryDialogs(it, surface, labels) }
-  state.actions.sheet?.let { ActionSheetDialog(it, surface, labels) }
+  state.dialog?.let { HistoryDialogs(it, history, bar, labels) }
+  state.actions.sheet?.let { ActionSheetDialog(it, actions, labels) }
 }
 
 /** The galleries, or what stands in their place, under the search bar's frame. */
 @Composable
 private fun HistoryContent(
   state: HistorySnapshot,
-  surface: HistorySurface,
+  history: HistoryScreenInterface,
   margin: Dp,
   padding: PaddingValues,
   list: LazyListState,
 ) {
   val itemHeight = listItemHeight(state.layout.thumbSize)
-  LaunchedEffect(list, surface) {
+  LaunchedEffect(list, history) {
     snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
       .distinctUntilChanged()
-      .collect { index -> if (index >= 0) surface.itemShown(index) }
+      .collect { index -> if (index >= 0) history.itemShown(index.toUInt()) }
   }
   FastScrollLazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -172,13 +177,13 @@ private fun HistoryContent(
         modifier = if (state.animateItems) Modifier.animateItem() else Modifier,
         enableDismissFromStartToEnd = false,
         onDismiss = { value ->
-          if (value == SwipeToDismissBoxValue.EndToStart) surface.dismissItem(item.gid)
+          if (value == SwipeToDismissBoxValue.EndToStart) history.dismissItem(item.gid)
         },
       ) {
         GalleryListItem(
           data = item.card(grid = false),
-          onClick = { surface.openItem(item.gid) },
-          onLongClick = { surface.longPress(item.gid) },
+          onClick = { history.openItem(item.gid) },
+          onLongClick = { history.longPress(item.gid) },
           modifier =
             Modifier.padding(horizontal = margin).height(itemHeight).testTag(historyTag(item.gid)),
         ) { thumbnail ->
@@ -201,7 +206,7 @@ private fun HistoryContent(
           body.message,
           Modifier.widthIn(max = FailureWidth)
             .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = surface::retry)
+            .clickable(onClick = history::retry)
             .testTag(LIST_FAILURE_TAG),
         )
       }
@@ -220,29 +225,34 @@ fun historyTag(gid: Long): String = "history-$gid"
 
 /** The question the history asks. */
 @Composable
-private fun HistoryDialogs(dialog: HistoryDialog, surface: HistorySurface, labels: DialogLabels) {
+private fun HistoryDialogs(
+  dialog: HistoryDialog,
+  history: HistoryScreenInterface,
+  bar: EntrySearchInterface,
+  labels: DialogLabels,
+) {
   when (dialog) {
     is HistoryDialog.ConfirmClear ->
-      Question(dialog.message, dialog.confirm, labels, surface::answerClear)
+      HistoryQuestion(dialog.message, dialog.confirm, labels, history::answerClear)
     is HistoryDialog.DeleteSearch ->
-      Question(dialog.message, dialog.confirm, labels, surface::answerSearchDelete)
+      HistoryQuestion(dialog.message, dialog.confirm, labels, bar::answerDelete)
   }
 }
 
+/** A question with [confirm] and the dismiss button; [answer] gets whether it was confirmed. */
 @Composable
-private fun Question(
+private fun HistoryQuestion(
   message: String,
   confirm: String,
   labels: DialogLabels,
   answer: (Boolean) -> Unit,
 ) {
-  EhAlertDialog(
-    onDismissRequest = { answer(false) },
-    onConfirm = { answer(true) },
+  ConfirmDialog(
+    message = message,
     confirmText = confirm,
     dismissText = labels.dismiss,
+    onConfirm = { answer(true) },
+    onDismiss = { answer(false) },
     confirmModifier = Modifier.testTag(HISTORY_CONFIRM_TAG),
-  ) {
-    Text(message)
-  }
+  )
 }

@@ -4,16 +4,18 @@ mod convert;
 mod dialogs;
 mod records;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryTagVote;
 use ehviewer_domain::gallery_actions::{Direction, TagAction as Action, tag_menu};
-use ehviewer_i18n::{Catalog, Str};
+use ehviewer_i18n::{Arg, Catalog, Str};
+use ehviewer_locks::Locked;
 use ehviewer_screens::gallery_detail::GalleryDetailModel;
 
 use super::Shell;
-use super::access::{Access, widen};
+use super::access::{Access, format_one, text, widen};
 use super::images::PreviewKey;
+use convert::Converted;
 
 #[cfg(test)]
 mod convert_tests;
@@ -32,13 +34,11 @@ pub use records::{
 #[derive(uniffi::Object)]
 pub struct GalleryDetailScreen {
     access: Access,
+    /// What the last snapshots made of the page's tags and comments.
+    converted: Mutex<Converted>,
 }
 
 impl GalleryDetailScreen {
-    pub(super) const fn new(access: Access) -> Self {
-        Self { access }
-    }
-
     fn write<R>(&self, input: impl FnOnce(&mut GalleryDetailModel) -> R) -> Option<R> {
         self.access.write(input)
     }
@@ -46,41 +46,34 @@ impl GalleryDetailScreen {
     /// The vote the account cast on `tag`, `namespace:text`.
     fn vote_on(model: &GalleryDetailModel, tag: &str) -> Option<Direction> {
         let (namespace, text) = tag.split_once(':')?;
-        let page = model.view();
-        let ehviewer_screens::gallery_detail::Body::Content(content) = page.body else {
-            return None;
-        };
-        let ehviewer_screens::gallery_detail::Detail::Loaded(loaded) = content.detail else {
-            return None;
-        };
-        loaded
-            .tags
-            .iter()
-            .filter(|group| group.namespace == namespace)
-            .flat_map(|group| &group.tags)
-            .find(|candidate| candidate.text == text)
-            .and_then(|found| match found.vote {
-                GalleryTagVote::None => None,
-                GalleryTagVote::Up => Some(Direction::Up),
-                GalleryTagVote::Down => Some(Direction::Down),
-            })
-    }
-}
-
-impl Shell {
-    pub(super) fn detail_handle(&self, entry: u64) -> Arc<GalleryDetailScreen> {
-        Arc::new(GalleryDetailScreen::new(self.access(entry)))
+        match model.vote_of(namespace, text)? {
+            GalleryTagVote::None => None,
+            GalleryTagVote::Up => Some(Direction::Up),
+            GalleryTagVote::Down => Some(Direction::Down),
+        }
     }
 }
 
 #[uniffi::export]
 impl GalleryDetailScreen {
-    /// The screen as it is now; `None` once the entry left the stack.
+    /// The handle of the gallery detail at entry `entry` of `shell`'s stack.
+    #[uniffi::constructor]
     #[must_use]
-    pub fn snapshot(&self) -> Option<DetailSnapshot> {
+    pub fn open(shell: &Arc<Shell>, entry: u64) -> Arc<Self> {
+        Arc::new(Self {
+            access: shell.access(entry),
+            converted: Mutex::default(),
+        })
+    }
+
+    /// The screen as it is now for a caller that holds the previews at
+    /// revision `held`, 0 for none; `None` once the entry left the stack.
+    #[must_use]
+    pub fn snapshot(&self, held: u64) -> Option<DetailSnapshot> {
+        let mut converted = self.converted.locked();
         self.access
-            .snapshot_with(|model: &GalleryDetailModel, catalog, clock| {
-                convert::snapshot(model, catalog, clock)
+            .snapshot_rows(held, |model: &GalleryDetailModel, catalog, clock, held| {
+                convert::snapshot(model, catalog, clock, held, &mut converted)
             })
     }
 
@@ -175,23 +168,6 @@ impl GalleryDetailScreen {
         self.write(GalleryDetailModel::dismiss_notice);
     }
 
-    /// The label of the new download was picked: row `0` is the default
-    /// group.
-    pub fn pick_download_label(&self, row: u32, remember: bool) {
-        let row = widen(row);
-        self.write(|model| model.actions_mut().pick_download_label(row, remember));
-    }
-
-    /// The label question was dismissed.
-    pub fn dismiss_sheet(&self) {
-        self.write(|model| model.actions_mut().dismiss());
-    }
-
-    /// The message of the download was shown.
-    pub fn dismiss_sheet_notice(&self) {
-        self.write(|model| model.actions_mut().dismiss_notice());
-    }
-
     /// The read button.
     pub fn read(&self) {
         self.write(GalleryDetailModel::read);
@@ -241,17 +217,6 @@ impl GalleryDetailScreen {
     /// The favorite button.
     pub fn favorite(&self) {
         self.write(GalleryDetailModel::favorite);
-    }
-
-    /// The row of the favorite question was picked, with the note typed there.
-    pub fn pick_favorite_slot(&self, row: u32, note: &str) {
-        let row = widen(row);
-        self.write(|model| model.favorite_picked(row, note));
-    }
-
-    /// The removal of the download was confirmed.
-    pub fn confirm_remove(&self, files: bool) {
-        self.write(|model| model.confirm_remove(files));
     }
 
     /// The similar galleries button.
@@ -373,14 +338,11 @@ impl GalleryDetailScreen {
 }
 
 fn menu_row(catalog: Catalog, tag: &str, action: Action) -> TagMenuRow {
-    let _ = tag;
-    let text = |key: Str| catalog.text(key).to_owned();
+    let text = |key: Str| text(catalog, key);
     let (action, label) = match action {
         Action::Search => (
             TagAction::Search,
-            catalog
-                .format(Str::SearchBarHint, &[ehviewer_i18n::Arg::Text(tag)])
-                .unwrap_or_default(),
+            format_one(catalog, Str::SearchBarHint, Arg::Text(tag)),
         ),
         Action::Copy => (TagAction::Copy, text(Str::ActionCopy)),
         Action::CopyTranslation => (TagAction::CopyTranslation, text(Str::CopyTrans)),

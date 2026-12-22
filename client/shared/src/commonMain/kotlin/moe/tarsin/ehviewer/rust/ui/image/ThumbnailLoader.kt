@@ -26,10 +26,11 @@ private const val TRIM_RUNNING_LOW = 10
  * The thumbnail loader every list and the reader share: a memory cache of the images shown, sized
  * as the Rust core's budget (a quarter of the heap, 15% on a low-RAM device), over the
  * [ImageSource]. Concurrent requests for the same cache key coalesce onto one in-flight decode,
- * which turns the pixels into an image and caches it on the thread the source answers on.
+ * which caches the bitmap the source answers with.
  */
 class ThumbnailLoader(private val source: ImageSource) {
-  private class InFlight(var waiters: Int) {
+  private class InFlight {
+    var waiters = 0
     lateinit var deferred: Deferred<ImageBitmap>
   }
 
@@ -47,8 +48,7 @@ class ThumbnailLoader(private val source: ImageSource) {
    *
    * @throws ImageLoadException when the image does not load.
    */
-  suspend fun load(key: ThumbnailKey): ImageBitmap =
-    coalesced(key.key) { source.load(key).toImageBitmap() }
+  suspend fun load(key: ThumbnailKey): ImageBitmap = coalesced(key.key) { source.load(key) }
 
   /** The picture at [address] when the memory cache holds it. */
   fun cachedPicture(address: String): ImageBitmap? = cache[address]
@@ -59,7 +59,7 @@ class ThumbnailLoader(private val source: ImageSource) {
    * @throws ImageLoadException when the picture does not load.
    */
   suspend fun loadPicture(address: String): ImageBitmap =
-    coalesced(address) { source.loadPicture(address).toImageBitmap() }
+    coalesced(address) { source.loadPicture(address) }
 
   /** The image of the preview [key] when the memory cache holds it. */
   fun cachedPreview(key: PreviewKey): ImageBitmap? = cache[previewCacheKey(key)]
@@ -71,41 +71,18 @@ class ThumbnailLoader(private val source: ImageSource) {
    * @throws ImageLoadException when the image does not load.
    */
   suspend fun loadPreview(key: PreviewKey): ImageBitmap =
-    coalesced(previewCacheKey(key)) { source.loadPreview(key).toImageBitmap() }
+    coalesced(previewCacheKey(key)) { source.loadPreview(key) }
 
   private suspend fun coalesced(
     cacheKey: String,
     decode: suspend () -> ImageBitmap,
   ): ImageBitmap {
-    cache[cacheKey]?.let {
-      return it
-    }
     val entry =
       synchronized(lock) {
         cache[cacheKey]?.let {
           return it
         }
-        val existing = inFlight[cacheKey]
-        if (existing != null) {
-          existing.waiters++
-          existing
-        } else {
-          val created = InFlight(waiters = 1)
-          inFlight[cacheKey] = created
-          created.deferred =
-            scope.async(start = CoroutineStart.LAZY) {
-              try {
-                val image = decode()
-                cache.put(cacheKey, image)
-                image
-              } finally {
-                synchronized(lock) {
-                  if (inFlight[cacheKey] === created) inFlight.remove(cacheKey)
-                }
-              }
-            }
-          created
-        }
+        inFlight.getOrPut(cacheKey) { request(cacheKey, decode) }.also { it.waiters++ }
       }
     try {
       return entry.deferred.await()
@@ -122,6 +99,24 @@ class ThumbnailLoader(private val source: ImageSource) {
     }
   }
 
+  /**
+   * A decode of [cacheKey] that starts when it is first awaited and leaves [inFlight] as it ends.
+   */
+  private fun request(cacheKey: String, decode: suspend () -> ImageBitmap): InFlight {
+    val created = InFlight()
+    created.deferred =
+      scope.async(start = CoroutineStart.LAZY) {
+        try {
+          val image = decode()
+          cache.put(cacheKey, image)
+          image
+        } finally {
+          synchronized(lock) { if (inFlight[cacheKey] === created) inFlight.remove(cacheKey) }
+        }
+      }
+    return created
+  }
+
   /** Warms the disk cache with the thumbnails [keys]. */
   fun prefetch(keys: List<ThumbnailKey>) = source.prefetch(keys)
 
@@ -130,7 +125,6 @@ class ThumbnailLoader(private val source: ImageSource) {
 
   /** Reacts to the platform's memory pressure at Android trim [level]. */
   fun trimMemory(level: Int) {
-    source.trimMemory(level)
     when {
       level >= TRIM_BACKGROUND -> cache.clear()
       level >= TRIM_RUNNING_LOW && level < TRIM_UI_HIDDEN -> cache.trimHalf()

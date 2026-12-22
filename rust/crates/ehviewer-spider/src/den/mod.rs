@@ -16,8 +16,8 @@ use ehviewer_net::cache_keys::image_key;
 pub(crate) use sink::Sink;
 
 use crate::event::Mode;
-use crate::locks::Locked;
 use crate::storage::{BlobCache, Directory, Downloads};
+use ehviewer_locks::Locked;
 
 /// The suffix of a page that is still being written.
 const TEMP_SUFFIX: &str = ".tmp";
@@ -231,8 +231,8 @@ impl Den {
 
     /// The extension of a stored page: the cache entry's, else the file's.
     pub(crate) fn extension(&self, index: usize) -> Option<String> {
-        if let Ok(Some(blob)) = self.cache.read(&self.key(index)) {
-            return Some(blob.tag);
+        if let Some(tag) = self.cache.tag(&self.key(index)) {
+            return Some(tag);
         }
         let name = self.find_file(index, false).ok().flatten()?;
         file_rules::extension(&name).map(str::to_owned)
@@ -280,7 +280,8 @@ pub(crate) fn page_name(index: usize, extension: &str) -> String {
     page_filename(signed(index), '0', extension).expect("ASCII digits are valid characters")
 }
 
-fn signed(index: usize) -> i32 {
+/// The page index as the domain counts it.
+pub(crate) fn signed(index: usize) -> i32 {
     i32::try_from(index).unwrap_or(i32::MAX)
 }
 

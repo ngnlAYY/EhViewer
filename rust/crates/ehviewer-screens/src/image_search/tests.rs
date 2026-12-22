@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::port;
 use ehviewer_effects::request::{Request, Uri};
-use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::{ImageSearchModel, Notice};
 use crate::env::Failure;

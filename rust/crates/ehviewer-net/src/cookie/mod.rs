@@ -3,7 +3,7 @@
 //! For each request the stored cookie string is parsed and a `Cookie` header
 //! rendered. For each response every `Set-Cookie` header is split and parsed
 //! and rendered again for the cookie store. The functions keep Ktor's results
-//! and the errors it raises; `parity/ktor-cookies` compares them with the
+//! and the errors it raises; `tools/parity/ktor-cookies` compares them with the
 //! pinned Ktor jars.
 
 mod base64;

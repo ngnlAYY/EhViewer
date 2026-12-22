@@ -26,8 +26,8 @@
 //! screen is current is selected. Its gestures work while a screen has
 //! registered for the drawer and the side sheet is closed, and while the
 //! drawer is open. Back closes the drawer, then the side sheet, then goes to
-//! the screen, then pops the stack. The content blurs by the drawer's open
-//! fraction, 0 to 10 dp.
+//! the screen, then pops the stack. The UI blurs the content by the drawer's
+//! open fraction, 0 to 10 dp.
 //!
 //! **Clipboard.** Each time the activity resumes, 300 ms later the clipboard
 //! text is read. A text whose hash differs from the stored one and that names
@@ -44,7 +44,6 @@ use super::back::{BackTarget, back_target};
 use super::clipboard::{
     ClipboardSnapshot, ClipboardTarget, clipboard_target, clipboard_text, text_hash,
 };
-use super::drawer;
 use super::intent::{Intent, Wait};
 use super::model::{Action, Config, DrawerEntry, Effect, Error, Setup, View};
 use super::snackbar::{Message, Owner, Queue, Snackbar, SnackbarResult};
@@ -232,15 +231,9 @@ impl State {
                 selected: selected == Some(item),
             }),
             drawer_enabled,
-            nav_gestures_enabled: drawer::nav_gestures_enabled(
-                drawer_enabled,
-                !self.side_sheet_open,
-                self.nav_drawer_open,
-            ),
-            side_sheet_gestures_enabled: drawer::side_sheet_gestures_enabled(
-                !self.side_sheet_contents.is_empty(),
-                drawer_enabled,
-            ),
+            // Open, the drawer always takes swipes so that it can be swiped shut.
+            nav_gestures_enabled: (drawer_enabled && !self.side_sheet_open) || self.nav_drawer_open,
+            side_sheet_gestures_enabled: !self.side_sheet_contents.is_empty() && drawer_enabled,
             lock_overlay: self.composed && self.config.authentication_supported,
             dialog: self.dialog,
             snackbar: self.snackbars.showing().cloned(),

@@ -131,7 +131,4 @@ pub trait Lists: Send + Sync {
 
     /// The stored display settings of the lists.
     fn display(&self) -> ListDisplay;
-
-    /// Stores whether the lists show thumbnails in a grid.
-    fn set_grid(&self, grid: bool);
 }

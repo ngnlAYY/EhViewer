@@ -11,7 +11,6 @@
 //! - `shortcut`: [`Shortcut`], the actions of the app shortcuts.
 //! - `queue`: [`Entries`], the entries that wait for the screens, and the
 //!   shortcuts among them that start their download commands.
-//! - `image`: [`image_hash`], the fingerprint of a shared image.
 //! - `read` and `native` reach the platform through JNI: the Java classes
 //!   `MainActivity` and `ShortcutsActivity` only forward their intents
 //!   to the registered native methods.
@@ -35,7 +34,6 @@ mod native;
 #[cfg(target_os = "android")]
 mod read;
 
-mod image;
 mod queue;
 mod received;
 mod shortcut;
@@ -43,7 +41,6 @@ mod shortcut;
 use ehviewer_screen_rules::shell::intent::Intent;
 
 pub use ehviewer_net::gallery::site_links::SiteLinks;
-pub use image::image_hash;
 pub use queue::{CAPACITY, Entries};
 pub use received::{Data, Received};
 pub use shortcut::Shortcut;

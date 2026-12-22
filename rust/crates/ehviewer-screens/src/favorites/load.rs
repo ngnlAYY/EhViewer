@@ -7,42 +7,23 @@ use ehviewer_domain::catalog_state::Action as Cursor;
 use ehviewer_domain::contracts::{GalleryFavoritesPage, GalleryItemSummary};
 use ehviewer_screen_rules::favorites::{self as steps, Action, Effect};
 use ehviewer_screen_rules::list_paging::{self, Effect as PagingEffect, Load};
-use ehviewer_screen_rules::list_pull::Effect as Pull;
 use ehviewer_thumbnail::request::Request;
 
-use super::{FavoritesModel, Message};
-use crate::env::{CloudQuery, Failure, LoadError, LocalPage};
+use super::{Facts, FavoritesModel, Message};
+use crate::env::{CloudQuery, Failure, LOCAL_PAGE_SIZE, LoadError, LocalPage};
+use crate::gallery_list::pager::{PagedScreen, Pager};
 use crate::gallery_list::{LoadRequest, Page, Row};
 
-impl FavoritesModel {
-    /// The list shows a new query: the search bar comes back into view.
-    pub(super) fn query_shown(&mut self) {
-        let effects = steps::plan(Action::QueryShown {
-            category: self.category,
-            keyed: self.keyed(),
-        });
-        if effects.contains(&Effect::ShowSearchBar) {
-            self.search_bar_resets += 1;
-        }
-    }
-
-    pub(super) fn refresh(&mut self) {
-        let request = self.pages.begin_refresh();
-        self.begin(&request);
-    }
-
-    pub(super) fn retry_failed(&mut self) {
-        if let Some(request) = self.pages.retry() {
-            self.begin(&request);
-        }
+impl PagedScreen for FavoritesModel {
+    fn pager_mut(&mut self) -> &mut Pager {
+        &mut self.pager
     }
 
     /// Moves the query for `request` and loads it.
-    pub(super) fn begin(&mut self, request: &LoadRequest) {
-        if matches!(request.load, Load::Refresh { .. }) && !self.heading().keep_place {
-            self.scroll_resets += 1;
-        }
-        let local = steps::plan(Action::PagerShown {
+    fn begin(&mut self, request: &LoadRequest) {
+        let keeps_place = self.pager.kept || self.heading().keep_place;
+        self.pager.started(request.load, keeps_place);
+        let local = steps::update(Action::PagerShown {
             category: self.category,
         })
         .contains(&Effect::PageLocal);
@@ -51,7 +32,33 @@ impl FavoritesModel {
         } else {
             self.begin_cloud(request);
         }
-        self.states_changed();
+        self.pager.settle();
+    }
+
+    fn reload_pulled(&mut self) {
+        self.act(Action::ListPulled, &mut Facts::default());
+    }
+}
+
+impl FavoritesModel {
+    /// The list shows a new query: the search bar comes back into view.
+    pub(super) fn query_shown(&mut self) {
+        let effects = steps::update(Action::QueryShown {
+            category: self.category,
+            keyed: self.keyed(),
+        });
+        if effects.contains(&Effect::ShowSearchBar) {
+            self.search_bar_resets += 1;
+        }
+    }
+
+    /// Reloads from the start while the rows stay in view.
+    pub(super) fn reload_in_place(&mut self) {
+        if !self.pager.pages.refresh_state().is_loading() {
+            self.pager.kept = true;
+        }
+        let request = self.pager.pages.begin_refresh();
+        self.begin(&request);
     }
 
     fn begin_local(&mut self, request: &LoadRequest) {
@@ -64,25 +71,30 @@ impl FavoritesModel {
             _ => 0,
         };
         let mut keyword = None;
-        for effect in steps::plan(Action::LocalSourceCreated {
+        for effect in steps::update(Action::LocalSourceCreated {
             keyed: self.keyed(),
         }) {
             if effect == Effect::LoadLocalMatches {
                 keyword.clone_from(&self.keyword);
             }
         }
+        // A reload behind the rows reads as many as are loaded.
+        let limit = match request.load {
+            Load::Refresh { .. } if self.pager.kept => self.rows().len().max(LOCAL_PAGE_SIZE),
+            _ => LOCAL_PAGE_SIZE,
+        };
         let (favorites, load) = (Arc::clone(&self.favorites), request.load);
-        self.scope.spawn(&self.loads, async move {
+        self.base.spawn(&self.loads, async move {
             Message::Local {
                 load,
-                result: favorites.local(keyword, offset).await,
+                result: favorites.local(keyword, offset, limit).await,
             }
         });
     }
 
     fn begin_cloud(&mut self, request: &LoadRequest) {
         let key = request.key.as_deref();
-        for effect in list_paging::plan(request.load, false) {
+        for effect in list_paging::update(request.load, false) {
             if let PagingEffect::IndexBefore | PagingEffect::IndexAfter = effect {
                 let index = Cursor::Index {
                     cursor: key.map(str::to_owned),
@@ -97,23 +109,12 @@ impl FavoritesModel {
             navigation: self.navigation.clone(),
         };
         let (favorites, load) = (Arc::clone(&self.favorites), request.load);
-        self.scope.spawn(&self.loads, async move {
+        self.base.spawn(&self.loads, async move {
             Message::Cloud {
                 load,
                 result: favorites.cloud(query).await,
             }
         });
-    }
-
-    /// A load state changed: a pull that waits for the loads to settle ends.
-    pub(super) fn states_changed(&mut self) {
-        if !self.pages.refresh_state().is_loading() && !self.pages.prepend_state().is_loading() {
-            for effect in self.pulling.waiting.take().unwrap_or_default() {
-                if effect == Pull::HideRefreshing {
-                    self.pulling.refreshing = false;
-                }
-            }
-        }
     }
 
     pub(super) fn landed_local(&mut self, load: Load, result: Result<LocalPage, Failure>) {
@@ -133,7 +134,7 @@ impl FavoritesModel {
     ) {
         let ex_hentai = self.lists.ex_hentai();
         let page = result.map(|page| {
-            for effect in steps::plan(Action::CloudPageLoaded) {
+            for effect in steps::update(Action::CloudPageLoaded) {
                 if effect == Effect::RememberCategories {
                     self.favorites.remember(&page);
                 }
@@ -141,14 +142,13 @@ impl FavoritesModel {
             let mut seen: HashSet<i64> = match load {
                 Load::Refresh { .. } => HashSet::new(),
                 _ => self
-                    .pages
                     .rows()
                     .iter()
                     .map(|row| row.gallery.gallery_id)
                     .collect(),
             };
             let mut galleries = page.page.items;
-            if steps::plan(Action::PagerShown {
+            if steps::update(Action::PagerShown {
                 category: self.category,
             })
             .contains(&Effect::DropRepeatedGalleries)
@@ -165,10 +165,9 @@ impl FavoritesModel {
     }
 
     fn landed(&mut self, load: Load, page: Result<Page, Failure>) {
-        self.pages.landed(load, page.map_err(LoadError::Failed));
+        self.pager.landed(load, page.map_err(LoadError::Failed));
         if matches!(load, Load::Refresh { .. }) {
             let shown: HashSet<i64> = self
-                .pages
                 .rows()
                 .iter()
                 .map(|row| row.gallery.gallery_id)
@@ -176,7 +175,8 @@ impl FavoritesModel {
             self.selected.retain(|gid| shown.contains(gid));
         }
         self.refresh_row_meta();
-        self.states_changed();
+        self.rebuild_sheet();
+        self.pager.settle();
     }
 }
 

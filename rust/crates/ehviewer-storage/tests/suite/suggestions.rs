@@ -1,17 +1,18 @@
 //! Search suggestions over synthetic current `SearchDatabase` copies.
 
-use super::support::copy_with;
+use super::support::{copy_with, open_writer, platform};
 use ehviewer_database::schema::Database;
 use ehviewer_storage::{
-    inspection::{self, ReadOnlyCopy},
     query::Error,
     suggestions::{self, Suggestion},
+    writer::{self, JournalMode, Writer},
 };
 
-fn current(rows: &str) -> ReadOnlyCopy {
-    inspection::open(
+fn current(rows: &str) -> Writer {
+    writer::open(
         &copy_with(Database::Search, 2, rows, true),
         Database::Search,
+        &platform(JournalMode::Truncate),
     )
     .unwrap()
 }
@@ -104,19 +105,13 @@ fn matching_uses_android_icu_like() {
 }
 
 #[test]
-fn queries_run_only_on_the_current_search_schema() {
-    let previous =
-        inspection::open(&copy_with(Database::Search, 1, "", true), Database::Search).unwrap();
-    assert_eq!(
-        suggestions::recent(&previous, 1),
-        Err(Error::UnsupportedSchema)
-    );
-    assert_eq!(
-        suggestions::matching(&previous, "a", 1),
-        Err(Error::UnsupportedSchema)
-    );
-    let eh = inspection::open(&copy_with(Database::Eh, 25, "", true), Database::Eh).unwrap();
+fn queries_run_only_on_the_search_database() {
+    let eh = open_writer(Database::Eh, 25, JournalMode::Truncate);
     assert_eq!(suggestions::recent(&eh, 1), Err(Error::UnsupportedSchema));
+    assert_eq!(
+        suggestions::matching(&eh, "a", 1),
+        Err(Error::UnsupportedSchema)
+    );
 }
 
 #[test]

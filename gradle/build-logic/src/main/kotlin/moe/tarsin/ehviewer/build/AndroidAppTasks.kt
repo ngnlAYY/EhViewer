@@ -147,6 +147,46 @@ abstract class VerifyApkTask : DefaultTask() {
   }
 }
 
+/** Verifies the shrunk release APK via [ApkVerifier.verifyRelease]. */
+abstract class VerifyReleaseApkTask : DefaultTask() {
+  @get:InputDirectory
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val apkDirectory: DirectoryProperty
+
+  /** The Rust sources that name the classes the APK must keep. */
+  @get:InputFiles
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val rustSources: ConfigurableFileCollection
+
+  @get:Input abstract val requestedAbis: ListProperty<String>
+
+  @get:Internal abstract val sdkDirectory: DirectoryProperty
+
+  @get:Internal abstract val ndkDirectory: DirectoryProperty
+
+  @TaskAction
+  fun verify() {
+    val apkFile =
+      apkDirectory.get().asFile.walkTopDown().filter { it.isFile && it.extension == "apk" }.single()
+    ApkVerifier.verifyRelease(
+      apk = apkFile.toPath(),
+      sdk = sdkDirectory.get().asFile.toPath(),
+      ndk = ndkDirectory.get().asFile.toPath(),
+      abis = requestedAbis.get(),
+      rustSources =
+        rustSources.files
+          .filter {
+            val path = it.invariantSeparatorsPath
+            it.extension == "rs" &&
+              !it.name.endsWith("tests.rs") &&
+              "/tests/" !in path &&
+              "/test_data/" !in path
+          }
+          .map { it.readText() },
+    )
+  }
+}
+
 /** Supplies `-Doriginal.baselines=...` lazily so unit tests remain configuration-cache safe. */
 internal class OriginalBaselinesArgumentProvider(
   @get:Internal val baselinesDirectory: Provider<Directory>

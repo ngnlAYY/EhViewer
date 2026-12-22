@@ -4,7 +4,7 @@ use std::time::Duration;
 use ehviewer_domain::contracts::GalleryItemSummary;
 
 use super::super::tests::{FACTS, ready, signed_in, started, until};
-use super::super::{Destination, DrawerDestination};
+use super::super::{Destination, DrawerDestination, EntryAccount, EntryActions, EntrySearch};
 use super::{FavoritesDialog, FavoritesFab, FavoritesScreen};
 use crate::ffi::launch;
 use crate::services::testing::{Reply, Server, routes};
@@ -65,7 +65,7 @@ fn favorites_screen_covers_local_favorites_selection_search_dialogs_and_actions(
     let screen = FavoritesScreen::open(&shell, entry);
 
     let first = loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && !s.items.is_empty()
         {
             break s;
@@ -82,17 +82,18 @@ fn favorites_screen_covers_local_favorites_selection_search_dialogs_and_actions(
     // Selection, download label, move, delete, FAB actions.
     screen.long_press(1);
     screen.tap(2);
-    assert!(screen.snapshot().unwrap().selecting);
+    assert!(screen.snapshot(0).unwrap().selecting);
     screen.fab(FavoritesFab::SelectAll);
     screen.fab(FavoritesFab::Download);
-    screen.pick_download_label(0, false);
-    screen.dismiss_sheet();
-    screen.dismiss_sheet_notice();
+    let actions = EntryActions::open(&shell, entry);
+    actions.pick_download_label(0, false);
+    actions.dismiss();
+    actions.dismiss_notice();
 
     screen.long_press(2);
     screen.fab(FavoritesFab::Move);
     if matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(FavoritesDialog::Move { .. })
     ) {
         screen.cancel_dialog();
@@ -100,61 +101,66 @@ fn favorites_screen_covers_local_favorites_selection_search_dialogs_and_actions(
     screen.long_press(3);
     screen.fab(FavoritesFab::Delete);
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(FavoritesDialog::ConfirmDelete { .. })
     ));
     screen.confirm_delete();
     screen.move_to(0);
-    exercise_favorites_search_and_actions(&screen, &shell, &notices);
+    let search = EntrySearch::open(&shell, entry);
+    let account = EntryAccount::open(&shell, entry);
+    exercise_favorites_search_and_actions(&screen, &search, &account, &shell, &notices);
 }
 
 fn exercise_favorites_search_and_actions(
     screen: &FavoritesScreen,
+    search: &EntrySearch,
+    account: &EntryAccount,
     shell: &super::super::Shell,
     notices: &std::sync::mpsc::Receiver<super::super::tests::Notice>,
 ) {
     screen.set_fabs_hidden(true);
     screen.set_fabs_expanded(true);
     screen.set_fabs_expanded(false);
-    screen.set_search_expanded(true);
-    screen.set_search_text("R");
+    search.set_expanded(true);
+    search.set_text("R");
     loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && !s.bar.suggestions.is_empty()
         {
             break;
         }
         notices.recv_timeout(Duration::from_secs(5)).unwrap();
     }
-    screen.delete_suggestion(0);
-    let _ = screen.snapshot();
+    search.delete_suggestion(0);
+    let _ = screen.snapshot(0);
     if matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(FavoritesDialog::DeleteSearch { .. })
     ) {
-        screen.answer_search_delete(true);
+        search.answer_delete(true);
     }
-    screen.set_search_text("Fav");
+    search.set_text("Fav");
     let _ = notices.recv_timeout(Duration::from_secs(2));
-    screen.tap_suggestion(0);
-    screen.submit("Fav 1");
-    let _ = screen.snapshot();
-    screen.submit("");
-    screen.open_image_search();
+    search.tap_suggestion(0);
+    search.submit("Fav 1");
+    let _ = screen.snapshot(0);
+    search.submit("");
+    search.open_image_search();
     assert!(shell.back());
 
     // Account button, category sheet, date & shuffle/refresh/last_page.
-    screen.account_tapped();
-    screen.sign_in_confirmed();
-    screen.reset_limits();
-    screen.dismiss_account_dialog();
-    screen.dismiss_account_notice();
+    account.tapped();
+    account.sign_in_confirmed();
+    account.reset_limits();
+    account.dismiss_dialog();
+    account.dismiss_notice();
+    screen.sheet_opened();
     screen.pick_category(-1);
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.pick_category(0);
     screen.fab(FavoritesFab::GoTo);
     if matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(FavoritesDialog::Date { .. })
     ) {
         screen.pick_date("2025-01-01");
@@ -184,7 +190,8 @@ fn cloud_favorites_delete_failure_shows_notice() {
     let hits = Arc::new(AtomicUsize::new(0));
     let hits_server = Arc::clone(&hits);
     let server = runtime.block_on(Server::start(move |request| {
-        if request.starts_with("/favorites.php") && hits_server.fetch_add(1, Ordering::Relaxed) == 0
+        if request.target.starts_with("/favorites.php")
+            && hits_server.fetch_add(1, Ordering::Relaxed) == 0
         {
             Reply::ok(FAVORITES_HTML.replace("ir irr", "ir"))
         } else {
@@ -219,7 +226,7 @@ fn cloud_favorites_delete_failure_shows_notice() {
     let screen = FavoritesScreen::open(&shell, snap.stack.last().unwrap().id);
     screen.pick_category(0);
     loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && s.items.iter().any(|item| item.item.gid == 123_456)
         {
             break;
@@ -230,7 +237,7 @@ fn cloud_favorites_delete_failure_shows_notice() {
     screen.fab(FavoritesFab::Delete);
     screen.confirm_delete();
     let failed = loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && s.notice.is_some()
         {
             break s;

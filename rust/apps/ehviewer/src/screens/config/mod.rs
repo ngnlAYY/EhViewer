@@ -1,8 +1,8 @@
 //! The shell's configuration from the stored settings and the platform's
 //! facts.
 
-use ehviewer_domain::settings::catalog::{self, Default, Setting};
-use ehviewer_preferences::preferences::{Preferences, Value};
+use ehviewer_data::settings::{TypedRead, WrongType};
+use ehviewer_domain::settings::catalog;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screen_rules::shell::{Config, Platform};
 
@@ -20,19 +20,9 @@ pub struct Facts {
     pub benchmark: bool,
 }
 
-fn boolean(preferences: &Preferences, setting: Setting) -> Result<bool, Error> {
-    match (preferences.get(setting.key), setting.default) {
-        (None, Default::Boolean(default)) => Ok(default),
-        (Some(Value::Boolean(value)), _) => Ok(*value),
-        _ => Err(Error::Setting(setting.key)),
-    }
-}
-
-fn integer(preferences: &Preferences, setting: Setting) -> Result<i32, Error> {
-    match (preferences.get(setting.key), setting.default) {
-        (None, Default::Integer(default)) => Ok(default),
-        (Some(Value::Integer(value)), _) => Ok(*value),
-        _ => Err(Error::Setting(setting.key)),
+impl From<WrongType> for Error {
+    fn from(error: WrongType) -> Self {
+        Self::Setting(error.0)
     }
 }
 
@@ -55,23 +45,23 @@ pub(super) fn from_settings(
     authentication_supported: bool,
     facts: Facts,
 ) -> Result<Config, Error> {
-    let Ok(preferences) = settings.read() else {
-        return Err(Error::Setting("settings"));
-    };
-    Ok(Config {
-        need_sign_in: boolean(&preferences, catalog::NEED_SIGN_IN)?,
-        launch_page: integer(&preferences, catalog::LAUNCH_PAGE)?,
-        has_network: facts.has_network,
-        benchmark: facts.benchmark,
-        authentication_supported,
-        app_link_verify_tip_shown: boolean(&preferences, catalog::APP_LINK_VERIFY_TIP)?,
-        metered_warning: boolean(&preferences, catalog::METERED_NETWORK_WARNING)?,
-        platform: Platform {
-            at_least_r: facts.sdk >= 30,
-            at_least_q: facts.sdk >= 29,
-            at_least_s: facts.sdk >= 31,
-        },
-    })
+    let config = settings.with(|preferences| -> Result<_, Error> {
+        Ok(Config {
+            need_sign_in: preferences.try_flag(catalog::NEED_SIGN_IN)?,
+            launch_page: preferences.try_number(catalog::LAUNCH_PAGE)?,
+            has_network: facts.has_network,
+            benchmark: facts.benchmark,
+            authentication_supported,
+            app_link_verify_tip_shown: preferences.try_flag(catalog::APP_LINK_VERIFY_TIP)?,
+            metered_warning: preferences.try_flag(catalog::METERED_NETWORK_WARNING)?,
+            platform: Platform {
+                at_least_r: facts.sdk >= 30,
+                at_least_q: facts.sdk >= 29,
+                at_least_s: facts.sdk >= 31,
+            },
+        })
+    });
+    config.map_err(|_| Error::Setting("settings"))?
 }
 
 #[cfg(test)]

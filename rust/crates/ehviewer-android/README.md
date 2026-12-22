@@ -1,30 +1,33 @@
 # ehviewer-android
 
-Android platform bindings, JNI bridges, SAF document storage, WorkManager
-scheduling, WebView sign-in, and download-service wiring. Pure decision rules
-live in the `domain` and `service` modules so they run in host tests.
+The Android adapters: JNI access and the main-thread queue, application
+directories and device facts, platform TLS trust, the `WebView` cookie store and
+sign-in page, document storage and the download location, the foreground
+download service, the daily check job, the platform image decoder, package
+install, the platform effects and the activity entries. Rules that need no
+platform call run on the host.
 
-Depends on `ehviewer-domain`, `ehviewer-screen-rules`, `ehviewer-effects`,
-`ehviewer-net`, `ehviewer-data`, `ehviewer-http`, `ehviewer-image`,
-`ehviewer-reader`, `ehviewer-spider`, `ehviewer-storage`, and
-`ehviewer-preferences`.
+Depends on `ehviewer-domain`, `-download`, `-i18n`, `-locks`, `-net`, `-reader`,
+`-screen-rules`, `-signin` and `-spider`, and on Android also on
+`ehviewer-data`, `-effects`, `-http` and `-updater`.
 
 ## Modules
 
-- `runtime`, `environment`, `location`, `provider`, `records`, `trust`:
-  application runtime handles, device facts, SAF/file location adapters,
-  process provider state, and TLS trust integration.
-- `cookies`, `detached`, `documents`, `saf`, `entry`: JNI cookie import,
-  detached media opening, `DocumentsContract`/SAF tree and archive operations,
-  and intent/deep-link entry handling.
-- `daily`, `install`, `service`, `webview`, `effects`, `images`: WorkManager
-  daily notification job, APK install prompts, foreground download service
-  notification rules, WebView sign-in bridge, `Effects` port, and bitmap
-  decoding calls.
+- `runtime`, `framework`, `environment`, `threads`, `trust`: the JVM and the
+  application `Context`, the platform calls several modules share, device facts,
+  thread priority and TLS trust.
+- `documents`, `saf`, `location`, `provider`: document stores as the spider's
+  and the download manager's directories, the Storage Access Framework, the
+  download location and the file provider's addresses.
+- `cookies`, `webview`, `images`, `effects`, `install`: the `WebView` cookie
+  jar and sign-in page, the decoder of HEIC, HEIF and AVIF, the `Effects` port
+  and the package installer.
+- `entry`, `service`, `daily`, `detached`: activity intents and shortcuts, the
+  download service and its notifications (texts from the `ehviewer-i18n`
+  catalog), the daily check work, and work that outlives its caller.
 
 ## Checks
 
-Host tests (`cargo test -p ehviewer-android`) verify intent/entry rules, daily
-check scheduling, service notification formatting, cookie sync, and SAF/image
-helpers against fake platform implementations. Android compilation and lints
-are checked with `aarch64-linux-android` Clippy.
+Host tests cover the entry, document, location, provider, service, daily,
+image and web view event rules against in-memory or recording implementations.
+The modules that call the platform build for Android only.

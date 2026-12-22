@@ -2,9 +2,9 @@
 
 use std::sync::Mutex;
 
+use ehviewer_locks::Locked;
 use ehviewer_screen_rules::filter::{Mode, StoredFilter};
 
-use super::lock;
 use crate::env::{Failure, Filters, Work};
 
 /// What the screen asked of the host, in order.
@@ -28,12 +28,12 @@ pub(crate) struct ScriptedFilters {
 impl ScriptedFilters {
     /// The calls received, in order.
     pub(crate) fn calls(&self) -> Vec<Call> {
-        lock(&self.calls).clone()
+        self.calls.locked().clone()
     }
 
     /// Stores a filter without a call.
     pub(crate) fn put(&self, id: i64, mode: Mode, text: &str, enable: bool) {
-        lock(&self.stored).push(StoredFilter {
+        self.stored.locked().push(StoredFilter {
             id,
             mode,
             text: text.to_owned(),
@@ -46,10 +46,12 @@ impl ScriptedFilters {
         call: Call,
         run: impl FnOnce(&mut Vec<StoredFilter>) -> T,
     ) -> Work<Result<T, Failure>> {
-        lock(&self.calls).push(call);
-        let result = lock(&self.failure)
+        self.calls.locked().push(call);
+        let result = self
+            .failure
+            .locked()
             .take()
-            .map_or_else(|| Ok(run(&mut lock(&self.stored))), Err);
+            .map_or_else(|| Ok(run(&mut self.stored.locked())), Err);
         Box::pin(async move { result })
     }
 }

@@ -1,5 +1,6 @@
 //! Pages and their states.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -7,13 +8,31 @@ use ehviewer_domain::reader::ReaderPageState;
 use ehviewer_spider::PageError;
 use tokio::sync::watch;
 
-use crate::locks::Locked;
 use crate::picture::{Image, Size};
+use ehviewer_locks::Locked;
 
 /// The least a loading page's download progress moves before it is published
 /// again, so a download told chunk by chunk changes the status a bounded
 /// number of times.
 const PROGRESS_STEP: f32 = 0.05;
+
+/// Where the pages of one loader record their changes.
+#[derive(Debug)]
+pub(crate) struct Ledger {
+    /// How many changes the pages have made.
+    pub(crate) count: watch::Sender<u64>,
+    /// The pages that changed since they were last taken.
+    pub(crate) changed: Mutex<BTreeSet<usize>>,
+}
+
+impl Ledger {
+    pub(crate) fn new() -> Self {
+        Self {
+            count: watch::Sender::new(0),
+            changed: Mutex::new(BTreeSet::new()),
+        }
+    }
+}
 
 /// What a page is doing.
 #[derive(Clone, Debug)]
@@ -52,13 +71,13 @@ pub struct Page {
     status: watch::Sender<PageStatus>,
     size: Mutex<Option<Size>>,
     bytes: AtomicUsize,
-    changes: Arc<watch::Sender<u64>>,
+    changes: Arc<Ledger>,
 }
 
 impl Page {
-    /// Page `index`, which counts each change of its status or size in
+    /// Page `index`, which records each change of its status or size in
     /// `changes`.
-    pub(crate) fn new(index: usize, changes: Arc<watch::Sender<u64>>) -> Self {
+    pub(crate) fn new(index: usize, changes: Arc<Ledger>) -> Self {
         Self {
             index,
             status: watch::Sender::new(PageStatus::Wait),
@@ -78,7 +97,9 @@ impl Page {
     }
 
     fn count(&self) {
-        self.changes.send_modify(|changes| *changes += 1);
+        // Recorded first, so whoever the count wakes finds the page.
+        self.changes.changed.locked().insert(self.index);
+        self.changes.count.send_modify(|changes| *changes += 1);
     }
 
     /// The zero-based position of the page.
@@ -91,6 +112,11 @@ impl Page {
     #[must_use]
     pub fn status(&self) -> PageStatus {
         self.status.borrow().clone()
+    }
+
+    /// The state the scheduler plans with, read without copying the status.
+    pub(crate) fn schedule_state(&self) -> ReaderPageState {
+        self.status.borrow().schedule_state()
     }
 
     /// The size of the page's image as it was last decoded, or `None` before

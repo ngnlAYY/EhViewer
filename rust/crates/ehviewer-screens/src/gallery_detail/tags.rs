@@ -9,14 +9,7 @@ use ehviewer_net::gallery::request::{Navigation, navigation_url};
 
 use super::view::{Dialog, Notice, open_reader};
 use super::{GalleryDetailModel, Shown, list};
-use crate::navigator::Command;
-
-/// The mode code of the galleries of one uploader.
-const UPLOADER: i32 = 1;
-/// The mode code of the galleries of one tag.
-const TAG: i32 = 2;
-/// The mode code of the search for words.
-const NORMAL: i32 = 0;
+use crate::navigator::query::{HOME, TAG, UPLOADER};
 
 /// The namespaces whose first tag names the artist of the gallery.
 const ARTISTS: [&str; 2] = ["artist", "cosplayer"];
@@ -66,11 +59,11 @@ impl GalleryDetailModel {
 
     /// Copies `text` to the clipboard.
     pub fn copy_text(&mut self, text: &str) {
-        self.command(Platform::CopyText {
+        self.base.ask(Platform::CopyText {
             text: text.to_owned(),
             sensitive: false,
         });
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Copies the gallery link `url`: the clipboard check does not offer it
@@ -84,8 +77,8 @@ impl GalleryDetailModel {
     pub fn open_page(&mut self, position: i32) {
         if let Shown::Detail(page) = &self.shown {
             let command = open_reader(&page.detail.gallery_info, position);
-            self.commands.push(command);
-            self.changes.bump();
+            self.base.command(command);
+            self.base.bump();
         }
     }
 
@@ -115,8 +108,8 @@ impl GalleryDetailModel {
                 tag: raw.to_owned(),
             },
         );
-        self.command(Platform::OpenUrl(url));
-        self.changes.bump();
+        self.browse(url);
+        self.base.bump();
     }
 
     /// The tag menu's blocker entry: asks to filter out the galleries with
@@ -126,7 +119,7 @@ impl GalleryDetailModel {
             self.dialog = Some(Dialog::FilterTag {
                 tag: tag.to_owned(),
             });
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -136,7 +129,7 @@ impl GalleryDetailModel {
             Ok(()) => self.notice = Some(Notice::FilterAdded),
             Err(failure) => log::error!("tag filter: {failure}"),
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The similar button: searches the title's words, else lists the first
@@ -147,7 +140,7 @@ impl GalleryDetailModel {
         };
         let info = &page.detail.gallery_info;
         let destination = if let Some(words) = extract_gallery_title(Some(&info.title)) {
-            Some(list(NORMAL, -1, Some(format!("\"{words}\""))))
+            Some(list(HOME, -1, Some(format!("\"{words}\""))))
         } else if let Some(tag) = artist_tag(&page.tag_groups) {
             Some(list(TAG, -1, Some(tag)))
         } else {
@@ -156,11 +149,8 @@ impl GalleryDetailModel {
                 .map(|uploader| list(UPLOADER, -1, Some(uploader)))
         };
         if let Some(destination) = destination {
-            self.commands.push(Command::Navigate {
-                destination,
-                single_top: false,
-            });
+            self.base.navigate(destination);
         }
-        self.changes.bump();
+        self.base.bump();
     }
 }

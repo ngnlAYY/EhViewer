@@ -2,8 +2,8 @@ use std::fs::{self, File, FileTimes};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
 use ehviewer_data::Data;
@@ -11,16 +11,20 @@ use ehviewer_data::clock::UtcClock;
 use ehviewer_data::session::SessionController;
 use ehviewer_database::schema::Database;
 use ehviewer_download::{HostLocation, Library, SystemClock};
+use ehviewer_locks::Locked;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
+use ehviewer_storage::downloads::Dirname;
 use ehviewer_storage::writer::{self, JournalMode, Platform};
 
 use super::{Job, Progress, run};
 use crate::services::layout::Layout;
 use crate::services::session::{Identity, Store};
 use crate::services::tags::{Source, TagDatabase};
-use crate::services::testing::{Reply, Server, closed_origin, engine};
-use crate::services::{Desktop, Host};
+use crate::services::testing::{
+    Reply, Server, closed_origin, desktop, download, engine, layout, start,
+};
+use crate::services::{Desktop, EventNotices, Host, Services};
 
 const NEWS: &str = include_str!("../../../../../../crates/ehviewer-net/test_data/news.html");
 const DATASET: &str = r#"{"data":[{"namespace":"female","data":{"aa":{"name":"hint"}}}]}"#;
@@ -39,7 +43,17 @@ impl Identity for Cookies {
     fn flush(&self) {}
 }
 
+#[derive(Default)]
+struct Posted(Mutex<Vec<String>>);
+
+impl EventNotices for Posted {
+    fn post(&self, html: &str) {
+        self.0.locked().push(html.to_owned());
+    }
+}
+
 struct Rig {
+    notices: Arc<Posted>,
     root: tempfile::TempDir,
     job: Option<Job>,
     server: Server,
@@ -73,7 +87,7 @@ async fn rig(entries: &[(&str, Value)], cookies: bool, reachable: bool) -> Rig {
             }
         })
         .unwrap();
-    let server = Server::start(|target| match target {
+    let server = Server::start(|request| match request.target.as_str() {
         "/news.php" => Reply::ok(NEWS),
         "/sha" => Reply::ok("one"),
         "/data" => Reply::ok(DATASET),
@@ -110,6 +124,7 @@ async fn rig(entries: &[(&str, Value)], cookies: bool, reachable: bool) -> Rig {
     };
     let progress = Arc::new(Progress::default());
     let cookies = Arc::new(Cookies(AtomicBool::new(cookies)));
+    let notices = Arc::new(Posted::default());
     let job = Job {
         settings: settings.clone(),
         identity: Arc::clone(&cookies) as Arc<dyn Identity>,
@@ -123,8 +138,11 @@ async fn rig(entries: &[(&str, Value)], cookies: bool, reachable: bool) -> Rig {
         tags: Arc::new(TagDatabase::new(layout.tag_translations.clone(), source)),
         layout: layout.clone(),
         progress: Arc::clone(&progress),
+        check_events: true,
+        notices: Some(Arc::clone(&notices) as Arc<dyn EventNotices>),
     };
     Rig {
+        notices,
         root,
         job: Some(job),
         server,
@@ -150,7 +168,7 @@ fn aged(path: &Path, seconds: u64) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_session_is_restored_before_anything_else() {
+async fn the_session_is_restored() {
     let mut rig = rig(
         &[
             ("has_signed_in", Value::Boolean(true)),
@@ -163,7 +181,10 @@ async fn the_session_is_restored_before_anything_else() {
     rig.run().await;
     assert!(!rig.cookies.has_signed_in());
     assert_eq!(
-        rig.settings.read().unwrap().get("has_signed_in"),
+        rig.settings
+            .with(Clone::clone)
+            .unwrap()
+            .get("has_signed_in"),
         Some(&Value::Boolean(false))
     );
 }
@@ -183,7 +204,11 @@ async fn downloads_are_grouped_by_label_only_for_a_user_with_labels_who_never_ch
     without.run().await;
     assert!(without.progress.initialized());
     assert_eq!(
-        without.settings.read().unwrap().get("download_filter_mode"),
+        without
+            .settings
+            .with(Clone::clone)
+            .unwrap()
+            .get("download_filter_mode"),
         None
     );
 
@@ -191,7 +216,10 @@ async fn downloads_are_grouped_by_label_only_for_a_user_with_labels_who_never_ch
     with.library.add_label(Some("favourites")).unwrap();
     with.run().await;
     assert_eq!(
-        with.settings.read().unwrap().get("download_filter_mode"),
+        with.settings
+            .with(Clone::clone)
+            .unwrap()
+            .get("download_filter_mode"),
         Some(&Value::Integer(0))
     );
 
@@ -199,7 +227,11 @@ async fn downloads_are_grouped_by_label_only_for_a_user_with_labels_who_never_ch
     chose.library.add_label(Some("favourites")).unwrap();
     chose.run().await;
     assert_eq!(
-        chose.settings.read().unwrap().get("download_filter_mode"),
+        chose
+            .settings
+            .with(Clone::clone)
+            .unwrap()
+            .get("download_filter_mode"),
         Some(&Value::Integer(1))
     );
 }
@@ -277,9 +309,10 @@ async fn the_daily_check_posts_the_event_of_a_signed_in_account_once_a_day() {
     )
     .await;
     rig.run().await;
-    let notices = rig.progress.take_notices();
-    assert_eq!(notices, ["<strong>Event &amp; reward</strong>"]);
-    assert_eq!(rig.progress.take_notices(), Vec::<String>::new());
+    assert_eq!(
+        *rig.notices.0.locked(),
+        ["<strong>Event &amp; reward</strong>"]
+    );
     assert!(
         rig.server
             .targets()
@@ -301,7 +334,30 @@ async fn without_the_setting_or_the_sign_in_nothing_is_requested() {
 
     let mut guest = rig(&[("request_news", Value::Boolean(true))], false, true).await;
     guest.run().await;
-    assert_eq!(guest.progress.take_notices(), Vec::<String>::new());
+    assert_eq!(*guest.notices.0.locked(), Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_process_started_for_the_job_leaves_the_check_to_it() {
+    let mut rig = rig(
+        &[
+            ("request_news", Value::Boolean(true)),
+            ("has_signed_in", Value::Boolean(true)),
+            ("need_sign_in", Value::Boolean(false)),
+        ],
+        true,
+        true,
+    )
+    .await;
+    rig.job.as_mut().unwrap().check_events = false;
+    rig.run().await;
+    assert_eq!(*rig.notices.0.locked(), Vec::<String>::new());
+    assert!(
+        !rig.server
+            .targets()
+            .iter()
+            .any(|target| target.starts_with("/news.php"))
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -317,7 +373,7 @@ async fn an_unreachable_site_fails_the_daily_check_without_a_notice() {
     )
     .await;
     rig.run().await;
-    assert_eq!(rig.progress.take_notices(), Vec::<String>::new());
+    assert_eq!(*rig.notices.0.locked(), Vec::<String>::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -332,5 +388,166 @@ async fn a_switch_of_another_type_is_a_logged_failure() {
     )
     .await;
     rig.run().await;
-    assert_eq!(rig.progress.take_notices(), Vec::<String>::new());
+    assert_eq!(*rig.notices.0.locked(), Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_waiter_is_woken_when_the_list_is_prepared() {
+    let mut rig = rig(&[], false, false).await;
+    let progress = Arc::clone(&rig.progress);
+    let mut waiting = std::pin::pin!(progress.wait_initialized());
+    assert!(
+        tokio::time::timeout(Duration::ZERO, &mut waiting)
+            .await
+            .is_err()
+    );
+    rig.run().await;
+    waiting.await;
+    assert!(progress.initialized());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_root_that_cannot_be_listed_is_logged_and_the_list_still_starts() {
+    let mut rig = rig(&[], false, false).await;
+    let downloads = rig.root.path().join("files/download");
+    fs::remove_dir_all(&downloads).unwrap();
+    fs::write(&downloads, b"file").unwrap();
+    rig.run().await;
+    assert!(rig.progress.initialized());
+    assert_eq!(fs::read(&downloads).unwrap(), b"file");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn metadata_that_cannot_be_stored_is_logged_after_the_list_is_updated() {
+    let mut rig = rig(&[], false, false).await;
+    let path = rig.root.path().join("broken.db");
+    let journal = Platform {
+        journal: JournalMode::Truncate,
+        ..platform()
+    };
+    let mut database = writer::open_or_create(&path, Database::Eh, &journal).unwrap();
+    ehviewer_storage::downloads::put_download_info(&mut database, &download(7, 0)).unwrap();
+    ehviewer_storage::downloads::put_dirname(
+        &mut database,
+        &Dirname {
+            gid: 7,
+            dirname: "7-seven".to_owned(),
+        },
+    )
+    .unwrap();
+    let downloads = rig.root.path().join("files/download");
+    fs::create_dir_all(downloads.join("7-seven")).unwrap();
+    fs::write(
+        downloads.join("7-seven/ComicInfo.xml"),
+        "<ComicInfo><Penciller>someone</Penciller></ComicInfo>",
+    )
+    .unwrap();
+    let library = Library::open(
+        database,
+        Arc::new(HostLocation::new(&downloads)),
+        rig.settings.clone(),
+        Arc::new(SystemClock),
+    )
+    .unwrap();
+    fs::write(&path, [0x5a_u8; 4096]).unwrap();
+    rig.job.as_mut().unwrap().library = Arc::clone(&library);
+    rig.run().await;
+    assert!(rig.progress.initialized());
+    assert_eq!(library.item(7).unwrap().artists, ["someone"]);
+    assert_eq!(fs::read(&path).unwrap(), [0x5a_u8; 4096]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_media_marker_that_cannot_be_removed_is_logged_and_the_scratch_is_still_emptied() {
+    let mut rig = rig(&[("media_scan", Value::Boolean(true))], false, false).await;
+    let marker = rig.root.path().join("files/download/.nomedia");
+    fs::create_dir_all(marker.join("inside")).unwrap();
+    fs::create_dir_all(&rig.layout.temp).unwrap();
+    fs::write(rig.layout.temp.join("left"), b"x").unwrap();
+    rig.run().await;
+    assert!(marker.is_dir());
+    assert_eq!(fs::read_dir(&rig.layout.temp).unwrap().count(), 0);
+}
+
+#[test]
+fn the_scratch_directories_are_emptied_in_the_background() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = layout(root.path());
+    let external = layout.external_temp.clone().unwrap();
+    for directory in [&layout.temp, &external] {
+        fs::create_dir_all(directory).unwrap();
+        fs::write(directory.join("left-over"), b"x").unwrap();
+    }
+    start(root.path()).unwrap();
+    for directory in [&layout.temp, &external] {
+        assert!(directory.is_dir());
+        assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn a_scratch_path_that_is_a_file_does_not_stop_the_start() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = layout(root.path());
+    fs::create_dir_all(layout.temp.parent().unwrap()).unwrap();
+    fs::write(&layout.temp, b"file").unwrap();
+    assert!(start(root.path()).is_ok());
+}
+
+#[test]
+fn the_session_is_restored_in_the_background() {
+    let root = tempfile::tempdir().unwrap();
+    let services = start(root.path()).unwrap();
+    let preferences = services.settings.with(Clone::clone).unwrap();
+    assert_eq!(preferences.get("need_sign_in"), Some(&Value::Boolean(true)));
+    assert_eq!(
+        preferences.get("has_signed_in"),
+        Some(&Value::Boolean(false))
+    );
+}
+
+#[test]
+fn the_crash_directory_and_the_saved_pages_are_trimmed_to_ten() {
+    let root = tempfile::tempdir().unwrap();
+    let crash = layout(root.path()).crash.unwrap();
+    fs::create_dir_all(&crash).unwrap();
+    for index in 0..14 {
+        fs::write(crash.join(format!("crash-{index}.log")), b"x").unwrap();
+    }
+    start(root.path()).unwrap();
+    assert_eq!(fs::read_dir(&crash).unwrap().count(), 10);
+    assert!(layout(root.path()).parse_error.unwrap().is_dir());
+}
+
+#[test]
+fn the_download_directory_is_kept_out_of_media_scans() {
+    let root = tempfile::tempdir().unwrap();
+    start(root.path()).unwrap();
+    let marker = Desktop::new(root.path())
+        .environment()
+        .downloads
+        .join(".nomedia");
+    assert!(marker.is_file());
+}
+
+#[test]
+fn the_tag_dictionary_is_refreshed_from_the_published_dataset() {
+    let root = tempfile::tempdir().unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(Server::start(|request| {
+        let target = request.target.as_str();
+        if target.ends_with("/sha") {
+            Reply::ok("one")
+        } else if target.ends_with("/db.text.json") {
+            Reply::ok(r#"{"data":[{"namespace":"female","data":{"aa":{"name":"hint"}}}]}"#)
+        } else {
+            Reply::status(404, "")
+        }
+    }));
+    let services = Services::start(&desktop(root.path(), &server.origin())).unwrap();
+    services.wait_for_background();
+    assert_eq!(
+        services.tags.translation("f", "aa").as_deref(),
+        Some("hint")
+    );
 }

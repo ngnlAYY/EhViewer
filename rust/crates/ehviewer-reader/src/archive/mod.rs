@@ -20,7 +20,7 @@ use ehviewer_domain::reader_navigation::sorts_archive;
 use thiserror::Error;
 
 use crate::loader::{self, Config, PageLoader, PageSource};
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 /// Why an archive cannot be opened or read.
 #[derive(Debug, Error)]
@@ -56,25 +56,10 @@ pub struct ArchiveFile {
     pub gallery: Option<ArchiveGallery>,
 }
 
-/// One image member of an archive.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ArchiveEntry {
-    /// The member's path in the archive.
-    pub name: String,
-    /// The lowercase image extension.
-    pub extension: String,
-    /// The uncompressed size in bytes.
-    pub size: u64,
-}
-
-/// An open archive: the loader and what the archive holds.
+/// An open archive: the loader and the password that unlocked it.
 pub struct OpenedArchive {
-    /// The loader of the archive's images, one page per entry.
+    /// The loader of the archive's images, one page per image member.
     pub loader: PageLoader,
-    /// The image members, in page order.
-    pub entries: Vec<ArchiveEntry>,
-    /// Whether any member path is absolute or climbs out of its directory.
-    pub has_unsafe_path: bool,
     /// The password the archive was unlocked with, for the caller to save.
     pub password: Option<String>,
 }
@@ -162,16 +147,6 @@ fn build(
     gallery: Option<ArchiveGallery>,
     mut config: Config,
 ) -> Result<OpenedArchive, ArchiveError> {
-    let entries = reader
-        .entries()
-        .iter()
-        .map(|entry| ArchiveEntry {
-            name: entry.name.clone(),
-            extension: entry.extension.to_owned(),
-            size: entry.size,
-        })
-        .collect();
-    let has_unsafe_path = reader.has_unsafe_path();
     let password = reader
         .password()
         .and_then(|password| std::str::from_utf8(password).ok())
@@ -192,8 +167,6 @@ fn build(
     };
     Ok(OpenedArchive {
         loader: PageLoader::new(source, config)?,
-        entries,
-        has_unsafe_path,
         password,
     })
 }

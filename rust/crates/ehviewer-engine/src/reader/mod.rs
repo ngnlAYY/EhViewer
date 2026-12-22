@@ -2,6 +2,7 @@
 //! gallery tokens.
 
 use ehviewer_domain::contracts::ReaderPage;
+use ehviewer_http::ApiRequest;
 use ehviewer_net::exchange::Exchange;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::request::{GalleryRequest, build};
@@ -10,7 +11,6 @@ use ehviewer_net::reader::{mpv, page};
 
 use crate::engine::{Engine, Parsed, Rejection};
 use crate::error::Error;
-use crate::requests;
 
 impl Engine {
     /// The location of the original image at `url`, which the site answers
@@ -104,7 +104,7 @@ impl Engine {
                 previous_token: previous_token.map(str::to_owned),
             },
         );
-        self.api(&requests::api(plan), None, reader_page).await
+        self.api(&ApiRequest::from(plan), None, reader_page).await
     }
 
     /// The gallery token of page `page` (from zero), given its page token.
@@ -126,7 +126,7 @@ impl Engine {
                 index: page,
             },
         );
-        self.api(&requests::api(plan), None, |text| {
+        self.api(&ApiRequest::from(plan), None, |text| {
             Ok(token::parse(text)?.token)
         })
         .await

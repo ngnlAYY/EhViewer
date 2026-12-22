@@ -3,13 +3,9 @@
 use super::{JournalMode, Platform, Writer, open};
 use crate::query::{self, Error};
 use ehviewer_database::schema::{Database, schema, schemas};
+use ehviewer_testing::scratch;
 use rusqlite::{Connection, ErrorCode};
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
-    time::Duration,
-};
+use std::{fs, path::PathBuf, time::Duration};
 
 /// A device with 4 KiB `/data` blocks and an `en_US` default locale.
 fn platform(journal: JournalMode) -> Platform {
@@ -20,20 +16,9 @@ fn platform(journal: JournalMode) -> Platform {
     }
 }
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
 /// A current copy of `database` in a private scratch directory.
 fn copy(database: Database) -> PathBuf {
-    let directory = std::env::temp_dir().join(format!(
-        "ehviewer-storage-writer-unit-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    let path = directory.join("copy.db");
+    let path = scratch().join("copy.db");
     let version = schemas(database).last().unwrap().version;
     let connection = Connection::open(&path).unwrap();
     for statement in schema(database, version).unwrap().ddl {
@@ -43,11 +28,6 @@ fn copy(database: Database) -> PathBuf {
         .pragma_update(None, "user_version", version)
         .unwrap();
     path
-}
-
-fn cleanup(path: &Path, writer: Writer) {
-    drop(writer);
-    fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
 fn pragma(writer: &Writer, database: Database, name: &str) -> String {
@@ -90,7 +70,6 @@ fn eh_connections_get_platform_defaults_room_settings_and_foreign_keys() {
         settings,
         ["1", "1", "1", "3000", "wal", "1", "2", "1", "524288", "100"].map(str::to_owned)
     );
-    cleanup(&path, writer);
 }
 
 #[test]
@@ -103,7 +82,6 @@ fn search_connections_keep_foreign_keys_off_and_low_ram_mode_truncates() {
         "truncate"
     );
     assert_eq!(pragma(&writer, Database::Search, "synchronous"), "2");
-    cleanup(&path, writer);
 }
 
 #[test]
@@ -152,7 +130,6 @@ fn writes_hold_an_immediate_transaction_and_roll_back_on_error() {
     );
     other.execute_batch("ROLLBACK").unwrap();
     drop(other);
-    cleanup(&path, writer);
 }
 
 #[test]
@@ -171,12 +148,7 @@ fn automatic_platform_picks_the_journal_mode_from_the_device() {
 fn open_or_create_makes_an_owner_only_file_and_keeps_an_existing_one() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    let directory = std::env::temp_dir().join(format!(
-        "ehviewer-storage-writer-create-{}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&directory);
-    fs::create_dir_all(&directory).unwrap();
+    let directory = scratch();
     let path = directory.join("eh.db");
     let platform = platform(JournalMode::WriteAheadLogging);
     drop(super::open_or_create(&path, Database::Eh, &platform).unwrap());
@@ -195,5 +167,4 @@ fn open_or_create_makes_an_owner_only_file_and_keeps_an_existing_one() {
         ),
         Err(super::OpenError::Open)
     ));
-    fs::remove_dir_all(&directory).unwrap();
 }

@@ -7,10 +7,10 @@ use std::time::Duration;
 use ehviewer_spider::Event;
 use ehviewer_spider::Mode;
 use ehviewer_spider::event::PageState;
+use ehviewer_testing::site::{Site, image_bytes};
+use ehviewer_testing::{Reply, until};
 
-use crate::rig::{Rig, failure, finished, gallery, ready, until};
-use crate::server::Reply;
-use crate::site::{Site, image_bytes};
+use crate::rig::{Rig, failure, finished, gallery, ready};
 
 fn image_order(rig: &Rig) -> Vec<String> {
     rig.server
@@ -39,12 +39,7 @@ async fn at_most_the_configured_workers_fetch_at_once() {
     assert_eq!(finished(&mut events).await, (6, 6, false));
     assert_eq!(rig.server.peak(), 2);
     assert_eq!(rig.server.under("/img/").len(), 6);
-    assert!(
-        queen
-            .page_states()
-            .iter()
-            .all(|state| *state == PageState::Finished)
-    );
+    assert!((0..queen.size()).all(|page| queen.page_state(page) == PageState::Finished));
 }
 
 #[tokio::test]
@@ -85,7 +80,7 @@ async fn requests_run_in_the_order_they_were_made() {
     assert_eq!(order, [3, 1, 2]);
     assert_eq!(
         image_order(&rig),
-        ["/img/3.jpg", "/img/1.jpg", "/img/2.jpg"]
+        ["/img/42/3.jpg", "/img/42/1.jpg", "/img/42/2.jpg"]
     );
 }
 
@@ -101,7 +96,7 @@ async fn a_reader_request_queues_behind_the_preloaded_pages() {
     ready(&mut events, 0).await;
     assert_eq!(
         image_order(&rig),
-        ["/img/4.jpg", "/img/5.jpg", "/img/0.jpg"]
+        ["/img/42/4.jpg", "/img/42/5.jpg", "/img/42/0.jpg"]
     );
 }
 

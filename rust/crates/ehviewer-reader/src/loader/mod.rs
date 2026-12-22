@@ -21,6 +21,7 @@ mod desk;
 mod job;
 mod schedule;
 
+use std::collections::BTreeSet;
 use std::io;
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
@@ -34,10 +35,10 @@ use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 use crate::decode::Decoder;
-use crate::locks::Locked;
 use crate::memory::MemoryPolicy;
-use crate::page::Page;
+use crate::page::{Ledger, Page};
 use crate::picture::Renderer;
+use ehviewer_locks::Locked;
 
 /// Where a loader gets its pages from.
 pub trait PageSource: Send + Sync + 'static {
@@ -142,7 +143,7 @@ pub(crate) struct Inner {
     handle: Handle,
     title: String,
     pages: Vec<Page>,
-    changes: Arc<watch::Sender<u64>>,
+    changes: Arc<Ledger>,
     start_page: AtomicUsize,
     anchored: AtomicBool,
     gallery_id: Option<i64>,
@@ -191,7 +192,7 @@ impl PageLoader {
         }
         let start_page = config.start_page.min(count - 1);
         let window = usize::try_from(config.prefetch_pages).unwrap_or(usize::MAX);
-        let changes = Arc::new(watch::Sender::new(0));
+        let changes = Arc::new(Ledger::new());
         let inner = Arc::new(Inner {
             title: source.title(),
             source: Box::new(source),
@@ -240,7 +241,14 @@ impl PageLoader {
     /// ahead.
     #[must_use]
     pub fn subscribe(&self) -> watch::Receiver<u64> {
-        self.inner.changes.subscribe()
+        self.inner.changes.count.subscribe()
+    }
+
+    /// The pages whose status or size changed since the last call, for the one
+    /// viewer that follows the loader: each change costs it that page only.
+    #[must_use]
+    pub fn take_changed(&self) -> BTreeSet<usize> {
+        std::mem::take(&mut self.inner.changes.changed.locked())
     }
 
     /// The title image file names derive from.

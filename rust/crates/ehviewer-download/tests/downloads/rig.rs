@@ -17,20 +17,10 @@ use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{Config, Registry, Services, Timing};
 use ehviewer_storage::downloads::{self, DownloadInfo};
 use ehviewer_storage::writer::{self, JournalMode, Platform, Writer};
+use ehviewer_testing::site::{HOSTS, Site, TOKEN};
+use ehviewer_testing::{Server, until};
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
-
-use crate::server::Server;
-use crate::site::{Site, TOKEN};
-
-pub const HOSTS: [&str; 6] = [
-    "e-hentai.org",
-    "exhentai.org",
-    "api.e-hentai.org",
-    "s.exhentai.org",
-    "forums.e-hentai.org",
-    "img.test",
-];
 
 pub struct Rig {
     pub server: Server,
@@ -191,28 +181,10 @@ impl Rig {
     }
 }
 
-/// Waits for the first event `matching` accepts, panicking after a timeout.
-pub async fn until<T>(
-    events: &mut UnboundedReceiver<Event>,
-    mut matching: impl FnMut(&Event) -> Option<T>,
-) -> T {
-    let wait = async {
-        while let Some(event) = events.recv().await {
-            if let Some(found) = matching(&event) {
-                return found;
-            }
-        }
-        panic!("the event channel closed");
-    };
-    tokio::time::timeout(Duration::from_secs(20), wait)
-        .await
-        .expect("the expected event arrives")
-}
-
 /// Waits until the download of `gallery_id` ends and returns it.
 pub async fn ended(events: &mut UnboundedReceiver<Event>, gallery_id: i64) -> Item {
     until(events, |event| match event {
-        Event::Finished(item) if item.gid() == gallery_id => Some(item.clone()),
+        Event::Finished(item) if item.gid() == gallery_id => Some(Item::clone(item)),
         _ => None,
     })
     .await

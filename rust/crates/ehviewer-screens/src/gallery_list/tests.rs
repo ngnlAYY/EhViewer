@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use ehviewer_screen_rules::shell::destination::Destination;
+use ehviewer_domain::destination::Destination;
 use ehviewer_thumbnail::request::Request;
 
 use super::{
@@ -317,15 +317,9 @@ async fn the_covers_around_a_row_are_prefetched() {
     settle().await;
     first.send(Ok(page(0..30, None, None))).unwrap();
     pumped(&mut list).await;
-    let keys = |requests: Vec<Request>| {
-        requests
-            .into_iter()
-            .map(|request| request.memory_key.unwrap())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(keys(list.prefetch(10, false)), ["key5", "key15"]);
-    assert_eq!(keys(list.prefetch(10, true)), ["key0", "key20"]);
-    assert_eq!(keys(list.prefetch(29, false)), ["key24", "key29"]);
+    assert_eq!(list.prefetch(10, false), [5, 15]);
+    assert_eq!(list.prefetch(10, true), [0, 20]);
+    assert_eq!(list.prefetch(29, false), [24, 29]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -447,7 +441,7 @@ async fn a_long_press_opens_the_action_sheet_and_favorite_changes_update_the_row
             actions: vec![Choice::Read, Choice::Download, Choice::Favorite],
         })
     );
-    list.actions_mut().dismiss();
+    Model::actions(&mut list).unwrap().dismiss();
     assert_eq!(list.view().actions.sheet, None);
 
     host.details.publish(&FavoriteChange {
@@ -467,6 +461,29 @@ async fn a_long_press_opens_the_action_sheet_and_favorite_changes_update_the_row
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_ended_favorite_feed_leaves_the_rows_as_they_are() {
+    use crate::env::FavoriteChange;
+
+    let host = Host::new();
+    let first = host.lists.pages.expect();
+    let mut list = list(&host, &Destination::HomePage);
+    settle().await;
+    first.send(Ok(page(1..3, None, None))).unwrap();
+    pumped(&mut list).await;
+
+    host.details.close_favorite_feeds();
+    assert_eq!(pumped(&mut list).await, []);
+    host.details.publish(&FavoriteChange {
+        gallery_id: 2,
+        slot: 4,
+        name: None,
+        note: None,
+    });
+    assert_eq!(pumped(&mut list).await, []);
+    assert_eq!(list.rows()[1].gallery.favorite_slot, -2);
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_sheets_reader_command_and_permission_answer_pass_through_the_model() {
     use crate::gallery_actions::{Choice, PERMISSION_TAG};
     use crate::navigator::Answer;
@@ -481,7 +498,7 @@ async fn the_sheets_reader_command_and_permission_answer_pass_through_the_model(
     pumped(&mut list).await;
 
     list.long_pressed(0);
-    list.actions_mut().pick(Choice::Download);
+    Model::actions(&mut list).unwrap().pick(Choice::Download);
     assert_eq!(
         list.pump(),
         [Command::Platform {

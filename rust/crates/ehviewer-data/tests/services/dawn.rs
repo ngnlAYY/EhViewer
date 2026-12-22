@@ -2,8 +2,8 @@
 
 use ehviewer_data::Error;
 use ehviewer_preferences::preferences::Value;
+use ehviewer_testing::Reply;
 
-use crate::server::Reply;
 use crate::support::{Harness, NOW_MILLIS, TODAY, fixture, site};
 
 const EVENT: &str = "<strong>Event &amp; reward</strong>";

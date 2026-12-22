@@ -1,6 +1,6 @@
 use ehviewer_http::{CookieJar, Error};
+use ehviewer_testing::{Reply, Server};
 
-use crate::loopback::{Reply, Server};
 use crate::support::{default_transport, get};
 
 fn stored(jar: &impl CookieJar, url: &str) -> Option<String> {
@@ -10,8 +10,8 @@ fn stored(jar: &impl CookieJar, url: &str) -> Option<String> {
 #[tokio::test]
 async fn cookies_flow_across_the_redirects_of_one_exchange() {
     let server = Server::start(|request| match request.path() {
-        "/a" => Reply::redirect(302, "/b").with("Set-Cookie", "first=1; Path=/"),
-        "/b" => Reply::redirect(302, "/c").with("Set-Cookie", "second=2"),
+        "/a" => Reply::redirect("/b").with("Set-Cookie", "first=1; Path=/"),
+        "/b" => Reply::redirect("/c").with("Set-Cookie", "second=2"),
         _ => Reply::ok("end").with("Set-Cookie", "third=3"),
     })
     .await;
@@ -41,7 +41,7 @@ async fn cookies_flow_across_the_redirects_of_one_exchange() {
 
 #[tokio::test]
 async fn the_response_that_is_not_followed_stores_its_cookies() {
-    let server = Server::start(|_| Reply::redirect(302, "/b").with("Set-Cookie", "k=v")).await;
+    let server = Server::start(|_| Reply::redirect("/b").with("Set-Cookie", "k=v")).await;
     let (transport, jar) = default_transport();
     transport
         .send(&get(&server.url("/a"), false), None)

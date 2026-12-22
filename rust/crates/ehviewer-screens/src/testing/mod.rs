@@ -3,11 +3,12 @@
 //! releases one by one.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use ehviewer_effects::event::{Events, channel};
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::recorder::Recorder;
+use ehviewer_locks::Locked;
 use ehviewer_signin::web_page::{Area, Settings};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
@@ -48,10 +49,6 @@ use crate::env::{
     Usage, WebPage, WebPages, Work,
 };
 
-pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// Lets every task that is ready run.
 pub(crate) async fn settle() {
     for _ in 0..16 {
@@ -72,12 +69,12 @@ impl<T> Queue<T> {
     /// Expects one call; the call finishes when the returned sender sends.
     pub(crate) fn expect(&self) -> oneshot::Sender<T> {
         let (sender, receiver) = oneshot::channel();
-        lock(&self.0).push_back(receiver);
+        self.0.locked().push_back(receiver);
         sender
     }
 
     pub(crate) fn next(&self) -> oneshot::Receiver<T> {
-        lock(&self.0).pop_front().expect("an expected call")
+        self.0.locked().pop_front().expect("an expected call")
     }
 }
 
@@ -111,7 +108,7 @@ pub(crate) struct Scripted {
 
 impl Scripted {
     pub(crate) fn calls(&self) -> Vec<Call> {
-        lock(&self.calls).clone()
+        self.calls.locked().clone()
     }
 
     /// A handoff whose completion the test answers through the returned
@@ -134,7 +131,7 @@ struct Pending {
 
 impl Handoff for Pending {
     fn complete(self: Box<Self>) -> Work<Result<bool, Failure>> {
-        lock(&self.calls).push(Call::Complete);
+        self.calls.locked().push(Call::Complete);
         let answer = self.completions.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
@@ -142,40 +139,40 @@ impl Handoff for Pending {
 
 impl Account for Scripted {
     fn sign_in(&self, username: String, password: String) -> Work<Result<bool, Failure>> {
-        lock(&self.calls).push(Call::SignIn(username, password));
+        self.calls.locked().push(Call::SignIn(username, password));
         let answer = self.sign_in.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
 
     fn enter_guest(&self) -> Work<Result<(), Failure>> {
-        lock(&self.calls).push(Call::Guest);
+        self.calls.locked().push(Call::Guest);
         let answer = self.guest.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
 
     fn begin_web_sign_in(&self) -> Work<Result<Box<dyn Handoff>, Failure>> {
-        lock(&self.calls).push(Call::Begin);
+        self.calls.locked().push(Call::Begin);
         let answer = self.begin.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
 
     fn disable_desktop_site(&self) -> Result<(), Failure> {
-        lock(&self.calls).push(Call::DesktopOff);
-        lock(&self.desktop_off).clone().map_or(Ok(()), Err)
+        self.calls.locked().push(Call::DesktopOff);
+        self.desktop_off.locked().clone().map_or(Ok(()), Err)
     }
 
     fn avatar(&self) -> Option<String> {
-        lock(&self.avatar).clone()
+        self.avatar.locked().clone()
     }
 
     fn image_limits(&self) -> Work<Result<Usage, Failure>> {
-        lock(&self.calls).push(Call::Limits);
+        self.calls.locked().push(Call::Limits);
         let answer = self.limits.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
 
     fn reset_image_limits(&self) -> Work<Result<(), Failure>> {
-        lock(&self.calls).push(Call::Reset);
+        self.calls.locked().push(Call::Reset);
         let answer = self.resets.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
@@ -248,12 +245,12 @@ pub(crate) struct Page {
 
 impl Page {
     pub(crate) fn send(&self, event: ehviewer_signin::web_page::Event) {
-        let sink = lock(&self.sink).clone().expect("an open page");
+        let sink = self.sink.locked().clone().expect("an open page");
         sink(event);
     }
 
     pub(crate) fn surfaced(&self) -> Vec<Surfaced> {
-        lock(&self.surface).clone()
+        self.surface.locked().clone()
     }
 }
 
@@ -261,23 +258,23 @@ struct FakeSurface(Arc<Mutex<Vec<Surfaced>>>);
 
 impl Surface for FakeSurface {
     fn show(&mut self, area: Area, _settings: &Settings, url: &str) {
-        lock(&self.0).push(Surfaced::Show(area, url.to_owned()));
+        self.0.locked().push(Surfaced::Show(area, url.to_owned()));
     }
 
     fn place(&mut self, area: Area) {
-        lock(&self.0).push(Surfaced::Place(area));
+        self.0.locked().push(Surfaced::Place(area));
     }
 
     fn go_back(&mut self) {
-        lock(&self.0).push(Surfaced::GoBack);
+        self.0.locked().push(Surfaced::GoBack);
     }
 
     fn load_url(&mut self, url: &str) {
-        lock(&self.0).push(Surfaced::Load(url.to_owned()));
+        self.0.locked().push(Surfaced::Load(url.to_owned()));
     }
 
     fn remove(&mut self) {
-        lock(&self.0).push(Surfaced::Remove);
+        self.0.locked().push(Surfaced::Remove);
     }
 }
 
@@ -285,21 +282,21 @@ struct FakeCookies(Arc<Mutex<Facts>>);
 
 impl Cookies for FakeCookies {
     fn cloudflare_bypassed(&self) -> bool {
-        lock(&self.0).cloudflare_bypassed
+        self.0.locked().cloudflare_bypassed
     }
 
     fn signed_in(&self) -> bool {
-        lock(&self.0).signed_in
+        self.0.locked().signed_in
     }
 
     fn flush(&self) {
-        lock(&self.0).flushes += 1;
+        self.0.locked().flushes += 1;
     }
 }
 
 impl WebPages for Page {
     fn open(&self, events: Sink) -> Option<WebPage> {
-        *lock(&self.sink) = Some(events);
+        *self.sink.locked() = Some(events);
         Some(WebPage {
             surface: Box::new(FakeSurface(Arc::clone(&self.surface))),
             cookies: Box::new(FakeCookies(Arc::clone(&self.cookies))),
@@ -367,7 +364,8 @@ impl Host {
 
     /// The answers of the platform, once.
     pub(crate) fn take_events(&self) -> Events {
-        lock(&self.events)
+        self.events
+            .locked()
             .take()
             .expect("the events are taken once")
     }

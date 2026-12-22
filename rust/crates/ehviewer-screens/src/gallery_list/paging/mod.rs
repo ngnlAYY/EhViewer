@@ -11,6 +11,8 @@ use ehviewer_screen_rules::list_paging::Load;
 
 use super::view::Row;
 use crate::env::{FavoriteChange, LoadError};
+use crate::gallery_actions::apply_favorite;
+use crate::view::RowChanges;
 
 /// The galleries a page of the site shows; the page size the lists are
 /// configured with. The site decides how many a page has.
@@ -81,6 +83,7 @@ pub struct Page {
 #[derive(Debug)]
 pub struct Paging {
     rows: Vec<Row>,
+    changes: RowChanges,
     refresh: LoadState,
     prepend: LoadState,
     append: LoadState,
@@ -92,9 +95,10 @@ pub struct Paging {
 impl Paging {
     /// A list with nothing loaded.
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             rows: Vec::new(),
+            changes: RowChanges::default(),
             refresh: LoadState::IDLE,
             prepend: LoadState::IDLE,
             append: LoadState::IDLE,
@@ -110,13 +114,36 @@ impl Paging {
         &self.rows
     }
 
+    /// Which rows changed.
+    #[must_use]
+    pub const fn row_changes(&self) -> &RowChanges {
+        &self.changes
+    }
+
+    /// The row at `index` shows something else.
+    pub(crate) fn mark(&mut self, index: usize) {
+        self.changes.changed(index);
+    }
+
+    /// Every row may show something else.
+    pub(crate) fn mark_all(&mut self) {
+        self.changes.changed_all();
+    }
+
+    /// Marks the rows `differs` names.
+    pub(crate) fn mark_where(&mut self, differs: impl Fn(&Row) -> bool) {
+        for (index, row) in self.rows.iter().enumerate() {
+            if differs(row) {
+                self.changes.changed(index);
+            }
+        }
+    }
+
     /// Applies a favorite change to the loaded rows.
     pub fn favorite_changed(&mut self, change: &FavoriteChange) {
-        for row in &mut self.rows {
-            if row.gallery.gallery_id == change.gallery_id {
-                row.gallery.favorite_slot = change.slot;
-                row.gallery.favorite_name.clone_from(&change.name);
-                row.gallery.favorite_note.clone_from(&change.note);
+        for (index, row) in self.rows.iter_mut().enumerate() {
+            if apply_favorite(&mut row.gallery, change) {
+                self.changes.changed(index);
             }
         }
     }
@@ -209,18 +236,21 @@ impl Paging {
                 self.refresh = LoadState::IDLE;
                 self.prepend = Self::edge(self.before.as_ref());
                 self.append = Self::edge(self.after.as_ref());
+                self.changes.replaced(self.rows.len());
             }
             (Load::Refresh { .. }, Err(error)) => self.refresh = LoadState::Error(error),
             (Load::Prepend, Ok(page)) => {
                 self.rows.splice(0..0, page.rows);
                 self.before = page.previous;
                 self.prepend = Self::edge(self.before.as_ref());
+                self.changes.replaced(self.rows.len());
             }
             (Load::Prepend, Err(error)) => self.prepend = LoadState::Error(error),
             (Load::Append, Ok(page)) => {
                 self.rows.extend(page.rows);
                 self.after = page.next;
                 self.append = Self::edge(self.after.as_ref());
+                self.changes.grown(self.rows.len());
             }
             (Load::Append, Err(error)) => self.append = LoadState::Error(error),
         }

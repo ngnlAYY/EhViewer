@@ -101,31 +101,6 @@ fn selections_preserve_source_order_stable_utf16_sort_and_first_item_fallback() 
 }
 
 #[test]
-fn custom_predicates_require_continuous_lazy_prefix_and_terminal_true_or_full_false() {
-    let order = artifact_order(&["z", "a", "m"]).unwrap();
-    for (observed, index) in [
-        (vec![true], 1),
-        (vec![false, true], 2),
-        (vec![false, false, true], 0),
-        (vec![false, false, false], 1),
-    ] {
-        assert_eq!(select_observed(&order, &observed), Ok(index));
-    }
-    for observed in [
-        vec![],
-        vec![false],
-        vec![true, false],
-        vec![true, true],
-        vec![false; 4],
-    ] {
-        assert_eq!(
-            select_observed(&order, &observed),
-            Err(Error::InvalidObservations)
-        );
-    }
-}
-
-#[test]
 fn comparisons_are_string_inequality_with_utf16_sha_take_seven() {
     for (current, latest, comparison) in [
         ("v2", "v1", Comparison::Candidate),
@@ -161,7 +136,6 @@ fn empty_lists_report_their_own_errors_and_never_become_no_update() {
 fn every_error_has_its_own_message() {
     let messages: Vec<String> = [
         Error::InvalidClock,
-        Error::InvalidObservations,
         Error::EmptyRelease,
         Error::EmptyArtifacts,
         Error::EmptyWorkflows,
@@ -173,7 +147,6 @@ fn every_error_has_its_own_message() {
         messages,
         [
             "Invalid update clock",
-            "Invalid update predicate observations",
             "No update release assets available",
             "No update workflow artifacts available",
             "No successful update workflow runs available",

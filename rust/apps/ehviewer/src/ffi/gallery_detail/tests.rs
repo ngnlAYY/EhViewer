@@ -4,6 +4,8 @@ use std::time::Duration;
 use ehviewer_screens::navigator::{SavedEntry, SavedStack, Target};
 
 use super::super::Destination;
+use super::super::comments::CommentsScreen;
+use super::super::entry_actions::EntryActions;
 use super::super::gallery_list::tests::{Listener, Rig, page_ok, rig_site};
 use super::super::images::{ImageFailure, PreviewClip, PreviewKey};
 use super::super::tests::{ready, until};
@@ -52,7 +54,7 @@ pub(in crate::ffi) fn rig(
         .last()
         .unwrap()
         .id;
-    let screen = rig.shell.gallery_detail(entry);
+    let screen = GalleryDetailScreen::open(&rig.shell, entry);
     (rig, screen)
 }
 
@@ -62,7 +64,7 @@ fn shown(
     done: impl Fn(&DetailSnapshot) -> bool,
 ) -> DetailSnapshot {
     loop {
-        if let Some(snapshot) = screen.snapshot()
+        if let Some(snapshot) = screen.snapshot(0)
             && done(&snapshot)
         {
             return snapshot;
@@ -133,7 +135,22 @@ fn the_page_shows_display_ready_texts() {
     assert_eq!(comments.footer, "No more comments");
     assert_eq!(snapshot.notice.as_deref(), Some("Event & reward"));
     screen.dismiss_notice();
-    assert_eq!(screen.snapshot().unwrap().notice, None);
+    assert_eq!(screen.snapshot(0).unwrap().notice, None);
+}
+
+#[test]
+fn a_snapshot_carries_only_the_previews_that_changed() {
+    let (rig, screen) = rig(|| Reply::ok(DETAIL));
+    let first = loaded(&rig, &screen);
+    let page = page_of(&first);
+    assert_eq!(page.patch.at, None);
+    assert_eq!(page.patch.total, 12);
+    let again = screen.snapshot(page.patch.revision).unwrap();
+    let again = page_of(&again);
+    assert_eq!(again.patch.at, Some(Vec::new()));
+    assert_eq!(again.previews, [] as [_; 0]);
+    assert_eq!(again.tags, page.tags);
+    assert_eq!(again.comments, page.comments);
 }
 
 #[test]
@@ -159,7 +176,7 @@ fn the_information_sheet_lists_the_facts() {
     let (rig, screen) = rig(|| Reply::ok(DETAIL));
     loaded(&rig, &screen);
     screen.info();
-    let snapshot = screen.snapshot().unwrap();
+    let snapshot = screen.snapshot(0).unwrap();
     let Some(DetailDialog::Info { title, rows }) = snapshot.dialog else {
         panic!("no sheet");
     };
@@ -172,7 +189,7 @@ fn the_information_sheet_lists_the_facts() {
     screen.copy_link(&rows[2].value);
     screen.copy(&rows[0].value);
     screen.dismiss_dialog();
-    assert_eq!(screen.snapshot().unwrap().dialog, None);
+    assert_eq!(screen.snapshot(0).unwrap().dialog, None);
 }
 
 #[test]
@@ -191,7 +208,7 @@ fn the_tag_menu_follows_the_votes_and_the_translation() {
     screen.pick_tag_action("artist:x", TagAction::Copy);
     screen.pick_tag_action("artist:x", TagAction::CopyTranslation);
     screen.pick_tag_action("artist:x", TagAction::Filter);
-    let asked = screen.snapshot().unwrap().dialog;
+    let asked = screen.snapshot(0).unwrap().dialog;
     assert!(matches!(asked, Some(DetailDialog::ConfirmBlock { .. })));
     screen.dismiss_dialog();
     for action in [
@@ -210,7 +227,7 @@ fn the_dialogs_the_body_asks_for_are_records() {
     let (rig, screen) = rig(|| Reply::ok(DETAIL));
     loaded(&rig, &screen);
     screen.add_tag();
-    let asked = screen.snapshot().unwrap();
+    let asked = screen.snapshot(0).unwrap();
     assert!(
         matches!(&asked.dialog, Some(DetailDialog::AddTags { title, .. }) if title == "Add tag")
             || asked.notice.is_some()
@@ -220,7 +237,7 @@ fn the_dialogs_the_body_asks_for_are_records() {
 
     screen.clear_cache();
     let Some(DetailDialog::ConfirmClearCache { confirm_text, .. }) =
-        screen.snapshot().unwrap().dialog
+        screen.snapshot(0).unwrap().dialog
     else {
         panic!("no question");
     };
@@ -229,13 +246,13 @@ fn the_dialogs_the_body_asks_for_are_records() {
 
     screen.block_uploader();
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(DetailDialog::ConfirmBlock { .. })
     ));
     screen.confirm();
 
     screen.rate();
-    let rated = screen.snapshot().unwrap();
+    let rated = screen.snapshot(0).unwrap();
     match rated.dialog {
         Some(DetailDialog::Rating { texts, .. }) => {
             assert_eq!(texts.len(), 11);
@@ -280,8 +297,8 @@ fn a_tap_on_the_comments_opens_them() {
         after.stack[2].destination,
         Destination::GalleryComments { gid: 42 }
     );
-    let comments = rig.shell.comments(after.stack[2].id);
-    let snapshot = comments.snapshot().unwrap();
+    let comments = CommentsScreen::open(&rig.shell, after.stack[2].id);
+    let snapshot = comments.snapshot(0).unwrap();
     assert_eq!(snapshot.comments.len(), 1);
     assert_eq!(snapshot.comments[0].user, "Alice & Bob");
 }
@@ -296,7 +313,9 @@ fn a_previewed_comment_leaves_its_score_and_edit_time_to_the_comments() {
     assert_eq!(preview.edited, "");
     screen.comments();
     let after = until(&rig.shell, &rig.notices, |shell| shell.stack.len() == 3);
-    let comments = rig.shell.comments(after.stack[2].id).snapshot().unwrap();
+    let comments = CommentsScreen::open(&rig.shell, after.stack[2].id)
+        .snapshot(0)
+        .unwrap();
     assert_eq!(comments.comments[0].score, "-7");
     assert_ne!(comments.comments[0].edited, "");
 }
@@ -322,9 +341,6 @@ fn a_preview_opens_the_reader_and_the_tags_the_list() {
     screen.preview_shown(5);
     screen.retry_previews();
     let _ = &screen;
-    screen.pick_download_label(0, false);
-    screen.dismiss_sheet();
-    screen.dismiss_sheet_notice();
     screen.rating_chosen(4.0);
     assert_ne!(screen.prefetch(0), [] as [_; 0]);
     assert_eq!(screen.prefetch(u32::MAX), [] as [_; 0]);
@@ -333,8 +349,8 @@ fn a_preview_opens_the_reader_and_the_tags_the_list() {
 #[test]
 fn a_handle_of_another_entry_has_no_snapshot() {
     let (rig, _) = rig(|| Reply::ok(DETAIL));
-    let other = rig.shell.gallery_detail(9_999);
-    assert!(other.snapshot().is_none());
+    let other = GalleryDetailScreen::open(&rig.shell, 9_999);
+    assert!(other.snapshot(0).is_none());
     assert_eq!(other.prefetch(0), [] as [_; 0]);
     assert_eq!(other.tag_menu("a:b"), [] as [_; 0]);
     other.pick_tag_action("a:b", TagAction::CopyTranslation);
@@ -401,8 +417,8 @@ fn detail_loading_failed_and_read_progress_snapshots_render() {
     });
     let snap = until(&rig.shell, &rig.notices, ready);
     let entry = snap.stack.last().unwrap().id;
-    let screen = GalleryDetailScreen::new(rig.shell.access(entry));
-    let loading = screen.snapshot().unwrap();
+    let screen = GalleryDetailScreen::open(&rig.shell, entry);
+    let loading = screen.snapshot(0).unwrap();
     assert!(matches!(
         loading.body,
         super::DetailBody::Loading
@@ -414,7 +430,7 @@ fn detail_loading_failed_and_read_progress_snapshots_render() {
             }
     ));
     screen.info();
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     drop(gate_tx);
     let failed = shown(&rig, &screen, |s| {
         matches!(
@@ -457,7 +473,8 @@ fn detail_read_progress_and_preview_states_render() {
         }
     });
     let snap_ok = until(&rig_ok.shell, &rig_ok.notices, ready);
-    let screen_ok = GalleryDetailScreen::new(rig_ok.shell.access(snap_ok.stack.last().unwrap().id));
+    let entry_ok = snap_ok.stack.last().unwrap().id;
+    let screen_ok = GalleryDetailScreen::open(&rig_ok.shell, entry_ok);
     let _ = shown(&rig_ok, &screen_ok, |s| {
         matches!(
             &s.body,
@@ -469,12 +486,12 @@ fn detail_read_progress_and_preview_states_render() {
             }
         )
     });
+    rig_ok.services.visits.wait();
     rig_ok.services.data.put_read_page(42, 2).unwrap();
     rig_ok.shell.resumed();
-    let _ = screen_ok.snapshot();
-    screen_ok.confirm_remove(false);
+    let _ = screen_ok.snapshot(0);
     screen_ok.favorite();
-    screen_ok.pick_favorite_slot(1, "");
+    EntryActions::open(&rig_ok.shell, entry_ok).pick_favorite_slot(1, "");
     screen_ok.preview_shown(5);
     let _ = shown(&rig_ok, &screen_ok, |s| {
         matches!(
@@ -500,7 +517,7 @@ fn detail_read_progress_and_preview_states_render() {
         )
     });
     screen_ok.refresh();
-    let _ = screen_ok.snapshot();
+    let _ = screen_ok.snapshot(0);
 }
 
 #[test]
@@ -526,7 +543,8 @@ fn detail_unfavorited_no_comments_and_local_favorite_render() {
         )
     });
     screen_unfav.favorite();
-    screen_unfav.pick_favorite_slot(0, "");
+    let entry_unfav = rig_unfav.shell.snapshot().stack.last().unwrap().id;
+    EntryActions::open(&rig_unfav.shell, entry_unfav).pick_favorite_slot(0, "");
     let _ = shown(&rig_unfav, &screen_unfav, |s| {
         matches!(
             &s.body,

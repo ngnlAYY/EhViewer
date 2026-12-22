@@ -10,20 +10,10 @@ use ehviewer_http::{Config as HttpConfig, MemoryJar, Route};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_spider::storage::{DiskCache, HostDownloads};
 use ehviewer_spider::{Config, Event, Gallery, Queen, Registry, Services, Timing};
+use ehviewer_testing::site::{GID, HOSTS, Site, TOKEN};
+use ehviewer_testing::{Recorded, Reply, Server, until};
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
-
-use crate::server::{Recorded, Reply, Server};
-use crate::site::{GID, Site, TOKEN};
-
-pub const HOSTS: [&str; 6] = [
-    "e-hentai.org",
-    "exhentai.org",
-    "api.e-hentai.org",
-    "s.exhentai.org",
-    "forums.e-hentai.org",
-    "img.test",
-];
 
 pub struct Rig {
     pub server: Server,
@@ -132,24 +122,6 @@ impl Rig {
             .join("download")
             .join(format!("{GID}-Title"))
     }
-}
-
-/// Waits for the first event `matching` accepts, panicking after a timeout.
-pub async fn until<T>(
-    events: &mut UnboundedReceiver<Event>,
-    mut matching: impl FnMut(&Event) -> Option<T>,
-) -> T {
-    let wait = async {
-        while let Some(event) = events.recv().await {
-            if let Some(found) = matching(&event) {
-                return found;
-            }
-        }
-        panic!("the event channel closed");
-    };
-    tokio::time::timeout(Duration::from_secs(20), wait)
-        .await
-        .expect("the expected event arrives")
 }
 
 /// Waits for the completion of the gallery.

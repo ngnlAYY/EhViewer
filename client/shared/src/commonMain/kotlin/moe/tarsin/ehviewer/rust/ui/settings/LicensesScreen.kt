@@ -16,14 +16,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.ShellSession
+import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.StackEntry
 
 /** The test tag of the row of the library at [index]. */
@@ -33,9 +34,10 @@ fun libraryTag(index: Int): String = "library-$index"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LicensesScreen(entry: StackEntry, session: ShellSession) {
-  val page = remember(entry.id) { session.licensesPage(entry.id) }
-  DisposableEffect(page) { onDispose { (page as? AutoCloseable)?.close() } }
-  val snapshot = rememberSnapshot(session, entry.id) { page.snapshot() }
+  val view = remember(entry.id) { session.licensesPage(entry.id) }
+  val page = view.handle
+  val snapshot = view.shown()
+  NoticeEffect(snapshot?.notice, page::dismissNotice)
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
   Scaffold(topBar = { PageTopBar(entry.title, entry.root, session, scrollBehavior = scroll) }) {
     padding ->

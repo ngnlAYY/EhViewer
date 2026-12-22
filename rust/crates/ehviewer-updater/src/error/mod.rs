@@ -5,6 +5,7 @@ use std::io;
 
 use ehviewer_archive::update_package::UpdatePackageError;
 use ehviewer_domain::update_policy;
+use ehviewer_http::pace::Stopped;
 
 /// Why an update step produced no result.
 ///
@@ -63,6 +64,17 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<Stopped> for Error {
+    fn from(stopped: Stopped) -> Self {
+        match stopped {
+            Stopped::ConnectTimeout => Self::ConnectTimeout,
+            Stopped::Status(status) => Self::Status(status),
+            Stopped::LowSpeed => Self::LowSpeed,
+            Stopped::Http(error) => Self::Http(error),
+        }
+    }
+}
 
 impl From<ehviewer_http::Error> for Error {
     fn from(error: ehviewer_http::Error) -> Self {

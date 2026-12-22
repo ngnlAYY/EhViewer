@@ -7,11 +7,12 @@ use std::path::PathBuf;
 use ehviewer_effects::gallery::{NewImage, Placement};
 use ehviewer_effects::port::Error as EffectError;
 use ehviewer_effects::request::Uri;
-use jni::objects::{JObject, JString};
+use jni::objects::JObject;
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::Android;
 use crate::documents::DocumentStore;
+use crate::framework::java_string;
 use crate::runtime::Error;
 use crate::saf::{ContentStore, parse, text, with_resolver};
 
@@ -35,7 +36,7 @@ pub(super) fn pictures_directory(android: &Android) -> Option<PathBuf> {
             let path = env
                 .call_method(&file, jni_str!("getPath"), jni_sig!(() -> JString), &[])?
                 .l()?;
-            let path = env.cast_local::<JString<'_>>(path)?.try_to_string(env)?;
+            let path = java_string(env, path)?;
             Ok(Some(PathBuf::from(path)))
         })
         .unwrap_or_else(|error| {
@@ -66,7 +67,7 @@ pub(super) fn insert(android: &Android, image: &NewImage) -> Result<Uri, EffectE
             .get_static_field(
                 jni_str!("android/provider/MediaStore$Images$Media"),
                 jni_str!("EXTERNAL_CONTENT_URI"),
-                jni_sig!("Landroid/net/Uri;"),
+                jni_sig!(android.net.Uri),
             )?
             .l()?;
         let uri = env
@@ -127,7 +128,7 @@ pub(super) fn publish(android: &Android, image: &Uri) -> Result<(), EffectError>
         env.call_method(
             resolver,
             jni_str!("update"),
-            jni_sig!("(Landroid/net/Uri;Landroid/content/ContentValues;Ljava/lang/String;[Ljava/lang/String;)I"),
+            jni_sig!((uri: android.net.Uri, content_values: android.content.ContentValues, text: JString, values: JString[]) -> jint),
             &[
                 JValue::Object(&uri),
                 JValue::Object(&values),
@@ -148,7 +149,7 @@ pub(super) fn delete(android: &Android, image: &Uri) -> Result<(), EffectError> 
         env.call_method(
             resolver,
             jni_str!("delete"),
-            jni_sig!("(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I"),
+            jni_sig!((uri: android.net.Uri, text: JString, values: JString[]) -> jint),
             &[
                 JValue::Object(&uri),
                 JValue::Object(&none),
@@ -172,7 +173,7 @@ fn put_text(env: &mut Env<'_>, values: &JObject<'_>, key: &str, value: &str) -> 
     env.call_method(
         values,
         jni_str!("put"),
-        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
+        jni_sig!((text: JString, text2: JString) -> void),
         &[JValue::Object(&key), JValue::Object(&value)],
     )?;
     Ok(())
@@ -185,14 +186,14 @@ fn put_long(env: &mut Env<'_>, values: &JObject<'_>, key: &str, value: i64) -> R
         .call_static_method(
             jni_str!("java/lang/Long"),
             jni_str!("valueOf"),
-            jni_sig!("(J)Ljava/lang/Long;"),
+            jni_sig!((value: jlong) -> java.lang.Long),
             &[JValue::Long(value)],
         )?
         .l()?;
     env.call_method(
         values,
         jni_str!("put"),
-        jni_sig!("(Ljava/lang/String;Ljava/lang/Long;)V"),
+        jni_sig!((text: JString, long: java.lang.Long) -> void),
         &[JValue::Object(&key), JValue::Object(&boxed)],
     )?;
     Ok(())
@@ -205,14 +206,14 @@ fn put_int(env: &mut Env<'_>, values: &JObject<'_>, key: &str, value: i32) -> Re
         .call_static_method(
             jni_str!("java/lang/Integer"),
             jni_str!("valueOf"),
-            jni_sig!("(I)Ljava/lang/Integer;"),
+            jni_sig!((value: jint) -> java.lang.Integer),
             &[JValue::Int(value)],
         )?
         .l()?;
     env.call_method(
         values,
         jni_str!("put"),
-        jni_sig!("(Ljava/lang/String;Ljava/lang/Integer;)V"),
+        jni_sig!((text: JString, integer: java.lang.Integer) -> void),
         &[JValue::Object(&key), JValue::Object(&boxed)],
     )?;
     Ok(())

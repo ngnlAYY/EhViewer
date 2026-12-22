@@ -21,8 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,10 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +52,11 @@ import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.ShellSession
+import moe.tarsin.ehviewer.rust.ui.component.ConfirmDialog
+import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
+import moe.tarsin.ehviewer.rust.ui.shown
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.AddFilterDialog
 import uniffi.ehviewer.FilterModeEntry
@@ -88,9 +88,9 @@ fun filterDeleteTag(id: Long): String = "filter-delete-$id"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels) {
-  val page = remember(entry.id) { session.filterPage(entry.id) }
-  DisposableEffect(page) { onDispose { (page as? AutoCloseable)?.close() } }
-  val snapshot = rememberSnapshot(session, entry.id) { page.snapshot() }
+  val view = remember(entry.id) { session.filterPage(entry.id) }
+  val page = view.handle
+  val snapshot = view.shown()
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
   NoticeEffect(snapshot?.notice, page::dismissNotice)
   Scaffold(
@@ -126,7 +126,7 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
         contentPadding = padding,
       ) {
         snapshot.groups.forEach { group ->
-          item(key = group.mode) {
+          item(key = group.mode, contentType = "group") {
             Text(
               text = group.title,
               modifier =
@@ -136,7 +136,7 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
               style = MaterialTheme.typography.titleMedium,
             )
           }
-          items(group.filters, key = { it.id }) { filter ->
+          items(group.filters, key = { it.id }, contentType = { "filter" }) { filter ->
             Row(
               modifier =
                 Modifier.fillMaxWidth()
@@ -158,7 +158,7 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
           }
         }
         if (snapshot.showTip) {
-          item {
+          item(contentType = "tip") {
             Column(
               modifier = Modifier.padding(padding).fillMaxSize().testTag(FILTER_TIP_TAG),
               verticalArrangement = Arrangement.Center,
@@ -180,43 +180,23 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
   }
   snapshot?.add?.let { AddDialog(it, page, labels) }
   snapshot?.confirm?.let { confirm ->
-    AlertDialog(
-      onDismissRequest = page::cancelDelete,
-      confirmButton = {
-        TextButton(
-          onClick = page::confirmDelete,
-          modifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
-          shapes = ButtonDefaults.shapes(),
-        ) {
-          Text(confirm.confirm)
-        }
-      },
-      dismissButton = {
-        TextButton(
-          onClick = page::cancelDelete,
-          modifier = Modifier.testTag(DIALOG_OTHER_TAG),
-          shapes = ButtonDefaults.shapes(),
-        ) {
-          Text(labels.dismiss)
-        }
-      },
-      text = { Text(confirm.question) },
+    ConfirmDialog(
+      message = confirm.question,
+      confirmText = confirm.confirm,
+      dismissText = labels.dismiss,
+      onConfirm = page::confirmDelete,
+      onDismiss = page::cancelDelete,
+      confirmModifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
+      dismissModifier = Modifier.testTag(DIALOG_OTHER_TAG),
     )
   }
   snapshot?.help?.let { help ->
-    AlertDialog(
-      onDismissRequest = page::dismissHelp,
-      confirmButton = {
-        TextButton(
-          onClick = page::dismissHelp,
-          modifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
-          shapes = ButtonDefaults.shapes(),
-        ) {
-          Text(labels.confirm)
-        }
-      },
-      title = { Text(help.title) },
-      text = { Text(help.text) },
+    NoticeDialog(
+      message = help.text,
+      confirmText = labels.confirm,
+      onDismiss = page::dismissHelp,
+      title = help.title,
+      confirmModifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
     )
   }
 }
@@ -253,29 +233,17 @@ class AddFilterForm(private val modes: List<FilterModeEntry>) {
 @Composable
 private fun AddDialog(dialog: AddFilterDialog, page: FilterPageInterface, labels: DialogLabels) {
   val form = remember { AddFilterForm(dialog.modes) }
-  AlertDialog(
+  EhAlertDialog(
     onDismissRequest = page::dismissAdd,
-    confirmButton = {
-      TextButton(
-        onClick = { page.submitAdd(form.mode.mode, form.textField.text.toString()) },
-        modifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
-        shapes = ButtonDefaults.shapes(),
-      ) {
-        Text(dialog.confirm)
-      }
-    },
-    dismissButton = {
-      TextButton(
-        onClick = page::dismissAdd,
-        modifier = Modifier.testTag(DIALOG_OTHER_TAG),
-        shapes = ButtonDefaults.shapes(),
-      ) {
-        Text(labels.dismiss)
-      }
-    },
-    title = { Text(dialog.title) },
-    text = { AddFilterBody(dialog, form) },
-  )
+    onConfirm = { page.submitAdd(form.mode.mode, form.textField.text.toString()) },
+    confirmText = dialog.confirm,
+    dismissText = labels.dismiss,
+    title = dialog.title,
+    confirmModifier = Modifier.testTag(DIALOG_CONFIRM_TAG),
+    dismissModifier = Modifier.testTag(DIALOG_OTHER_TAG),
+  ) {
+    AddFilterBody(dialog, form)
+  }
 }
 
 /** The fields of the add dialog: the mode menu and the text with the reason it was refused. */

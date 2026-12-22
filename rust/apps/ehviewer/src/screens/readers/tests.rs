@@ -32,7 +32,8 @@ struct Rig {
 
 fn rig() -> Rig {
     let runtime = Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(|target| {
+    let server = runtime.block_on(Server::start(|request| {
+        let target = request.target.as_str();
         if target.starts_with("/g/") {
             Reply::ok(DETAIL)
         } else {
@@ -110,7 +111,7 @@ fn the_progress_of_a_closed_reader_is_stored_in_the_background() {
     let rig = rig();
     let info = page().detail.gallery_info;
     let gid = info.gallery_id;
-    rig.services.data.record_history(&info).unwrap();
+    rig.services.visits.record(info);
     rig.readers().save_progress(ReadProgress {
         gallery_id: gid,
         page: 6,
@@ -227,6 +228,7 @@ fn a_page_is_copied_to_the_shared_temporary_directory() {
     let temp = tempfile::tempdir().unwrap();
     let viewers = super::Viewers {
         data: Arc::clone(&rig.services.data),
+        visits: rig.services.visits.clone(),
         downloads: Arc::clone(&rig.services.downloads),
         loaders: rig.services.loaders.clone(),
         settings: rig.services.settings.clone(),

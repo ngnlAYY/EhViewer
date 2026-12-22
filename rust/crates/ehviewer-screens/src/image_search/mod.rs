@@ -8,16 +8,16 @@
 
 use std::sync::Arc;
 
+use ehviewer_domain::destination::{Destination, Links};
 use ehviewer_effects::event::Event;
 use ehviewer_effects::request::Request;
 use ehviewer_net::gallery::site_links::SiteLinks;
 use ehviewer_screen_rules::image_search::{Action, Effect, State};
-use ehviewer_screen_rules::shell::destination::{Destination, Links};
 
+use crate::base::Base;
 use crate::env::{Failure, Searches};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::scope::Slot;
 
 /// A message the screen shows and forgets.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -47,14 +47,11 @@ enum Message {
 pub struct ImageSearchModel {
     searches: Arc<dyn Searches>,
     state: State,
-    scope: Scope<Message>,
+    base: Base<Message>,
     hashes: Slot,
     picking: Option<Tag>,
-    next_tag: Tag,
     searching: bool,
     notice: Option<Notice>,
-    commands: Vec<Command>,
-    changes: Changes,
 }
 
 impl ImageSearchModel {
@@ -68,14 +65,11 @@ impl ImageSearchModel {
         Self {
             searches: context.env.searches(),
             state,
-            scope: Scope::new(context.env.handle()),
+            base: Base::new(context),
             hashes: Slot::default(),
             picking: None,
-            next_tag: 0,
             searching: false,
             notice: None,
-            commands: Vec::new(),
-            changes: context.changes.clone(),
         }
     }
 
@@ -104,32 +98,24 @@ impl ImageSearchModel {
     /// The message was read.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn act(&mut self, action: Action) {
         for effect in self.state.update(action) {
             match effect {
-                Effect::PickImage => {
-                    let tag = self.next_tag;
-                    self.next_tag += 1;
-                    self.picking = Some(tag);
-                    self.commands.push(Command::Platform {
-                        request: Request::PickImage,
-                        tag,
-                    });
-                }
+                Effect::PickImage => self.picking = Some(self.base.ask(Request::PickImage)),
                 Effect::ShowSelectImageFirst => self.notice = Some(Notice::SelectImageFirst),
                 Effect::SearchImage(image) => {
                     self.searching = true;
                     let searches = Arc::clone(&self.searches);
-                    self.scope.spawn(&self.hashes, async move {
+                    self.base.spawn(&self.hashes, async move {
                         Message::Hashed(searches.image_hash(image).await)
                     });
                 }
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 }
 
@@ -139,18 +125,17 @@ impl Model for ImageSearchModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(Message::Hashed(result)) = self.scope.try_next() {
+        while let Some(Message::Hashed(result)) = self.base.message() {
             self.searching = false;
             match result {
-                Ok(hash) => self.commands.push(Command::Navigate {
-                    destination: Destination::GalleryList(SiteLinks.image_search_list(&hash)),
-                    single_top: false,
-                }),
+                Ok(hash) => self
+                    .base
+                    .navigate(Destination::GalleryList(SiteLinks.image_search_list(&hash))),
                 Err(failure) => self.notice = Some(Notice::Unreadable(failure)),
             }
-            self.changes.bump();
+            self.base.bump();
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {

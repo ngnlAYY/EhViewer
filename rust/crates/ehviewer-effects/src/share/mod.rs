@@ -12,17 +12,6 @@ pub enum ChooserTitle {
     ShareImage,
 }
 
-impl ChooserTitle {
-    /// The name of the application string resource that holds the title.
-    #[must_use]
-    pub const fn resource(self) -> &'static str {
-        match self {
-            Self::Share => "share",
-            Self::ShareImage => "share_image",
-        }
-    }
-}
-
 /// A `send` intent: what the chooser offers to other applications.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SendIntent {

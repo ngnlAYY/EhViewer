@@ -11,6 +11,8 @@ use zip::ZipArchive;
 use zip::read::{Config, ZipFile};
 use zip::result::ZipError;
 
+use crate::bounded::{self, CopyError, with_position};
+
 /// Maximum number of physical central-directory records.
 pub const MAX_ENTRIES: u64 = 100_000;
 /// Bound on central-directory and ZIP64 auxiliary metadata before allocation.
@@ -19,7 +21,6 @@ pub const MAX_DIRECTORY_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_MEMBER_BYTES: u64 = 512 * 1024 * 1024;
 /// Maximum per-decoder LZMA/XZ dictionary or `PPMd` model allocation.
 pub const MAX_DICTIONARY_BYTES: usize = 64 * 1024 * 1024;
-const COPY_BUFFER_BYTES: usize = 64 * 1024;
 
 /// Header-only observation; no member payload is retained.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -168,6 +169,51 @@ fn verify_archive_password<R: Read + Seek>(
     }
 }
 
+/// An unencrypted ZIP opened once, for extracting several of its members
+/// without checking and indexing the central directory for each.
+pub struct OpenZip<R> {
+    members: Vec<ZipMember>,
+    /// `None` for an archive without members.
+    archive: Option<ZipArchive<R>>,
+}
+
+impl<R: Read + Seek> OpenZip<R> {
+    /// Checks the central directory of `source` against the resource limits
+    /// and observes every member.
+    ///
+    /// # Errors
+    /// As [`scan`].
+    pub fn new(source: R) -> Result<Self, ProductionZipError> {
+        let (scan, archive) = scan_with_archive(source, None, false)?;
+        let ZipScan::Complete(members) = scan else {
+            return Err(ProductionZipError::Limit);
+        };
+        Ok(Self { members, archive })
+    }
+
+    /// The members in central-directory order.
+    #[must_use]
+    pub fn members(&self) -> &[ZipMember] {
+        &self.members
+    }
+
+    /// Extracts `member`, one of [`OpenZip::members`], with the checks of
+    /// [`extract`].
+    ///
+    /// # Errors
+    /// As [`extract`].
+    pub fn extract<W: Write + ?Sized>(
+        &mut self,
+        member: &ZipMember,
+        output: &mut W,
+    ) -> Result<u64, ProductionZipError> {
+        let Some(archive) = &mut self.archive else {
+            return Err(ProductionZipError::ChangedMember);
+        };
+        extract_from_archive(archive, None, member, &member.name, output)
+    }
+}
+
 /// Decode a scanned regular member, checking identity, length, CRC and AES MAC.
 /// Copying uses a fixed buffer; source position is always restored.
 ///
@@ -282,42 +328,10 @@ fn copy_exact<W: Write + ?Sized>(
     if expected > MAX_MEMBER_BYTES {
         return Err(ProductionZipError::Limit);
     }
-    let mut buffer = vec![0; COPY_BUFFER_BYTES];
-    let mut total = 0_u64;
-    loop {
-        let count = reader.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        total = total
-            .checked_add(count as u64)
-            .ok_or(ProductionZipError::Limit)?;
-        if total > expected {
-            return Err(ProductionZipError::SizeMismatch);
-        }
-        output.write_all(&buffer[..count])?;
-    }
-    if total != expected {
-        return Err(ProductionZipError::SizeMismatch);
-    }
-    Ok(total)
-}
-
-fn with_position<R: Read + Seek, T>(
-    source: &mut R,
-    operation: impl FnOnce(&mut R) -> Result<T, ProductionZipError>,
-) -> Result<T, ProductionZipError> {
-    let position = source.stream_position()?;
-    source.seek(SeekFrom::Start(0))?;
-    let result = operation(source);
-    let restored = source.seek(SeekFrom::Start(position));
-    match result {
-        Err(error) => Err(error),
-        Ok(value) => {
-            restored?;
-            Ok(value)
-        }
-    }
+    bounded::copy_exact(reader, output, expected).map_err(|error| match error {
+        CopyError::Read(error) | CopyError::Write(error) => ProductionZipError::Io(error),
+        CopyError::Exceeded | CopyError::Mismatch => ProductionZipError::SizeMismatch,
+    })
 }
 
 #[cfg(test)]

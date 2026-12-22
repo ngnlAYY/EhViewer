@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 /// A copy of `database` at `version` without its identity and FTS sync
 /// triggers, then `extra`.
 fn copy(database: Database, version: u32, extra: &str) -> PathBuf {
-    let path = database_path("validation");
+    let path = database_path();
     let connection = Connection::open(&path).unwrap();
     connection
         .pragma_update(None, "synchronous", "OFF")
@@ -70,7 +70,6 @@ fn current_copies_without_identity_are_validated_then_adopted() {
         assert_eq!(identity(&path), None);
         let writer =
             writer::open(&path, database, &platform(JournalMode::WriteAheadLogging)).unwrap();
-        assert!(std::ptr::eq(writer.schema(), current));
         drop(writer);
         assert_eq!(identity(&path).as_deref(), Some(current.identity_hash));
         let triggers = names(&path, "trigger");
@@ -80,10 +79,6 @@ fn current_copies_without_identity_are_validated_then_adopted() {
                 .iter()
                 .all(|name| name.starts_with("room_fts_content_sync_GALLERIES_FTS_"))
         );
-        assert!(std::ptr::eq(
-            inspection::inspect(&path, database).unwrap(),
-            current
-        ));
     }
 }
 
@@ -183,10 +178,7 @@ fn a_busy_adoption_fails_after_the_busy_timeout() {
     )
     .unwrap_err();
     assert_eq!(error, OpenError::Unwritable);
-    assert_eq!(
-        error.to_string(),
-        "database copy cannot be prepared for Room"
-    );
+    assert_eq!(error.to_string(), "database cannot be prepared for Room");
     other.execute_batch("ROLLBACK").unwrap();
     assert_eq!(identity(&path), None);
 }

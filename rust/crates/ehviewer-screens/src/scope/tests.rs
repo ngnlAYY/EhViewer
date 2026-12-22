@@ -50,24 +50,6 @@ async fn invalidating_a_slot_drops_the_result_in_flight() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn cancelling_aborts_the_work_and_drops_unread_results() {
-    let mut scope = scope();
-    let slot = Slot::default();
-    let (_keep, gate) = oneshot::channel::<()>();
-    scope.spawn(&slot, async move {
-        let _ = gate.await;
-        1
-    });
-    let done = Slot::default();
-    scope.spawn(&done, async { 2 });
-    tokio::task::yield_now().await;
-    scope.cancel();
-    tokio::task::yield_now().await;
-    assert_eq!(scope.try_next(), None);
-    assert!(timeout(Duration::from_secs(1), scope.next()).await.is_err());
-}
-
-#[tokio::test(start_paused = true)]
 async fn finishing_aborts_the_work_and_hands_over_every_unread_result() {
     let mut scope = scope();
     let slot = Slot::default();
@@ -82,6 +64,14 @@ async fn finishing_aborts_the_work_and_hands_over_every_unread_result() {
     assert_eq!(scope.finish(), [2, 3]);
     assert_eq!(scope.finish(), Vec::<u32>::new());
     assert_eq!(scope.try_next(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_announced_wake_is_kept_for_every_waiter() {
+    let (mut first, mut second) = (super::wakes(), super::wakes());
+    super::wake();
+    first.changed().await.unwrap();
+    second.changed().await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]

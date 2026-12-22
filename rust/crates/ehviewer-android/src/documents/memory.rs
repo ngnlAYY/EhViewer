@@ -5,9 +5,10 @@ use std::io::{self, Cursor, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use ehviewer_locks::Locked;
 use ehviewer_spider::storage::ReadSeek;
 
-use super::{DocumentStore, Entry, Kind, locked};
+use super::{DocumentStore, Entry, Kind};
 
 /// The identifier of the root directory.
 pub(crate) const ROOT: &str = "root";
@@ -44,7 +45,7 @@ struct Appender(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Appender {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        locked(&self.0).extend_from_slice(buffer);
+        self.0.locked().extend_from_slice(buffer);
         Ok(buffer.len())
     }
 
@@ -68,7 +69,7 @@ impl MemoryStore {
 
     fn insert(&self, parent: &str, name: &str, kind: Kind, mime: &str) -> io::Result<String> {
         self.check()?;
-        let mut nodes = locked(&self.nodes);
+        let mut nodes = self.nodes.locked();
         let mut name = name.to_owned();
         // A provider keeps names unique by numbering the new document.
         let mut number = 0;
@@ -95,17 +96,18 @@ impl MemoryStore {
 
     /// The content of a document.
     pub(crate) fn content(&self, id: &str) -> Vec<u8> {
-        locked(&locked(&self.nodes)[id].data).clone()
+        self.nodes.locked()[id].data.locked().clone()
     }
 
     /// The MIME type a document was created with.
     pub(crate) fn mime(&self, id: &str) -> String {
-        locked(&self.nodes)[id].mime.clone()
+        self.nodes.locked()[id].mime.clone()
     }
 
     /// The identifier of the child of `parent` called `name`.
     pub(crate) fn find(&self, parent: &str, name: &str) -> Option<String> {
-        locked(&self.nodes)
+        self.nodes
+            .locked()
             .iter()
             .find(|(_, node)| node.parent == parent && node.name == name)
             .map(|(id, _)| id.clone())
@@ -113,12 +115,12 @@ impl MemoryStore {
 
     /// Removes a document behind the caller's back.
     pub(crate) fn remove(&self, id: &str) {
-        locked(&self.nodes).remove(id);
+        self.nodes.locked().remove(id);
     }
 
     fn node_data(&self, document: &str) -> io::Result<Arc<Mutex<Vec<u8>>>> {
         self.check()?;
-        let nodes = locked(&self.nodes);
+        let nodes = self.nodes.locked();
         let node = nodes
             .get(document)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such document"))?;
@@ -130,7 +132,9 @@ impl DocumentStore for MemoryStore {
     fn children(&self, directory: &str) -> io::Result<Vec<Entry>> {
         self.check()?;
         self.listings.fetch_add(1, Ordering::SeqCst);
-        Ok(locked(&self.nodes)
+        Ok(self
+            .nodes
+            .locked()
             .iter()
             .filter(|(_, node)| node.parent == directory)
             .map(|(id, node)| Entry {
@@ -143,7 +147,9 @@ impl DocumentStore for MemoryStore {
 
     fn is_directory(&self, document: &str) -> bool {
         document == ROOT
-            || locked(&self.nodes)
+            || self
+                .nodes
+                .locked()
                 .get(document)
                 .is_some_and(|node| node.kind == Kind::Directory)
     }
@@ -161,7 +167,7 @@ impl DocumentStore for MemoryStore {
         if self.rename_fails.load(Ordering::SeqCst) {
             return Err(io::Error::other("rename refused"));
         }
-        let mut nodes = locked(&self.nodes);
+        let mut nodes = self.nodes.locked();
         let node = nodes
             .get_mut(document)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such document"))?;
@@ -177,7 +183,7 @@ impl DocumentStore for MemoryStore {
         if self.delete_fails.load(Ordering::SeqCst) {
             return Err(io::Error::other("delete refused"));
         }
-        let mut nodes = locked(&self.nodes);
+        let mut nodes = self.nodes.locked();
         if nodes.remove(document).is_none() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "no such document"));
         }
@@ -197,13 +203,13 @@ impl DocumentStore for MemoryStore {
 
     fn reader(&self, document: &str) -> io::Result<Box<dyn ReadSeek>> {
         let data = self.node_data(document)?;
-        let bytes = locked(&data).clone();
+        let bytes = data.locked().clone();
         Ok(Box::new(Cursor::new(bytes)))
     }
 
     fn writer(&self, document: &str) -> io::Result<Box<dyn Write + Send>> {
         let data = self.node_data(document)?;
-        locked(&data).clear();
+        data.locked().clear();
         Ok(Box::new(Appender(data)))
     }
 }

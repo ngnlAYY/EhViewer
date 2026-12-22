@@ -1,6 +1,6 @@
 # Room schema lane
 
-Evidence for `ehviewer_database::schema` (`crates/ehviewer-database/src/schema`):
+Evidence for `ehviewer_database::schema` (`rust/crates/ehviewer-database/src/schema`):
 the exact Room schemas of EhDatabase 4 to 25 and SearchDatabase 1 to 2 (24
 schemas), their identity hashes, legacy identity hashes, entities, setup queries
 and the executable DDL.
@@ -25,7 +25,7 @@ exact per version.
 
 ## Generated files
 
-`export.py --generate` writes `crates/ehviewer-database/src/schema/data.rs`
+`export.py --generate` writes `rust/crates/ehviewer-database/src/schema/data.rs`
 (the descriptors) and `fixtures.json` to `build/database-schema/candidate`.
 `fixtures.json` holds the results of replaying every schema in Python's
 SQLite (`sqlite_version` recorded): `table_info`, `index_list`,
@@ -37,7 +37,7 @@ deliberate change.
 ## Check
 
 ```sh
-bash parity/database-schema/verify.sh
+bash tools/parity/database-schema/verify.sh
 ```
 
 `verify.sh` builds the schema module with `rustc`, runs `rust_replay.rs` to

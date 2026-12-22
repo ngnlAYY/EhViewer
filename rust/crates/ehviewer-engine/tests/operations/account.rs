@@ -2,8 +2,8 @@ use ehviewer_domain::session::Failure;
 use ehviewer_engine::Error;
 use ehviewer_http::Credentials;
 use ehviewer_net::{auth, home, news, user_config};
+use ehviewer_testing::Reply;
 
-use crate::server::Reply;
 use crate::support::{EX, PUBLIC, answering, failure, fixture, serving, shared_fixture};
 
 const FUNDS: &str = "<p>Available: 1,234 Credits</p><p>Available: 56 kGP</p>";

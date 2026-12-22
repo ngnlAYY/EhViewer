@@ -3,10 +3,11 @@
 
 use std::sync::Mutex;
 
+use ehviewer_domain::reader_options::Orientation;
+use ehviewer_domain::system_bars::{BarsBehavior, BarsEffect};
 use ehviewer_effects::port::{Outcome, Visible};
-use ehviewer_effects::window::{Brightness, Orientation};
-use ehviewer_screen_rules::shell::system_bars::{BarsBehavior, BarsEffect};
-use jni::errors::Error as JniError;
+use ehviewer_effects::window::Brightness;
+use ehviewer_locks::Locked;
 use jni::objects::JObject;
 use jni::{Env, JValue, jni_sig, jni_str};
 
@@ -21,18 +22,6 @@ const SECURE: i32 = 0x2000;
 
 /// The orientation the first hold replaced.
 static HELD: Mutex<Option<i32>> = Mutex::new(None);
-
-/// `Build.VERSION.SDK_INT`.
-pub(super) fn sdk_level(env: &mut Env<'_>) -> Result<u32, JniError> {
-    let level = env
-        .get_static_field(
-            jni_str!("android/os/Build$VERSION"),
-            jni_str!("SDK_INT"),
-            jni_sig!(jint),
-        )?
-        .i()?;
-    Ok(u32::try_from(level).unwrap_or_default())
-}
 
 /// Keeps the screen on with the window flag, or clears the flag.
 pub(super) fn keep_screen_on(android: &Android, on: bool) -> Outcome {
@@ -99,7 +88,7 @@ pub(super) fn set_brightness(android: &Android, brightness: Brightness) -> Outco
                 .call_method(
                     &window,
                     jni_str!("getAttributes"),
-                    jni_sig!("()Landroid/view/WindowManager$LayoutParams;"),
+                    jni_sig!(() -> android.view.WindowManager::LayoutParams),
                     &[],
                 )?
                 .l()?;
@@ -112,7 +101,7 @@ pub(super) fn set_brightness(android: &Android, brightness: Brightness) -> Outco
             env.call_method(
                 &window,
                 jni_str!("setAttributes"),
-                jni_sig!("(Landroid/view/WindowManager$LayoutParams;)V"),
+                jni_sig!((layout_params: android.view.WindowManager::LayoutParams) -> void),
                 &[JValue::Object(&attributes)],
             )?;
             Ok(())
@@ -129,10 +118,8 @@ pub(super) fn hold_orientation(android: &Android, orientation: Orientation) -> O
         "hold orientation",
         move |env, activity| {
             let current = requested_orientation(env, activity)?;
-            HELD.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .get_or_insert(current);
-            request_orientation(env, activity, current, orientation.flag())
+            HELD.locked().get_or_insert(current);
+            request_orientation(env, activity, current, orientation.requested_orientation())
         },
         || {},
     );
@@ -144,10 +131,7 @@ pub(super) fn release_orientation(android: &Android) -> Outcome {
     android.on_main(
         "release orientation",
         |env, activity| {
-            let held = HELD
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take();
+            let held = HELD.locked().take();
             if let Some(original) = held {
                 let current = requested_orientation(env, activity)?;
                 request_orientation(env, activity, current, original)?;
@@ -298,7 +282,7 @@ fn controller<'local>(
         .call_static_method(
             &class,
             jni_str!("getInsetsController"),
-            jni_sig!("(Landroid/view/Window;Landroid/view/View;)Landroidx/core/view/WindowInsetsControllerCompat;"),
+            jni_sig!((window: android.view.Window, view: android.view.View) -> androidx.core.view.WindowInsetsControllerCompat),
             &[JValue::Object(&window), JValue::Object(&decor)],
         )?
         .l()?)
@@ -318,7 +302,7 @@ pub(super) fn bars_visible(android: &Android) -> Option<Visible> {
                     .call_static_method(
                         &class,
                         jni_str!("getRootWindowInsets"),
-                        jni_sig!("(Landroid/view/View;)Landroidx/core/view/WindowInsetsCompat;"),
+                        jni_sig!((view: android.view.View) -> androidx.core.view.WindowInsetsCompat),
                         &[JValue::Object(&decor)],
                     )?
                     .l()?;

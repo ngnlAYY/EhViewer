@@ -35,12 +35,12 @@ fn showing_and_hiding_wait_for_the_insets_to_report() {
         }),
         [] as [_; 0]
     );
-    assert!(bars.status_visible() && !bars.navigation_visible() && !bars.system_bars_visible());
+    assert!(bars.status_visible() && !bars.navigation_visible());
     bars.apply(BarsAction::Observed {
         status: true,
         navigation: true,
     });
-    assert!(bars.system_bars_visible());
+    assert!(bars.status_visible() && bars.navigation_visible());
 }
 
 #[test]

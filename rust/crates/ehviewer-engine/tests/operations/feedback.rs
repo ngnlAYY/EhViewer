@@ -2,8 +2,8 @@ use ehviewer_domain::session::Failure;
 use ehviewer_engine::Error;
 use ehviewer_http::ApiKey;
 use ehviewer_net::gallery::{comment_vote, comments, rate, tag_vote};
+use ehviewer_testing::Reply;
 
-use crate::server::Reply;
 use crate::support::{EX, PUBLIC, answering, failure, fixture, serving, unreachable_engine};
 
 const GALLERY: &str = "https://e-hentai.org/g/42/0123456789/";

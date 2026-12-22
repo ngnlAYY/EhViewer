@@ -5,6 +5,7 @@ use std::sync::Arc;
 use ehviewer_screens::settings::LicensesModel;
 
 use super::records::{LibraryEntry, LicensesSnapshot};
+use crate::ffi::access::widen;
 use crate::ffi::{Access, Shell};
 
 /// The handle of the licenses page's entry.
@@ -28,7 +29,8 @@ impl LicensesPage {
     #[must_use]
     pub fn snapshot(&self) -> Option<LicensesSnapshot> {
         self.access
-            .read::<LicensesModel, _>(|model| LicensesSnapshot {
+            .snapshot_with(|model: &LicensesModel, catalog, _| LicensesSnapshot {
+                notice: model.notice().map(|failure| failure.text(catalog)),
                 libraries: model
                     .libraries()
                     .iter()
@@ -42,10 +44,16 @@ impl LicensesPage {
             })
     }
 
+    /// The message was shown.
+    pub fn dismiss_notice(&self) {
+        self.access
+            .write::<LicensesModel, _>(LicensesModel::dismiss_notice);
+    }
+
     /// The library at `index` was tapped: opens its web page.
     pub fn open_library(&self, index: u32) {
         self.access.write::<LicensesModel, _>(|model| {
-            model.open(usize::try_from(index).unwrap_or(usize::MAX));
+            model.open(widen(index));
         });
     }
 }

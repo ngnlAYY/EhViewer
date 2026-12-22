@@ -6,6 +6,8 @@
 //! cache miss still reaches the cleanup of the old file and a failing effect
 //! never advances a phase.
 
+use crate::text_spans::is_text_whitespace;
+
 /// The next effect the caller runs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
@@ -67,23 +69,7 @@ pub fn is_local_cover_key(key: &str) -> bool {
 #[must_use]
 pub fn file_suffix(key: &str) -> Option<&str> {
     let (_, suffix) = key.rsplit_once('.')?;
-    (!suffix.chars().all(is_whitespace)).then_some(suffix)
-}
-
-const fn is_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\t'..='\r'
-            | '\u{1c}'..='\u{20}'
-            | '\u{a0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200a}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202f}'
-            | '\u{205f}'
-            | '\u{3000}'
-    )
+    (!suffix.chars().all(is_text_whitespace)).then_some(suffix)
 }
 
 /// The first effect: decode the local file when it exists, else fetch.

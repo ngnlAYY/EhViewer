@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_spider::{Config, Mode, Queen, Registry, Source};
+use ehviewer_testing::Reply;
+use ehviewer_testing::site::{Site, image_bytes};
 
 use crate::rig::{Rig, failure, gallery, ready};
-use crate::server::Reply;
-use crate::site::{Site, image_bytes};
 
 /// A source over a value the test changes.
 fn stored(config: Config) -> (Arc<Mutex<Config>>, Source) {
@@ -128,7 +128,7 @@ async fn a_changed_multi_page_viewer_flag_applies_to_the_next_queen() {
     cell.lock().unwrap().mpv_available = true;
     first.request(5, false, false).unwrap();
     ready(&mut events, 5).await;
-    assert!(rig.server.under("/mpv/").is_empty());
+    assert_eq!(rig.server.under("/mpv/"), [] as [_; 0]);
 
     let next = following(&rig, source);
     next.await_ready().await.unwrap();

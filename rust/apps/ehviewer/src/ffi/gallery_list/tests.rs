@@ -2,9 +2,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use super::super::images::{DecodedImage, ImageFailure, ImageListener, ThumbnailKey};
+use super::super::images::{ImageFailure, ImageListener, PixelBuffer, ThumbnailKey, lend};
 use super::super::tests::{FACTS, Notice, signed_in, started, until};
-use super::super::{Destination, DrawerDestination, Phase, Shell, ShellSnapshot};
+use super::super::{Destination, DrawerDestination, EntryActions, Phase, Shell, ShellSnapshot};
 use super::{GalleryAction, GalleryList, GalleryListSnapshot, ListBody, ListDialog, ListFab};
 use crate::ffi::launch;
 use crate::services::testing::{Reply, Server, routes};
@@ -50,7 +50,7 @@ pub(in crate::ffi) fn rig_site(
     site: impl Fn(&str) -> Reply + Send + Sync + 'static,
 ) -> Rig {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(site));
+    let server = runtime.block_on(Server::start(move |request| site(&request.target)));
     let root = tempfile::tempdir().unwrap();
     let mut routed = routes(&server.origin());
     routed.push(Route {
@@ -92,7 +92,7 @@ fn shown(
     done: impl Fn(&GalleryListSnapshot) -> bool,
 ) -> GalleryListSnapshot {
     loop {
-        if let Some(snapshot) = list.snapshot()
+        if let Some(snapshot) = list.snapshot(0)
             && done(&snapshot)
         {
             return snapshot;
@@ -151,7 +151,7 @@ fn a_handle_of_another_entry_has_no_snapshot() {
     let (_, entry) = top(&rig);
     assert!(
         GalleryList::open(&rig.shell, entry + 100)
-            .snapshot()
+            .snapshot(0)
             .is_none()
     );
     assert_eq!(
@@ -161,17 +161,40 @@ fn a_handle_of_another_entry_has_no_snapshot() {
 }
 
 #[test]
-fn the_grid_choice_is_stored_and_shown() {
+fn the_stored_grid_choice_is_shown() {
     let rig = rig(page_ok);
-    let (list, _) = loaded(&rig);
-    list.set_grid(true);
-    assert!(list.snapshot().unwrap().layout.grid);
+    let (list, snapshot) = loaded(&rig);
+    assert!(!snapshot.layout.grid);
+    rig.services
+        .settings
+        .change(|preferences| {
+            preferences.set(
+                "list_mode_2".to_owned(),
+                ehviewer_preferences::preferences::Value::Integer(1),
+            );
+        })
+        .unwrap();
+    assert!(list.snapshot(0).unwrap().layout.grid);
+}
+
+#[test]
+fn a_caller_that_holds_the_rows_is_sent_none_until_the_locale_changes() {
+    let rig = rig(page_ok);
+    let (list, first) = loaded(&rig);
+    assert_eq!(first.patch.at, None);
     assert_eq!(
-        rig.services.settings.read().unwrap().get("list_mode_2"),
-        Some(&ehviewer_preferences::preferences::Value::Integer(1))
+        usize::try_from(first.patch.total).unwrap(),
+        first.items.len()
     );
-    list.set_grid(false);
-    assert!(!list.snapshot().unwrap().layout.grid);
+
+    let again = list.snapshot(first.patch.revision).unwrap();
+    assert_eq!(again.patch.at, Some(Vec::new()));
+    assert_eq!(again.items, [] as [_; 0]);
+
+    rig.shell.set_locales(vec!["de-DE".to_owned()]);
+    let localized = list.snapshot(first.patch.revision).unwrap();
+    assert_eq!(localized.patch.at, None);
+    assert_eq!(localized.items.len(), first.items.len());
 }
 
 #[test]
@@ -193,7 +216,7 @@ fn a_tap_opens_the_detail_and_a_long_press_the_action_menu() {
     let rig = rig(page_ok);
     let (list, snapshot) = loaded(&rig);
     list.long_press(0);
-    let menu = list.snapshot().unwrap().actions.sheet;
+    let menu = list.snapshot(0).unwrap().actions.sheet;
     let Some(super::ActionSheet::Menu { title, rows }) = menu else {
         panic!("the menu is not open");
     };
@@ -201,9 +224,10 @@ fn a_tap_opens_the_detail_and_a_long_press_the_action_menu() {
     let labels: Vec<_> = rows.iter().map(|row| row.label.as_str()).collect();
     assert_eq!(labels, ["Read", "Download", "Remove from favourites"]);
     assert_eq!(rows[0].action, GalleryAction::Read);
-    list.dismiss_sheet();
-    assert_eq!(list.snapshot().unwrap().actions.sheet, None);
-    list.dismiss_notice();
+    let actions = actions(&rig);
+    actions.dismiss();
+    assert_eq!(list.snapshot(0).unwrap().actions.sheet, None);
+    actions.dismiss_notice();
 
     list.open_item(0);
     let after = until(&rig.shell, &rig.notices, |shell| shell.stack.len() == 2);
@@ -217,12 +241,13 @@ fn a_tap_opens_the_detail_and_a_long_press_the_action_menu() {
 fn a_failed_action_shows_its_notice_until_it_is_dismissed() {
     let rig = rig(page_ok);
     let (list, _) = loaded(&rig);
+    let actions = actions(&rig);
     list.long_press(0);
-    list.pick_action(GalleryAction::Unfavorite);
+    actions.pick(GalleryAction::Unfavorite);
     let shown = shown(&rig, &list, |snapshot| snapshot.actions.notice.is_some());
     assert_ne!(shown.actions.notice.unwrap(), "");
-    list.dismiss_notice();
-    assert_eq!(list.snapshot().unwrap().actions.notice, None);
+    actions.dismiss_notice();
+    assert_eq!(list.snapshot(0).unwrap().actions.notice, None);
 }
 
 #[test]
@@ -235,7 +260,7 @@ fn the_pull_and_the_retry_reload_the_list() {
     list.retry();
     list.set_fabs_hidden(true);
     list.set_fabs_expanded(true);
-    let snapshot = list.snapshot().unwrap();
+    let snapshot = list.snapshot(0).unwrap();
     assert!(snapshot.fabs_hidden && snapshot.fabs_expanded);
     while rig.server.targets().len() == before {
         rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
@@ -252,7 +277,7 @@ fn back_collapses_the_open_action_buttons_and_then_leaves_to_the_system() {
     });
     assert!(snapshot.application.back_enabled);
     assert!(rig.shell.back());
-    assert!(!list.snapshot().unwrap().fabs_expanded);
+    assert!(!list.snapshot(0).unwrap().fabs_expanded);
     assert!(!rig.shell.back());
 }
 
@@ -260,6 +285,7 @@ fn back_collapses_the_open_action_buttons_and_then_leaves_to_the_system() {
 fn answers_to_a_sheet_that_is_not_open_change_nothing() {
     let rig = rig(page_ok);
     let (list, before) = loaded(&rig);
+    let actions = actions(&rig);
     for action in [
         GalleryAction::Read,
         GalleryAction::Download,
@@ -268,19 +294,24 @@ fn answers_to_a_sheet_that_is_not_open_change_nothing() {
         GalleryAction::Unfavorite,
         GalleryAction::Move,
     ] {
-        list.pick_action(action);
+        actions.pick(action);
     }
-    list.pick_download_label(0, true);
-    list.pick_favorite_slot(0, "note");
-    list.pick_favorite_slot(u32::MAX, "note");
-    list.confirm_remove(true);
-    list.pick_move_label(1);
+    actions.pick_download_label(0, true);
+    actions.pick_favorite_slot(0, "note");
+    actions.pick_favorite_slot(u32::MAX, "note");
+    actions.confirm_remove(true);
+    actions.pick_move_label(1);
     list.long_press(u32::MAX);
     list.open_item(u32::MAX);
-    let after = list.snapshot().unwrap();
+    let after = list.snapshot(0).unwrap();
     assert_eq!(after.actions.sheet, None);
     assert_eq!(after.items, before.items);
-    assert!(list.snapshot().unwrap().dialog.is_none());
+    assert!(list.snapshot(0).unwrap().dialog.is_none());
+}
+
+/// The action sheet of the entry on top.
+fn actions(rig: &Rig) -> Arc<EntryActions> {
+    EntryActions::open(&rig.shell, top(rig).1)
 }
 
 fn toplist(rig: &Rig) -> Arc<GalleryList> {
@@ -321,32 +352,32 @@ fn the_toplist_offers_its_sheet_and_the_page_dialog_rejects_bad_input() {
 
     shown(&rig, &list, |snapshot| snapshot.body == ListBody::Rows);
     list.fab(ListFab::GoTo);
-    let asked = list.snapshot().unwrap().dialog;
+    let asked = list.snapshot(0).unwrap().dialog;
     let Some(ListDialog::Page { title, hint, error }) = asked else {
         panic!("the page dialog is not open");
     };
     assert_eq!((title.as_str(), error), ("Go to", None));
     assert!(hint.starts_with("Page "));
     list.submit_page("abc");
-    let Some(ListDialog::Page { error, .. }) = list.snapshot().unwrap().dialog else {
+    let Some(ListDialog::Page { error, .. }) = list.snapshot(0).unwrap().dialog else {
         panic!("the dialog closed");
     };
     assert_eq!(error.as_deref(), Some("Invalid number"));
     list.submit_page("9999");
-    let Some(ListDialog::Page { error, .. }) = list.snapshot().unwrap().dialog else {
+    let Some(ListDialog::Page { error, .. }) = list.snapshot(0).unwrap().dialog else {
         panic!("the dialog closed");
     };
     assert_eq!(error.as_deref(), Some("Out of range"));
     list.cancel_dialog();
-    assert_eq!(list.snapshot().unwrap().dialog, None);
+    assert_eq!(list.snapshot(0).unwrap().dialog, None);
     list.fab(ListFab::LastPage);
     list.pick_date("2026-01-01");
 }
 
-pub(in crate::ffi) struct Listener(pub std::sync::mpsc::Sender<Result<DecodedImage, ImageFailure>>);
+pub(in crate::ffi) struct Listener(pub std::sync::mpsc::Sender<Result<PixelBuffer, ImageFailure>>);
 
 impl ImageListener for Listener {
-    fn loaded(&self, image: DecodedImage) {
+    fn loaded(&self, image: PixelBuffer) {
         self.0.send(Ok(image)).unwrap();
     }
 
@@ -375,8 +406,7 @@ fn a_thumbnail_loads_as_premultiplied_pixels() {
         .unwrap()
         .unwrap();
     assert_eq!((image.width, image.height), (32, 48));
-    assert_eq!(image.rgba.len(), 32 * 48 * 4);
-    images.trim_memory(80);
+    assert_ne!(image.address, 0);
 }
 
 #[test]
@@ -450,7 +480,6 @@ fn a_shell_without_services_cannot_load_images() {
     );
     ticket.cancel();
     images.prefetch(vec![key()]);
-    images.trim_memory(80);
     assert_eq!(images.memory_budget(), 0);
 }
 
@@ -472,45 +501,27 @@ fn picture(frames: Vec<Vec<u8>>) -> Arc<Image> {
 }
 
 #[test]
-fn an_image_without_frames_has_no_pixels() {
-    assert!(super::super::images::pixels(&picture(Vec::new()), 0).is_none());
-}
-
-#[test]
-fn the_pixels_of_an_image_nobody_else_holds_are_taken_whole() {
-    let still = picture(vec![vec![1, 2, 3, 128]]);
-    let taken = super::super::images::owned_pixels(still, 0).unwrap();
-    assert_eq!((taken.width, taken.height), (1, 1));
-    assert_eq!(taken.rgba, [1, 2, 3, 128]);
-}
-
-#[test]
-fn the_pixels_of_an_image_another_holder_keeps_are_copied() {
+fn an_image_lends_the_pixels_of_the_frame_it_has() {
     let animation = picture(vec![vec![1, 2, 3, 128], vec![4, 5, 6, 255]]);
-    let held = Arc::clone(&animation);
-    let taken = super::super::images::owned_pixels(animation, 1).unwrap();
-    assert_eq!(taken.rgba, [4, 5, 6, 255]);
-    assert_eq!(
-        super::super::images::pixels(&held, 0).unwrap().rgba,
-        [1, 2, 3, 128]
-    );
+    let frames = animation.content().unwrap();
+    for (index, frame) in frames.frames.iter().enumerate() {
+        let mut lent = None;
+        assert!(lend(&animation, index, |pixels| lent = Some(pixels)));
+        assert_eq!(
+            lent,
+            Some(PixelBuffer {
+                width: 1,
+                height: 1,
+                address: frame.rgba.as_ptr().addr() as u64,
+            })
+        );
+    }
+    assert!(!lend(&animation, 2, |_| panic!("no such frame")));
 }
 
 #[test]
-fn a_frame_an_image_does_not_have_is_taken_as_no_pixels() {
-    let still = picture(vec![vec![1, 2, 3, 128]]);
-    let held = Arc::clone(&still);
-    assert!(super::super::images::owned_pixels(still, 1).is_none());
-    assert!(super::super::images::owned_pixels(picture(Vec::new()), 0).is_none());
-    assert!(super::super::images::owned_pixels(held, 1).is_none());
-}
-
-#[test]
-fn each_frame_of_an_animation_has_its_own_pixels() {
-    let animation = picture(vec![vec![1, 2, 3, 128], vec![4, 5, 6, 255]]);
-    let first = super::super::images::pixels(&animation, 0).unwrap();
-    assert_eq!(first.rgba, [1, 2, 3, 128]);
-    let second = super::super::images::pixels(&animation, 1).unwrap();
-    assert_eq!(second.rgba, [4, 5, 6, 255]);
-    assert!(super::super::images::pixels(&animation, 2).is_none());
+fn an_image_without_pixels_of_its_size_lends_nothing() {
+    for frames in [Vec::new(), vec![vec![1, 2, 3]]] {
+        assert!(!lend(&picture(frames), 0, |_| panic!("no pixels")));
+    }
 }

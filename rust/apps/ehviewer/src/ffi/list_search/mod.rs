@@ -1,6 +1,8 @@
-//! The surface of the search of a gallery list: the bar with its
-//! suggestions, the search filter, the quick search side sheet, the account
-//! button with the image limits, and the image search screen.
+//! The surface of the search of a gallery list: what the bar suggests, the
+//! search filter, the quick search side sheet, the account button with the
+//! image limits, and the image search screen. The bar's own inputs are
+//! [`EntrySearch`](super::EntrySearch)'s and the account button's
+//! [`EntryAccount`](super::EntryAccount)'s.
 
 pub(super) mod convert;
 mod image_search;
@@ -49,46 +51,8 @@ impl ListSearch {
     /// a gallery list.
     #[must_use]
     pub fn snapshot(&self) -> Option<ListSearchSnapshot> {
-        let catalog = self.access.catalog();
         self.access
-            .read(|model: &GalleryListModel| convert::snapshot(model, catalog))
-    }
-
-    /// The bar expanded or collapsed.
-    pub fn set_expanded(&self, expanded: bool) {
-        self.write(|model| model.set_search_bar_expanded(expanded));
-    }
-
-    /// The field's text changed.
-    pub fn text_changed(&self, text: &str) {
-        self.write(|model| model.search_text_changed(text));
-    }
-
-    /// The keyboard's search action with the field's text.
-    pub fn submit(&self, text: &str) {
-        self.write(|model| model.search_submitted(text));
-    }
-
-    /// The suggestion at `row` was tapped.
-    pub fn tap_suggestion(&self, row: u32) {
-        let row = widen(row);
-        self.write(|model| model.suggestion_tapped(row));
-    }
-
-    /// The delete button of the recorded search at `row` was tapped.
-    pub fn delete_suggestion(&self, row: u32) {
-        let row = widen(row);
-        self.write(|model| model.suggestion_delete_tapped(row));
-    }
-
-    /// The answer to the question whether to delete a recorded search.
-    pub fn answer_search_delete(&self, confirmed: bool) {
-        self.write(|model| model.answer_search_delete(confirmed));
-    }
-
-    /// The image search button.
-    pub fn open_image_search(&self) {
-        self.write(GalleryListModel::open_image_search);
+            .snapshot_with(|model: &GalleryListModel, catalog, _| convert::snapshot(model, catalog))
     }
 
     /// A category chip of the filter was tapped.
@@ -180,31 +144,6 @@ impl ListSearch {
     /// The message of the search was shown.
     pub fn dismiss_notice(&self) {
         self.write(GalleryListModel::dismiss_notice);
-    }
-
-    /// The account button was tapped.
-    pub fn account_tapped(&self) {
-        self.write(|model| model.account_mut().tapped());
-    }
-
-    /// The sign-in question's button.
-    pub fn sign_in_confirmed(&self) {
-        self.write(|model| model.account_mut().sign_in_confirmed());
-    }
-
-    /// The reset button of the limits dialog.
-    pub fn reset_limits(&self) {
-        self.write(|model| model.account_mut().reset_tapped());
-    }
-
-    /// The account dialog was dismissed.
-    pub fn dismiss_account_dialog(&self) {
-        self.write(|model| model.account_mut().dismiss_dialog());
-    }
-
-    /// The message of the account button was shown.
-    pub fn dismiss_account_notice(&self) {
-        self.write(|model| model.account_mut().dismiss_notice());
     }
 }
 

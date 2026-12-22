@@ -2,10 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ehviewer_http::{Config, Error};
-use ehviewer_net::http_defaults::{CLIENT_TIMEOUTS, TRANSFER_TIMEOUTS};
+use ehviewer_net::http_defaults::CLIENT_TIMEOUTS;
+use ehviewer_testing::{Chunk, Reply, Server};
 use tokio::sync::Notify;
 
-use crate::loopback::{Reply, Server};
 use crate::support::{CHROME, get, timeouts, with_config};
 
 const SHORT: Duration = Duration::from_millis(100);
@@ -24,7 +24,7 @@ fn production_values_are_the_net_constants() {
     assert_eq!(config.timeouts.request_millis, Some(10_000));
     assert_eq!(config.timeouts.connect_millis, None);
     assert_eq!(config.timeouts.socket_millis, None);
-    assert_eq!(config.transfer_timeouts, TRANSFER_TIMEOUTS);
+    assert_eq!(config.transfer_timeout, None);
 }
 
 #[tokio::test]
@@ -40,11 +40,9 @@ async fn a_slow_response_runs_into_the_request_timeout() {
 
 #[tokio::test]
 async fn the_request_timeout_covers_the_body() {
-    let server = Server::start(|_| Reply::Chunked {
-        headers: Vec::new(),
-        chunks: vec![(Duration::ZERO, b"head".to_vec()), (LONG, b"tail".to_vec())],
-    })
-    .await;
+    let server =
+        Server::start(|_| Reply::chunked(vec![Chunk::new("head"), Chunk::new("tail").after(LONG)]))
+            .await;
     let (transport, _) = with_config(config(Some(100), None, None));
     let error = transport.fetch(&get(&server.url("/"), true), None).await;
     assert!(matches!(error, Err(Error::Timeout)), "{error:?}");
@@ -54,11 +52,11 @@ async fn the_request_timeout_covers_the_body() {
 async fn the_head_does_not_wait_for_a_slow_body() {
     let gate = Arc::new(Notify::new());
     let server_gate = Arc::clone(&gate);
-    let server = Server::start(move |_| Reply::ChunkedGated {
-        headers: Vec::new(),
-        first: b"head".to_vec(),
-        gate: Arc::clone(&server_gate),
-        rest: b"tail".to_vec(),
+    let server = Server::start(move |_| {
+        Reply::chunked(vec![
+            Chunk::new("head"),
+            Chunk::new("tail").gated(Arc::clone(&server_gate)),
+        ])
     })
     .await;
     let (transport, _) = with_config(config(Some(1_000), None, None));
@@ -85,7 +83,7 @@ async fn the_request_timeout_covers_the_head() {
 async fn the_request_timeout_covers_every_redirect() {
     let server = Server::start(|request| match request.path() {
         "/end" => Reply::ok("end"),
-        path => Reply::redirect(302, &format!("{path}x")).after(Duration::from_millis(80)),
+        path => Reply::redirect(&format!("{path}x")).after(Duration::from_millis(80)),
     })
     .await;
     let (transport, _) = with_config(config(Some(200), None, None));
@@ -96,12 +94,7 @@ async fn the_request_timeout_covers_every_redirect() {
 
 #[tokio::test]
 async fn a_stalled_read_is_a_timeout_when_the_read_timeout_is_set() {
-    let server = Server::start(|_| Reply::Short {
-        sent: b"abc".to_vec(),
-        announced: 10,
-        pause: LONG,
-    })
-    .await;
+    let server = Server::start(|_| Reply::short("abc", 10, LONG)).await;
     let (transport, _) = with_config(config(None, Some(1_000), Some(100)));
     let error = transport.send(&get(&server.url("/"), true), None).await;
     assert!(matches!(error, Err(Error::Timeout)), "{error:?}");

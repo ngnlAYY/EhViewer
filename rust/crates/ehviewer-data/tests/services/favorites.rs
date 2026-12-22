@@ -87,7 +87,7 @@ async fn removing_an_unfavorited_gallery_removes_its_local_row() {
         .unwrap();
     assert!(!harness.data.is_local_favorite(shown.gallery_id).unwrap());
     assert_eq!(shown.favorite_slot, -2);
-    assert!(harness.server.requests().is_empty());
+    assert_eq!(harness.server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -109,7 +109,7 @@ async fn the_local_slot_adds_a_favorite_stored_with_the_slot_shown_before() {
     // The published status then stores the new slot with the gallery.
     let stored = library::gallery(&store, shown.gallery_id).unwrap().unwrap();
     assert_eq!(stored.favorite_slot, -1);
-    assert!(harness.server.requests().is_empty());
+    assert_eq!(harness.server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -163,7 +163,7 @@ async fn a_slot_outside_the_range_changes_nothing() {
         Err(Error::InvalidInput)
     ));
     assert_eq!(shown.favorite_slot, -2);
-    assert!(harness.server.requests().is_empty());
+    assert_eq!(harness.server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -191,39 +191,32 @@ async fn a_status_updates_the_cached_detail_and_reaches_every_subscriber() {
     harness.data.cache_detail(detail);
     let mut first = harness.data.favorite_events();
     let mut second = harness.data.favorite_events();
-    let status = FavoriteStatus {
-        gallery_id,
-        slot: 5,
-        name: Some("Name".to_owned()),
-        note: Some("Note".to_owned()),
-    };
-    harness.data.publish_favorite(status.clone()).unwrap();
+    let mut shown = gallery(-2);
+    shown.gallery_id = gallery_id;
+    harness
+        .data
+        .modify_favorite(&mut shown, 5, "Note")
+        .await
+        .unwrap();
+    let status = FavoriteStatus::of(&shown);
     assert_eq!(next(&mut first).await, Some(status.clone()));
     assert_eq!(next(&mut second).await, Some(status));
-    let cached = harness
-        .data
-        .cached_detail(gallery_id)
-        .unwrap()
-        .detail
-        .gallery_info;
+    let page = harness.data.cached_detail(gallery_id).unwrap();
+    let cached = &page.detail.gallery_info;
     assert_eq!(cached.favorite_slot, 5);
-    assert_eq!(cached.favorite_name.as_deref(), Some("Name"));
+    assert_eq!(cached.favorite_name.as_deref(), Some("Favorites 5"));
     assert_eq!(cached.favorite_note.as_deref(), Some("Note"));
 }
 
 #[tokio::test]
 async fn a_status_stores_the_slot_of_the_stored_gallery() {
     let harness = Harness::start().await;
-    let shown = gallery(-2);
+    let mut shown = gallery(-2);
     harness.data.record_history(&shown).unwrap();
     harness
         .data
-        .publish_favorite(FavoriteStatus {
-            gallery_id: shown.gallery_id,
-            slot: 7,
-            name: None,
-            note: None,
-        })
+        .modify_favorite(&mut shown, 7, "")
+        .await
         .unwrap();
     let stored = library::gallery(&harness.store(), shown.gallery_id)
         .unwrap()
@@ -236,14 +229,12 @@ async fn a_subscriber_that_falls_behind_misses_the_oldest_statuses() {
     let harness = Harness::start().await;
     let mut events = harness.data.favorite_events();
     for gallery_id in 0..70 {
+        let mut shown = gallery(-2);
+        shown.gallery_id = gallery_id;
         harness
             .data
-            .publish_favorite(FavoriteStatus {
-                gallery_id,
-                slot: -2,
-                name: None,
-                note: None,
-            })
+            .modify_favorite(&mut shown, -1, "")
+            .await
             .unwrap();
     }
     let first = next(&mut events).await.unwrap();
@@ -302,7 +293,7 @@ async fn a_bulk_move_posts_the_ids_and_prepares_the_answered_page() {
 async fn a_bulk_move_to_an_invalid_category_is_refused() {
     let harness = Harness::start().await;
     assert!(harness.data.modify_favorites(&[1], 3, 12).await.is_err());
-    assert!(harness.server.requests().is_empty());
+    assert_eq!(harness.server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -313,7 +304,7 @@ async fn an_empty_batch_does_nothing() {
         .run_favorite_batch(&plan(Action::None), &listed(), 2, Some(2))
         .await
         .unwrap();
-    assert!(harness.server.requests().is_empty());
+    assert_eq!(harness.server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -384,7 +375,7 @@ async fn saving_local_copies_stores_them_without_a_request() {
             .is_local_favorite(galleries[0].gallery_id)
             .unwrap()
     );
-    assert!(harness.server.requests().is_empty());
+    assert_eq!(harness.server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -458,5 +449,5 @@ async fn a_batch_without_its_destination_or_with_an_extra_one_is_refused() {
             Err(Error::InvalidInput)
         ));
     }
-    assert!(harness.server.requests().is_empty());
+    assert_eq!(harness.server.requests(), [] as [_; 0]);
 }

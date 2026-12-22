@@ -11,20 +11,22 @@ publish.workspace = true
 ehviewer-archive.workspace = true
 ehviewer-domain.workspace = true
 ehviewer-engine.workspace = true
+ehviewer-locks.workspace = true
 ehviewer-net.workspace = true
 ehviewer-preferences.workspace = true
 ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 log.workspace = true
-serde = { version = "1.0", features = ["derive"] }
-tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
+serde.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]
 ehviewer-database.workspace = true
 ehviewer-http.workspace = true
-tempfile = "3"
-zip = { version = "=8.6.0", default-features = false }
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
+ehviewer-testing.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "test-util", "time"] }
+zip.workspace = true
 
 [lints]
 workspace = true

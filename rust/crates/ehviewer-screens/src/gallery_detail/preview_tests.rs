@@ -3,12 +3,14 @@ use std::sync::Arc;
 use ehviewer_domain::contracts::GalleryPreviewPage;
 
 use ehviewer_domain::preview_paging::Load;
+use ehviewer_thumbnail::request::Decode;
 
 use super::previews::{Landed, Previews};
 use super::tests::{loaded, pumped};
 use super::{Body, Detail, GalleryDetailModel, LoadState};
 use crate::env::Failure;
 use crate::testing::{Host, previews, settle};
+use crate::view::Since;
 
 fn grid(model: &GalleryDetailModel) -> (Vec<bool>, LoadState) {
     let Body::Content(content) = model.view().body else {
@@ -17,14 +19,14 @@ fn grid(model: &GalleryDetailModel) -> (Vec<bool>, LoadState) {
     let Detail::Loaded(loaded) = content.detail else {
         panic!("loaded")
     };
-    (
-        loaded
-            .previews
-            .iter()
-            .map(|item| item.thumbnail.is_some())
-            .collect(),
-        loaded.previews_state,
-    )
+    let items = (0..model.preview_count())
+        .map(|position| {
+            model
+                .preview(position)
+                .is_some_and(|item| item.thumbnail.is_some())
+        })
+        .collect();
+    (items, loaded.previews_state)
 }
 
 fn page(first: i32, count: i32) -> GalleryPreviewPage {
@@ -62,12 +64,18 @@ async fn a_preview_without_its_page_loads_the_pages_of_its_window() {
     assert_eq!(*host.details.previewed.lock().unwrap(), [1, 2]);
     assert_eq!(grid(&model).1, LoadState::Loading);
 
+    let held = model.preview_changes().revision();
     second.send(Ok(page(8, 2))).unwrap();
     first.send(Ok(page(4, 4))).unwrap();
     pumped(&mut model).await;
     let (items, state) = grid(&model);
     assert!(items.iter().all(|loaded| *loaded));
     assert_eq!(state, LoadState::Idle);
+    assert_eq!(
+        model.preview_changes().since(held),
+        Since::Rows((4..10).collect())
+    );
+    assert_eq!(model.preview(10), None);
     assert!(host.details.warmed.lock().unwrap().is_empty());
 }
 
@@ -107,7 +115,7 @@ async fn aggressive_preloading_stores_each_new_preview_in_the_disk_cache() {
     assert!(
         warmed
             .iter()
-            .all(|request| request.memory_cache_key().is_none())
+            .all(|request| request.decode == Decode::Discard)
     );
 }
 
@@ -128,8 +136,11 @@ async fn a_failed_load_shows_and_a_retry_reads_the_window_again() {
     again.send(Ok(page(4, 4))).unwrap();
     pumped(&mut model).await;
     assert_eq!(grid(&model).1, LoadState::Idle);
+    let drawn = model.base.changes().revision();
     model.retry_previews();
+    model.preview_shown(0);
     settle().await;
+    assert_eq!(model.base.changes().revision(), drawn);
     assert_eq!(host.details.previewed.lock().unwrap().len(), 2);
 }
 
@@ -192,7 +203,7 @@ async fn the_previews_around_a_shown_one_are_prefetched() {
         model
             .prefetch(index)
             .into_iter()
-            .map(|request| request.memory_key.unwrap())
+            .map(|request| request.url)
             .collect::<Vec<_>>()
     };
     assert_eq!(keys(2), ["https://t/0.jpg", "https://t/8.jpg"]);

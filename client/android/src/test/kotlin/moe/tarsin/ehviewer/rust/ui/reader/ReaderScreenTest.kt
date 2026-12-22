@@ -68,8 +68,8 @@ class ReaderScreenTest {
 
   private val labels = DialogLabels(confirm = "OK", dismiss = "Cancel")
 
-  private fun show(session: FakeReaderSession): FakeReaderSession {
-    composeRule.show { ReaderScreen(session, labels) }
+  private fun show(session: FakeReader): FakeReader {
+    composeRule.show { ReaderScreen(session.view, labels, onBack = { session.calls += "back" }) }
     return session
   }
 
@@ -81,7 +81,7 @@ class ReaderScreenTest {
     composeRule.waitForIdle()
   }
 
-  private fun FakeReaderSession.has(call: String) = until { call in calls }
+  private fun FakeReader.has(call: String) = until { call in calls }
 
   /** Waits until page [index] is decoded and drawn. */
   private fun drawn(index: Int) = until {
@@ -95,13 +95,13 @@ class ReaderScreenTest {
 
   @Test
   fun theOpeningBodyShowsASpinner() {
-    show(FakeReaderSession(readerSnapshot(ReaderBody.Opening)))
+    show(FakeReader(readerSnapshot(ReaderBody.Opening)))
     tag(READER_OPENING_TAG).assertIsDisplayed()
   }
 
   @Test
   fun aFailedBodyShowsWhy() {
-    show(FakeReaderSession(readerSnapshot(ReaderBody.Failed("/a/b.cbz (No such file)"))))
+    show(FakeReader(readerSnapshot(ReaderBody.Failed("/a/b.cbz (No such file)"))))
     tag(READER_FAILURE_TAG).assertIsDisplayed()
     composeRule.onNodeWithText("/a/b.cbz (No such file)").assertIsDisplayed()
   }
@@ -109,7 +109,7 @@ class ReaderScreenTest {
   @Test
   fun aLockedArchiveAsksForItsPasswordAndSendsIt() {
     val session =
-      show(FakeReaderSession(readerSnapshot(ReaderBody.Locked, ReaderDialog.Password(null, false))))
+      show(FakeReader(readerSnapshot(ReaderBody.Locked, ReaderDialog.Password(null, false))))
     composeRule.onNodeWithText("Archive need password").assertIsDisplayed()
     tag(PASSWORD_FIELD_TAG).performTextInput("secret")
     tag(PASSWORD_CONFIRM_TAG).performClick()
@@ -119,7 +119,7 @@ class ReaderScreenTest {
   @Test
   fun aRejectedPasswordShowsItsReason() {
     show(
-      FakeReaderSession(
+      FakeReader(
         readerSnapshot(ReaderBody.Locked, ReaderDialog.Password("Password is wrong", false))
       )
     )
@@ -129,7 +129,7 @@ class ReaderScreenTest {
   @Test
   fun aBusyPasswordDialogIgnoresTheButton() {
     val session =
-      show(FakeReaderSession(readerSnapshot(ReaderBody.Locked, ReaderDialog.Password(null, true))))
+      show(FakeReader(readerSnapshot(ReaderBody.Locked, ReaderDialog.Password(null, true))))
     tag(PASSWORD_CONFIRM_TAG).performClick()
     assertTrue(session.calls.none { it.startsWith("password ") })
   }
@@ -137,14 +137,14 @@ class ReaderScreenTest {
   @Test
   fun leavingThePasswordDialogLeavesTheReader() {
     val session =
-      show(FakeReaderSession(readerSnapshot(ReaderBody.Locked, ReaderDialog.Password(null, false))))
+      show(FakeReader(readerSnapshot(ReaderBody.Locked, ReaderDialog.Password(null, false))))
     Espresso.pressBack()
     session.has("password-dismissed")
   }
 
   @Test
   fun theShownPagesAreRequestedFromRust() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     session.has("image 0")
     composeRule.onNodeWithText("1 / 3").assertIsDisplayed()
     tag(READER_TAG).assertIsDisplayed()
@@ -152,7 +152,7 @@ class ReaderScreenTest {
 
   @Test
   fun theMouseWheelTurnsThePager() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     drawn(0)
     tag(READER_TAG).performMouseInput { scroll(1f) }
     session.has("wheel true")
@@ -168,7 +168,7 @@ class ReaderScreenTest {
         readyPage(1),
         readyPage(2),
       )
-    val session = show(FakeReaderSession(readerSnapshot(reading(pages, slider = 1))))
+    val session = show(FakeReader(readerSnapshot(reading(pages, slider = 1))))
     drawn(0)
     session.has("frame 0 7 1")
     assertTrue(session.calls.none { it.startsWith("frame 1 ") })
@@ -182,7 +182,7 @@ class ReaderScreenTest {
         ReaderPage(1u, PageState.Loading(0.4f), null),
         ReaderPage(2u, PageState.Failed("The image couldn't be loaded"), null),
       )
-    val session = show(FakeReaderSession(readerSnapshot(reading(pages, slider = 1))))
+    val session = show(FakeReader(readerSnapshot(reading(pages, slider = 1))))
     session.has("visible 0")
     session.has("visible 1")
     assertTrue("visible 2" !in session.calls)
@@ -197,7 +197,7 @@ class ReaderScreenTest {
 
   @Test
   fun aPageThatFallsBackToWaitingGivesItsImageBackAndIsRequestedAgain() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     drawn(0)
     assertEquals(1, session.calls.count { it == "visible 0" })
     session.update { reading ->
@@ -212,7 +212,7 @@ class ReaderScreenTest {
 
   @Test
   fun anImageThatComesBackIsDrawnFromTheBitmapThePageKept() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     drawn(0)
     assertEquals(1, session.calls.count { it == "image 0" })
 
@@ -244,7 +244,7 @@ class ReaderScreenTest {
 
   @Test
   fun aPageThePlatformKeepsIsDrawnWithoutAskingRustForItsPixels() {
-    val session = FakeReaderSession()
+    val session = FakeReader()
     session.uploaded[1uL] = solidImage(PageColors[0]).toPageBitmap()
     session.uploaded[9uL] = solidImage(PageColors[1]).toPageBitmap()
     show(session)
@@ -273,7 +273,7 @@ class ReaderScreenTest {
 
   @Test
   fun aNewImageOfAPageGivesTheOldOneBackAndKeepsThePage() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     drawn(0)
     session.update { reading ->
       reading.copy(
@@ -290,13 +290,13 @@ class ReaderScreenTest {
   }
 
   @Test
-  fun aReaderThatLeavesGivesItsImagesBackBeforeItsSessionClosesAndAsksNothingAfter() {
-    val session = FakeReaderSession()
+  fun aReaderThatLeavesGivesItsImagesBackFirstAndAsksNothingAfter() {
+    val session = FakeReader()
     var open by mutableStateOf(true)
     composeRule.show {
       if (open) {
         DisposableEffect(session) { onDispose { session.calls += "closed" } }
-        ReaderScreen(session, labels)
+        ReaderScreen(session.view, labels, onBack = { session.calls += "back" })
       }
     }
     drawn(0)
@@ -312,13 +312,13 @@ class ReaderScreenTest {
   @Test
   fun theWebtoonLaysOutAPageWithoutItsImageAtTheSizeOfItsLastOne() {
     val pages = List(20) { ReaderPage(it.toUInt(), PageState.Wait, PageSize(300u, 100u)) }
-    val session = show(FakeReaderSession(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON))))
+    val session = show(FakeReader(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON))))
     session.has("visible 6")
   }
 
   @Test
   fun aTapGoesToRustAsFractionsOfTheViewer() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     session.has("image 0")
     tag(READER_TAG).performTouchInput { click(Offset(width * 0.25f, height * 0.5f)) }
     until { session.taps.isNotEmpty() }
@@ -328,7 +328,7 @@ class ReaderScreenTest {
 
   @Test
   fun aDoubleTapAsksRustWhatToDo() {
-    val session = FakeReaderSession()
+    val session = FakeReader()
     session.doubleTapAnswer = ReaderDoubleTap.ZOOM_IN
     show(session)
     drawn(0)
@@ -342,7 +342,7 @@ class ReaderScreenTest {
 
   @Test
   fun aDragTurnsThePage() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     session.has("image 0")
     tag(READER_TAG).performTouchInput { swipeRight() }
     session.has("shown 1")
@@ -352,7 +352,7 @@ class ReaderScreenTest {
 
   @Test
   fun aPageTurnsAgainAfterThePagerCameBackToIt() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     session.has("image 0")
     tag(READER_TAG).performTouchInput { swipeRight() }
     session.has("shown 1")
@@ -365,7 +365,7 @@ class ReaderScreenTest {
 
   @Test
   fun aLongTapOpensThePageActionsAndAnActionRunsAndCloses() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     session.has("image 0")
     tag(READER_TAG).performTouchInput { longClick(center) }
     session.has("press 0")
@@ -385,7 +385,7 @@ class ReaderScreenTest {
         "save" to "save 1",
         "save-to" to "save-to 1",
       )
-    val session = show(FakeReaderSession(readerSnapshot()))
+    val session = show(FakeReader(readerSnapshot()))
     for ((name, call) in actions) {
       session.state.value = readerSnapshot(dialog = ReaderDialog.Page(1u))
       composeRule.waitForIdle()
@@ -396,7 +396,7 @@ class ReaderScreenTest {
 
   @Test
   fun theBarsShowTheTitleTheSliderAndTheButtons() {
-    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    val session = show(FakeReader(readerSnapshot(reading(bars = true))))
     tag(READER_TOP_BAR_TAG).assertIsDisplayed()
     composeRule.onNodeWithText("Reader").assertIsDisplayed()
     tag(READER_BOTTOM_BAR_TAG).assertIsDisplayed()
@@ -409,7 +409,7 @@ class ReaderScreenTest {
 
   @Test
   fun switchingBetweenThePagerAndTheWebtoonKeepsTheBars() {
-    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    val session = show(FakeReader(readerSnapshot(reading(bars = true))))
     session.has("image 0")
     session.update { it.copy(mode = ReaderMode.WEBTOON) }
     composeRule.waitForIdle()
@@ -421,7 +421,7 @@ class ReaderScreenTest {
 
   @Test
   fun theBackButtonLeavesAndTheSettingsButtonOpensTheSheet() {
-    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    val session = show(FakeReader(readerSnapshot(reading(bars = true))))
     tag(READER_BACK_TAG).performClick()
     session.has("back")
     tag(READER_SETTINGS_TAG).performClick()
@@ -431,7 +431,7 @@ class ReaderScreenTest {
 
   @Test
   fun theBarMenusPickTheReadingModeAndTheOrientation() {
-    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    val session = show(FakeReader(readerSnapshot(reading(bars = true))))
     composeRule.onNodeWithContentDescription("Reading mode").performClick()
     composeRule.onNodeWithText("Webtoon").performClick()
     session.has("choice READING_MODE 4")
@@ -442,7 +442,7 @@ class ReaderScreenTest {
 
   @Test
   fun everyModeAndOrientationHasItsIconInTheBar() {
-    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    val session = show(FakeReader(readerSnapshot(reading(bars = true))))
     for (mode in 0..5) {
       for (orientation in 0..6) {
         val settings = settingsView().copy(readingMode = mode, orientation = orientation)
@@ -455,7 +455,7 @@ class ReaderScreenTest {
 
   @Test
   fun theSliderMovesThePager() {
-    val session = show(FakeReaderSession(readerSnapshot(reading(bars = true))))
+    val session = show(FakeReader(readerSnapshot(reading(bars = true))))
     progress(READER_SLIDER_TAG, 3f)
     session.has("slider 3")
     session.has("shown 2")
@@ -463,7 +463,7 @@ class ReaderScreenTest {
 
   @Test
   fun theViewersMovesAreCarriedOut() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     session.has("image 0")
     session.move(ReaderMove.To(2u))
     session.has("shown 2")
@@ -476,9 +476,7 @@ class ReaderScreenTest {
   @Test
   fun withoutTransitionsThePagerJumps() {
     val session =
-      show(
-        FakeReaderSession(readerSnapshot(settings = settingsView().copy(pageTransitions = false)))
-      )
+      show(FakeReader(readerSnapshot(settings = settingsView().copy(pageTransitions = false))))
     session.has("image 0")
     session.move(ReaderMove.To(1u))
     session.has("shown 1")
@@ -486,7 +484,7 @@ class ReaderScreenTest {
 
   @Test
   fun theNavigationOverlayNamesTheZones() {
-    show(FakeReaderSession(readerSnapshot(reading(overlay = true))))
+    show(FakeReader(readerSnapshot(reading(overlay = true))))
     tag(NAVIGATION_OVERLAY_TAG).assertIsDisplayed()
     composeRule.onNodeWithText("Left").assertIsDisplayed()
     composeRule.onNodeWithText("Right").assertIsDisplayed()
@@ -494,7 +492,7 @@ class ReaderScreenTest {
 
   @Test
   fun theKeysGoToRust() {
-    val session = FakeReaderSession()
+    val session = FakeReader()
     session.keyAnswer = true
     show(session)
     composeRule.onRoot().performKeyInput { pressKey(Key.PageDown) }
@@ -508,7 +506,7 @@ class ReaderScreenTest {
 
   @Test
   fun aTouchEndingTellsRust() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     tag(READER_TAG).performTouchInput { click(center) }
     session.has("released-touch")
   }
@@ -516,17 +514,13 @@ class ReaderScreenTest {
   @Test
   fun aNoticeIsDismissedAfterItShows() {
     val session =
-      show(
-        FakeReaderSession(
-          readerSnapshot(notice = "Image saved to Pictures/EhViewer/Reader - 1.png")
-        )
-      )
+      show(FakeReader(readerSnapshot(notice = "Image saved to Pictures/EhViewer/Reader - 1.png")))
     session.has("dismiss-notice")
   }
 
   @Test
   fun theWebtoonModeShowsThePagesInAColumn() {
-    val session = show(FakeReaderSession(readerSnapshot(reading(mode = ReaderMode.WEBTOON))))
+    val session = show(FakeReader(readerSnapshot(reading(mode = ReaderMode.WEBTOON))))
     session.has("image 0")
     session.move(ReaderMove.Scroll(down = true))
     composeRule.waitForIdle()
@@ -541,7 +535,7 @@ class ReaderScreenTest {
   @Test
   fun theWebtoonCacheWindowDecodesBelowTheViewport() {
     val pages = List(20) { readyPage(it) }
-    val session = FakeReaderSession(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON)))
+    val session = FakeReader(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON)))
     for (index in pages.indices) {
       session.images[index] = solidImage(0xFF336699u + index.toUInt(), 300, 100)
     }
@@ -551,7 +545,7 @@ class ReaderScreenTest {
 
   @Test
   fun theVerticalPagerTurnsWithAVerticalDrag() {
-    val session = show(FakeReaderSession(readerSnapshot(reading(mode = ReaderMode.VERTICAL))))
+    val session = show(FakeReader(readerSnapshot(reading(mode = ReaderMode.VERTICAL))))
     session.has("image 0")
     tag(READER_TAG).performTouchInput { swipeUp() }
     session.has("shown 1")
@@ -559,7 +553,7 @@ class ReaderScreenTest {
 
   @Test
   fun everyScaleTypeAndZoomStartDrawsThePage() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     for (scale in 1..6) {
       for (start in 1..4) {
         session.state.value =
@@ -571,7 +565,7 @@ class ReaderScreenTest {
 
   @Test
   fun aTallPageIsDrawnInStrips() {
-    val session = FakeReaderSession(readerSnapshot(reading(listOf(readyPage(0, 300, 9000)))))
+    val session = FakeReader(readerSnapshot(reading(listOf(readyPage(0, 300, 9000)))))
     session.images[0] = solidImage(0xFF2E7D32u, 300, 9000)
     show(session)
     session.has("image 0")
@@ -579,7 +573,7 @@ class ReaderScreenTest {
 
   @Test
   fun everyReaderThemeHasItsBackground() {
-    val session = show(FakeReaderSession(readerSnapshot(ReaderBody.Opening)))
+    val session = show(FakeReader(readerSnapshot(ReaderBody.Opening)))
     for (theme in 0..3) {
       val settings = settingsView().copy(readerTheme = theme)
       session.state.value = readerSnapshot(ReaderBody.Opening, settings = settings)
@@ -591,11 +585,11 @@ class ReaderScreenTest {
   @Test
   fun theColorEffectsReachThePages() {
     val settings = settingsView().copy(grayScale = true, invertedColors = true)
-    val session = show(FakeReaderSession(readerSnapshot(settings = settings)))
+    val session = show(FakeReader(readerSnapshot(settings = settings)))
     session.has("image 0")
     for (blend in uniffi.ehviewer.OverlayBlend.entries) {
       session.update {
-        it.copy(dimming = -50, color = uniffi.ehviewer.OverlayColor(0x80FF0000u, blend))
+        it.copy(dimming = -50, color = uniffi.ehviewer.OverlayColor(0x80C02000u, blend))
       }
       composeRule.waitForIdle()
     }
@@ -603,7 +597,7 @@ class ReaderScreenTest {
 
   @Test
   fun fullscreenWithAndWithoutTheCutout() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     for (cutout in listOf(true, false)) {
       val settings = settingsView().copy(fullscreen = true, cutoutShort = cutout)
       session.state.value = readerSnapshot(settings = settings)
@@ -614,9 +608,7 @@ class ReaderScreenTest {
   @Test
   fun theModeModelsSettingsSheetSendsEveryChange() {
     val session =
-      show(
-        FakeReaderSession(readerSnapshot(dialog = ReaderDialog.Settings(ReaderSettingsPage.MODE)))
-      )
+      show(FakeReader(readerSnapshot(dialog = ReaderDialog.Settings(ReaderSettingsPage.MODE))))
     session.state.value = readerSnapshot(dialog = ReaderDialog.Settings(ReaderSettingsPage.MODE))
     tag(settingTag("landscape-zoom")).performClick()
     session.has("flag LANDSCAPE_ZOOM false")
@@ -641,11 +633,7 @@ class ReaderScreenTest {
   @Test
   fun theGeneralSettingsAreSwitchesAndTheThemeChoice() {
     val session =
-      show(
-        FakeReaderSession(
-          readerSnapshot(dialog = ReaderDialog.Settings(ReaderSettingsPage.GENERAL))
-        )
-      )
+      show(FakeReader(readerSnapshot(dialog = ReaderDialog.Settings(ReaderSettingsPage.GENERAL))))
     tag(settingsTabTag(1)).performClick()
     tag(settingTag("reader-theme")).performClick()
     composeRule.onNodeWithText("White").performClick()
@@ -675,7 +663,7 @@ class ReaderScreenTest {
         .copy(customBrightness = true, colorFilter = true, colorFilterValue = 0x80102030u)
     val session =
       show(
-        FakeReaderSession(
+        FakeReader(
           readerSnapshot(
             dialog = ReaderDialog.Settings(ReaderSettingsPage.COLOR_FILTER),
             settings = settings,
@@ -703,7 +691,7 @@ class ReaderScreenTest {
       uniffi.ehviewer.NavZone.entries.mapIndexed { at, zone ->
         uniffi.ehviewer.NavRegion(zone, at * 0.25f, 0f, at * 0.25f + 0.25f, 1f)
       }
-    show(FakeReaderSession(readerSnapshot(reading(overlay = true).copy(regions = zones))))
+    show(FakeReader(readerSnapshot(reading(overlay = true).copy(regions = zones))))
     for (name in listOf("Prev", "Next", "Left", "Right")) {
       composeRule.onNodeWithText(name).assertIsDisplayed()
     }
@@ -712,11 +700,11 @@ class ReaderScreenTest {
 
   @Test
   fun everyBlendModeOfTheColorOverlayDraws() {
-    val session = show(FakeReaderSession())
+    val session = show(FakeReader())
     session.has("image 0")
     for (blend in uniffi.ehviewer.OverlayBlend.entries) {
       session.update {
-        it.copy(dimming = -50, color = uniffi.ehviewer.OverlayColor(0x80FF0000u, blend))
+        it.copy(dimming = -50, color = uniffi.ehviewer.OverlayColor(0x80C02000u, blend))
       }
       composeRule.waitForIdle()
       composeRule.capture("reader", "overlay_" + blend.name.lowercase())
@@ -725,7 +713,7 @@ class ReaderScreenTest {
 
   @Test
   fun aWidePageZoomsToFillTheHeightAfterAMoment() {
-    val session = FakeReaderSession(readerSnapshot(reading(listOf(readyPage(0, 400, 300)))))
+    val session = FakeReader(readerSnapshot(reading(listOf(readyPage(0, 400, 300)))))
     session.images[0] = solidImage(0xFF888888u, 400, 300)
     session.doubleTapAnswer = ReaderDoubleTap.RESET_ZOOM
     show(session)
@@ -739,7 +727,7 @@ class ReaderScreenTest {
 
   @Test
   fun theWebtoonZoomsInAndResets() {
-    val session = FakeReaderSession(readerSnapshot(reading(mode = ReaderMode.WEBTOON)))
+    val session = FakeReader(readerSnapshot(reading(mode = ReaderMode.WEBTOON)))
     session.doubleTapAnswer = ReaderDoubleTap.ZOOM_IN
     show(session)
     session.has("image 0")
@@ -755,7 +743,7 @@ class ReaderScreenTest {
   fun theWebtoonSettingsHaveTheirOwnTapZonesAndPadding() {
     val session =
       show(
-        FakeReaderSession(
+        FakeReader(
           readerSnapshot(
             reading(mode = ReaderMode.WEBTOON),
             ReaderDialog.Settings(ReaderSettingsPage.MODE),
@@ -780,7 +768,7 @@ class ReaderScreenTest {
   @Test
   fun zoomedWebtoonScrollsCleanlyToBothEnds() {
     val session =
-      FakeReaderSession(
+      FakeReader(
         readerSnapshot(
           reading(
             pages = List(5) { readyPage(it, 400, 800) },
@@ -812,7 +800,7 @@ class ReaderScreenTest {
         .copy(customBrightness = true, colorFilter = true, colorFilterValue = 0x80102030u)
     val session =
       show(
-        FakeReaderSession(
+        FakeReader(
           readerSnapshot(
             dialog = ReaderDialog.Settings(ReaderSettingsPage.COLOR_FILTER),
             settings = settings,
@@ -847,7 +835,7 @@ class ReaderScreenTest {
   @Test
   fun aPageThatWaitsShowsItsSpinnerOnlyOnceItHasWaitedAWhile() {
     composeRule.mainClock.autoAdvance = false
-    show(FakeReaderSession(readerSnapshot(reading(listOf(ReaderPage(0u, PageState.Wait, null))))))
+    show(FakeReader(readerSnapshot(reading(listOf(ReaderPage(0u, PageState.Wait, null))))))
     composeRule.mainClock.advanceTimeBy(SPINNER_DELAY_MILLIS / 2)
     assertEquals(0, indicators())
     composeRule.mainClock.advanceTimeBy(SPINNER_DELAY_MILLIS)
@@ -858,7 +846,7 @@ class ReaderScreenTest {
   fun aPageThatDownloadsShowsItsProgressAtOnce() {
     composeRule.mainClock.autoAdvance = false
     val page = ReaderPage(0u, PageState.Loading(0.4f), null)
-    show(FakeReaderSession(readerSnapshot(reading(listOf(page)))))
+    show(FakeReader(readerSnapshot(reading(listOf(page)))))
     composeRule.mainClock.advanceTimeBy(SPINNER_DELAY_MILLIS / 2)
     assertEquals(1, indicators())
   }

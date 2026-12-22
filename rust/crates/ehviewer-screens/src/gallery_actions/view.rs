@@ -2,7 +2,7 @@
 
 use crate::env::Failure;
 
-/// The most characters a favorite note holds.
+/// The length a favorite note's counter counts to.
 pub const NOTE_LIMIT: usize = 200;
 
 /// An action the sheet offers.
@@ -48,8 +48,7 @@ pub enum Sheet {
         /// The slot the gallery is a favorite in now: `-2` none, `-1`
         /// local, `0..=9` a cloud category.
         current: i32,
-        /// The note of the cloud favorite the field starts with, at most
-        /// [`NOTE_LIMIT`] characters.
+        /// The note of the cloud favorite the field starts with.
         note: String,
     },
     /// Whether to remove the gallery's download.

@@ -8,13 +8,14 @@ use ehviewer_domain::contracts::{
     GalleryPreviewPage, GalleryRating,
 };
 use ehviewer_effects::request::Uri;
+use ehviewer_locks::Locked;
 use ehviewer_thumbnail::request::Request;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use super::{Queue, gallery, lock};
+use super::{Queue, gallery};
 use crate::env::{
     Borrowed, Details, Download, Failure, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings,
-    Work,
+    ReadFeed, Work,
 };
 
 /// A detail page of gallery `gid` whose first preview page holds `previews`
@@ -63,16 +64,24 @@ impl FavoriteFeed for Feed {
     }
 }
 
+struct Reads(UnboundedReceiver<(i64, i32)>);
+
+impl ReadFeed for Reads {
+    fn next(&mut self) -> Borrowed<'_, Option<(i64, i32)>> {
+        Box::pin(self.0.recv())
+    }
+}
+
 /// The detail screen's host: the answers a test releases one by one and the
 /// calls it records.
 pub(crate) struct ScriptedDetails {
     pub fetches: Queue<Result<Fetched, Failure>>,
     pub previews: Queue<Result<GalleryPreviewPage, Failure>>,
-    pub votes: Queue<Result<GalleryDetailPage, Failure>>,
+    pub votes: Queue<Result<Arc<GalleryDetailPage>, Failure>>,
     pub rates: Queue<Result<GalleryRating, Failure>>,
     pub exports: Queue<Result<(), Failure>>,
     pub tokens: Queue<Result<String, Failure>>,
-    pub cache: Mutex<HashMap<i64, GalleryDetailPage>>,
+    pub cache: Mutex<HashMap<i64, Arc<GalleryDetailPage>>>,
     pub history: Mutex<Vec<i64>>,
     pub settings: Mutex<PreviewSettings>,
     pub warmed: Mutex<Vec<Request>>,
@@ -97,6 +106,7 @@ pub(crate) struct ScriptedDetails {
     pub removes: Queue<Result<(), Failure>>,
     pub removed: Mutex<Vec<(i64, bool)>>,
     feeds: Mutex<Vec<UnboundedSender<FavoriteChange>>>,
+    read_feeds: Mutex<Vec<UnboundedSender<(i64, i32)>>>,
 }
 
 impl Default for ScriptedDetails {
@@ -136,6 +146,7 @@ impl Default for ScriptedDetails {
             removes: Queue::default(),
             removed: Mutex::default(),
             feeds: Mutex::default(),
+            read_feeds: Mutex::default(),
         }
     }
 }
@@ -148,8 +159,21 @@ pub(super) fn answer<T: Send + 'static>(queue: &Queue<T>) -> Work<T> {
 impl ScriptedDetails {
     /// Publishes a favorite change to every subscriber.
     pub(crate) fn publish(&self, change: &FavoriteChange) {
-        for feed in lock(&self.feeds).iter() {
+        for feed in self.feeds.locked().iter() {
             let _ = feed.send(change.clone());
+        }
+    }
+
+    /// Ends every favorite feed: no change can come to it any more.
+    pub(crate) fn close_favorite_feeds(&self) {
+        self.feeds.locked().clear();
+    }
+
+    /// Stores `page` as the reading position of `gallery_id` and publishes it.
+    pub(crate) fn store_read(&self, gallery_id: i64, page: i32) {
+        *self.read.locked() = page;
+        for feed in self.read_feeds.locked().iter() {
+            let _ = feed.send((gallery_id, page));
         }
     }
 }
@@ -159,17 +183,19 @@ impl Details for ScriptedDetails {
         format!("https://e-hentai.org/g/{gallery_id}/{token}/")
     }
 
-    fn cached(&self, gallery_id: i64) -> Option<GalleryDetailPage> {
-        lock(&self.cache).get(&gallery_id).cloned()
+    fn cached(&self, gallery_id: i64) -> Option<Arc<GalleryDetailPage>> {
+        self.cache.locked().get(&gallery_id).cloned()
     }
 
-    fn cache(&self, page: GalleryDetailPage) {
-        lock(&self.cache).insert(page.detail.gallery_info.gallery_id, page);
+    fn cache(&self, page: Arc<GalleryDetailPage>) {
+        self.cache
+            .locked()
+            .insert(page.detail.gallery_info.gallery_id, page);
     }
 
     fn forget(&self, gallery_id: i64) {
-        lock(&self.forgotten).push(gallery_id);
-        lock(&self.cache).remove(&gallery_id);
+        self.forgotten.locked().push(gallery_id);
+        self.cache.locked().remove(&gallery_id);
     }
 
     fn fetch(&self, _gallery_id: i64, _token: String) -> Work<Result<Fetched, Failure>> {
@@ -177,7 +203,7 @@ impl Details for ScriptedDetails {
     }
 
     fn record_history(&self, gallery: GalleryItemSummary) {
-        lock(&self.history).push(gallery.gallery_id);
+        self.history.locked().push(gallery.gallery_id);
     }
 
     fn previews(
@@ -189,40 +215,44 @@ impl Details for ScriptedDetails {
         let answer = answer(&self.previews);
         let previewed = Arc::clone(&self.previewed);
         Box::pin(async move {
-            lock(&previewed).push(page);
+            previewed.locked().push(page);
             answer.await
         })
     }
 
     fn preview_settings(&self) -> PreviewSettings {
-        *lock(&self.settings)
+        *self.settings.locked()
     }
 
     fn warm(&self, request: Request) -> Work<()> {
-        lock(&self.warmed).push(request);
+        self.warmed.locked().push(request);
         Box::pin(async {})
     }
 
     fn vote_tags(
         &self,
-        _page: GalleryDetailPage,
+        _page: Arc<GalleryDetailPage>,
         _tags: String,
         _vote: i32,
-    ) -> Work<Result<GalleryDetailPage, Failure>> {
+    ) -> Work<Result<Arc<GalleryDetailPage>, Failure>> {
         answer(&self.votes)
     }
 
-    fn rate(&self, _page: GalleryDetailPage, _rating: f32) -> Work<Result<GalleryRating, Failure>> {
+    fn rate(
+        &self,
+        _page: Arc<GalleryDetailPage>,
+        _rating: f32,
+    ) -> Work<Result<GalleryRating, Failure>> {
         answer(&self.rates)
     }
 
     fn clear_image_cache(&self, gallery: GalleryItemSummary) -> Work<()> {
-        lock(&self.cleared).push(gallery.gallery_id);
+        self.cleared.locked().push(gallery.gallery_id);
         Box::pin(async {})
     }
 
     fn download(&self, _gallery_id: i64) -> Option<Download> {
-        lock(&self.download).clone()
+        self.download.locked().clone()
     }
 
     fn export_archive(
@@ -231,48 +261,56 @@ impl Details for ScriptedDetails {
         dirname: String,
         target: Uri,
     ) -> Work<Result<(), Failure>> {
-        lock(&self.exported).push((gallery.gallery_id, dirname, target));
+        self.exported
+            .locked()
+            .push((gallery.gallery_id, dirname, target));
         answer(&self.exports)
     }
 
     fn delete_document(&self, target: &Uri) {
-        lock(&self.deleted).push(target.clone());
+        self.deleted.locked().push(target.clone());
     }
 
     fn remember_link(&self, url: &str) {
-        lock(&self.links).push(url.to_owned());
+        self.links.locked().push(url.to_owned());
     }
 
     fn filter_uploader(&self, uploader: &str) -> Result<(), Failure> {
-        lock(&self.filters).push(uploader.to_owned());
-        lock(&self.filter_failure).clone().map_or(Ok(()), Err)
+        self.filters.locked().push(uploader.to_owned());
+        self.filter_failure.locked().clone().map_or(Ok(()), Err)
     }
 
     fn filter_tag(&self, tag: &str) -> Result<(), Failure> {
-        lock(&self.tag_filters).push(tag.to_owned());
-        lock(&self.filter_failure).clone().map_or(Ok(()), Err)
+        self.tag_filters.locked().push(tag.to_owned());
+        self.filter_failure.locked().clone().map_or(Ok(()), Err)
     }
 
     fn read_page(&self, _gallery_id: i64) -> i32 {
-        *lock(&self.read)
+        *self.read.locked()
     }
 
     fn favorites(&self) -> Box<dyn FavoriteFeed> {
         let (sender, receiver) = unbounded_channel();
-        lock(&self.feeds).push(sender);
+        self.feeds.locked().push(sender);
         Box::new(Feed(receiver))
     }
 
+    fn reads(&self) -> Box<dyn ReadFeed> {
+        let (sender, receiver) = unbounded_channel();
+        self.read_feeds.locked().push(sender);
+        Box::new(Reads(receiver))
+    }
+
     fn signed_in(&self) -> bool {
-        *lock(&self.signed_in)
+        *self.signed_in.locked()
     }
 
     fn show_comments(&self) -> bool {
-        *lock(&self.show_comments)
+        *self.show_comments.locked()
     }
 
     fn default_favorite_slot(&self) -> i32 {
-        *lock(&self.default_slot)
+        *self.default_slot.locked()
     }
 
     fn favorite_categories(&self) -> Vec<String> {
@@ -285,7 +323,7 @@ impl Details for ScriptedDetails {
         slot: i32,
         note: String,
     ) -> Work<Result<bool, Failure>> {
-        lock(&self.changed).push((gallery.gallery_id, slot, note));
+        self.changed.locked().push((gallery.gallery_id, slot, note));
         answer(&self.changes)
     }
 
@@ -294,15 +332,15 @@ impl Details for ScriptedDetails {
     }
 
     fn remove_files(&self) -> bool {
-        *lock(&self.remove_files)
+        *self.remove_files.locked()
     }
 
     fn set_remove_files(&self, remove: bool) {
-        *lock(&self.remove_files) = remove;
+        *self.remove_files.locked() = remove;
     }
 
     fn remove_download(&self, gallery_id: i64, files: bool) -> Work<Result<(), Failure>> {
-        lock(&self.removed).push((gallery_id, files));
+        self.removed.locked().push((gallery_id, files));
         answer(&self.removes)
     }
 

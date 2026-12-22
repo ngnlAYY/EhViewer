@@ -29,7 +29,6 @@ pub mod service;
 pub mod settings;
 pub mod sort_mode;
 
-mod locks;
 #[cfg(test)]
 mod testing;
 

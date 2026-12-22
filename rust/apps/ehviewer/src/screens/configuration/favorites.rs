@@ -1,10 +1,11 @@
 //! A backup of the cloud favorites into the local ones.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use ehviewer_data::Data;
 use ehviewer_domain::catalog_state::Navigation;
 use ehviewer_domain::contracts::GalleryFavoritesPage;
+use ehviewer_locks::Locked;
 use ehviewer_screens::env::{Backup, Failure, FavoritesPage, Work};
 
 use super::super::blocking::offload;
@@ -32,8 +33,7 @@ impl Backup for Favorites {
         Box::pin(async move {
             let cursor = if next {
                 loaded
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
+                    .locked()
                     .as_ref()
                     .and_then(|page| page.page.next.clone())
             } else {
@@ -50,7 +50,7 @@ impl Backup for Favorites {
                 counts: page.counts.clone(),
                 has_next: page.page.next.is_some(),
             };
-            *loaded.lock().unwrap_or_else(PoisonError::into_inner) = Some(page);
+            *loaded.locked() = Some(page);
             Ok(summary)
         })
     }
@@ -59,8 +59,7 @@ impl Backup for Favorites {
         let (data, loaded) = (Arc::clone(&self.data), Arc::clone(&self.loaded));
         Box::pin(async move {
             let galleries = loaded
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
+                .locked()
                 .as_ref()
                 .map(|page| page.page.items.clone())
                 .ok_or_else(|| Failure::new("no page was loaded"))?;

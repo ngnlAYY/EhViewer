@@ -1,6 +1,6 @@
 //! The values the shell's boundary carries.
 
-use ehviewer_screen_rules::shell::destination::DrawerItem;
+use ehviewer_domain::destination::DrawerItem;
 use ehviewer_screens::root;
 
 use super::destination::Destination;
@@ -219,10 +219,11 @@ pub struct PlatformFacts {
 /// snapshot.
 #[uniffi::export(callback_interface)]
 pub trait ShellListener: Send + Sync {
-    /// The shell's snapshot changed.
+    /// The shell's snapshot changed: it is not equal to the one before. A
+    /// change inside one entry alone does not call this.
     fn changed(&self);
 
     /// The view data of entry `entry` changed; the entry's handle answers a
-    /// new snapshot. `changed` is called for the same change.
+    /// new snapshot.
     fn entry_changed(&self, entry: u64);
 }

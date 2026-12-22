@@ -3,8 +3,8 @@
 //!
 //! A setting whose default depends on the running build or the stored session
 //! is [`Default::Derived`]; its reader states the rule. The favorites
-//! category titles and counts are one setting per slot ([`favorite_title`],
-//! [`favorite_count`]).
+//! category titles and counts are one setting per slot ([`favorite_title_key`],
+//! [`favorite_count_key`]).
 
 /// The value a setting reads as while none is stored.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -34,18 +34,23 @@ pub struct Setting {
 /// How many favorites categories the site has.
 pub const FAVORITE_SLOTS: usize = 10;
 
-/// The key of the title of favorites category `slot`, and the title it reads
-/// as while none is stored (`Favorites 3`); `None` outside the categories.
+/// The key of the title of favorites category `slot`.
 #[must_use]
-pub fn favorite_title(slot: usize) -> Option<(String, String)> {
-    (slot < FAVORITE_SLOTS).then(|| (format!("fav_cat_{slot}"), format!("Favorites {slot}")))
+pub fn favorite_title_key(slot: i32) -> String {
+    format!("fav_cat_{slot}")
+}
+
+/// The title favorites category `slot` reads as while none is stored.
+#[must_use]
+pub fn favorite_title_default(slot: i32) -> String {
+    format!("Favorites {slot}")
 }
 
 /// The key of the number of galleries in favorites category `slot` (0 while
-/// none is stored); `None` outside the categories.
+/// none is stored).
 #[must_use]
-pub fn favorite_count(slot: usize) -> Option<String> {
-    (slot < FAVORITE_SLOTS).then(|| format!("fav_count_{slot}"))
+pub fn favorite_count_key(slot: usize) -> String {
+    format!("fav_count_{slot}")
 }
 
 macro_rules! default {

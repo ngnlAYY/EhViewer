@@ -1,6 +1,7 @@
 //! What comes back from the platform after a request.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
@@ -82,35 +83,51 @@ impl Event {
 
 /// The sending side of the events; a platform implementation holds it.
 #[derive(Clone, Debug)]
-pub struct Sink(UnboundedSender<Event>);
+pub struct Sink {
+    sender: UnboundedSender<Event>,
+    wake: Arc<OnceLock<fn()>>,
+}
 
 impl Sink {
     /// Sends `event`; an event nobody receives any more is dropped.
     pub fn send(&self, event: Event) {
-        let _ = self.0.send(event);
+        let _ = self.sender.send(event);
+        if let Some(wake) = self.wake.get() {
+            wake();
+        }
     }
 
     /// Whether nobody receives events any more.
     #[must_use]
     pub fn is_closed(&self) -> bool {
-        self.0.is_closed()
+        self.sender.is_closed()
     }
 }
 
 /// The receiving side of the events, in the order they were sent.
 #[derive(Debug)]
-pub struct Events(UnboundedReceiver<Event>);
+pub struct Events {
+    receiver: UnboundedReceiver<Event>,
+    wake: Arc<OnceLock<fn()>>,
+}
 
 impl Events {
     /// Waits for the next event; `None` once every sink is gone and the
     /// events are read.
     pub async fn recv(&mut self) -> Option<Event> {
-        self.0.recv().await
+        self.receiver.recv().await
     }
 
     /// The next event that is already there.
     pub fn try_recv(&mut self) -> Option<Event> {
-        self.0.try_recv().ok()
+        self.receiver.try_recv().ok()
+    }
+
+    /// Has every later event call `wake` once it is queued, on the thread that
+    /// sends it, for a receiver that polls with [`try_recv`](Self::try_recv).
+    /// The first call decides.
+    pub fn on_send(&self, wake: fn()) {
+        let _ = self.wake.set(wake);
     }
 }
 
@@ -118,7 +135,14 @@ impl Events {
 #[must_use]
 pub fn channel() -> (Sink, Events) {
     let (sender, receiver) = mpsc::unbounded_channel();
-    (Sink(sender), Events(receiver))
+    let wake = Arc::new(OnceLock::new());
+    (
+        Sink {
+            sender,
+            wake: Arc::clone(&wake),
+        },
+        Events { receiver, wake },
+    )
 }
 
 #[cfg(test)]

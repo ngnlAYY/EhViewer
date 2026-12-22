@@ -1,7 +1,7 @@
 use super::{Intent, Shared, Uri};
-use crate::shell::destination::Destination;
 use crate::shell::tests::{CONFIG, composed, created, detail, navigate, run};
 use crate::shell::{Action, Effect};
+use ehviewer_domain::destination::Destination;
 
 fn view(text: &str) -> Action {
     Action::NewIntent(Intent::View(Some(Uri::Other {

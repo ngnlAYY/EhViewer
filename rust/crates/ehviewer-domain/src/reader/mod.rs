@@ -30,11 +30,12 @@ pub enum ReaderPageState {
     Error,
 }
 
-/// Complete platform-independent input needed for one scheduling decision.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The platform-independent input of one scheduling decision, besides the page
+/// states, which the planner reads one at a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReaderScheduleSnapshot {
-    /// Page states in stable zero-based index order.
-    pub page_states: Vec<ReaderPageState>,
+    /// The number of pages.
+    pub page_count: usize,
     /// Most recently requested index, or `None` before the first request.
     pub previous_index: Option<u32>,
 }
@@ -184,7 +185,9 @@ impl std::error::Error for ReaderScheduleError {}
 /// Request plans always record the new previous index before displaying/fetching
 /// the page, then emit one prefetch action even when its page list is empty.
 /// Retry and restart deliberately preserve the previous index. The returned actions
-/// must be applied exactly once and in order.
+/// must be applied exactly once and in order. `state_of` gives the state of the
+/// page at a zero-based index below the page count; only the prefetch candidates
+/// of a request are asked, so a decision costs the window, not the gallery.
 ///
 /// # Errors
 ///
@@ -194,6 +197,7 @@ impl std::error::Error for ReaderScheduleError {}
 pub fn plan_reader_schedule(
     snapshot: &ReaderScheduleSnapshot,
     command: ReaderScheduleCommand,
+    state_of: impl Fn(usize) -> ReaderPageState,
 ) -> Result<ReaderSchedulePlan, ReaderScheduleError> {
     validate_snapshot(snapshot)?;
 
@@ -202,12 +206,12 @@ pub fn plan_reader_schedule(
             index,
             cached,
             prefetch_page_count,
-        } => plan_request(snapshot, index, cached, prefetch_page_count),
+        } => plan_request(snapshot, index, cached, prefetch_page_count, &state_of),
         ReaderScheduleCommand::Retry {
             index,
             original_image,
         } => {
-            validate_page_index(index, snapshot.page_states.len())?;
+            validate_page_index(index, snapshot.page_count)?;
             Ok(ReaderSchedulePlan {
                 actions: vec![
                     ReaderScheduleAction::ResetOne { index },
@@ -230,7 +234,7 @@ pub fn plan_reader_schedule(
 }
 
 fn validate_snapshot(snapshot: &ReaderScheduleSnapshot) -> Result<(), ReaderScheduleError> {
-    let page_count = snapshot.page_states.len();
+    let page_count = snapshot.page_count;
     if page_count == 0 {
         return Err(ReaderScheduleError::EmptyPages);
     }
@@ -261,8 +265,9 @@ fn plan_request(
     index: u32,
     cached: bool,
     prefetch_page_count: u32,
+    state_of: &impl Fn(usize) -> ReaderPageState,
 ) -> Result<ReaderSchedulePlan, ReaderScheduleError> {
-    validate_page_index(index, snapshot.page_states.len())?;
+    validate_page_index(index, snapshot.page_count)?;
     if prefetch_page_count > MAX_READER_PREFETCH_PAGE_COUNT {
         return Err(ReaderScheduleError::PrefetchPageCountTooLarge {
             actual: prefetch_page_count,
@@ -274,7 +279,7 @@ fn plan_request(
         .previous_index
         .is_none_or(|previous_index| index >= previous_index);
     let (pages, bounds_start, bounds_end) =
-        prefetch_plan(snapshot, index, prefetch_page_count, forward);
+        prefetch_plan(snapshot, index, prefetch_page_count, forward, state_of);
     let mut actions = Vec::with_capacity(if cached { 3 } else { 4 });
     actions.push(ReaderScheduleAction::SetPrevious { index });
     if cached {
@@ -300,18 +305,18 @@ fn prefetch_plan(
     index: u32,
     prefetch_page_count: u32,
     forward: bool,
+    state_of: &impl Fn(usize) -> ReaderPageState,
 ) -> (Vec<u32>, i32, i32) {
     let index = i32::try_from(index).expect("validated reader index fits i32");
     let prefetch = i32::try_from(prefetch_page_count).expect("validated prefetch count fits i32");
-    let last_page =
-        i32::try_from(snapshot.page_states.len() - 1).expect("validated page count fits i32");
+    let last_page = i32::try_from(snapshot.page_count - 1).expect("validated page count fits i32");
 
     if forward {
         let first = index + 1;
         let last = (index + prefetch).min(last_page);
         let pages = if first <= last {
             (first..=last)
-                .filter_map(|candidate| prefetch_candidate(snapshot, candidate))
+                .filter_map(|candidate| prefetch_candidate(state_of, candidate))
                 .collect()
         } else {
             Vec::new()
@@ -323,7 +328,7 @@ fn prefetch_plan(
         let pages = if first >= last {
             (last..=first)
                 .rev()
-                .filter_map(|candidate| prefetch_candidate(snapshot, candidate))
+                .filter_map(|candidate| prefetch_candidate(state_of, candidate))
                 .collect()
         } else {
             Vec::new()
@@ -332,311 +337,15 @@ fn prefetch_plan(
     }
 }
 
-fn prefetch_candidate(snapshot: &ReaderScheduleSnapshot, candidate: i32) -> Option<u32> {
+fn prefetch_candidate(state_of: &impl Fn(usize) -> ReaderPageState, candidate: i32) -> Option<u32> {
     let candidate = u32::try_from(candidate).expect("prefetch candidate is non-negative");
     let offset = usize::try_from(candidate).expect("prefetch candidate fits usize");
     matches!(
-        snapshot.page_states[offset],
+        state_of(offset),
         ReaderPageState::Queued | ReaderPageState::Error
     )
     .then_some(candidate)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        MAX_READER_PAGE_COUNT, MAX_READER_PREFETCH_PAGE_COUNT, ReaderPageState,
-        ReaderScheduleAction, ReaderScheduleCommand, ReaderScheduleError, ReaderScheduleSnapshot,
-        plan_reader_schedule,
-    };
-
-    #[test]
-    fn forward_cache_miss_preserves_action_order_and_filters_prefetch_states() {
-        let snapshot = snapshot(
-            &[
-                ReaderPageState::Ready,
-                ReaderPageState::Ready,
-                ReaderPageState::Loading,
-                ReaderPageState::Queued,
-                ReaderPageState::Error,
-                ReaderPageState::Ready,
-                ReaderPageState::Queued,
-            ],
-            Some(1),
-        );
-
-        let plan = plan_reader_schedule(
-            &snapshot,
-            ReaderScheduleCommand::Request {
-                index: 2,
-                cached: false,
-                prefetch_page_count: 3,
-            },
-        )
-        .expect("forward request should plan");
-
-        assert_eq!(
-            plan.actions,
-            vec![
-                ReaderScheduleAction::SetPrevious { index: 2 },
-                ReaderScheduleAction::ResetOne { index: 2 },
-                ReaderScheduleAction::Fetch {
-                    index: 2,
-                    force: false,
-                    original_image: false,
-                },
-                ReaderScheduleAction::Prefetch {
-                    pages: vec![3, 4],
-                    bounds_start: -2,
-                    bounds_end: 10,
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn first_request_with_cache_hit_uses_cached_image_before_prefetch() {
-        let snapshot = snapshot(
-            &[
-                ReaderPageState::Queued,
-                ReaderPageState::Ready,
-                ReaderPageState::Loading,
-            ],
-            None,
-        );
-
-        let plan = plan_reader_schedule(
-            &snapshot,
-            ReaderScheduleCommand::Request {
-                index: 1,
-                cached: true,
-                prefetch_page_count: 1,
-            },
-        )
-        .expect("cached request should plan");
-
-        assert_eq!(
-            plan.actions,
-            vec![
-                ReaderScheduleAction::SetPrevious { index: 1 },
-                ReaderScheduleAction::UseCached { index: 1 },
-                ReaderScheduleAction::Prefetch {
-                    pages: Vec::new(),
-                    bounds_start: -3,
-                    bounds_end: 7,
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn reverse_request_keeps_navigation_order_and_bounds() {
-        let snapshot = snapshot(
-            &[
-                ReaderPageState::Error,
-                ReaderPageState::Ready,
-                ReaderPageState::Queued,
-                ReaderPageState::Ready,
-                ReaderPageState::Loading,
-                ReaderPageState::Ready,
-            ],
-            Some(5),
-        );
-
-        let plan = plan_reader_schedule(
-            &snapshot,
-            ReaderScheduleCommand::Request {
-                index: 3,
-                cached: false,
-                prefetch_page_count: 3,
-            },
-        )
-        .expect("reverse request should plan");
-
-        assert_eq!(
-            plan.actions.last(),
-            Some(&ReaderScheduleAction::Prefetch {
-                pages: vec![2, 0],
-                bounds_start: -5,
-                bounds_end: 7,
-            })
-        );
-    }
-
-    #[test]
-    fn empty_progressions_still_emit_direction_specific_prefetch_bounds() {
-        let forward = plan_reader_schedule(
-            &snapshot(&[ReaderPageState::Ready, ReaderPageState::Ready], Some(0)),
-            ReaderScheduleCommand::Request {
-                index: 1,
-                cached: true,
-                prefetch_page_count: 0,
-            },
-        )
-        .expect("empty forward progression should plan");
-        assert_eq!(
-            forward.actions.last(),
-            Some(&ReaderScheduleAction::Prefetch {
-                pages: Vec::new(),
-                bounds_start: -3,
-                bounds_end: 6,
-            })
-        );
-
-        let backward = plan_reader_schedule(
-            &snapshot(&[ReaderPageState::Ready, ReaderPageState::Ready], Some(1)),
-            ReaderScheduleCommand::Request {
-                index: 0,
-                cached: true,
-                prefetch_page_count: 0,
-            },
-        )
-        .expect("empty reverse progression should plan");
-        assert_eq!(
-            backward.actions.last(),
-            Some(&ReaderScheduleAction::Prefetch {
-                pages: Vec::new(),
-                bounds_start: -5,
-                bounds_end: 4,
-            })
-        );
-    }
-
-    #[test]
-    fn retry_and_restart_preserve_the_effect_order() {
-        let snapshot = snapshot(&[ReaderPageState::Error, ReaderPageState::Ready], Some(1));
-
-        let retry = plan_reader_schedule(
-            &snapshot,
-            ReaderScheduleCommand::Retry {
-                index: 0,
-                original_image: true,
-            },
-        )
-        .expect("retry should plan");
-        assert_eq!(
-            retry.actions,
-            vec![
-                ReaderScheduleAction::ResetOne { index: 0 },
-                ReaderScheduleAction::RemoveCache { index: 0 },
-                ReaderScheduleAction::Fetch {
-                    index: 0,
-                    force: true,
-                    original_image: true,
-                },
-            ]
-        );
-
-        let restart = plan_reader_schedule(&snapshot, ReaderScheduleCommand::Restart)
-            .expect("restart should plan");
-        assert_eq!(
-            restart.actions,
-            vec![
-                ReaderScheduleAction::ClearCache,
-                ReaderScheduleAction::ResetAll,
-            ]
-        );
-    }
-
-    #[test]
-    fn rejects_empty_oversized_and_out_of_bounds_snapshots() {
-        assert_eq!(
-            plan_reader_schedule(
-                &ReaderScheduleSnapshot {
-                    page_states: Vec::new(),
-                    previous_index: None,
-                },
-                ReaderScheduleCommand::Restart,
-            ),
-            Err(ReaderScheduleError::EmptyPages)
-        );
-
-        let oversized = ReaderScheduleSnapshot {
-            page_states: vec![ReaderPageState::Queued; MAX_READER_PAGE_COUNT + 1],
-            previous_index: None,
-        };
-        assert_eq!(
-            plan_reader_schedule(&oversized, ReaderScheduleCommand::Restart),
-            Err(ReaderScheduleError::TooManyPages {
-                actual: MAX_READER_PAGE_COUNT + 1,
-                maximum: MAX_READER_PAGE_COUNT,
-            })
-        );
-
-        let previous_out_of_bounds = snapshot(&[ReaderPageState::Queued], Some(1));
-        assert_eq!(
-            plan_reader_schedule(&previous_out_of_bounds, ReaderScheduleCommand::Restart),
-            Err(ReaderScheduleError::PreviousIndexOutOfBounds {
-                index: 1,
-                page_count: 1,
-            })
-        );
-
-        let valid = snapshot(&[ReaderPageState::Queued], None);
-        assert_eq!(
-            plan_reader_schedule(
-                &valid,
-                ReaderScheduleCommand::Retry {
-                    index: 1,
-                    original_image: false,
-                },
-            ),
-            Err(ReaderScheduleError::PageIndexOutOfBounds {
-                index: 1,
-                page_count: 1,
-            })
-        );
-        assert_eq!(
-            plan_reader_schedule(
-                &valid,
-                ReaderScheduleCommand::Request {
-                    index: 0,
-                    cached: false,
-                    prefetch_page_count: MAX_READER_PREFETCH_PAGE_COUNT + 1,
-                },
-            ),
-            Err(ReaderScheduleError::PrefetchPageCountTooLarge {
-                actual: MAX_READER_PREFETCH_PAGE_COUNT + 1,
-                maximum: MAX_READER_PREFETCH_PAGE_COUNT,
-            })
-        );
-    }
-
-    #[test]
-    fn every_error_has_a_diagnostic_and_no_source() {
-        let errors = [
-            ReaderScheduleError::EmptyPages,
-            ReaderScheduleError::TooManyPages {
-                actual: 2,
-                maximum: 1,
-            },
-            ReaderScheduleError::PreviousIndexOutOfBounds {
-                index: 2,
-                page_count: 1,
-            },
-            ReaderScheduleError::PageIndexOutOfBounds {
-                index: 3,
-                page_count: 1,
-            },
-            ReaderScheduleError::PrefetchPageCountTooLarge {
-                actual: 2,
-                maximum: 1,
-            },
-        ];
-
-        for error in errors {
-            assert_ne!(error.to_string(), "");
-            assert!(std::error::Error::source(&error).is_none());
-        }
-    }
-
-    fn snapshot(
-        page_states: &[ReaderPageState],
-        previous_index: Option<u32>,
-    ) -> ReaderScheduleSnapshot {
-        ReaderScheduleSnapshot {
-            page_states: page_states.to_vec(),
-            previous_index,
-        }
-    }
-}
+mod tests;

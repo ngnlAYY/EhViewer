@@ -326,4 +326,6 @@ pub struct LibraryEntry {
 pub struct LicensesSnapshot {
     /// The libraries, sorted by name.
     pub libraries: Vec<LibraryEntry>,
+    /// The message to show once: a link that no application takes.
+    pub notice: Option<String>,
 }

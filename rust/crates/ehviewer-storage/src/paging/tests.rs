@@ -1,10 +1,10 @@
 //! Replays the room-paging lane fixture through real `SQLite`.
 
-use super::{Error, GalleryList, Load, Page, count, page, refresh_key, window};
+use super::{Error, GalleryList, Load, Page, count, page, window};
 use crate::room_values;
 use rusqlite::Connection;
 
-/// Produced by `parity/room-paging/verify.py` from the pinned jars.
+/// Produced by `tools/parity/room-paging/verify.py` from the pinned jars.
 const CASES: &str = include_str!("cases.txt");
 /// The oracle answers as if this ran over ids 0..64.
 const SOURCE: &str = "SELECT id FROM source_rows WHERE id < ? ORDER BY id";
@@ -33,10 +33,6 @@ fn load(kind: &str, key: &str, load_size: i32) -> Load {
     match kind {
         "R" => Load::Refresh {
             key: nullable(key),
-            load_size,
-        },
-        "P" => Load::Prepend {
-            key: key.parse().unwrap(),
             load_size,
         },
         "A" => Load::Append {
@@ -75,27 +71,19 @@ fn replay_load(connection: &Connection, field: &[&str]) -> String {
 }
 
 #[test]
-fn windows_counts_and_refresh_keys_match_the_room_paging_lane() {
+fn windows_and_counts_match_the_room_paging_lane() {
     let connection = rows();
-    let (mut loads, mut keys, mut rejected) = (0, 0, 0);
+    let (mut loads, mut rejected) = (0, 0);
     for line in CASES.lines().filter(|line| !line.starts_with('#')) {
         let (case, expected) = line.split_once('\t').unwrap();
         let field: Vec<&str> = case.split(' ').collect();
-        let actual = match field[0] {
-            "L" => {
-                loads += 1;
-                replay_load(&connection, &field)
-            }
-            "K" => {
-                keys += 1;
-                text(refresh_key(nullable(field[1]), field[2].parse().unwrap()))
-            }
-            _ => panic!("unknown case kind"),
-        };
+        assert_eq!(field[0], "L", "{case}");
+        loads += 1;
+        let actual = replay_load(&connection, &field);
         rejected += usize::from(actual == "error");
         assert_eq!(actual, expected, "{case}");
     }
-    assert_eq!((loads, keys, rejected), (3040, 210, 214));
+    assert_eq!((loads, rejected), (2054, 191));
 }
 
 #[test]

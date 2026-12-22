@@ -6,8 +6,8 @@ holds an `ehviewer_engine::Engine`, the writer of the current `EhDatabase`
 (`ehviewer-storage`) and the settings file (a `SharedPreferences` handle of `ehviewer-preferences`,
 shared with the other parts of the application); its API is
 plain async and sync Rust with typed results and no UI. Depends on
-`ehviewer-domain`, `ehviewer-net`, `ehviewer-engine`, `ehviewer-storage` and
-`ehviewer-preferences`, plus `fancy-regex`, `futures-util`, `log`, `serde`,
+`ehviewer-domain`, `ehviewer-net`, `ehviewer-engine`, `ehviewer-storage`,
+`ehviewer-preferences` and `ehviewer-locks`, plus `fancy-regex`, `futures-util`, `log`, `serde`,
 `ciborium` and `tokio`'s `rt` and `sync`.
 
 ## Modules
@@ -28,22 +28,23 @@ plain async and sync Rust with typed results and no UI. Depends on
   it with `fill_detail` (language code, simple tags with `_` for weak ones,
   local favorite slot) and filters its comments. The detail cache keeps the 25
   latest pages with SIEVE eviction (`cache`); `cache_detail`, `cached_detail`
-  and `forget_detail` are its API.
+  (which shares the page) and `forget_detail` are its API.
 - `library`: `record_history` stores the gallery and a history row at the
   current time (one row per gallery, no size limit); local favorites are added
   with `add_local_favorites`, removed with `remove_local_favorites` and tested
   with `is_local_favorite`; `local_favorites` pages them newest first, narrowed by a
   full-text keyword, with `local_favorite_count` and `random_local_favorite`;
-  `read_page` is the page the reader stopped at and `put_read_page` stores it.
+  `read_page` is the page the reader stopped at and `put_read_page` stores it;
+  `read_events` publishes each stored position.
   `history_first` and `history_after` page the history, newest visit first, or
   the galleries whose title matches a keyword (`HistoryPage`: the galleries, the
   count and the key of the next page); `delete_history` removes one gallery
   from the history and `clear_history` all of them.
 - `favorites`: `modify_favorite` plans one local or cloud transition
   (`ehviewer_domain::library`), runs its single effect, updates the gallery and
-  publishes a `FavoriteStatus`. `publish_favorite` updates the cached detail,
-  feeds every `FavoriteEvents` subscription (`favorite_events`) and stores the
-  slot of the gallery in the database. `modify_favorites` is the bulk move or
+  publishes a `FavoriteStatus`: it updates the cached detail, feeds every
+  `FavoriteEvents` subscription (`favorite_events`) and stores the slot of the
+  gallery in the database. `modify_favorites` is the bulk move or
   deletion, prepared like a favorites page; `run_favorite_batch` executes a
   `favorite_batch::Plan`.
 - `filters`: the stored filters (`filters`, `add_filter`, `toggle_filter`,
@@ -52,7 +53,7 @@ plain async and sync Rust with typed results and no UI. Depends on
   `fancy-regex` patterns evaluated on the comment body, written in the Java
   syntax (see "Comment filter expressions"); an expression the engine rejects
   is `Error::Pattern`.
-- `quick_searches`: `quick_searches`, `check_quick_search`, `add_quick_search`,
+- `quick_searches`: `quick_searches`, `add_quick_search`,
   `remove_quick_search`, `save_quick_search_order`, over
   `ehviewer_domain::quick_search` and the storage lists.
 - `search_history`: `SearchHistory` over the writer of the current
@@ -94,12 +95,14 @@ plain async and sync Rust with typed results and no UI. Depends on
   category names in `fav_cat_0` through `fav_cat_9`.
 - `settings`: `Settings`, the typed accessors over the preferences file. An
   absent key reads as the setting's default and a value of another type is
-  `Error::SettingType`.
+  `Error::SettingType`. `TypedRead` reads catalog settings from loaded
+  preferences, strictly (`WrongType`) or falling back to the default.
 - `clock`: `Clock` (time and local offset), `UtcClock`, `Zone` (the offset of a
   time zone at an instant), `LocalClock` over a `Zone`, `Clock::local_to_epoch`
   (a local date and time to an instant; a time in a daylight-saving gap moves
-  forward, an overlapping time takes the earlier instant) and `format_file_time`, `format_posted` (`yyyy-MM-dd HH:mm`)
-  (`yyyy-MM-dd-HH-mm-ss-SSS` in local time).
+  forward, an overlapping time takes the earlier instant), `format_file_time`
+  (`yyyy-MM-dd-HH-mm-ss-SSS` in local time) and `format_posted`
+  (`yyyy-MM-dd HH:mm`).
 - `error`: `Error`.
 
 ## Comment filter expressions
@@ -111,7 +114,7 @@ quantifiers, atomic groups, class union, intersection and nesting, POSIX and
 Unicode property classes, scripts, inline flags, `(?iu)` and anchors; `\w`,
 `\d`, `\s`, `\b` and `(?i)` are Unicode-aware. A search that exceeds the
 engine's backtracking limit finds no match. The parity lane
-`parity/java-regex` runs a corpus through the JDK and the Rust test replays it.
+`tools/parity/java-regex` runs a corpus through the JDK and the Rust test replays it.
 Where the syntax differs:
 
 - `$` matches only at the end of the text, not before a final line terminator;
@@ -138,4 +141,5 @@ Where the syntax differs:
 
 Tests run against temporary databases and settings files and loopback servers on
 `127.0.0.1` that serve the parser fixtures of `ehviewer-net`; each rule has a
-test. The coverage gate requires 95% line and function coverage per source file.
+test. The coverage gate (`cargo xtask coverage`) requires 95% line and function
+coverage per source file.

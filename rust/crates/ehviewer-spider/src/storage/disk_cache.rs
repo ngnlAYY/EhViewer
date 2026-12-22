@@ -1,24 +1,25 @@
 //! A bounded cache of blobs in a host directory.
 
 use std::collections::{HashMap, VecDeque};
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, Read};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use ehviewer_domain::settings::read_cache_size_mib;
 
 use super::{Blob, BlobCache};
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 const MIB: u64 = 1024 * 1024;
 /// The size limit of the cache of metadata files.
 const INFO_CACHE_BYTES: u64 = 20 * MIB;
-/// The configured read-cache size in mebibytes when none is set.
-pub const DEFAULT_READ_CACHE_MIB: i32 = 640;
 const TEMP_EXTENSION: &str = "tmp";
+/// How stale the modification time of an entry that is read gets before the
+/// read brings it up to date; a later run orders the entries by it.
+const RESTAMP_AFTER: Duration = Duration::from_mins(10);
 
 /// The number of the process's next scratch file. Every cache draws from it,
 /// so two caches over one directory never write through the same file.
@@ -30,6 +31,8 @@ struct EntryMeta {
     tag: String,
     size: u64,
     seq: u64,
+    /// The modification time of the file, as last known.
+    stamped: SystemTime,
 }
 
 #[derive(Debug)]
@@ -71,7 +74,7 @@ impl CacheIndex {
             total_bytes: 0,
             next_seq: 0,
         };
-        for (_, key, file_name, tag, size) in initial {
+        for (stamped, key, file_name, tag, size) in initial {
             if let Some(old) = index.entries.remove(&key) {
                 index.total_bytes = index.total_bytes.saturating_sub(old.size);
                 let _ = fs::remove_file(directory.join(old.file_name));
@@ -87,19 +90,30 @@ impl CacheIndex {
                     tag,
                     size,
                     seq,
+                    stamped,
                 },
             );
         }
         Ok(index)
     }
 
-    fn touch(&mut self, key: &str) {
-        if let Some(meta) = self.entries.get_mut(key) {
-            self.next_seq += 1;
-            meta.seq = self.next_seq;
-            let seq = self.next_seq;
-            self.enqueue(key.to_owned(), seq);
+    /// Marks the entry of `key` as the most recently used. The result tells
+    /// whether its file's modification time is due to be set to `now`.
+    fn touch(&mut self, key: &str, now: SystemTime) -> bool {
+        let Some(meta) = self.entries.get_mut(key) else {
+            return false;
+        };
+        self.next_seq += 1;
+        meta.seq = self.next_seq;
+        let due = !now
+            .duration_since(meta.stamped)
+            .is_ok_and(|age| age < RESTAMP_AFTER);
+        if due {
+            meta.stamped = now;
         }
+        let seq = self.next_seq;
+        self.enqueue(key.to_owned(), seq);
+        due
     }
 
     /// Appends a recency mark and drops the superseded marks once they
@@ -127,6 +141,7 @@ impl CacheIndex {
                 tag,
                 size,
                 seq,
+                stamped: SystemTime::now(),
             },
         );
         self.enqueue(key, seq);
@@ -156,7 +171,8 @@ impl CacheIndex {
 /// recently used are deleted until they fit. The index lock covers only index
 /// updates and renames; file contents are read and written outside it, and
 /// files that leave the cache are renamed to a `.tmp` name under the lock and
-/// deleted after it.
+/// deleted after it. The order of use outlives the process through the files'
+/// modification times, which reads update at most every ten minutes.
 #[derive(Debug)]
 pub struct DiskCache {
     directory: PathBuf,
@@ -218,7 +234,34 @@ impl DiskCache {
     }
 }
 
+impl DiskCache {
+    /// The file name and tag of the entry of `key`.
+    fn find(&self, key: &str) -> Option<(String, String)> {
+        self.state
+            .locked()
+            .entries
+            .get(key)
+            .map(|meta| (meta.file_name.clone(), meta.tag.clone()))
+    }
+
+    /// Records a use of `key`, whose open entry file is `file`.
+    fn used(&self, key: &str, file: &File) {
+        let now = SystemTime::now();
+        if self.state.locked().touch(key, now) {
+            // Only the order after a restart depends on it.
+            let _ = file.set_modified(now);
+        }
+    }
+}
+
 impl BlobCache for DiskCache {
+    fn tag(&self, key: &str) -> Option<String> {
+        let (file_name, tag) = self.find(key)?;
+        let file = File::open(self.directory.join(file_name)).ok()?;
+        self.used(key, &file);
+        Some(tag)
+    }
+
     fn contains(&self, key: &str) -> bool {
         let file_name = self
             .state
@@ -230,19 +273,18 @@ impl BlobCache for DiskCache {
     }
 
     fn read(&self, key: &str) -> io::Result<Option<Blob>> {
-        let found = self
-            .state
-            .locked()
-            .entries
-            .get(key)
-            .map(|meta| (meta.file_name.clone(), meta.tag.clone()));
-        let Some((file_name, tag)) = found else {
+        let Some((file_name, tag)) = self.find(key) else {
             fs::metadata(&self.directory)?;
             return Ok(None);
         };
-        match fs::read(self.directory.join(&file_name)) {
-            Ok(data) => {
-                self.state.locked().touch(key);
+        let opened = File::open(self.directory.join(&file_name)).and_then(|mut file| {
+            let mut data = Vec::new();
+            file.read_to_end(&mut data)?;
+            Ok((file, data))
+        });
+        match opened {
+            Ok((file, data)) => {
+                self.used(key, &file);
                 Ok(Some(Blob { tag, data }))
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -294,11 +336,19 @@ impl BlobCache for DiskCache {
     }
 
     fn remove(&self, key: &str) -> bool {
-        let mut index = self.state.locked();
-        let Some(old) = index.remove_key(key) else {
-            return false;
+        let retired = {
+            let mut index = self.state.locked();
+            let Some(old) = index.remove_key(key) else {
+                return false;
+            };
+            let from = self.directory.join(old.file_name);
+            let to = self.scratch_path();
+            if fs::rename(&from, &to).is_err() {
+                return fs::remove_file(from).is_ok();
+            }
+            to
         };
-        fs::remove_file(self.directory.join(old.file_name)).is_ok()
+        fs::remove_file(retired).is_ok()
     }
 }
 
@@ -310,7 +360,7 @@ fn remove_files(paths: &[PathBuf]) {
 }
 
 fn hex(text: &str) -> String {
-    crate::hex::encode(text.as_bytes())
+    ehviewer_net::hex(text.as_bytes())
 }
 
 fn unhex(text: &str) -> Option<String> {

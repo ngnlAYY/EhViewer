@@ -3,14 +3,14 @@
 The HTTP transport. It executes the request plans of `ehviewer-net`
 (`exchange::Plan`) and returns typed responses, with the cookie store, default
 headers, timeouts and engine decisions the application's client applies.
-Depends on `ehviewer-net`.
+Depends on `ehviewer-net`, `ehviewer-domain` and `ehviewer-locks`.
 
 ## Modules
 
 - `transport`: `Transport` (`follow_desktop_site` reads the desktop `User-Agent` choice from a source for every request), whose `send`, `send_head`, `fetch`, `original_image_location`
-  and `stream` run a plan; `send_head` returns the status, final URL and headers without reading the body. A plan's `follow_redirects` selects the client
-  that follows up to 20 `GET` redirects (never from `https` to `http`) or
-  the one that returns the first response.
+  and `stream` run a plan; `send_head` returns the status, final URL and headers without reading the body. A plan whose `follow_redirects` is set follows
+  up to 20 `GET` redirects (never from `https` to `http`); another returns
+  the first response.
 - `config`: `Config`, with the production timeouts from
   `ehviewer_net::http_defaults`, the 512 KiB page limit, extra roots and
   `Route`s that send a host's requests to another origin.
@@ -23,14 +23,15 @@ Depends on `ehviewer-net`.
   `CookieManager` (cookie strings and `Set-Cookie` headers by URL, `flush`,
   an awaited `remove_all_cookies`). `ManagedJar` also reads the site cookies
   (signed in, user id, Hath perks, identity cookies, Cloudflare clearance),
-  clears `igneous` and stores the cookies a request carries.
+  clears `igneous`.
   Each request carries `cookie::store::request_header`; each
   response's `Set-Cookie` headers, redirects included, go through
   `cookie::store::response_writes`.
-- `headers`: the ordered request header list the default edits apply to, and
-  the response's `Headers`.
+- `headers`: the response's `Headers`.
 - `response`: `Response` (bytes, `text()`) and `Download` (a body drained
-  chunk by chunk, with no timeout).
+  chunk by chunk, or `collect`ed within a limit, with no timeout).
+- `pace`: `PacedBody`, a `Download` held to a connect clock and a minimum
+  speed (`Timing`, `min_speed`); page downloads and the updater use it.
 - `credentials`: `Credentials`, which fills a plan's sign-in fields or
   sends a bearer token as `Authorization` (`Credentials::bearer`), and prints
   `<redacted>` in `Debug`. A redirect to another origin drops the header.
@@ -41,9 +42,10 @@ Depends on `ehviewer-net`.
 
 ## Client behaviour
 
-- Header order: the plan's `Referer` and `Origin`, the `http_defaults` edits
-  (`Accept`, `Accept-Language`, `User-Agent`), `Cookie`, then the
-  body's `Content-Type`. HTTP/1 names are title-cased.
+- Header order: the plan's `Referer`, `Origin` and `Accept`,
+  `Authorization`, the `http_defaults` headers (`Accept` for a plan without
+  one, `Accept-Language`, `User-Agent`), `Cookie`, then the body's
+  `Content-Type`. HTTP/1 names are title-cased.
 - Timeouts: 10 s for a whole page read, redirects and body included, and none
   for connecting or reading; `stream` has none.
 - Libraries: reqwest 0.13 over rustls with HTTP/2; gzip, deflate and
@@ -64,7 +66,8 @@ TLS trust comes from `rustls-platform-verifier`, which calls the Android trust
 manager through JNI, user-installed roots included. `ehviewer-android` provides
 the JNI access, initializes the verifier at startup in `apps/ehviewer`, and
 implements `CookieManager` over `android.webkit.CookieManager`; the verifier's
-Java classes are packaged by `scripts/build_apk.py`. A `Transport` built
+Java classes come from the `org.rustls:rustls-platform-verifier` artifact that
+`client/android/build.gradle.kts` depends on. A `Transport` built
 before that initialization fails its handshakes with `Error::Connect`.
 `Config::extra_roots` adds DER roots to the platform's.
 

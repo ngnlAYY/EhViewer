@@ -48,22 +48,23 @@ pub(super) fn is_opaque(rgba: &[u8]) -> bool {
 const OPAQUE_BLOCK: usize = 16 * 1024;
 
 /// Multiplies the colors of the straight `rgba` pixels by their alpha,
-/// rounding to the nearest value. Opaque pixels keep their bytes.
+/// rounding to the nearest value. Opaque pixels keep their bytes. Every pixel
+/// takes the same path, so the loop vectorizes.
 pub(super) fn premultiply(rgba: &mut [u8]) {
     for pixel in rgba.as_chunks_mut::<4>().0 {
-        let alpha = u16::from(pixel[3]);
-        if alpha != 255 {
-            for channel in &mut pixel[..3] {
-                *channel =
-                    u8::try_from((u16::from(*channel) * alpha + 127) / 255).unwrap_or(u8::MAX);
-            }
-        }
+        let [red, green, blue, alpha] = *pixel;
+        // At most (255 * 255 + 127) / 255, which is one byte.
+        let scale =
+            |color: u8| ((u16::from(color) * u16::from(alpha) + 127) / 255).to_le_bytes()[0];
+        *pixel = [scale(red), scale(green), scale(blue), alpha];
     }
 }
 
 /// Shrinks an RGBA image by `sample` in each direction, averaging each block.
 /// Straight colors are weighted by their alpha; premultiplied colors already
-/// are, and opaque ones need no weight.
+/// are, and opaque ones need no weight. The rows of a block are added up
+/// column by column, then the columns of each block. A block is at most 32768
+/// rows high, so a column of weighted bytes fits 32 bits.
 pub(super) fn downscale(
     rgba: &[u8],
     width: u32,
@@ -71,51 +72,7 @@ pub(super) fn downscale(
     sample: u32,
     alpha: Alpha,
 ) -> Result<(Vec<u8>, u32, u32), Error> {
-    if alpha != Alpha::Straight {
-        return average(rgba, width, height, sample);
-    }
-    let (out_width, out_height) = (width.div_ceil(sample), height.div_ceil(sample));
-    let mut out = allocate(out_width, out_height)?;
-    let stride = width as usize * 4;
-    for block_y in 0..out_height {
-        for block_x in 0..out_width {
-            let mut sums = [0_u64; 4];
-            let mut count = 0_u64;
-            for y in (block_y * sample)..((block_y + 1) * sample).min(height) {
-                for x in (block_x * sample)..((block_x + 1) * sample).min(width) {
-                    let at = y as usize * stride + x as usize * 4;
-                    let weight = u64::from(rgba[at + 3]);
-                    for channel in 0..3 {
-                        sums[channel] += u64::from(rgba[at + channel]) * weight;
-                    }
-                    sums[3] += weight;
-                    count += 1;
-                }
-            }
-            let total = sums[3];
-            if total == 0 {
-                out.extend_from_slice(&[0, 0, 0, 0]);
-                continue;
-            }
-            for sum in &sums[..3] {
-                out.push(u8::try_from((sum + total / 2) / total).unwrap_or(u8::MAX));
-            }
-            out.push(u8::try_from((total + count / 2) / count).unwrap_or(u8::MAX));
-        }
-    }
-    Ok((out, out_width, out_height))
-}
-
-/// Shrinks an RGBA image by `sample` in each direction; every byte of a block
-/// counts the same, and each byte of the result is their rounded mean. The
-/// rows of a block are added up column by column, then the columns of each
-/// block.
-fn average(
-    rgba: &[u8],
-    width: u32,
-    height: u32,
-    sample: u32,
-) -> Result<(Vec<u8>, u32, u32), Error> {
+    let weighted = alpha == Alpha::Straight;
     let (out_width, out_height) = (width.div_ceil(sample), height.div_ceil(sample));
     let mut out = allocate(out_width, out_height)?;
     let stride = width as usize * 4;
@@ -126,8 +83,12 @@ fn average(
     for (line, rows) in out.chunks_exact_mut(out_width as usize * 4).zip(blocks) {
         columns.fill(0);
         for row in rows.chunks_exact(stride) {
-            for (sum, byte) in columns.iter_mut().zip(row) {
-                *sum += u32::from(*byte);
+            if weighted {
+                add_weighted(&mut columns, row);
+            } else {
+                for (sum, byte) in columns.iter_mut().zip(row) {
+                    *sum += u32::from(*byte);
+                }
             }
         }
         let lines = (rows.len() / stride) as u64;
@@ -144,10 +105,47 @@ fn average(
                 }
             }
             let count = lines * (pixels.len() / 4) as u64;
-            *mean = sums.map(|sum| u8::try_from(rounded(sum, count)).unwrap_or(u8::MAX));
+            *mean = if weighted {
+                weighted_mean(sums, count)
+            } else {
+                sums.map(|sum| byte(rounded(sum, count)))
+            };
         }
     }
     Ok((out, out_width, out_height))
+}
+
+/// Adds the straight pixels of `row` to `columns`: each color times its
+/// alpha, and the alpha itself.
+fn add_weighted(columns: &mut [u32], row: &[u8]) {
+    let sums = columns.as_chunks_mut::<4>().0;
+    for (sum, &[red, green, blue, alpha]) in sums.iter_mut().zip(row.as_chunks::<4>().0) {
+        let weight = u32::from(alpha);
+        sum[0] += u32::from(red) * weight;
+        sum[1] += u32::from(green) * weight;
+        sum[2] += u32::from(blue) * weight;
+        sum[3] += weight;
+    }
+}
+
+/// The pixel of a block of `count` straight pixels, from the sums
+/// [`add_weighted`] makes. A block that shows nothing is clear black.
+fn weighted_mean([red, green, blue, total]: [u64; 4], count: u64) -> [u8; 4] {
+    if total == 0 {
+        return [0; 4];
+    }
+    let color = |sum: u64| byte((sum + total / 2) / total);
+    [
+        color(red),
+        color(green),
+        color(blue),
+        byte(rounded(total, count)),
+    ]
+}
+
+/// A mean of bytes as a byte.
+fn byte(mean: u64) -> u8 {
+    u8::try_from(mean).unwrap_or(u8::MAX)
 }
 
 /// `sum` over `count`, rounded to the nearest whole number. A count that is
@@ -240,6 +238,37 @@ mod tests {
                         (sum + count / 2) / count
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn straight_colors_shrink_to_the_alpha_weighted_mean_of_each_block() {
+        let (width, height, sample) = (7, 5, 2);
+        let rgba = noise(width, height, None);
+        let (out, out_width, out_height) =
+            downscale(&rgba, width, height, sample, Alpha::Straight).unwrap();
+        for block_y in 0..out_height {
+            for block_x in 0..out_width {
+                let mut sums = [0_u32; 4];
+                let mut count = 0;
+                for y in (block_y * sample)..((block_y + 1) * sample).min(height) {
+                    for x in (block_x * sample)..((block_x + 1) * sample).min(width) {
+                        let at = ((y * width + x) * 4) as usize;
+                        let weight = u32::from(rgba[at + 3]);
+                        for channel in 0..3 {
+                            sums[channel] += u32::from(rgba[at + channel]) * weight;
+                        }
+                        sums[3] += weight;
+                        count += 1;
+                    }
+                }
+                let total = sums[3];
+                let mut mean = sums.map(|sum| (sum + total / 2) / total);
+                mean[3] = (total + count / 2) / count;
+                let at = ((block_y * out_width + block_x) * 4) as usize;
+                let shrunk: [u8; 4] = out[at..at + 4].try_into().unwrap();
+                assert_eq!(shrunk.map(u32::from), mean);
             }
         }
     }

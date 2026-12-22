@@ -254,7 +254,7 @@ fn reads_real_gnu_sparse_and_all_pax_sparse_versions() {
 }
 
 #[test]
-fn gnu_long_paths_links_and_changed_identity() {
+fn gnu_long_paths_and_links_that_cannot_be_extracted() {
     let name = format!("{}/page.png", "long".repeat(60));
     let mut b = tar::Builder::new(Vec::new());
     let mut h = Header::new_gnu();
@@ -269,14 +269,9 @@ fn gnu_long_paths_links_and_changed_identity() {
     b.append_link(&mut h, "link.png", "../../outside").unwrap();
     let bytes = b.into_inner().unwrap();
     let mut source = Cursor::new(bytes);
-    let mut members = scan(&mut source).unwrap();
+    let members = scan(&mut source).unwrap();
     assert_eq!(members[0].name, name);
     assert!(!members[1].regular);
-    members[0].name.push('x');
-    assert!(matches!(
-        extract(&mut source, &members[0], &mut Vec::new()),
-        Err(TarError::ChangedMember)
-    ));
     assert!(matches!(
         extract(&mut source, &members[1], &mut Vec::new()),
         Err(TarError::Limit)

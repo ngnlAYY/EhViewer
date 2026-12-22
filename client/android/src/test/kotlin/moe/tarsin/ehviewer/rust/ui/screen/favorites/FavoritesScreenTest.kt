@@ -71,7 +71,7 @@ private const val FIRST_DAY = 1_174_435_200_000L
 /** 2020-06-20 as its UTC midnight in milliseconds. */
 private const val JUNE_20_2020 = 1_592_611_200_000L
 
-/** Behavior and interaction tests for [FavoritesScreen] and [FavoritesSurface]. */
+/** Behavior and interaction tests for [FavoritesScreen] over a fake favorites screen. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)
@@ -93,7 +93,14 @@ class FavoritesScreenTest {
   private fun show(surface: FakeFavoritesSurface) {
     composeRule.show {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
-        FavoritesScreen(surface, labels, onMenu = { menus++ })
+        FavoritesScreen(
+          surface.view,
+          surface.bar,
+          surface.account,
+          surface.actions,
+          labels,
+          onMenu = { menus++ },
+        )
       }
     }
   }
@@ -290,6 +297,7 @@ class FavoritesScreenTest {
     composeRule.onNodeWithTag(FAVORITES_SHEET_BUTTON_TAG).performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag(SIDE_SHEET_TAG).assertIsDisplayed()
+    assertTrue("sheet-opened" in surface.calls)
     composeRule.onNodeWithTag(favoritesCategoryTag(0)).performClick()
     composeRule.waitForIdle()
     assertTrue("category:0" in surface.calls)

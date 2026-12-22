@@ -2,9 +2,9 @@
 
 use ehviewer_data::clock::Clock;
 use ehviewer_data::dawn::Schedule;
+use ehviewer_domain::settings::catalog;
 
 use crate::services::Error;
-use crate::services::startup::REQUEST_NEWS_TIME;
 
 /// The platform's scheduler of the daily check: one unique periodic job.
 pub trait DailyScheduler: Send + Sync {
@@ -15,6 +15,13 @@ pub trait DailyScheduler: Send + Sync {
     /// [`Error::Platform`] when the scheduler refuses; the existing job stays
     /// then.
     fn schedule(&self, schedule: Option<&Schedule>) -> Result<(), Error>;
+}
+
+/// The platform's notification of an event pane.
+pub trait EventNotices: Send + Sync {
+    /// Posts the notification of the pane `html`; a platform call that fails
+    /// is logged.
+    fn post(&self, html: &str);
 }
 
 /// The job the settings ask for at the time of `clock`: `None` while the
@@ -32,7 +39,7 @@ pub(in crate::services) fn plan(
     }
     Schedule::plan(time_of_day, clock)
         .map(Some)
-        .map_err(|_| Error::Setting(REQUEST_NEWS_TIME))
+        .map_err(|_| Error::Setting(catalog::REQUEST_NEWS_TIME.key))
 }
 
 #[cfg(test)]

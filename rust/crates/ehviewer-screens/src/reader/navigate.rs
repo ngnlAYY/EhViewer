@@ -135,7 +135,7 @@ impl ReaderModel {
                 self.set_bars(false);
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The slider was dragged to `value` (from one): the viewer is asked to
@@ -149,7 +149,7 @@ impl ReaderModel {
         let index = open.slider - 1;
         open.loader.set_start_page(index);
         self.direct(Move::To(index));
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Asks the viewer for `movement`.
@@ -165,7 +165,7 @@ impl ReaderModel {
             open.follows = true;
             open.overlay = false;
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// What the viewer is asked to do, since the last call.
@@ -183,7 +183,7 @@ impl ReaderModel {
         if let Some(open) = self.reading_mut() {
             open.bars = visible;
             self.apply_bars();
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -252,7 +252,7 @@ impl ReaderModel {
             }
             (Some(step), _) => self.step(step),
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// A key; true when the reader took it. The volume keys turn pages while
@@ -267,7 +267,7 @@ impl ReaderModel {
             return false;
         };
         self.step(step);
-        self.changes.bump();
+        self.base.bump();
         true
     }
 
@@ -281,7 +281,7 @@ impl ReaderModel {
             return;
         }
         self.step(if down { Step::Next } else { Step::Previous });
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// What a double tap does, given how far the shown page is zoomed (`None`
@@ -300,6 +300,6 @@ impl ReaderModel {
             log::warn!("page {index} cannot be retried: {error}");
         }
         self.request(index);
-        self.changes.bump();
+        self.base.bump();
     }
 }

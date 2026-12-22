@@ -8,9 +8,9 @@
 use crate::{
     query::{self, Error, Store, redacted_debug},
     room_values,
-    validation::text_whitespace,
 };
 use ehviewer_database::schema::Database;
+use ehviewer_domain::text_spans::is_text_whitespace;
 
 const MATCHING: &str = "SELECT DISTINCT `query` FROM suggestions WHERE `query` LIKE ? || '%' ORDER BY date DESC LIMIT ?";
 const RECENT: &str = "SELECT DISTINCT `query` FROM suggestions ORDER BY date DESC LIMIT ?";
@@ -60,7 +60,7 @@ pub fn recent(store: &Store, limit: i32) -> Result<Vec<Suggestion>, Error> {
 ///
 /// As the query it runs.
 pub fn suggestions(store: &Store, prefix: &str, limit: i32) -> Result<Vec<Suggestion>, Error> {
-    if prefix.chars().all(text_whitespace) {
+    if prefix.chars().all(is_text_whitespace) {
         recent(store, limit)
     } else {
         matching(store, prefix, limit)

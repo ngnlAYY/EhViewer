@@ -2,19 +2,22 @@
 
 use ehviewer_domain::contracts::{GalleryTag, GalleryTagPower, GalleryTagVote};
 use ehviewer_domain::download::DownloadState;
-use ehviewer_i18n::{Arg, Catalog, Plural, Str};
-use ehviewer_screen_rules::gallery_transfers::suitable_title;
+use ehviewer_domain::entry_actions::NOT_FAVORITED;
+use ehviewer_domain::gallery_rules::suitable_title;
+use ehviewer_i18n::{Arg, Catalog, Locale, Plural, Str};
 use ehviewer_screens::gallery_detail::{
-    Body, CommentsFooter, Content, Detail, GalleryDetailModel, LoadState, Loaded,
+    Body, CommentsFooter, CommentsPreview as Previewed, Content, Detail, GalleryDetailModel,
+    LoadState, Loaded,
 };
 
 use std::sync::Arc;
 
 use super::super::access::text;
 use super::super::appearance::CategoryColor;
-use super::super::comments::{CommentCard, cards};
+use super::super::comments::Cards;
 use super::super::gallery_list::actions_snapshot;
 use super::super::images::{PreviewKey, ThumbnailKey};
+use super::super::rows::Held;
 use super::dialogs::{dialog, info_rows, notice, rating_text};
 use super::records::{
     CommentsPreview, DetailBody, DetailContent, DetailLabels, DetailPage, DetailSnapshot,
@@ -43,41 +46,83 @@ pub(super) fn download_text(
     )
 }
 
-fn tags(model: &GalleryDetailModel, loaded: &Loaded) -> Vec<DetailTagGroup> {
-    let votes = model.shows_vote_status();
-    loaded
-        .tags
+/// What was last made of the page's tags and comments preview, which is made
+/// again only when something it reads from moved.
+#[derive(Default)]
+pub(super) struct Converted {
+    key: Option<Key>,
+    tags: Vec<DetailTagGroup>,
+    comments: Option<CommentsPreview>,
+}
+
+/// What the converted tags and comments read from.
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct Key {
+    revision: u64,
+    locale: Locale,
+    /// Whether the tags are translated, which starts once the dictionary
+    /// loaded.
+    translating: bool,
+    votes: bool,
+}
+
+impl Converted {
+    fn update(
+        &mut self,
+        catalog: Catalog,
+        clock: Option<&Arc<dyn Clock>>,
+        model: &GalleryDetailModel,
+    ) {
+        let key = Key {
+            revision: model.page_revision(),
+            locale: catalog.locale(),
+            translating: model.translate_tag("").is_some(),
+            votes: model.shows_vote_status(),
+        };
+        if self.key == Some(key) {
+            return;
+        }
+        self.key = Some(key);
+        self.tags = tags(model, key.votes);
+        self.comments = model
+            .comments_preview()
+            .map(|preview| comments(catalog, clock, &preview));
+    }
+}
+
+fn tags(model: &GalleryDetailModel, votes: bool) -> Vec<DetailTagGroup> {
+    model
+        .tag_groups()
         .iter()
         .map(|group| {
-            let translations: Vec<Option<(String, String)>> = group
+            let mut namespace = None;
+            let tags = group
                 .tags
                 .iter()
-                .map(|tag| model.translate_tag(&format!("{}:{}", group.namespace, tag.text)))
+                .map(|tag| {
+                    let value = format!("{}:{}", group.namespace, tag.text);
+                    let text = model.translate_tag(&value).map(|(translated, text)| {
+                        namespace.get_or_insert(translated);
+                        text
+                    });
+                    detail_tag(value, tag, text, votes)
+                })
                 .collect();
             DetailTagGroup {
-                namespace: translations.iter().flatten().next().map_or_else(
-                    || group.namespace.clone(),
-                    |(namespace, _)| namespace.clone(),
-                ),
-                tags: group
-                    .tags
-                    .iter()
-                    .zip(&translations)
-                    .map(|(tag, translation)| {
-                        detail_tag(&group.namespace, tag, translation.as_ref(), votes)
-                    })
-                    .collect(),
+                namespace: namespace.unwrap_or_else(|| group.namespace.clone()),
+                tags,
             }
         })
         .collect()
 }
 
-/// The chip of `tag` of `namespace`, with its translation when there is
-/// one; while `votes` show, a solid tag is underlined and a voted one marked.
+/// The chip of `tag`, named `value` as `namespace:text`, with its
+/// translation when there is one; while `votes` show, a solid tag is underlined
+/// and a voted one marked.
 pub(super) fn detail_tag(
-    namespace: &str,
+    value: String,
     tag: &GalleryTag,
-    translation: Option<&(String, String)>,
+    translation: Option<String>,
     votes: bool,
 ) -> DetailTag {
     let vote = match tag.vote {
@@ -86,21 +131,61 @@ pub(super) fn detail_tag(
         GalleryTagVote::Down => Some("-1"),
     };
     DetailTag {
-        value: format!("{namespace}:{}", tag.text),
-        text: translation.map_or_else(|| tag.text.clone(), |(_, text)| text.clone()),
+        value,
+        text: translation.unwrap_or_else(|| tag.text.clone()),
         weak: tag.power == GalleryTagPower::Weak,
         solid: votes && tag.power == GalleryTagPower::Solid,
         vote: vote.filter(|_| votes).map(str::to_owned),
     }
 }
 
-fn page(
+fn comments(
     catalog: Catalog,
     clock: Option<&Arc<dyn Clock>>,
+    preview: &Previewed,
+) -> CommentsPreview {
+    let cards = Cards::new(catalog, clock);
+    CommentsPreview {
+        comments: preview
+            .comments
+            .iter()
+            .map(|comment| cards.preview(comment))
+            .collect(),
+        footer: text(
+            catalog,
+            match preview.footer {
+                CommentsFooter::NoComments => Str::NoComments,
+                CommentsFooter::NoMoreComments => Str::NoMoreComments,
+                CommentsFooter::MoreComments => Str::MoreComment,
+            },
+        ),
+    }
+}
+
+/// The cell of the grid's `position`.
+fn preview_cell(model: &GalleryDetailModel, position: usize) -> PreviewCell {
+    PreviewCell {
+        position: i32::try_from(position).unwrap_or(i32::MAX),
+        image: model
+            .preview(position)
+            .and_then(|item| item.thumbnail)
+            .as_ref()
+            .map(PreviewKey::of),
+    }
+}
+
+fn page(
+    catalog: Catalog,
     model: &GalleryDetailModel,
     loaded: &Loaded,
+    held: Held,
+    converted: &Converted,
 ) -> DetailPage {
-    let favorited = loaded.favorite.slot != -2;
+    let favorited = loaded.favorite.slot != NOT_FAVORITED;
+    let (patch, previews) =
+        held.patch(model.preview_changes(), model.preview_count(), |position| {
+            preview_cell(model, position)
+        });
     DetailPage {
         newer_versions: loaded
             .newer_versions
@@ -132,34 +217,11 @@ fn page(
             .unwrap_or_default(),
         rating: loaded.rating.value,
         rating_text: rating_text(catalog, loaded.rating.value, loaded.rating.count),
-        tags: tags(model, loaded),
+        tags: converted.tags.clone(),
         no_tags_text: text(catalog, Str::NoTags),
-        comments: loaded.comments.as_ref().map(|preview| CommentsPreview {
-            comments: cards(catalog, clock, &preview.comments)
-                .into_iter()
-                .map(|card| CommentCard {
-                    score: String::new(),
-                    edited: String::new(),
-                    ..card
-                })
-                .collect(),
-            footer: text(
-                catalog,
-                match preview.footer {
-                    CommentsFooter::NoComments => Str::NoComments,
-                    CommentsFooter::NoMoreComments => Str::NoMoreComments,
-                    CommentsFooter::MoreComments => Str::MoreComment,
-                },
-            ),
-        }),
-        previews: loaded
-            .previews
-            .iter()
-            .map(|item| PreviewCell {
-                position: item.position,
-                image: item.thumbnail.as_ref().map(PreviewKey::of),
-            })
-            .collect(),
+        comments: converted.comments.clone(),
+        previews,
+        patch,
         previews_state: match &loaded.previews_state {
             LoadState::Idle => PreviewState::Idle,
             LoadState::Loading => PreviewState::Loading,
@@ -175,6 +237,8 @@ fn content(
     clock: Option<&Arc<dyn Clock>>,
     model: &GalleryDetailModel,
     content: &Content,
+    held: Held,
+    converted: &mut Converted,
 ) -> DetailContent {
     let gallery = &content.gallery;
     let info = model.detail().map(|detail| InfoCard {
@@ -218,9 +282,12 @@ fn content(
             Detail::Failed(failure) => DetailState::Failed {
                 message: failure.text(catalog),
             },
-            Detail::Loaded(loaded) => DetailState::Loaded {
-                page: page(catalog, clock, model, loaded),
-            },
+            Detail::Loaded(loaded) => {
+                converted.update(catalog, clock, model);
+                DetailState::Loaded {
+                    page: page(catalog, model, loaded, held, converted),
+                }
+            }
         },
     }
 }
@@ -230,33 +297,34 @@ pub(super) fn snapshot(
     model: &GalleryDetailModel,
     catalog: Catalog,
     clock: Option<&Arc<dyn Clock>>,
+    held: Held,
+    converted: &mut Converted,
 ) -> DetailSnapshot {
     let view = model.view();
-    let (title, cover, slot, body) = match &view.body {
-        Body::Loading => (String::new(), String::new(), -2, DetailBody::Loading),
+    let (title, cover, body) = match &view.body {
+        Body::Loading => (String::new(), String::new(), DetailBody::Loading),
         Body::Failed(failure) => (
             String::new(),
             String::new(),
-            -2,
             DetailBody::Failed {
                 message: failure.text(catalog),
             },
         ),
         Body::Content(shown) => (
             suitable_title(
-                model.japanese_title(),
-                &shown.gallery.title,
+                Some(&shown.gallery.title),
                 shown.gallery.title_japanese.as_deref(),
-            ),
+                model.japanese_title(),
+            )
+            .to_owned(),
             shown.cover.url.clone(),
-            shown.gallery.favorite_slot,
             DetailBody::Content {
-                content: content(catalog, clock, model, shown),
+                content: content(catalog, clock, model, shown, held, converted),
             },
         ),
     };
     let (dialog, read_offer) = view.dialog.as_ref().map_or((None, None), |asked| {
-        dialog(catalog, slot, || info_rows(catalog, model, &cover), asked)
+        dialog(catalog, || info_rows(catalog, model, &cover), asked)
     });
     DetailSnapshot {
         title,

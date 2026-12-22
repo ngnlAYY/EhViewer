@@ -1,11 +1,12 @@
 use std::fs;
 
 use ehviewer_preferences::shared::SharedPreferences;
+use ehviewer_testing::{Reply, Server};
 use tempfile::TempDir;
 
 use super::*;
 use crate::install::{Answer, Step};
-use crate::testing::{Reply, Server, apk, engine};
+use crate::testing::{apk, engine};
 
 const PACKAGE: &str = "moe.example.app";
 
@@ -37,7 +38,7 @@ async fn a_release_is_checked_downloaded_and_prepared_for_install() {
     let announced = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
     let body = std::sync::Arc::clone(&announced);
     let server = Server::start(move |request| {
-        if request.path.ends_with("latest") {
+        if request.target.ends_with("latest") {
             Reply::ok(body.lock().unwrap().as_bytes())
         } else {
             Reply::ok(&bytes)
@@ -113,7 +114,7 @@ async fn a_clock_outside_the_supported_range_is_an_error() {
         updater.check_at(now, false).await,
         Err(Error::Policy(_))
     ));
-    assert!(server.requests().is_empty());
+    assert_eq!(server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -144,7 +145,7 @@ async fn a_stored_speed_of_another_type_stops_the_download() {
         .download(&release, &directory.path().join("update.apk"), |_| {})
         .await;
     assert!(matches!(result, Err(Error::SettingType(_))));
-    assert!(server.requests().is_empty());
+    assert_eq!(server.requests(), [] as [_; 0]);
 }
 
 #[test]

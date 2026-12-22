@@ -5,9 +5,9 @@ use ehviewer_domain::download::DownloadState;
 use ehviewer_download::{Item, Pacing};
 use ehviewer_preferences::preferences::Value;
 use ehviewer_spider::{Gallery, Mode};
+use ehviewer_testing::site::{GID, OTHER, Site};
 
 use crate::rig::{Rig, ended, gallery};
-use crate::site::{GID, OTHER, Site};
 
 #[tokio::test]
 async fn a_gallery_held_by_another_download_fails_to_start() {

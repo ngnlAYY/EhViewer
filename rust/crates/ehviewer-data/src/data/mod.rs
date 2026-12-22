@@ -1,9 +1,11 @@
 //! The value that holds the engine, the database and the settings.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::ops::Deref;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use ehviewer_domain::contracts::{GalleryDetailPage, GalleryItemSummary};
 use ehviewer_engine::Engine;
+use ehviewer_locks::Locked;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_storage::writer::Writer;
@@ -25,9 +27,13 @@ const PATTERN_CACHE_SIZE: usize = 64;
 /// How many favorite status changes wait for a slow subscriber.
 const STATUS_BACKLOG: usize = 64;
 
-/// Cloneable handles shared with blocking tasks.
+/// How many stored reading positions wait for a slow subscriber.
+const READ_BACKLOG: usize = 16;
+
+/// Cloneable handles shared with blocking tasks; [`Data`] dereferences to its
+/// own.
 #[derive(Clone)]
-pub(crate) struct Handles {
+pub struct Handles {
     pub(crate) database: Arc<Mutex<Writer>>,
     pub(crate) settings: Settings,
     pub(crate) clock: Arc<dyn Clock>,
@@ -37,10 +43,13 @@ pub(crate) struct Handles {
 }
 
 impl Handles {
+    /// The database, for one synchronous operation; never held across an
+    /// await.
     pub(crate) fn database(&self) -> MutexGuard<'_, Writer> {
-        self.database.lock().unwrap_or_else(PoisonError::into_inner)
+        self.database.locked()
     }
 
+    /// The gallery site the settings select.
     pub(crate) fn site(&self) -> Result<GallerySite, Error> {
         self.settings.gallery_site()
     }
@@ -62,13 +71,18 @@ pub(crate) async fn blocking<T: Send + 'static>(
 /// used one operation at a time.
 pub struct Data {
     pub(crate) engine: Engine,
-    pub(crate) database: Arc<Mutex<Writer>>,
-    pub(crate) settings: Settings,
-    pub(crate) clock: Arc<dyn Clock>,
-    pub(crate) details: Arc<Mutex<SieveCache<i64, Arc<GalleryDetailPage>>>>,
+    shared: Handles,
     pub(crate) listed: Mutex<SieveCache<i64, GalleryItemSummary>>,
-    pub(crate) statuses: broadcast::Sender<FavoriteStatus>,
-    pub(crate) comment_patterns: Arc<Mutex<SieveCache<String, Option<Arc<Pattern>>>>>,
+    /// Publishes each stored reading position as `(gallery, page)`.
+    pub(crate) reads: broadcast::Sender<(i64, i32)>,
+}
+
+impl Deref for Data {
+    type Target = Handles;
+
+    fn deref(&self) -> &Handles {
+        &self.shared
+    }
 }
 
 impl Data {
@@ -84,25 +98,21 @@ impl Data {
     ) -> Self {
         Self {
             engine,
-            database: Arc::new(Mutex::new(database)),
-            settings: Settings::new(preferences),
-            clock,
-            details: Arc::new(Mutex::new(SieveCache::new(DETAIL_CACHE_SIZE))),
+            shared: Handles {
+                database: Arc::new(Mutex::new(database)),
+                settings: Settings::new(preferences),
+                clock,
+                details: Arc::new(Mutex::new(SieveCache::new(DETAIL_CACHE_SIZE))),
+                statuses: broadcast::channel(STATUS_BACKLOG).0,
+                comment_patterns: Arc::new(Mutex::new(SieveCache::new(PATTERN_CACHE_SIZE))),
+            },
             listed: Mutex::new(SieveCache::new(LISTED_CACHE_SIZE)),
-            statuses: broadcast::channel(STATUS_BACKLOG).0,
-            comment_patterns: Arc::new(Mutex::new(SieveCache::new(PATTERN_CACHE_SIZE))),
+            reads: broadcast::channel(READ_BACKLOG).0,
         }
     }
 
     pub(crate) fn handles(&self) -> Handles {
-        Handles {
-            database: Arc::clone(&self.database),
-            settings: self.settings.clone(),
-            clock: Arc::clone(&self.clock),
-            details: Arc::clone(&self.details),
-            statuses: self.statuses.clone(),
-            comment_patterns: Arc::clone(&self.comment_patterns),
-        }
+        self.shared.clone()
     }
 
     /// The site engine.
@@ -115,16 +125,5 @@ impl Data {
     #[must_use]
     pub fn settings(&self) -> &Settings {
         &self.settings
-    }
-
-    /// The database, for one synchronous operation; never held across an
-    /// await.
-    pub(crate) fn database(&self) -> MutexGuard<'_, Writer> {
-        self.database.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The gallery site the settings select.
-    pub(crate) fn site(&self) -> Result<GallerySite, Error> {
-        self.settings.gallery_site()
     }
 }

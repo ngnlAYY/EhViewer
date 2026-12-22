@@ -4,16 +4,17 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use ehviewer_data::Error;
 use ehviewer_data::session::{Profile, SessionController, SessionStore};
 use ehviewer_domain::session::GallerySite as SessionSite;
 use ehviewer_domain::session::lifecycle::{SessionLifecycleSnapshot, SessionMode};
+use ehviewer_locks::Locked;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::Value;
+use ehviewer_testing::{Recorded, Reply};
 
-use crate::server::{Recorded, Reply};
 use crate::support::{Harness, fixture};
 
 #[derive(Default)]
@@ -49,7 +50,7 @@ impl Store {
 
 impl SessionStore for Store {
     fn snapshot(&self) -> Result<SessionLifecycleSnapshot, Error> {
-        let stored = self.stored.lock().unwrap_or_else(PoisonError::into_inner);
+        let stored = self.stored.locked();
         Ok(SessionLifecycleSnapshot {
             // The identity cookies of the account are present for the whole test.
             has_auth_cookies: true,
@@ -58,6 +59,10 @@ impl SessionStore for Store {
             username: stored.name.clone(),
             site: stored.site.unwrap_or(SessionSite::Public),
         })
+    }
+
+    fn has_auth_cookies(&self) -> bool {
+        true
     }
 
     fn clear_cookies(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {

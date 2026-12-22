@@ -1,14 +1,15 @@
 //! The gallery detail: loading, preparation and the cache of loaded pages.
 
-use std::sync::{Arc, MutexGuard, PoisonError};
+use ehviewer_domain::entry_actions::{LOCAL_FAVORITED, NOT_FAVORITED};
+use std::sync::{Arc, MutexGuard};
 
 use ehviewer_domain::contracts::{GalleryDetailPage, GalleryTagPower};
 use ehviewer_domain::gallery_enrichment::detail_language_code;
+use ehviewer_locks::Locked;
 
 use crate::cache::SieveCache;
 use crate::data::{Data, Handles, blocking};
 use crate::error::Error;
-use crate::library::{LOCAL_FAVORITED, NOT_FAVORITED};
 
 /// A loaded gallery detail page and the event pane notice that came with it.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,27 +62,16 @@ impl Data {
         self.handles().fill_detail(page)
     }
 
-    /// The cached detail page of a gallery, shared without cloning.
+    /// The cached detail page of a gallery, shared with the cache.
     #[must_use]
-    pub fn cached_detail_arc(&self, gallery_id: i64) -> Option<Arc<GalleryDetailPage>> {
+    pub fn cached_detail(&self, gallery_id: i64) -> Option<Arc<GalleryDetailPage>> {
         self.cache().get(&gallery_id).cloned()
     }
 
-    /// The cached detail page of a gallery.
-    #[must_use]
-    pub fn cached_detail(&self, gallery_id: i64) -> Option<GalleryDetailPage> {
-        self.cached_detail_arc(gallery_id)
-            .map(|page| (*page).clone())
-    }
-
-    /// Caches a shared detail page under its gallery; 25 pages stay cached.
-    pub fn cache_detail_arc(&self, page: Arc<GalleryDetailPage>) {
-        self.cache().put(page.detail.gallery_info.gallery_id, page);
-    }
-
     /// Caches a detail page under its gallery; 25 pages stay cached.
-    pub fn cache_detail(&self, page: GalleryDetailPage) {
-        self.cache_detail_arc(Arc::new(page));
+    pub fn cache_detail(&self, page: impl Into<Arc<GalleryDetailPage>>) {
+        let page = page.into();
+        self.cache().put(page.detail.gallery_info.gallery_id, page);
     }
 
     /// Forgets the cached detail page of a gallery.
@@ -90,7 +80,7 @@ impl Data {
     }
 
     pub(crate) fn cache(&self) -> MutexGuard<'_, SieveCache<i64, Arc<GalleryDetailPage>>> {
-        self.details.lock().unwrap_or_else(PoisonError::into_inner)
+        self.details.locked()
     }
 }
 

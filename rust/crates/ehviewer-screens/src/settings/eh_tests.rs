@@ -1,8 +1,9 @@
+use ehviewer_domain::destination::Destination;
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::request::Request;
 use ehviewer_screen_rules::eh_settings::FavSlotSummary;
-use ehviewer_screen_rules::shell::destination::Destination;
 
+use super::StoredRows;
 use super::eh::{Dialog, EhModel, Notice};
 use super::rows::{Id, Kind, Summary};
 use super::support::{context, find, ids};
@@ -314,6 +315,7 @@ async fn links_open_in_the_browser_and_other_rows_do_nothing() {
     model.open_link("https://tags.test".to_owned());
     model.tap(Id::ThumbColumns);
     model.answered(0, Answer::Done);
+    assert_eq!(model.view().notice, None);
     assert_eq!(
         model.pump(),
         [Command::Platform {
@@ -322,6 +324,13 @@ async fn links_open_in_the_browser_and_other_rows_do_nothing() {
         }]
     );
     assert_eq!(model.view().dialog, None);
+    model.answered(0, Answer::Failed(ehviewer_effects::port::Error::NoHandler));
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::Failed(Failure::keyed(
+            ehviewer_i18n::Str::NoBrowserInstalled
+        )))
+    );
 }
 
 #[tokio::test(start_paused = true)]

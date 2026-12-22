@@ -23,7 +23,8 @@ struct Rig {
 
 fn rig() -> Rig {
     let runtime = Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(|target| {
+    let server = runtime.block_on(Server::start(|request| {
+        let target = request.target.as_str();
         if target.starts_with("/?") || target == "/" {
             Reply::ok(LIST.replace("ir irr", "ir"))
         } else {
@@ -123,7 +124,11 @@ fn the_toplist_is_remembered_in_the_settings() {
     lists.set_recent_toplist("15");
     assert_eq!(lists.recent_toplist(), "15");
     assert_eq!(
-        rig.services.settings.read().unwrap().get("recent_toplist"),
+        rig.services
+            .settings
+            .with(Clone::clone)
+            .unwrap()
+            .get("recent_toplist"),
         Some(&Value::String("15".to_owned()))
     );
     store(&rig, "recent_toplist", Value::Integer(1));
@@ -148,7 +153,11 @@ fn the_search_options_keep_the_language_in_the_settings_and_the_rest_in_the_reme
     lists.set_search_options(options);
     assert_eq!(rig.services.lists().search_options(), options);
     assert_eq!(
-        rig.services.settings.read().unwrap().get("language_filter"),
+        rig.services
+            .settings
+            .with(Clone::clone)
+            .unwrap()
+            .get("language_filter"),
         Some(&Value::Integer(3))
     );
     store(&rig, "language_filter", Value::Boolean(true));
@@ -169,6 +178,7 @@ fn the_category_and_the_page_range_outlive_the_process_but_the_flags_do_not() {
         },
     };
     rig.services.lists().set_search_options(options);
+    rig.services.flush();
 
     // Another process reads the file the screens' state is kept in.
     let file = ehviewer_data::remembered::Remembered::new(
@@ -212,11 +222,13 @@ fn tags_are_translated_only_when_shown_and_the_dictionary_is_loaded() {
 fn a_loaded_dictionary_translates_the_namespace_and_the_tag() {
     const DATASET: &str = r#"{"data":[{"namespace":"rows","data":{"female":{"name":"F"}}},{"namespace":"female","data":{"aa":{"name":"hint"}}}]}"#;
     let rig = rig();
-    let dictionary = rig.runtime.block_on(Server::start(|target| match target {
-        "/sha" => Reply::ok("one"),
-        "/data" => Reply::ok(DATASET),
-        _ => Reply::status(404, ""),
-    }));
+    let dictionary = rig
+        .runtime
+        .block_on(Server::start(|request| match request.target.as_str() {
+            "/sha" => Reply::ok("one"),
+            "/data" => Reply::ok(DATASET),
+            _ => Reply::status(404, ""),
+        }));
     let origin = dictionary.origin();
     let directory = tempfile::tempdir().unwrap();
     let tags = Arc::new(TagDatabase::new(
@@ -281,7 +293,7 @@ fn the_display_follows_the_stored_settings() {
     let rig = rig();
     let lists = rig.services.lists();
     assert_eq!(lists.display(), ListDisplay::default());
-    lists.set_grid(true);
+    store(&rig, "list_mode_2", Value::Integer(1));
     store(&rig, "thumb_columns", Value::Integer(4));
     store(&rig, "detail_size_2", Value::Integer(1));
     store(&rig, "list_tile_size", Value::Integer(50));
@@ -303,7 +315,5 @@ fn the_display_follows_the_stored_settings() {
         }
     );
     store(&rig, "list_mode_2", Value::Boolean(true));
-    assert!(!lists.display().grid);
-    lists.set_grid(false);
     assert!(!lists.display().grid);
 }

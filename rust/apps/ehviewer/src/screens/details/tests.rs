@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use ehviewer_data::favorites::FavoriteStatus;
 use ehviewer_domain::contracts::{GalleryDetailPage, GalleryItemSummary};
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::recorder::Recorder;
@@ -34,7 +33,8 @@ struct Rig {
 
 fn rig() -> Rig {
     let runtime = Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(|target| {
+    let server = runtime.block_on(Server::start(|request| {
+        let target = request.target.as_str();
         if target.starts_with("/api.php") {
             Reply::ok(api(target))
         } else if target.starts_with("/gallerypopups.php") {
@@ -96,12 +96,27 @@ fn a_page_is_cached_forgotten_and_recorded() {
     let details = rig.details();
     let gid = summary().gallery_id;
     assert!(details.cached(gid).is_none());
-    details.cache(page());
-    assert_eq!(details.cached(gid), Some(page()));
+    details.cache(Arc::new(page()));
+    assert_eq!(details.cached(gid), Some(Arc::new(page())));
     details.forget(gid);
     assert!(details.cached(gid).is_none());
     details.record_history(summary());
+    assert!(rig.services.data.listed(gid).is_some());
+    rig.services.visits.wait();
+    assert_eq!(rig.services.visits.stored(), 1);
     assert_eq!(details.read_page(gid), 0);
+}
+
+#[test]
+fn a_stored_reading_position_reaches_the_feed() {
+    let rig = rig();
+    let details = rig.details();
+    let gallery = summary();
+    let gid = gallery.gallery_id;
+    rig.services.data.record_history(&gallery).unwrap();
+    let mut reads = details.reads();
+    rig.services.data.put_read_page(gid, 3).unwrap();
+    assert_eq!(rig.runtime.block_on(reads.next()), Some((gid, 3)));
 }
 
 #[test]
@@ -156,10 +171,14 @@ fn a_site_that_fails_gives_a_reason() {
     );
     assert!(
         runtime
-            .block_on(details.vote_tags(page(), "a".to_owned(), 1))
+            .block_on(details.vote_tags(Arc::new(page()), "a".to_owned(), 1))
             .is_err()
     );
-    assert!(runtime.block_on(details.rate(page(), 4.0)).is_err());
+    assert!(
+        runtime
+            .block_on(details.rate(Arc::new(page()), 4.0))
+            .is_err()
+    );
 }
 
 #[test]
@@ -200,7 +219,7 @@ fn a_vote_keeps_the_tags_the_site_answered() {
         .runtime
         .block_on(
             rig.details()
-                .vote_tags(page(), "female:glasses".to_owned(), 1),
+                .vote_tags(Arc::new(page()), "female:glasses".to_owned(), 1),
         )
         .unwrap();
     assert_ne!(voted.tag_groups, [] as [_; 0]);
@@ -230,7 +249,9 @@ fn a_rating_returns_the_sites_answer() {
         Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
     services.wait_for_background();
     let details = Arc::new(services).details();
-    let rating = runtime.block_on(details.rate(page(), 4.5)).unwrap();
+    let rating = runtime
+        .block_on(details.rate(Arc::new(page()), 4.5))
+        .unwrap();
     assert!(rating.rating_count > 0);
 }
 
@@ -256,6 +277,7 @@ fn a_started_download_is_in_the_list_and_exports_its_archive() {
         downloads: Arc::clone(&rig.services.downloads),
         effects: recorder.clone(),
         session: Arc::clone(&rig.services.session),
+        visits: rig.services.visits.clone(),
     };
     let info = summary();
     assert!(details.download(info.gallery_id).is_none());
@@ -307,7 +329,7 @@ fn a_shared_link_is_remembered_by_its_hash() {
     let stored = rig
         .services
         .settings
-        .read()
+        .with(Clone::clone)
         .unwrap()
         .get(catalog::CLIPBOARD_TEXT_HASH_CODE.key)
         .cloned();
@@ -330,18 +352,16 @@ fn favorite_changes_reach_the_feed() {
     let rig = rig();
     let details = rig.details();
     let mut feed = details.favorites();
-    rig.services
-        .data
-        .publish_favorite(FavoriteStatus {
-            gallery_id: 9,
-            slot: 3,
-            name: Some("Favorites 3".to_owned()),
-            note: None,
-        })
+    let mut gallery = detail::parse(DETAIL).unwrap().detail.gallery_info;
+    gallery.gallery_id = 9;
+    gallery.favorite_slot = -2;
+    gallery.favorite_name = Some("kept".to_owned());
+    rig.runtime
+        .block_on(rig.services.data.modify_favorite(&mut gallery, -1, ""))
         .unwrap();
     let change = rig.runtime.block_on(feed.next()).unwrap();
-    assert_eq!((change.gallery_id, change.slot), (9, 3));
-    assert_eq!(change.name.as_deref(), Some("Favorites 3"));
+    assert_eq!((change.gallery_id, change.slot), (9, -1));
+    assert_eq!(change.name.as_deref(), Some("kept"));
 }
 
 #[test]
@@ -402,6 +422,7 @@ fn a_removed_download_leaves_the_list_with_or_without_its_files() {
         downloads: Arc::clone(&rig.services.downloads),
         effects: Arc::new(Recorder::new(ehviewer_effects::event::channel().0)),
         session: Arc::clone(&rig.services.session),
+        visits: rig.services.visits.clone(),
     };
     rig.runtime
         .block_on(rig.services.downloads.start_download(&info, None))

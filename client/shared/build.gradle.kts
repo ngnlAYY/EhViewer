@@ -24,9 +24,9 @@ kotlin {
   }
   androidLibrary {
     namespace = "moe.tarsin.ehviewer.rust.shared"
-    compileSdk = 37
-    buildToolsVersion = "37.0.0"
-    minSdk = 23
+    compileSdk = libs.versions.compile.sdk.get().toInt()
+    buildToolsVersion = libs.versions.build.tools.get()
+    minSdk = libs.versions.min.sdk.get().toInt()
     compilerOptions.jvmTarget.set(JvmTarget.JVM_25)
     // The Compose resources travel as the library's Android assets.
     androidResources.enable = true

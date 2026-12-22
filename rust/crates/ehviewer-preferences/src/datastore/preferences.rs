@@ -11,7 +11,7 @@
 //! the top-level message. Writing emits entries in insertion order, each with its
 //! key and value, so a document written by the same format is reproduced byte for
 //! byte. [`Preferences`] equality compares the entries, which `DataStore` uses to
-//! skip writes. `parity/datastore-serializer` records the oracle cases the tests
+//! skip writes. `tools/parity/datastore-serializer` records the oracle cases the tests
 //! replay.
 //!
 //! Bounds are protobuf-lite's: unknown groups nest at most 99 deep where a message

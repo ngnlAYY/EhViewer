@@ -1,5 +1,7 @@
 //! The effects of the detail body: the buttons, the chips and the rating.
 
+use std::sync::Arc;
+
 use ehviewer_domain::contracts::GalleryRating;
 use ehviewer_domain::display_rules::rating_at_least_half;
 use ehviewer_screen_rules::gallery_detail_body::{self as steps, Action, Effect, Page};
@@ -7,14 +9,8 @@ use ehviewer_screen_rules::gallery_detail_body::{self as steps, Action, Effect, 
 use super::view::{Dialog, Notice};
 use super::{GalleryDetailModel, Message, Shown, list};
 use crate::env::Failure;
-use crate::navigator::{Command, Target};
-
-/// The mode code of the galleries of one uploader.
-const UPLOADER: i32 = 1;
-/// The mode code of the galleries of one tag.
-const TAG: i32 = 2;
-/// The mode code of the home list.
-const HOME: i32 = 0;
+use crate::navigator::Target;
+use crate::navigator::query::{HOME, TAG, UPLOADER};
 
 impl GalleryDetailModel {
     /// The read button.
@@ -84,10 +80,7 @@ impl GalleryDetailModel {
 
     /// A tag was tapped: lists the galleries with it.
     pub fn tag_tapped(&mut self, tag: &str) {
-        self.commands.push(Command::Navigate {
-            destination: list(TAG, -1, Some(tag.to_owned())),
-            single_top: false,
-        });
+        self.base.navigate(list(TAG, -1, Some(tag.to_owned())));
     }
 
     /// A newer version of the gallery was picked.
@@ -95,13 +88,10 @@ impl GalleryDetailModel {
         if let Shown::Detail(page) = &self.shown
             && let Some(version) = page.detail.newer_versions.get(index)
         {
-            self.commands.push(Command::Navigate {
-                destination: Target::GalleryDetail {
-                    gid: version.gallery_id,
-                    token: version.token.clone(),
-                    page: 0,
-                },
-                single_top: false,
+            self.base.navigate(Target::GalleryDetail {
+                gid: version.gallery_id,
+                token: version.token.clone(),
+                page: 0,
             });
         }
     }
@@ -116,7 +106,7 @@ impl GalleryDetailModel {
         for effect in steps::update(action) {
             self.body_run(effect, uploader.as_deref());
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn body_run(&mut self, effect: Effect, uploader: Option<&str>) {
@@ -124,7 +114,7 @@ impl GalleryDetailModel {
             Effect::OpenReader => {
                 if let Some(gallery) = self.summary().cloned() {
                     let page = self.details.read_page(self.gallery_id);
-                    self.commands.push(super::view::open_reader(&gallery, page));
+                    self.base.command(super::view::open_reader(&gallery, page));
                 }
             }
             Effect::StartDownload => {
@@ -134,11 +124,12 @@ impl GalleryDetailModel {
             }
             Effect::ListCategory => {
                 if let Some(category) = self.summary().map(|gallery| gallery.category) {
-                    self.navigate(list(HOME, category, None));
+                    self.base.navigate(list(HOME, category, None));
                 }
             }
             Effect::ListUploader => {
-                self.navigate(list(UPLOADER, -1, uploader.map(str::to_owned)));
+                self.base
+                    .navigate(list(UPLOADER, -1, uploader.map(str::to_owned)));
             }
             Effect::ConfirmFilterUploader => {
                 self.dialog = uploader.map(|uploader| Dialog::FilterUploader {
@@ -166,17 +157,18 @@ impl GalleryDetailModel {
                 if let (Some(rating), Shown::Detail(page)) =
                     (self.staged_rating.take(), &mut self.shown)
                 {
-                    page.detail.gallery_info.rating = rating.rating;
-                    page.detail.rating_count = rating.rating_count;
-                    self.details.cache((**page).clone());
+                    let edited = Arc::make_mut(page);
+                    edited.detail.gallery_info.rating = rating.rating;
+                    edited.detail.rating_count = rating.rating_count;
+                    self.details.cache(Arc::clone(page));
                 }
             }
             Effect::SayRated => self.notice = Some(Notice::Rated),
             Effect::SayRateFailed => self.notice = Some(Notice::RateFailed),
             Effect::RateGallery => {
                 if let Shown::Detail(page) = &self.shown {
-                    let work = self.details.rate((**page).clone(), self.stars);
-                    self.scope.spawn(
+                    let work = self.details.rate(Arc::clone(page), self.stars);
+                    self.base.spawn(
                         &self.slots.ratings,
                         async move { Message::Rated(work.await) },
                     );
@@ -186,13 +178,6 @@ impl GalleryDetailModel {
             // The view reads the rating the page keeps.
             Effect::ShowRating => {}
         }
-    }
-
-    fn navigate(&mut self, destination: Target) {
-        self.commands.push(Command::Navigate {
-            destination,
-            single_top: false,
-        });
     }
 
     /// A rating ended.

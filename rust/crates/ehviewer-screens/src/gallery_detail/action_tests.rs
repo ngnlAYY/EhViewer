@@ -1,12 +1,12 @@
+use std::sync::Arc;
+
 use ehviewer_domain::download::DownloadState;
 use ehviewer_effects::request::Request as Platform;
 
 use super::tests::{fetched, loaded, pumped};
-use super::{
-    Body, CommentsFooter, CommentsPreview, Detail, Dialog, Fetched, GalleryDetailModel, Notice,
-    open_reader,
-};
+use super::{CommentsFooter, Fetched, GalleryDetailModel, open_reader};
 use crate::env::{Download, Failure, FavoriteChange};
+use crate::gallery_actions::{Notice, Sheet};
 use crate::navigator::{Command, Model as _, Target};
 use crate::testing::{Host, comment, gallery};
 
@@ -15,11 +15,11 @@ fn offline() -> Failure {
 }
 
 fn notice(model: &GalleryDetailModel) -> Option<Notice> {
-    model.view().notice
+    model.view().actions.notice
 }
 
-fn dialog(model: &GalleryDetailModel) -> Option<Dialog> {
-    model.view().dialog
+fn sheet(model: &GalleryDetailModel) -> Option<Sheet> {
+    model.view().actions.sheet
 }
 
 /// Gives the gallery the favorite slot `slot` (with a `note`) as the host's
@@ -92,28 +92,33 @@ async fn without_a_default_the_slot_is_asked_with_its_note() {
     let host = Host::new();
     let mut model = loaded(&host).await;
     model.favorite();
-    let Some(Dialog::FavoriteSlot {
+    let Some(Sheet::FavoriteSlot {
         names,
         remove_row,
+        current,
         note,
-    }) = dialog(&model)
+    }) = sheet(&model)
     else {
-        panic!("a slot dialog: {:?}", dialog(&model));
+        panic!("a slot question: {:?}", sheet(&model));
     };
-    assert_eq!((names.len(), remove_row, note.as_str()), (10, false, ""));
+    assert_eq!(
+        (names.len(), remove_row, current, note.as_str()),
+        (10, false, -2, "")
+    );
 
     let answer = host.details.changes.expect();
-    model.favorite_picked(2, "kept");
-    assert_eq!(dialog(&model), None);
+    model.actions.pick_favorite_slot(2, "kept");
+    assert_eq!(sheet(&model), None);
     assert_eq!(changed(&host), [(5, 1, "kept".to_owned())]);
     answer.send(Ok(true)).unwrap();
     pumped(&mut model).await;
     assert_eq!(notice(&model), Some(Notice::Favorited));
 
     model.favorite();
-    model.favorite_picked(99, "");
-    assert_eq!(dialog(&model), None);
-    model.favorite_picked(0, "");
+    model.actions.pick_favorite_slot(99, "");
+    assert!(sheet(&model).is_some());
+    model.actions.dismiss();
+    model.actions.pick_favorite_slot(0, "");
     assert_eq!(changed(&host).len(), 1);
 }
 
@@ -124,16 +129,16 @@ async fn a_cloud_favorite_loads_its_note_before_the_slot_is_asked() {
     favorited(&host, &mut model, 2, None).await;
     let note = host.details.notes.expect();
     model.favorite();
-    assert_eq!(dialog(&model), None);
+    assert_eq!(sheet(&model), None);
     note.send(Ok("hello".to_owned())).unwrap();
     pumped(&mut model).await;
     assert!(matches!(
-        dialog(&model),
-        Some(Dialog::FavoriteSlot { remove_row: true, note, .. }) if note == "hello"
+        sheet(&model),
+        Some(Sheet::FavoriteSlot { remove_row: true, note, .. }) if note == "hello"
     ));
 
     let answer = host.details.changes.expect();
-    model.favorite_picked(0, "hello");
+    model.actions.pick_favorite_slot(0, "hello");
     assert_eq!(changed(&host), [(5, -2, "hello".to_owned())]);
     answer.send(Ok(false)).unwrap();
     pumped(&mut model).await;
@@ -144,7 +149,7 @@ async fn a_cloud_favorite_loads_its_note_before_the_slot_is_asked() {
     model.favorite();
     note.send(Err(offline())).unwrap();
     pumped(&mut model).await;
-    assert_eq!(dialog(&model), None);
+    assert_eq!(sheet(&model), None);
     assert_eq!(notice(&model), Some(Notice::FavoriteFailed));
 }
 
@@ -154,8 +159,8 @@ async fn the_favorite_button_waits_for_a_gallery() {
     let _answer = host.details.fetches.expect();
     let mut model = super::tests::model(&host);
     model.favorite();
-    model.favorite_picked(0, "");
-    assert_eq!(dialog(&model), None);
+    model.actions.pick_favorite_slot(0, "");
+    assert_eq!(sheet(&model), None);
     assert_eq!(changed(&host), [] as [_; 0]);
 }
 
@@ -171,29 +176,29 @@ async fn removing_a_download_asks_remembers_the_box_and_says_a_failure() {
     *host.details.remove_files.lock().unwrap() = true;
     model.download();
     assert_eq!(
-        dialog(&model),
-        Some(Dialog::ConfirmRemoveDownload {
+        sheet(&model),
+        Some(Sheet::ConfirmRemove {
             title: "gallery 5".to_owned(),
             remove_files: true
         })
     );
-    model.dismiss_dialog();
-    model.confirm_remove(true);
+    model.actions.dismiss();
+    model.actions.confirm_remove(true);
     assert!(host.details.removed.lock().unwrap().is_empty());
 
     model.download();
     let answer = host.details.removes.expect();
-    model.confirm_remove(false);
-    assert_eq!(dialog(&model), None);
+    model.actions.confirm_remove(false);
+    assert_eq!(sheet(&model), None);
     assert!(!*host.details.remove_files.lock().unwrap());
     assert_eq!(*host.details.removed.lock().unwrap(), [(5, false)]);
     answer.send(Err(offline())).unwrap();
     pumped(&mut model).await;
-    assert_eq!(notice(&model), Some(Notice::RemoveFailed(offline())));
+    assert_eq!(notice(&model), Some(Notice::Failed(offline())));
 
     model.download();
     let answer = host.details.removes.expect();
-    model.confirm_remove(true);
+    model.actions.confirm_remove(true);
     answer.send(Ok(())).unwrap();
     pumped(&mut model).await;
     assert_eq!(
@@ -204,18 +209,9 @@ async fn removing_a_download_asks_remembers_the_box_and_says_a_failure() {
 
 fn with_comments(count: i64) -> Fetched {
     let mut fetched = fetched();
-    fetched.page.comments.comments = (1..=count).map(|id| comment(id, "someone")).collect();
+    Arc::make_mut(&mut fetched.page).comments.comments =
+        (1..=count).map(|id| comment(id, "someone")).collect();
     fetched
-}
-
-fn preview(model: &GalleryDetailModel) -> Option<CommentsPreview> {
-    let Body::Content(content) = model.view().body else {
-        panic!("no content");
-    };
-    match content.detail {
-        Detail::Loaded(loaded) => loaded.comments,
-        other => panic!("not loaded: {other:?}"),
-    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -230,14 +226,14 @@ async fn the_body_previews_two_comments_and_says_what_follows() {
         let mut model = super::tests::model(&host);
         answer.send(Ok(with_comments(count))).unwrap();
         pumped(&mut model).await;
-        let preview = preview(&model).expect("a preview");
+        let preview = model.comments_preview().expect("a preview");
         assert_eq!((preview.comments.len(), preview.footer), (shown, footer));
     }
 
     let host = Host::new();
     *host.details.show_comments.lock().unwrap() = false;
     let model = loaded(&host).await;
-    assert_eq!(preview(&model), None);
+    assert_eq!(model.comments_preview(), None);
     let waiting_host = Host::new();
     let _answer = waiting_host.details.fetches.expect();
     let waiting = super::tests::model(&waiting_host);

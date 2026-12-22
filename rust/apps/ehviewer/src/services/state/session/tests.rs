@@ -8,7 +8,7 @@ use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_preferences::shared::SharedPreferences;
 
 use ehviewer_data::Error;
-use ehviewer_data::session::{Profile, SessionAuthentication, SessionController};
+use ehviewer_data::session::{Profile, SessionAuthentication, SessionController, SessionStore};
 use ehviewer_domain::session::GallerySite;
 
 use super::{Identity, Store};
@@ -79,7 +79,7 @@ fn text(value: &str) -> Value {
 }
 
 fn read(shared: &SharedPreferences) -> Preferences {
-    shared.read().unwrap()
+    shared.with(Clone::clone).unwrap()
 }
 
 fn block_on<T>(future: impl Future<Output = T>) -> T {
@@ -87,6 +87,17 @@ fn block_on<T>(future: impl Future<Output = T>) -> T {
         .build()
         .unwrap()
         .block_on(future)
+}
+
+#[test]
+fn the_cookie_check_needs_no_readable_settings() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("settings.preferences_pb");
+    std::fs::write(&path, [0xff, 0xff, 0xff]).unwrap();
+    let store = Store::new(SharedPreferences::new(path), Cookies::new(true));
+
+    assert!(store.has_auth_cookies());
+    assert!(store.snapshot().is_err());
 }
 
 #[test]

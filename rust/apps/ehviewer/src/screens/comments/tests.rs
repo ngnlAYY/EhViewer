@@ -22,7 +22,8 @@ struct Rig {
 
 fn rig(origin: Option<&str>) -> Rig {
     let runtime = Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(|target| {
+    let server = runtime.block_on(Server::start(|request| {
+        let target = request.target.as_str();
         if target.starts_with("/api.php") {
             Reply::ok(VOTE)
         } else {
@@ -91,7 +92,7 @@ fn a_vote_returns_the_sites_answer() {
         .block_on(
             rig.services
                 .comments()
-                .vote(page(), 1_234_567_890_123, true),
+                .vote(Arc::new(page()), 1_234_567_890_123, true),
         )
         .unwrap();
     assert_eq!((vote.id, vote.vote), (1_234_567_890_123, 1));
@@ -122,7 +123,7 @@ fn a_site_that_fails_gives_a_reason() {
     );
     assert!(
         rig.runtime
-            .block_on(comments.vote(page(), 1, false))
+            .block_on(comments.vote(Arc::new(page()), 1, false))
             .is_err()
     );
 }

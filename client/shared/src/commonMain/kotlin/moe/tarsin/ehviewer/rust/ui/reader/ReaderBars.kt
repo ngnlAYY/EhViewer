@@ -25,11 +25,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.BottomAppBarDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FlexibleBottomAppBar
@@ -57,6 +54,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -64,6 +62,7 @@ import moe.tarsin.ehviewer.rust.ui.component.BackButton
 import uniffi.ehviewer.ChoiceLabel
 import uniffi.ehviewer.ReaderChoice
 import uniffi.ehviewer.ReaderFlag
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 import uniffi.ehviewer.ReadingSnapshot
@@ -126,7 +125,7 @@ private fun orientationIcon(value: Int): ImageVector =
 )
 @Composable
 internal fun BoxScope.ReaderAppBars(
-  session: ReaderSession,
+  reader: ReaderInterface,
   reading: ReadingSnapshot,
   count: Int,
   settings: ReaderSettingsView,
@@ -136,7 +135,7 @@ internal fun BoxScope.ReaderAppBars(
   val container =
     BottomAppBarDefaults.containerColor.copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
   val sides = WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Horizontal)
-  val spec = tween<androidx.compose.ui.unit.IntOffset>(SLIDE_MILLIS)
+  val spec = tween<IntOffset>(SLIDE_MILLIS)
   AnimatedVisibility(
     visible = reading.bars,
     modifier =
@@ -161,9 +160,9 @@ internal fun BoxScope.ReaderAppBars(
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       if (reading.seekbar && count > 1) {
-        PageSlider(session, reading, count, container)
+        PageSlider(reader, reading, count, container)
       }
-      BottomReaderBar(session, settings, texts, container)
+      BottomReaderBar(reader, settings, texts, container)
     }
   }
 }
@@ -174,7 +173,7 @@ internal fun BoxScope.ReaderAppBars(
  */
 @Composable
 private fun PageSlider(
-  session: ReaderSession,
+  reader: ReaderInterface,
   reading: ReadingSnapshot,
   total: Int,
   container: Color,
@@ -201,7 +200,7 @@ private fun PageSlider(
       }
       Slider(
         value = reading.slider.toFloat(),
-        onValueChange = { session.sliderTo(it.roundToInt()) },
+        onValueChange = { reader.sliderTo(it.roundToInt().toUInt()) },
         modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag(READER_SLIDER_TAG),
         valueRange = 1f..total.toFloat(),
         steps = if (steps < MAX_TICKS) steps else 0,
@@ -216,7 +215,7 @@ private fun PageSlider(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BottomReaderBar(
-  session: ReaderSession,
+  reader: ReaderInterface,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
   container: Color,
@@ -231,23 +230,23 @@ private fun BottomReaderBar(
       icon = modeIcon(settings.readingMode),
       options = texts.options.readingMode,
       selected = settings.readingMode,
-      onSelect = { session.setChoice(ReaderChoice.READING_MODE, it) },
+      onSelect = { reader.setChoice(ReaderChoice.READING_MODE, it) },
     )
     DropdownIconButton(
       label = texts.barRotation,
       icon = orientationIcon(settings.orientation),
       options = texts.options.orientation,
       selected = settings.orientation,
-      onSelect = { session.setChoice(ReaderChoice.ORIENTATION, it) },
+      onSelect = { reader.setChoice(ReaderChoice.ORIENTATION, it) },
     )
     BarButton(
-      onClick = { session.setFlag(ReaderFlag.CROP_BORDERS, !settings.cropBorders) },
+      onClick = { reader.setFlag(ReaderFlag.CROP_BORDERS, !settings.cropBorders) },
       icon = if (settings.cropBorders) ReaderIcons.Crop else ReaderIcons.CropOff,
       description = texts.barCropBorders,
       modifier = Modifier.testTag(READER_CROP_TAG),
     )
     BarButton(
-      onClick = session::openSettings,
+      onClick = reader::openSettings,
       icon = Icons.Outlined.Settings,
       description = texts.barSettings,
       modifier = Modifier.testTag(READER_SETTINGS_TAG),
@@ -264,26 +263,16 @@ private fun DropdownIconButton(
   onSelect: (Int) -> Unit,
 ) {
   var expanded by remember { mutableStateOf(false) }
-  androidx.compose.foundation.layout.Box {
+  Box {
     BarButton(onClick = { expanded = true }, icon = icon, description = label)
-    DropdownMenu(
+    ChoiceMenu(
       expanded = expanded,
-      onDismissRequest = { expanded = false },
+      options = options,
+      selected = selected,
+      onDismiss = { expanded = false },
+      onSelect = onSelect,
       modifier = Modifier.widthIn(min = 192.dp),
-    ) {
-      options.forEach { option ->
-        DropdownMenuItem(
-          text = { Text(option.label) },
-          onClick = {
-            expanded = false
-            onSelect(option.value)
-          },
-          leadingIcon = {
-            if (option.value == selected) Icon(Icons.Default.Check, contentDescription = null)
-          },
-        )
-      }
-    }
+    )
   }
 }
 

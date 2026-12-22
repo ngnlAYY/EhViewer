@@ -1,7 +1,8 @@
-use ehviewer_screen_rules::shell::destination::Destination;
+use ehviewer_domain::destination::Destination;
 
 use super::step_tests::loaded;
 use super::{AdvancedFlag, Dialog, PageRangeError, query};
+use crate::search_bar::Searching as _;
 use crate::testing::{Host, settle};
 
 #[tokio::test(start_paused = true)]
@@ -173,6 +174,6 @@ async fn the_bar_reads_the_options_again_when_it_expands() {
     let mut list = loaded(&host, &Destination::HomePage, 0..2, None).await;
     host.lists.options.lock().unwrap().language = 5;
     assert_eq!(list.filter().language, -1);
-    list.set_search_bar_expanded(true);
+    list.set_search_expanded(true);
     assert_eq!(list.filter().language, 5);
 }

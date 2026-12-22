@@ -1,80 +1,25 @@
-//! Gallery-list state interpretation from URL components.
+//! Gallery-list state interpretation from URL text.
 //!
-//! The caller splits a gallery URL into at most the first two meaningful path
-//! segments plus the first decoded value of each relevant query field. This
-//! module owns mode/category/toplist classification, numeric defaults,
-//! advanced-search flags, and the resulting list-builder state. Input values are
-//! never logged or copied into errors.
+//! The text is read as an absolute URL on one of the two gallery hosts; its
+//! first two path segments and the first value of each relevant query field
+//! give the mode, category and toplist classification, the numeric defaults and
+//! the advanced-search flags of the list-builder state. Input is never logged
+//! or copied into errors.
 
-use crate::gallery::Error;
 use ehviewer_domain::gallery_rules::{CATEGORY_UNKNOWN, category_from_alias, invert_category};
+use percent_encoding::percent_decode_str;
+use url::Url;
 
-const MODE_NORMAL: i32 = 0;
-const MODE_UPLOADER: i32 = 1;
-const MODE_TAG: i32 = 2;
-const MODE_IMAGE_SEARCH: i32 = 4;
-const MODE_TOPLIST: i32 = 6;
+use crate::Error;
+use crate::gallery::GallerySite;
+use crate::gallery::list_url::{ADVANCED_SEARCH_FIELDS, GalleryListMode};
 
-const ADVANCED_SEARCH_SH: i32 = 1;
-const ADVANCED_SEARCH_STO: i32 = 2;
-const ADVANCED_SEARCH_SFL: i32 = 4;
-const ADVANCED_SEARCH_SFU: i32 = 8;
-const ADVANCED_SEARCH_SFT: i32 = 16;
-
-/// First decoded values of the URL query fields consumed by the parser.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct GalleryListUrlParameters {
-    /// `f_shash`; presence, including an empty value, selects image-search mode at the root.
-    pub image_hash: Option<String>,
-    /// `prev` page cursor.
-    pub previous: Option<String>,
-    /// `next` page cursor.
-    pub next: Option<String>,
-    /// `seek` date cursor.
-    pub seek: Option<String>,
-    /// `range` text parsed as a signed 32-bit integer, defaulting to zero.
-    pub range: Option<String>,
-    /// `f_cats` remote exclusion mask, inverted into the category mask.
-    pub excluded_categories: Option<String>,
-    /// `f_search` raw search expression.
-    pub search: Option<String>,
-    /// `advsearch`; only the exact value `1` enables advanced-field interpretation.
-    pub advanced_search: Option<String>,
-    /// `f_sh`; only the exact value `on` enables the name option.
-    pub search_name: Option<String>,
-    /// `f_sto`; only the exact value `on` enables the tags option.
-    pub search_tags: Option<String>,
-    /// `f_sfl`; only the exact value `on` enables the description option.
-    pub search_description: Option<String>,
-    /// `f_sfu`; only the exact value `on` enables the torrent-filename option.
-    pub search_torrent_filenames: Option<String>,
-    /// `f_sft`; only the exact value `on` enables the low-power-tags option.
-    pub search_low_power_tags: Option<String>,
-    /// `f_srdd` minimum-rating text.
-    pub minimum_rating: Option<String>,
-    /// `f_spf` minimum page-count text.
-    pub page_from: Option<String>,
-    /// `f_spt` maximum page-count text.
-    pub page_to: Option<String>,
-    /// `tl` toplist identifier.
-    pub toplist: Option<String>,
-    /// `p` toplist page cursor.
-    pub toplist_page: Option<String>,
-}
-
-/// URL components relevant to gallery-list state.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GalleryListUrlSnapshot {
-    /// At most the first two meaningful, once-decoded path segments.
-    pub segments: Vec<String>,
-    /// First decoded values for only the query fields relevant to Gallery List state.
-    pub parameters: GalleryListUrlParameters,
-}
+const SEGMENTS: usize = 2;
 
 /// Complete list-builder state described by a gallery URL.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct GalleryListUrlState {
-    /// Integer mode discriminant.
+    /// The [`GalleryListMode::code`] of the list mode.
     pub mode: i32,
     /// Previous-page cursor.
     pub previous: Option<String>,
@@ -102,71 +47,104 @@ pub struct GalleryListUrlState {
     pub page_to: i32,
 }
 
-/// Interprets URL components as gallery-list builder state.
+/// Interprets `url` as a gallery-list URL.
 ///
-/// Returns `None` when the path, toplist or category is unsupported.
+/// Returns `None` when the text is not an absolute URL, its host is not a
+/// gallery host, or the path, toplist or category is unsupported.
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`] for a snapshot with more than two segments
-/// or an invalid second-stage percent escape in an uploader/tag value. Error text
-/// never includes the path or query value.
-pub fn parse(snapshot: &GalleryListUrlSnapshot) -> Result<Option<GalleryListUrlState>, Error> {
-    if snapshot.segments.len() > 2 {
-        return Err(Error::Invalid(
-            "gallery-list URL snapshot has too many path segments".to_owned(),
-        ));
+/// [`Error::Invalid`] for an invalid second-stage percent escape in an
+/// uploader or tag value. Error text never includes the path or query value.
+pub fn parse(url: &str) -> Result<Option<GalleryListUrlState>, Error> {
+    let Ok(url) = Url::parse(url) else {
+        return Ok(None);
+    };
+    let hosts = [GallerySite::Public.host(), GallerySite::ExHentai.host()];
+    if !url.host_str().is_some_and(|host| hosts.contains(&host)) {
+        return Ok(None);
     }
-    let Some(head) = snapshot.segments.first() else {
-        let mut state = state_from_parameters(&snapshot.parameters);
-        if let Some(image_hash) = snapshot.parameters.image_hash.clone() {
-            state.mode = MODE_IMAGE_SEARCH;
-            state.image_hash = Some(image_hash);
-        }
-        return Ok(Some(state));
+    let segments: Vec<String> = if url.path() == "/" {
+        Vec::new()
+    } else {
+        url.path_segments()
+            .into_iter()
+            .flatten()
+            .take(SEGMENTS)
+            .map(|segment| percent_decode_str(segment).decode_utf8_lossy().into_owned())
+            .collect()
+    };
+    interpret(&segments, |name| {
+        url.query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned())
+    })
+}
+
+/// Interprets the once-decoded path `segments` with the query fields `first`
+/// returns the first decoded value of.
+fn interpret(
+    segments: &[String],
+    first: impl Fn(&str) -> Option<String>,
+) -> Result<Option<GalleryListUrlState>, Error> {
+    let Some(head) = segments.first() else {
+        return Ok(Some(root(first)));
     };
 
     match head.as_str() {
         "uploader" | "tag" => {
-            let Some(value) = snapshot.segments.get(1) else {
+            let Some(value) = segments.get(1) else {
                 return Ok(None);
             };
-            let mut state = state_from_parameters(&snapshot.parameters);
+            let mut state = state_from_query(&first);
             state.mode = if head == "uploader" {
-                MODE_UPLOADER
+                GalleryListMode::Uploader.code()
             } else {
-                MODE_TAG
+                GalleryListMode::Tag.code()
             };
             state.keyword = Some(decode_query_component(value)?);
             Ok(Some(state))
         }
-        "toplist.php" => Ok(parse_toplist(&snapshot.parameters)),
+        "toplist.php" => Ok(parse_toplist(&first)),
         category_name => {
             let Some(category) =
                 category_from_alias(category_name).filter(|category| *category != CATEGORY_UNKNOWN)
             else {
                 return Ok(None);
             };
-            let mut state = state_from_parameters(&snapshot.parameters);
+            let mut state = state_from_query(&first);
             state.category = category;
             Ok(Some(state))
         }
     }
 }
 
-fn state_from_parameters(parameters: &GalleryListUrlParameters) -> GalleryListUrlState {
+/// The list at the root path: an image search when `f_shash` is present, even
+/// empty.
+pub(crate) fn root(first: impl Fn(&str) -> Option<String>) -> GalleryListUrlState {
+    let mut state = state_from_query(&first);
+    if let Some(image_hash) = first("f_shash") {
+        state.mode = GalleryListMode::ImageSearch.code();
+        state.image_hash = Some(image_hash);
+    }
+    state
+}
+
+/// The state with no mode-specific fields: the query's cursors, range,
+/// category mask (`f_cats` excludes), search text and, only when `advsearch` is
+/// exactly `1`, the advanced-search fields.
+fn state_from_query(first: &impl Fn(&str) -> Option<String>) -> GalleryListUrlState {
+    let number = |name: &str, default| parse_i32(first(name).as_deref(), default);
     let mut state = GalleryListUrlState {
-        mode: MODE_NORMAL,
-        previous: parameters.previous.clone(),
-        next: parameters.next.clone(),
-        seek: parameters.seek.clone(),
-        range: parse_i32(parameters.range.as_deref(), 0),
-        category: parameters
-            .excluded_categories
-            .as_deref()
+        mode: GalleryListMode::Normal.code(),
+        previous: first("prev"),
+        next: first("next"),
+        seek: first("seek"),
+        range: number("range", 0),
+        category: first("f_cats")
             .and_then(|value| value.parse::<i32>().ok())
             .map_or(-1, invert_category),
-        keyword: parameters.search.clone(),
+        keyword: first("f_search"),
         image_hash: None,
         language: -1,
         advanced_search: -1,
@@ -174,48 +152,34 @@ fn state_from_parameters(parameters: &GalleryListUrlParameters) -> GalleryListUr
         page_from: -1,
         page_to: -1,
     };
-    if parameters.advanced_search.as_deref() == Some("1") {
+    if first("advsearch").as_deref() == Some("1") {
         state.advanced_search = 0;
-        for (value, mask) in [
-            (parameters.search_name.as_deref(), ADVANCED_SEARCH_SH),
-            (parameters.search_tags.as_deref(), ADVANCED_SEARCH_STO),
-            (
-                parameters.search_description.as_deref(),
-                ADVANCED_SEARCH_SFL,
-            ),
-            (
-                parameters.search_torrent_filenames.as_deref(),
-                ADVANCED_SEARCH_SFU,
-            ),
-            (
-                parameters.search_low_power_tags.as_deref(),
-                ADVANCED_SEARCH_SFT,
-            ),
-        ] {
-            if value == Some("on") {
+        for (mask, name) in ADVANCED_SEARCH_FIELDS {
+            if first(name).as_deref() == Some("on") {
                 state.advanced_search |= mask;
             }
         }
-        state.minimum_rating = parse_i32(parameters.minimum_rating.as_deref(), -1);
-        state.page_from = parse_i32(parameters.page_from.as_deref(), -1);
-        state.page_to = parse_i32(parameters.page_to.as_deref(), -1);
+        state.minimum_rating = number("f_srdd", -1);
+        state.page_from = number("f_spf", -1);
+        state.page_to = number("f_spt", -1);
     }
     state
 }
 
-fn parse_toplist(parameters: &GalleryListUrlParameters) -> Option<GalleryListUrlState> {
-    let toplist = parameters.toplist.as_deref()?;
-    if !matches!(toplist, "11" | "12" | "13" | "15") {
+/// A toplist page, `None` for an unsupported `tl`.
+fn parse_toplist(first: &impl Fn(&str) -> Option<String>) -> Option<GalleryListUrlState> {
+    let toplist = first("tl")?;
+    if !matches!(toplist.as_str(), "11" | "12" | "13" | "15") {
         return None;
     }
     Some(GalleryListUrlState {
-        mode: MODE_TOPLIST,
+        mode: GalleryListMode::Toplist.code(),
         previous: None,
         next: None,
-        seek: parameters.toplist_page.clone(),
+        seek: first("p"),
         range: 0,
         category: -1,
-        keyword: Some(toplist.to_owned()),
+        keyword: Some(toplist),
         image_hash: None,
         language: -1,
         advanced_search: -1,
@@ -285,282 +249,4 @@ fn parse_i32(value: Option<&str>, default: i32) -> i32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{GalleryListUrlParameters, GalleryListUrlSnapshot, GalleryListUrlState, parse};
-    use crate::gallery::Error;
-
-    #[test]
-    fn parses_root_image_search_and_complete_advanced_parameters() {
-        let mut snapshot = snapshot();
-        snapshot.parameters = GalleryListUrlParameters {
-            image_hash: Some("hash".to_owned()),
-            previous: Some("10".to_owned()),
-            next: Some("20".to_owned()),
-            seek: Some("2026-08-03".to_owned()),
-            range: Some("15".to_owned()),
-            excluded_categories: Some("767".to_owned()),
-            search: Some("cats".to_owned()),
-            advanced_search: Some("1".to_owned()),
-            search_name: Some("on".to_owned()),
-            search_tags: Some("on".to_owned()),
-            search_description: Some("on".to_owned()),
-            search_torrent_filenames: Some("on".to_owned()),
-            search_low_power_tags: Some("on".to_owned()),
-            minimum_rating: Some("4".to_owned()),
-            page_from: Some("10".to_owned()),
-            page_to: Some("200".to_owned()),
-            toplist: None,
-            toplist_page: None,
-        };
-        assert_eq!(
-            parse(&snapshot).expect("valid root snapshot should parse"),
-            Some(GalleryListUrlState {
-                mode: 4,
-                previous: Some("10".to_owned()),
-                next: Some("20".to_owned()),
-                seek: Some("2026-08-03".to_owned()),
-                range: 15,
-                category: 256,
-                keyword: Some("cats".to_owned()),
-                image_hash: Some("hash".to_owned()),
-                language: -1,
-                advanced_search: 31,
-                minimum_rating: 4,
-                page_from: 10,
-                page_to: 200,
-            })
-        );
-
-        let mut empty_hash = GalleryListUrlSnapshot {
-            segments: Vec::new(),
-            parameters: parameters(),
-        };
-        empty_hash.parameters.image_hash = Some(String::new());
-        let state = parse(&empty_hash)
-            .expect("empty image hash presence should parse")
-            .expect("root should be supported");
-        assert_eq!(state.mode, 4);
-        assert_eq!(state.image_hash.as_deref(), Some(""));
-    }
-
-    #[test]
-    fn preserves_parameter_defaults_and_exact_advanced_markers() {
-        let mut snapshot = snapshot();
-        snapshot.parameters.range = Some("invalid".to_owned());
-        snapshot.parameters.excluded_categories = Some("2147483648".to_owned());
-        snapshot.parameters.advanced_search = Some("01".to_owned());
-        snapshot.parameters.minimum_rating = Some("5".to_owned());
-        let state = parse(&snapshot)
-            .expect("invalid optional numbers should use defaults")
-            .expect("root should parse");
-        assert_eq!(state.range, 0);
-        assert_eq!(state.category, -1);
-        assert_eq!(state.advanced_search, -1);
-        assert_eq!(state.minimum_rating, -1);
-
-        snapshot.parameters.advanced_search = Some("1".to_owned());
-        snapshot.parameters.search_name = Some("ON".to_owned());
-        snapshot.parameters.search_tags = Some("on".to_owned());
-        snapshot.parameters.minimum_rating = Some("+5".to_owned());
-        snapshot.parameters.page_from = Some("-2".to_owned());
-        snapshot.parameters.page_to = Some("bad".to_owned());
-        let state = parse(&snapshot)
-            .expect("enabled advanced fields should parse")
-            .expect("root should parse");
-        assert_eq!(state.advanced_search, 2);
-        assert_eq!(state.minimum_rating, 5);
-        assert_eq!(state.page_from, -2);
-        assert_eq!(state.page_to, -1);
-
-        for (excluded, expected) in [("0", 1023), ("1023", 0), ("-1", 0)] {
-            snapshot.parameters.excluded_categories = Some(excluded.to_owned());
-            let state = parse(&snapshot)
-                .expect("signed category mask should parse")
-                .expect("root should parse");
-            assert_eq!(state.category, expected);
-        }
-    }
-
-    #[test]
-    fn parses_named_paths_with_the_second_decode() {
-        let mut snapshot = snapshot();
-        snapshot.segments = vec!["uploader".to_owned(), "alice+%2520%E6%97%A5".to_owned()];
-        snapshot.parameters.search = Some("ignored replacement".to_owned());
-        let state = parse(&snapshot)
-            .expect("encoded uploader should parse")
-            .expect("uploader should be supported");
-        assert_eq!(state.mode, 1);
-        assert_eq!(state.keyword.as_deref(), Some("alice %20日"));
-
-        snapshot.segments = vec!["tag".to_owned(), String::new()];
-        let state = parse(&snapshot)
-            .expect("empty interior tag segment should parse")
-            .expect("tag should be supported");
-        assert_eq!(state.mode, 2);
-        assert_eq!(state.keyword.as_deref(), Some(""));
-
-        snapshot.segments = vec!["tag".to_owned(), "%FF".to_owned()];
-        let state = parse(&snapshot)
-            .expect("invalid UTF-8 bytes are replaced")
-            .expect("tag should be supported");
-        assert_eq!(state.keyword.as_deref(), Some("�"));
-
-        snapshot.segments = vec!["tag".to_owned()];
-        assert_eq!(
-            parse(&snapshot).expect("missing tag value is unsupported"),
-            None
-        );
-    }
-
-    #[test]
-    fn accepts_only_supported_toplists_and_category_aliases() {
-        for toplist in ["11", "12", "13", "15"] {
-            let mut snapshot = snapshot();
-            snapshot.segments = vec!["toplist.php".to_owned()];
-            snapshot.parameters.toplist = Some(toplist.to_owned());
-            snapshot.parameters.toplist_page = Some("2".to_owned());
-            snapshot.parameters.previous = Some("ignored".to_owned());
-            snapshot.parameters.search = Some("ignored".to_owned());
-            snapshot.parameters.advanced_search = Some("1".to_owned());
-            snapshot.parameters.search_name = Some("on".to_owned());
-            let state = parse(&snapshot)
-                .expect("toplist should parse")
-                .expect("whitelisted toplist should be supported");
-            assert_eq!(state.mode, 6);
-            assert_eq!(state.keyword.as_deref(), Some(toplist));
-            assert_eq!(state.seek.as_deref(), Some("2"));
-            assert_eq!(state.previous, None);
-            assert_eq!(state.advanced_search, -1);
-        }
-        for toplist in [None, Some("10"), Some("14"), Some("")] {
-            let mut snapshot = snapshot();
-            snapshot.segments = vec!["toplist.php".to_owned()];
-            snapshot.parameters.toplist = toplist.map(str::to_owned);
-            assert_eq!(parse(&snapshot).expect("toplist shape should parse"), None);
-        }
-
-        let categories = [
-            ("misc", 1),
-            ("DOUJINSHI", 2),
-            ("manga", 4),
-            ("Artist CG Sets", 8),
-            ("game cg", 16),
-            ("Image Set", 32),
-            ("cosplay", 64),
-            ("ASIAN PORN", 128),
-            ("non-h", 256),
-            ("western", 512),
-            ("private", 1024),
-        ];
-        for (name, expected) in categories {
-            let mut snapshot = snapshot();
-            snapshot.segments = vec![name.to_owned()];
-            let state = parse(&snapshot)
-                .expect("category should parse")
-                .expect("category alias should be supported");
-            assert_eq!(state.category, expected);
-        }
-        for unsupported in ["unknown", "watched", "popular", ""] {
-            let mut snapshot = snapshot();
-            snapshot.segments = vec![unsupported.to_owned()];
-            assert_eq!(
-                parse(&snapshot).expect("unsupported path should parse"),
-                None
-            );
-        }
-    }
-
-    #[test]
-    fn rejects_forged_segments_and_invalid_second_stage_escapes() {
-        let mut snapshot = snapshot();
-        snapshot.segments = vec![
-            "manga".to_owned(),
-            "ignored".to_owned(),
-            "secret".to_owned(),
-        ];
-        assert_eq!(
-            parse(&snapshot),
-            Err(Error::Invalid(
-                "gallery-list URL snapshot has too many path segments".to_owned()
-            ))
-        );
-
-        for invalid in ["%", "%1", "%GG", "%E6%ZZ"] {
-            snapshot.segments = vec!["tag".to_owned(), invalid.to_owned()];
-            assert_eq!(
-                parse(&snapshot),
-                Err(Error::Invalid(
-                    "invalid encoded gallery-list path value".to_owned()
-                ))
-            );
-        }
-    }
-
-    #[test]
-    fn tag_path_decodes_the_keyword_into_state() {
-        let snapshot = GalleryListUrlSnapshot {
-            segments: vec!["tag".to_owned(), "artist%3Aalice".to_owned()],
-            parameters: parameters(),
-        };
-        assert_eq!(
-            parse(&snapshot),
-            Ok(Some(GalleryListUrlState {
-                mode: 2,
-                previous: None,
-                next: None,
-                seek: None,
-                range: 0,
-                category: -1,
-                keyword: Some("artist:alice".to_owned()),
-                image_hash: None,
-                language: -1,
-                advanced_search: -1,
-                minimum_rating: -1,
-                page_from: -1,
-                page_to: -1,
-            }))
-        );
-    }
-
-    #[test]
-    fn invalid_path_escapes_return_a_sanitized_error() {
-        let mut snapshot = snapshot();
-        snapshot.segments = vec!["tag".to_owned(), "%GG".to_owned()];
-        assert_eq!(
-            parse(&snapshot),
-            Err(Error::Invalid(
-                "invalid encoded gallery-list path value".to_owned()
-            ))
-        );
-    }
-
-    fn snapshot() -> GalleryListUrlSnapshot {
-        GalleryListUrlSnapshot {
-            segments: Vec::new(),
-            parameters: parameters(),
-        }
-    }
-
-    fn parameters() -> GalleryListUrlParameters {
-        GalleryListUrlParameters {
-            image_hash: None,
-            previous: None,
-            next: None,
-            seek: None,
-            range: None,
-            excluded_categories: None,
-            search: None,
-            advanced_search: None,
-            search_name: None,
-            search_tags: None,
-            search_description: None,
-            search_torrent_filenames: None,
-            search_low_power_tags: None,
-            minimum_rating: None,
-            page_from: None,
-            page_to: None,
-            toplist: None,
-            toplist_page: None,
-        }
-    }
-}
+mod tests;

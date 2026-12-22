@@ -1,5 +1,5 @@
+use ehviewer_domain::destination::Destination;
 use ehviewer_effects::request::Request;
-use ehviewer_screen_rules::shell::destination::Destination;
 use ehviewer_signin::state::JobId;
 
 use super::{FailureDialog, REGISTRATION_URL, SignInModel};
@@ -188,6 +188,17 @@ async fn the_links_only_open() {
     assert_eq!(host.account.calls(), [] as [_; 0]);
     assert!(!model.view().form.busy);
     model.answered(0, crate::navigator::Answer::Done);
+    assert_eq!(model.view().notice, None);
+    model.answered(
+        0,
+        crate::navigator::Answer::Failed(ehviewer_effects::port::Error::NoHandler),
+    );
+    assert_eq!(
+        model.view().notice,
+        Some(Failure::keyed(ehviewer_i18n::Str::NoBrowserInstalled))
+    );
+    model.dismiss_notice();
+    assert_eq!(model.view().notice, None);
 }
 
 #[tokio::test(start_paused = true)]

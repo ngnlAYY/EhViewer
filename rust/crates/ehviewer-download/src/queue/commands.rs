@@ -1,5 +1,6 @@
 //! The commands of the queue and their serialisation.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
@@ -12,7 +13,7 @@ use super::{Manager, blocking};
 use crate::error::Error;
 use crate::event::Event;
 use crate::item::Item;
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 /// How the running download ended.
 pub(super) struct Completion {
@@ -62,6 +63,15 @@ impl Manager {
                 return Err(error);
             }
         };
+        // A plan only updates stored rows, so a new download is stored first,
+        // and one that cannot be stored leaves the list.
+        if inserted && let Some(item) = self.library.item(gid) {
+            let library = Arc::clone(&self.library);
+            if let Err(error) = blocking(move || library.persist(&item)).await.flatten() {
+                self.library.discard(gid);
+                return Err(error);
+            }
+        }
         self.apply(plan, None).await?;
         if inserted && let Some(item) = self.library.item(gid) {
             let library = Arc::clone(&self.library);
@@ -251,12 +261,13 @@ impl Manager {
         let orphans: Vec<DownloadEntry> = {
             let queue = self.queue.locked();
             let current = queue.current.as_ref().map(|current| current.gallery_id);
+            let waiting: HashSet<i64> = queue.waiting.iter().copied().collect();
             self.library
                 .lists()
                 .items
                 .iter()
                 .filter(|item| match item.state {
-                    DownloadState::Waiting => !queue.waiting.contains(&item.gid()),
+                    DownloadState::Waiting => !waiting.contains(&item.gid()),
                     DownloadState::Downloading => current != Some(item.gid()),
                     _ => false,
                 })
@@ -269,8 +280,20 @@ impl Manager {
         if orphans.is_empty() {
             return Ok(());
         }
-        for change in recover_download_queue(orphans)?.changes {
-            let item = self.library.set_state(change.gallery_id, change.current)?;
+        let changes = recover_download_queue(orphans)?.changes;
+        let items: Vec<Arc<Item>> = {
+            let mut lists = self.library.lists();
+            changes
+                .iter()
+                .filter_map(|change| {
+                    let item = lists.get_mut(change.gallery_id)?;
+                    item.state = change.current;
+                    Some(Arc::new(item.clone()))
+                })
+                .collect()
+        };
+        self.library.persist_states(&items)?;
+        for item in items {
             self.library.emit(&Event::Changed(item));
         }
         Ok(())

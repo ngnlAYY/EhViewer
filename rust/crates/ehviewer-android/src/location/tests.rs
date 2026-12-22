@@ -1,9 +1,10 @@
 use std::io;
 use std::sync::Mutex;
 
-use super::{Location, Permissions, Status, Tree, choose_directory, choose_tree, status};
+use super::{Location, Permissions, Tree, choose_directory, choose_tree};
+use crate::documents::DocumentStore;
 use crate::documents::memory::{MemoryStore, ROOT};
-use crate::documents::{DocumentStore, FileStore, locked};
+use ehviewer_locks::Locked;
 
 #[derive(Default)]
 struct Grants {
@@ -22,7 +23,7 @@ impl Grants {
     }
 
     fn list(&self) -> Vec<String> {
-        locked(&self.held).clone()
+        self.held.locked().clone()
     }
 }
 
@@ -31,7 +32,7 @@ impl Permissions for Grants {
         if self.refuse_take {
             return Err(io::Error::other("no persistable grant"));
         }
-        let mut held = locked(&self.held);
+        let mut held = self.held.locked();
         if !held.iter().any(|t| t == tree) {
             held.push(tree.to_owned());
         }
@@ -42,7 +43,7 @@ impl Permissions for Grants {
         if self.refuse_release {
             return Err(io::Error::other("release refused"));
         }
-        locked(&self.held).retain(|t| t != tree);
+        self.held.locked().retain(|t| t != tree);
         Ok(())
     }
 
@@ -73,7 +74,6 @@ fn a_chosen_tree_keeps_the_only_grant() {
             root: ROOT.to_owned()
         })
     );
-    assert_eq!(location.root(), ROOT);
     assert_eq!(grants.list(), ["new"]);
     assert_eq!(store.children(ROOT).unwrap(), [] as [_; 0]);
 }
@@ -138,9 +138,8 @@ fn a_directory_is_created_and_proved_writable() {
     let path = temp.path().join("a").join("b");
     let location = choose_directory(&path).unwrap();
     assert_eq!(location, Location::Directory(path.clone()));
-    assert_eq!(location.root(), path.to_string_lossy());
     assert!(path.is_dir());
-    assert_eq!(FileStore.children(&location.root()).unwrap(), [] as [_; 0]);
+    assert_eq!(std::fs::read_dir(&path).unwrap().count(), 0);
 }
 
 #[test]
@@ -148,38 +147,4 @@ fn a_directory_below_a_file_is_refused() {
     let temp = tempfile::tempdir().unwrap();
     std::fs::write(temp.path().join("f"), b"x").unwrap();
     assert!(choose_directory(&temp.path().join("f").join("d")).is_err());
-}
-
-#[test]
-fn the_status_follows_the_grant_and_the_directory() {
-    let grants = Grants::with(&["tree"]);
-    let store = MemoryStore::default();
-    let tree = Location::Tree(Tree {
-        uri: "tree".to_owned(),
-        root: ROOT.to_owned(),
-    });
-    assert_eq!(status(&grants, &store, &tree), Status::Usable);
-    let gone = Location::Tree(Tree {
-        uri: "tree".to_owned(),
-        root: "gone".to_owned(),
-    });
-    assert_eq!(status(&grants, &store, &gone), Status::Missing);
-    let lost = Grants::with(&[]);
-    assert_eq!(status(&lost, &store, &tree), Status::PermissionLost);
-    let unreadable = Grants {
-        refuse_held: true,
-        ..Grants::default()
-    };
-    assert_eq!(status(&unreadable, &store, &tree), Status::PermissionLost);
-}
-
-#[test]
-fn the_status_of_a_path_is_its_directory() {
-    let temp = tempfile::tempdir().unwrap();
-    let grants = Grants::default();
-    let store = MemoryStore::default();
-    let here = Location::Directory(temp.path().to_owned());
-    assert_eq!(status(&grants, &store, &here), Status::Usable);
-    let missing = Location::Directory(temp.path().join("missing"));
-    assert_eq!(status(&grants, &store, &missing), Status::Missing);
 }

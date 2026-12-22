@@ -40,17 +40,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
-import moe.tarsin.ehviewer.rust.ui.component.ConfirmRemoveDialog
+import moe.tarsin.ehviewer.rust.ui.component.ConfirmDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhBottomSheet
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
-import moe.tarsin.ehviewer.rust.ui.component.gallery.FILES_TAG
-import moe.tarsin.ehviewer.rust.ui.component.gallery.FavoriteSlotDialog
-import moe.tarsin.ehviewer.rust.ui.component.gallery.REMOVE_CONFIRM_TAG
+import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
+import moe.tarsin.ehviewer.rust.ui.component.gallery.HALF_STARS
 import moe.tarsin.ehviewer.rust.ui.component.gallery.RatingInput
-import uniffi.ehviewer.ActionSheet
 import uniffi.ehviewer.ArchiveItem
 import uniffi.ehviewer.DetailDialog
+import uniffi.ehviewer.GalleryDetailScreenInterface
 import uniffi.ehviewer.InfoAction
 
 /** The test tag of the field of new tags. */
@@ -71,72 +70,42 @@ fun archiveTag(source: Int): String = "archive-$source"
 /** The test tag of the rating dialog's stars. */
 const val RATING_INPUT_TAG = "rating-input"
 
-private const val HALF_STARS = 10
-
 /** The width of the content of a dialog that asks for input: the dialog is 328dp wide. */
 private val DialogContentWidth = 280.dp
 
-/** The dialog the detail page shows; its answers go to [session]. */
+/** The dialog the detail page shows; its answers go to [screen]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GalleryDetailDialogs(
   dialog: DetailDialog,
-  session: GalleryDetailSession,
+  screen: GalleryDetailScreenInterface,
   labels: DialogLabels,
 ) {
   when (dialog) {
-    is DetailDialog.AddTags -> AddTagsDialog(dialog, session, labels)
+    is DetailDialog.AddTags -> AddTagsDialog(dialog, screen, labels)
     is DetailDialog.ConfirmClearCache ->
-      EhAlertDialog(
-        onDismissRequest = session::dismissDialog,
-        onConfirm = session::confirm,
+      ConfirmDialog(
+        message = dialog.message,
         confirmText = dialog.confirmText,
         dismissText = labels.dismiss,
+        onConfirm = screen::confirm,
+        onDismiss = screen::dismissDialog,
         title = dialog.title,
-      ) {
-        Text(dialog.message)
-      }
+      )
     is DetailDialog.DownloadFirst ->
-      EhAlertDialog(
-        onDismissRequest = session::dismissDialog,
-        onConfirm = session::dismissDialog,
-        confirmText = labels.confirm,
-        dismissText = null,
-      ) {
-        Text(dialog.message)
-      }
+      NoticeDialog(dialog.message, labels.confirm, onDismiss = screen::dismissDialog)
     is DetailDialog.ConfirmBlock ->
-      EhAlertDialog(
-        onDismissRequest = session::dismissDialog,
-        onConfirm = session::confirm,
+      ConfirmDialog(
+        message = dialog.message,
         confirmText = labels.confirm,
         dismissText = labels.dismiss,
-      ) {
-        Text(dialog.message)
-      }
-    is DetailDialog.Rating -> RatingDialog(dialog, session, labels)
-    is DetailDialog.Info -> InfoSheet(dialog, session)
-    is DetailDialog.Sheet ->
-      when (val sheet = dialog.sheet) {
-        is ActionSheet.FavoriteSlot ->
-          FavoriteSlotDialog(sheet, session::pickFavoriteSlot, session::dismissDialog)
-        is ActionSheet.ConfirmRemove ->
-          ConfirmRemoveDialog(
-            key = sheet,
-            title = sheet.title,
-            message = sheet.message,
-            filesText = sheet.filesText,
-            initialFiles = sheet.files,
-            labels = labels,
-            onConfirm = session::confirmRemove,
-            onDismiss = session::dismissDialog,
-            confirmTag = REMOVE_CONFIRM_TAG,
-            filesTag = FILES_TAG,
-          )
-        else -> Unit
-      }
+        onConfirm = screen::confirm,
+        onDismiss = screen::dismissDialog,
+      )
+    is DetailDialog.Rating -> RatingDialog(dialog, screen, labels)
+    is DetailDialog.Info -> InfoSheet(dialog, screen)
     is DetailDialog.Torrents ->
-      EhDialogFrame(onDismissRequest = session::dismissDialog) {
+      EhDialogFrame(onDismissRequest = screen::dismissDialog) {
         Column(Modifier.padding(vertical = 24.dp)) {
           Text(
             dialog.title,
@@ -147,7 +116,7 @@ internal fun GalleryDetailDialogs(
             dialog.rows.forEachIndexed { index, row ->
               Column(
                 Modifier.fillMaxWidth()
-                  .clickable { session.pickTorrent(index) }
+                  .clickable { screen.pickTorrent(index.toUInt()) }
                   .padding(horizontal = 24.dp, vertical = 8.dp)
                   .testTag(torrentTag(index))
               ) {
@@ -166,7 +135,7 @@ internal fun GalleryDetailDialogs(
           }
         }
       }
-    is DetailDialog.Archives -> ArchivesDialog(dialog, session)
+    is DetailDialog.Archives -> ArchivesDialog(dialog, screen)
   }
 }
 
@@ -175,7 +144,7 @@ internal fun GalleryDetailDialogs(
 @Composable
 private fun AddTagsDialog(
   dialog: DetailDialog.AddTags,
-  session: GalleryDetailSession,
+  screen: GalleryDetailScreenInterface,
   labels: DialogLabels,
 ) {
   val tags = remember { mutableStateListOf<String>() }
@@ -186,10 +155,10 @@ private fun AddTagsDialog(
     field.clearText()
   }
   EhAlertDialog(
-    onDismissRequest = session::dismissDialog,
+    onDismissRequest = screen::dismissDialog,
     onConfirm = {
       take()
-      session.tagsChosen(tags.toList())
+      screen.tagsChosen(tags.toList())
     },
     confirmText = labels.confirm,
     dismissText = labels.dismiss,
@@ -228,13 +197,13 @@ private fun AddTagsDialog(
 @Composable
 private fun RatingDialog(
   dialog: DetailDialog.Rating,
-  session: GalleryDetailSession,
+  screen: GalleryDetailScreenInterface,
   labels: DialogLabels,
 ) {
   var stars by remember(dialog) { mutableFloatStateOf(dialog.initial) }
   EhAlertDialog(
-    onDismissRequest = session::dismissDialog,
-    onConfirm = { session.ratingChosen(stars) },
+    onDismissRequest = screen::dismissDialog,
+    onConfirm = { screen.ratingChosen(stars) },
     confirmText = labels.confirm,
     dismissText = labels.dismiss,
     title = dialog.title,
@@ -256,8 +225,8 @@ private fun RatingDialog(
 /** The facts of the gallery, each row copied or opened when tapped. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InfoSheet(dialog: DetailDialog.Info, session: GalleryDetailSession) {
-  EhBottomSheet(onDismissRequest = session::dismissDialog) {
+private fun InfoSheet(dialog: DetailDialog.Info, screen: GalleryDetailScreenInterface) {
+  EhBottomSheet(onDismissRequest = screen::dismissDialog) {
     Text(
       dialog.title,
       Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -270,9 +239,9 @@ private fun InfoSheet(dialog: DetailDialog.Info, session: GalleryDetailSession) 
           Modifier.fillMaxWidth()
             .clickable {
               when (row.action) {
-                InfoAction.COPY -> session.copy(row.value)
-                InfoAction.COPY_LINK -> session.copyLink(row.value)
-                InfoAction.OPEN -> session.commentLink(row.value)
+                InfoAction.COPY -> screen.copy(row.value)
+                InfoAction.COPY_LINK -> screen.copyLink(row.value)
+                InfoAction.OPEN -> screen.commentLink(row.value)
               }
             }
             .padding(horizontal = 24.dp, vertical = 8.dp)
@@ -289,8 +258,8 @@ private fun InfoSheet(dialog: DetailDialog.Info, session: GalleryDetailSession) 
 /** The funds of the account and the archive options, the ones of the site then the H@H ones. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ArchivesDialog(dialog: DetailDialog.Archives, session: GalleryDetailSession) {
-  EhDialogFrame(onDismissRequest = session::dismissDialog) {
+private fun ArchivesDialog(dialog: DetailDialog.Archives, screen: GalleryDetailScreenInterface) {
+  EhDialogFrame(onDismissRequest = screen::dismissDialog) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
       if (dialog.funds.isNotEmpty()) {
         Text(dialog.fundsTitle, style = MaterialTheme.typography.titleMedium)
@@ -303,7 +272,7 @@ private fun ArchivesDialog(dialog: DetailDialog.Archives, session: GalleryDetail
           }
         }
       }
-      ArchiveRows(dialog.regular, session)
+      ArchiveRows(dialog.regular, screen)
       if (dialog.hath.isNotEmpty()) {
         Box(
           Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -316,7 +285,7 @@ private fun ArchivesDialog(dialog: DetailDialog.Archives, session: GalleryDetail
             style = MaterialTheme.typography.labelLarge,
           )
         }
-        ArchiveRows(dialog.hath, session)
+        ArchiveRows(dialog.hath, screen)
       }
     }
   }
@@ -324,13 +293,13 @@ private fun ArchivesDialog(dialog: DetailDialog.Archives, session: GalleryDetail
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ArchiveRows(items: List<ArchiveItem>, session: GalleryDetailSession) {
+private fun ArchiveRows(items: List<ArchiveItem>, screen: GalleryDetailScreenInterface) {
   for (pair in items.chunked(2)) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       for (item in pair) {
         Column(
           Modifier.weight(1f)
-            .clickable { session.pickArchive(item.source.toInt()) }
+            .clickable { screen.pickArchive(item.source) }
             .padding(vertical = 8.dp)
             .testTag(archiveTag(item.source.toInt()))
         ) {

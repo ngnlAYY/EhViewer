@@ -10,7 +10,7 @@ use std::io;
 use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
 
-use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_domain::gallery_rules::suitable_title;
 use ehviewer_spider::event::PageState;
 use ehviewer_spider::{Event, Gallery, Mode, PageError, Queen, Registry};
 use thiserror::Error;
@@ -18,7 +18,7 @@ use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
 use crate::loader::{self, Config, PageLoader, PageSource};
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 /// Why a gallery loader cannot be opened.
 #[derive(Debug, Error)]
@@ -29,23 +29,6 @@ pub enum OpenError {
     /// The loader cannot be built.
     #[error(transparent)]
     Loader(#[from] loader::Error),
-}
-
-/// The title page file names derive from: the Japanese title when preferred
-/// and present, else the title, else the other one.
-#[must_use]
-pub fn suitable_title(summary: &GalleryItemSummary, prefer_japanese: bool) -> String {
-    let japanese = summary
-        .title_japanese
-        .as_deref()
-        .filter(|title| !title.is_empty());
-    let title = Some(summary.title.as_str()).filter(|title| !title.is_empty());
-    let (first, second) = if prefer_japanese {
-        (japanese, title)
-    } else {
-        (title, japanese)
-    };
-    first.or(second).unwrap_or_default().to_owned()
 }
 
 /// A read reference of a queen that is given back when the guard drops armed.
@@ -106,7 +89,13 @@ impl EhPageLoader {
         prefer_japanese_title: bool,
         mut config: Config,
     ) -> Result<PageLoader, OpenError> {
-        let title = suitable_title(&gallery.summary, prefer_japanese_title);
+        // The title page file names derive from.
+        let title = suitable_title(
+            Some(&gallery.summary.title),
+            gallery.summary.title_japanese.as_deref(),
+            prefer_japanese_title,
+        )
+        .to_owned();
         config.gallery_id = Some(gallery.summary.gallery_id);
         let queen = registry.obtain(gallery, Mode::Read)?;
         let source = Self {

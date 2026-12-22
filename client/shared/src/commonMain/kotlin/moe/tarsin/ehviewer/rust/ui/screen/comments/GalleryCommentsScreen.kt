@@ -1,7 +1,6 @@
 package moe.tarsin.ehviewer.rust.ui.screen.comments
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,11 +44,11 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -72,19 +71,24 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.backProgress
-import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
+import moe.tarsin.ehviewer.rust.ui.component.BackEasing
+import moe.tarsin.ehviewer.rust.ui.component.ConfirmDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.EhTopAppBar
 import moe.tarsin.ehviewer.rust.ui.component.gallery.CommentCardView
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.textMenuItem
+import moe.tarsin.ehviewer.rust.ui.shown
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.CommentsDialog
 import uniffi.ehviewer.CommentsPadding
+import uniffi.ehviewer.CommentsScreenInterface
 import uniffi.ehviewer.CommentsSnapshot
 import uniffi.ehviewer.DraftFormat
 import uniffi.ehviewer.DraftSpan
@@ -114,9 +118,6 @@ fun commentActionTag(name: String): String = "comment-action-$name"
 /** The room under the last comment that the reply button needs. */
 private val ReplyPadding = 88.dp
 
-/** How a back gesture closes the composer. */
-private val BackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
-
 /** The height of the composer before it is measured. */
 private val ComposerPadding = 88.dp
 
@@ -128,21 +129,28 @@ private val ComposerPadding = 88.dp
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GalleryCommentsScreen(
-  session: CommentsSession,
+  view: EntryView<CommentsScreenInterface, CommentsSnapshot>,
   title: String,
   labels: DialogLabels,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val snapshot by session.snapshots.collectAsState(remember(session) { session.current() })
-  val state = snapshot ?: return
+  val screen = view.handle
+  val state = view.shown() ?: return
   val scroll = TopAppBarDefaults.pinnedScrollBehavior()
   val listState = rememberLazyListState()
-  LaunchedEffect(state) { session.takeScroll()?.let { listState.animateScrollToItem(it) } }
-  NoticeEffect(state.notice, session::dismissNotice)
+  val current = rememberUpdatedState(state)
+  LaunchedEffect(view) {
+    snapshotFlow { current.value }
+      .collect {
+        // A touch cancels the animation, which must not end the collection.
+        screen.takeScroll()?.let { launch { listState.animateScrollToItem(it.toInt()) } }
+      }
+  }
+  NoticeEffect(state.notice, screen::dismissNotice)
   var composerHeight by remember { mutableStateOf(ComposerPadding) }
   val density = LocalDensity.current
-  val closing = composerClosing(state.commenting, session::dismissComposer)
+  val closing = composerClosing(state.commenting, screen::dismissComposer)
   val composerVisible by remember { derivedStateOf { closing.value < 1f } }
   Scaffold(
     modifier = modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
@@ -150,7 +158,7 @@ fun GalleryCommentsScreen(
     floatingActionButton = {
       if (state.offerReply) {
         FloatingActionButton(
-          onClick = session::reply,
+          onClick = screen::reply,
           modifier = Modifier.snackbarPadding().testTag(REPLY_TAG),
         ) {
           Icon(EhIcons.Reply, contentDescription = null)
@@ -169,7 +177,7 @@ fun GalleryCommentsScreen(
     Box(Modifier.fillMaxSize()) {
       PullToRefreshBox(
         isRefreshing = state.refreshing,
-        onRefresh = session::pull,
+        onRefresh = screen::pull,
         modifier = Modifier.fillMaxSize(),
       ) {
         LazyColumn(
@@ -192,9 +200,9 @@ fun GalleryCommentsScreen(
           ) { index, card ->
             CommentCardView(
               card,
-              onClick = { session.commentTapped(index) },
-              onAuthor = { session.authorTapped(index) },
-              onLink = session::linkTapped,
+              onClick = { screen.commentTapped(index.toUInt()) },
+              onAuthor = { screen.authorTapped(index.toUInt()) },
+              onLink = screen::linkTapped,
               modifier = itemAnimation().testTag(commentTag(index)),
             )
           }
@@ -202,7 +210,7 @@ fun GalleryCommentsScreen(
             item(key = "more", contentType = "more") {
               Box(
                 Modifier.fillMaxWidth()
-                  .clickable(enabled = !state.loadingMore, onClick = session::more)
+                  .clickable(enabled = !state.loadingMore, onClick = screen::more)
                   .padding(16.dp)
                   .testTag(COMMENTS_MORE_TAG),
                 contentAlignment = Alignment.Center,
@@ -217,7 +225,7 @@ fun GalleryCommentsScreen(
       if (composerVisible) {
         Composer(
           state = state,
-          session = session,
+          screen = screen,
           modifier =
             Modifier.align(Alignment.BottomCenter)
               .onSizeChanged { composerHeight = with(density) { it.height.toDp() } }
@@ -233,7 +241,7 @@ fun GalleryCommentsScreen(
       }
     }
   }
-  CommentsDialogs(state, session, labels)
+  CommentsDialogs(state, screen, labels)
 }
 
 /**
@@ -270,7 +278,7 @@ private fun composerClosing(commenting: Boolean, onDismiss: () -> Unit): State<F
 @Composable
 private fun Composer(
   state: CommentsSnapshot,
-  session: CommentsSession,
+  screen: CommentsScreenInterface,
   modifier: Modifier = Modifier,
 ) {
   val draft = state.draft
@@ -293,7 +301,7 @@ private fun Composer(
         onValueChange = { next ->
           value =
             if (next.text == value.text) next.copy(annotatedString = value.annotatedString)
-            else next.copy(annotatedString = styled(next.text, session.setDraft(next.text)))
+            else next.copy(annotatedString = styled(next.text, screen.setDraft(next.text)))
         },
         modifier =
           Modifier.weight(1f)
@@ -304,7 +312,12 @@ private fun Composer(
               if (selection.collapsed) return@appendTextContextMenuComponents
               for (entry in state.formats) {
                 textMenuItem(entry.format, entry.label) {
-                  val styles = session.formatDraft(selection.min, selection.max, entry.format)
+                  val styles =
+                    screen.formatDraft(
+                      selection.min.toUInt(),
+                      selection.max.toUInt(),
+                      entry.format,
+                    )
                   value = TextFieldValue(styled(value.text, styles), TextRange(selection.max))
                 }
               }
@@ -314,7 +327,7 @@ private fun Composer(
           MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
       )
-      IconButton(onClick = session::send, modifier = Modifier.testTag(SEND_TAG)) {
+      IconButton(onClick = screen::send, modifier = Modifier.testTag(SEND_TAG)) {
         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
       }
     }
@@ -352,19 +365,19 @@ private fun DraftStyle.toSpanStyle() =
 @Composable
 private fun CommentsDialogs(
   state: CommentsSnapshot,
-  session: CommentsSession,
+  screen: CommentsScreenInterface,
   labels: DialogLabels,
 ) {
   when (val dialog = state.dialog) {
     null -> Unit
     is CommentsDialog.Actions ->
-      EhDialogFrame(onDismissRequest = session::dismissDialog) {
+      EhDialogFrame(onDismissRequest = screen::dismissDialog) {
         Column(Modifier.padding(vertical = 8.dp).verticalScroll(rememberScrollState())) {
           for (row in dialog.rows) {
             Text(
               row.label,
               Modifier.fillMaxWidth()
-                .clickable { session.pickAction(row.action) }
+                .clickable { screen.pickAction(row.action) }
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .testTag(commentActionTag(row.action.name)),
               style = MaterialTheme.typography.bodyLarge,
@@ -373,16 +386,15 @@ private fun CommentsDialogs(
         }
       }
     is CommentsDialog.ConfirmBlock ->
-      EhAlertDialog(
-        onDismissRequest = session::dismissDialog,
-        onConfirm = session::confirm,
+      ConfirmDialog(
+        message = dialog.message,
         confirmText = labels.confirm,
         dismissText = labels.dismiss,
-      ) {
-        Text(dialog.message)
-      }
+        onConfirm = screen::confirm,
+        onDismiss = screen::dismissDialog,
+      )
     is CommentsDialog.VoteStatus ->
-      EhDialogFrame(onDismissRequest = session::dismissDialog) {
+      EhDialogFrame(onDismissRequest = screen::dismissDialog) {
         Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
           for (voter in dialog.rows) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {

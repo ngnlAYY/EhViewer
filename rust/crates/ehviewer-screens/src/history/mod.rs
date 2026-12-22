@@ -12,7 +12,8 @@
 //!   a time and a refresh supersedes it. A row holds the gallery with the name
 //!   of its favorite category, its cover request and, when the settings show
 //!   them, its page count and how far it was read. Favorite changes of the
-//!   host update the rows.
+//!   host update the rows. A visit recorded since the last read makes the list
+//!   read again when the screen resumes, keeping its length.
 //! - **Search.** The bar follows `ehviewer_screen_rules::search_bar` as a
 //!   local search: the recorded searches that start with the text, then the
 //!   tags of the last word. A submitted search is recorded unless it is
@@ -31,6 +32,7 @@ mod actions;
 mod bar;
 mod view;
 
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -39,15 +41,16 @@ use ehviewer_thumbnail::request::Request;
 
 pub use view::{Body, Dialog, EmptyHint, Notice, Pages, Row, View};
 
+use crate::base::Base;
 use crate::env::{
     Details, Failure, FavoriteChange, FavoriteFeed, Histories, HistoryOptions, HistoryPage,
     ListDisplay, Lists,
 };
-use crate::gallery_actions::GalleryActions;
+use crate::gallery_actions::{GalleryActions, apply_favorite, feed_next};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::search_bar::{Bar, Loaded};
-use crate::view::Changes;
+use crate::scope::Slot;
+use crate::search_bar::{Answered, Bar, BarHost, Searching};
+use crate::view::RowChanges;
 
 /// How many galleries the first page of a list holds.
 pub const INITIAL_LOAD: i32 = 60;
@@ -65,16 +68,13 @@ enum Message {
     },
     Written(Result<(), Failure>),
     Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
-    Suggestions(Loaded<Infallible>),
-    Recorded,
+    Bar(Answered<Infallible>),
 }
 
 #[derive(Default)]
 struct Slots {
     list: Slot,
     favorites: Slot,
-    suggestions: Slot,
-    records: Slot,
 }
 
 /// The model of the history screen.
@@ -83,20 +83,22 @@ pub struct HistoryModel {
     details: Arc<dyn Details>,
     lists: Arc<dyn Lists>,
     actions: GalleryActions,
-    scope: Scope<Message>,
+    base: Base<Message>,
     slots: Slots,
-    changes: Changes,
-    commands: Vec<Command>,
     state: State,
     rows: Vec<Row>,
-    downloaded: std::collections::HashSet<i64>,
+    changes: RowChanges,
+    /// The display settings the rows were last read with.
+    shown: ListDisplay,
+    /// The visits that were stored when the list was last read from the start.
+    seen: u64,
+    downloaded: HashSet<i64>,
     total: i32,
     next: Option<i32>,
     refreshing: bool,
     appending: bool,
     failure: Option<Failure>,
-    bar: Bar<Infallible>,
-    search_text: String,
+    bar: BarHost<Infallible>,
     dialog: Option<Dialog>,
     notice: Option<Notice>,
 }
@@ -106,52 +108,46 @@ impl HistoryModel {
     #[must_use]
     pub fn new(context: &Context, saved: Option<&Saved>) -> Self {
         let details = context.env.details();
+        let lists = context.env.lists();
         let mut model = Self {
             histories: context.env.histories(),
-            lists: context.env.lists(),
+            shown: lists.display(),
+            lists,
             actions: GalleryActions::new(context),
-            scope: Scope::new(context.env.handle()),
+            base: Base::new(context),
             slots: Slots::default(),
-            changes: context.changes.clone(),
-            commands: Vec::new(),
             state: match saved {
                 Some(Saved::History(state)) => state.clone(),
                 _ => State::new(),
             },
             rows: Vec::new(),
-            downloaded: std::collections::HashSet::new(),
+            changes: RowChanges::default(),
+            seen: 0,
+            downloaded: HashSet::new(),
             total: 0,
             next: None,
             refreshing: false,
             appending: false,
             failure: None,
-            bar: Bar::new(bar::LOCAL_SEARCH, context.env.searches()),
-            search_text: String::new(),
+            bar: BarHost::new(
+                Bar::new(bar::LOCAL_SEARCH, context.env.searches()),
+                String::new(),
+            ),
             dialog: None,
             notice: None,
             details,
         };
         let feed = model.details.favorites();
         model
-            .scope
-            .spawn(&model.slots.favorites, actions::feed_next(feed));
+            .base
+            .spawn(&model.slots.favorites, feed_next(feed, Message::Favorite));
         model.refresh(INITIAL_LOAD);
         model
     }
 
-    /// What the screen shows.
+    /// What the screen shows, apart from the rows.
     #[must_use]
     pub fn view(&self) -> View {
-        self.build_view(true)
-    }
-
-    /// Screen metadata without cloning `rows` (callers read [`Self::rows`]).
-    #[must_use]
-    pub fn meta_view(&self) -> View {
-        self.build_view(false)
-    }
-
-    fn build_view(&self, include_rows: bool) -> View {
         let domain = self.state.view();
         let body = if let Some(failure) = &self.failure {
             Body::Failed(failure.clone())
@@ -164,16 +160,11 @@ impl HistoryModel {
         };
         View {
             body,
-            rows: if include_rows {
-                self.rows.clone()
-            } else {
-                Vec::new()
-            },
             keyword: domain.search,
             loading_more: self.appending,
             search_bar: self.bar_view(),
-            drawer_swipe: !self.bar.expanded(),
-            search_text: self.search_text.clone(),
+            drawer_swipe: !self.bar.bar.expanded(),
+            search_text: self.bar.text.clone(),
             animate_items: self.histories.options().animate_items,
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
@@ -187,41 +178,40 @@ impl HistoryModel {
         &self.rows
     }
 
-    /// The search bar view without cloning the history rows.
+    /// Which rows changed.
     #[must_use]
-    pub fn search_view(&self) -> crate::search_bar::SearchBar {
-        self.bar_view()
+    pub const fn row_changes(&self) -> &RowChanges {
+        &self.changes
     }
 
-    /// Cached download membership for `gallery_id`.
-    #[must_use]
-    pub fn downloaded_cached(&self, gallery_id: i64) -> bool {
-        self.downloaded.contains(&gallery_id)
-    }
-
+    /// Reads again what the rows show of the host and marks the rows that
+    /// read differently.
     fn refresh_row_meta(&mut self, refresh_reads: bool) {
         let gids: Vec<i64> = self.rows.iter().map(|row| row.gallery.gallery_id).collect();
-        self.downloaded = self.details.has_downloads(&gids);
-        if refresh_reads {
-            let options = self.histories.options();
-            let pages = if options.show_pages && options.show_progress {
-                self.details.read_pages(&gids)
-            } else {
-                std::collections::HashMap::new()
-            };
-            for row in &mut self.rows {
-                if let Some(row_pages) = &mut row.pages {
-                    row_pages.read = if options.show_progress {
-                        pages
-                            .get(&row.gallery.gallery_id)
-                            .copied()
-                            .filter(|&page| page > 0)
-                            .map(|page| page + 1)
-                    } else {
-                        None
-                    };
-                }
+        let downloaded = self.details.has_downloads(&gids);
+        let before = std::mem::replace(&mut self.downloaded, downloaded);
+        let options = self.histories.options();
+        let pages = if refresh_reads && options.show_pages && options.show_progress {
+            self.details.read_pages(&gids)
+        } else {
+            HashMap::new()
+        };
+        for (index, row) in self.rows.iter_mut().enumerate() {
+            let gallery_id = row.gallery.gallery_id;
+            let mut changed = before.contains(&gallery_id) != self.downloaded.contains(&gallery_id);
+            if refresh_reads && let Some(row_pages) = &mut row.pages {
+                let read = read_page(options, &pages, gallery_id);
+                changed |= row_pages.read != read;
+                row_pages.read = read;
             }
+            if changed {
+                self.changes.changed(index);
+            }
+        }
+        let display = self.lists.display();
+        if display != self.shown {
+            self.shown = display;
+            self.changes.changed_all();
         }
     }
 
@@ -231,27 +221,22 @@ impl HistoryModel {
         self.lists.display()
     }
 
-    /// Whether gallery `gallery_id` is in the download list.
+    /// Whether the gallery of a loaded row is in the download list.
     #[must_use]
     pub fn downloaded(&self, gallery_id: i64) -> bool {
-        self.actions.is_downloaded(gallery_id)
-    }
-
-    /// The gallery action sheet a long press opens.
-    pub fn actions_mut(&mut self) -> &mut GalleryActions {
-        &mut self.actions
+        self.downloaded.contains(&gallery_id)
     }
 
     /// Closes the dialog.
     pub fn dismiss(&mut self) {
         self.dialog = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Forgets the message shown.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Reads `size` galleries from the start of the list.
@@ -259,9 +244,10 @@ impl HistoryModel {
         self.refreshing = true;
         self.appending = false;
         self.failure = None;
+        self.seen = self.histories.generation();
         let histories = Arc::clone(&self.histories);
         let keyword = self.state.view().search;
-        self.scope.spawn(&self.slots.list, async move {
+        self.base.spawn(&self.slots.list, async move {
             Message::Page {
                 append: false,
                 result: histories.first(keyword, size).await,
@@ -275,7 +261,7 @@ impl HistoryModel {
         options: HistoryOptions,
         categories: &[String],
         ex_hentai: bool,
-        reads: &std::collections::HashMap<i64, i32>,
+        reads: &HashMap<i64, i32>,
     ) -> Row {
         let mut gallery = gallery;
         gallery.favorite_name = usize::try_from(gallery.favorite_slot)
@@ -284,15 +270,7 @@ impl HistoryModel {
             .cloned();
         let pages = (options.show_pages && gallery.page_count != 0).then(|| Pages {
             total: gallery.page_count,
-            read: if options.show_progress {
-                reads
-                    .get(&gallery.gallery_id)
-                    .copied()
-                    .filter(|&page| page > 0)
-                    .map(|page| page + 1)
-            } else {
-                None
-            },
+            read: read_page(options, reads, gallery.gallery_id),
         });
         Row {
             thumbnail: Request::gallery(&gallery.thumbnail_key, ex_hentai, None),
@@ -310,8 +288,8 @@ impl HistoryModel {
             }
             Message::Written(Err(failure)) => self.notice = Some(Notice::Failed(failure)),
             Message::Favorite(feed, change) => self.favorite(feed, change),
-            Message::Suggestions(loaded) => self.suggestions_loaded(loaded),
-            Message::Recorded => {}
+            Message::Bar(Answered::Suggestions(loaded)) => self.suggestions_loaded(loaded),
+            Message::Bar(Answered::Written) => {}
         }
     }
 
@@ -325,7 +303,7 @@ impl HistoryModel {
                 let reads = if options.show_pages && options.show_progress {
                     self.details.read_pages(&gids)
                 } else {
-                    std::collections::HashMap::new()
+                    HashMap::new()
                 };
                 let rows: Vec<Row> = page
                     .galleries
@@ -334,8 +312,10 @@ impl HistoryModel {
                     .collect();
                 if append {
                     self.rows.extend(rows);
+                    self.changes.grown(self.rows.len());
                 } else {
                     self.rows = rows;
+                    self.changes.replaced(self.rows.len());
                 }
                 self.refresh_row_meta(false);
                 self.total = page.total;
@@ -349,6 +329,7 @@ impl HistoryModel {
             }
             Err(failure) => {
                 self.rows.clear();
+                self.changes.replaced(0);
                 self.total = 0;
                 self.next = None;
                 self.refreshing = false;
@@ -359,15 +340,13 @@ impl HistoryModel {
 
     fn favorite(&mut self, feed: Box<dyn FavoriteFeed>, change: Option<FavoriteChange>) {
         let Some(change) = change else { return };
-        for row in &mut self.rows {
-            if row.gallery.gallery_id == change.gallery_id {
-                row.gallery.favorite_slot = change.slot;
-                row.gallery.favorite_name.clone_from(&change.name);
-                row.gallery.favorite_note.clone_from(&change.note);
+        for (index, row) in self.rows.iter_mut().enumerate() {
+            if apply_favorite(&mut row.gallery, &change) {
+                self.changes.changed(index);
             }
         }
-        self.scope
-            .spawn(&self.slots.favorites, actions::feed_next(feed));
+        self.base
+            .spawn(&self.slots.favorites, feed_next(feed, Message::Favorite));
     }
 }
 
@@ -376,17 +355,25 @@ impl Model for HistoryModel {
         Saved::History(self.state.clone())
     }
 
+    fn actions(&mut self) -> Option<&mut GalleryActions> {
+        Some(&mut self.actions)
+    }
+
+    fn search(&mut self) -> Option<&mut dyn Searching> {
+        Some(self)
+    }
+
     fn drawer_wanted(&self) -> bool {
-        !self.bar.expanded()
+        !self.bar.bar.expanded()
     }
 
     fn handles_back(&self) -> bool {
-        self.bar.expanded()
+        self.bar.bar.expanded()
     }
 
     fn back(&mut self) -> bool {
-        if self.bar.expanded() {
-            self.set_search_bar_expanded(false);
+        if self.bar.bar.expanded() {
+            self.set_search_expanded(false);
             true
         } else {
             false
@@ -394,11 +381,11 @@ impl Model for HistoryModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             self.deliver(message);
-            self.changes.bump();
+            self.base.bump();
         }
-        let mut commands = std::mem::take(&mut self.commands);
+        let mut commands = self.base.take_commands();
         commands.extend(self.actions.pump());
         if self.actions.take_downloads_changed() {
             self.refresh_row_meta(false);
@@ -412,6 +399,11 @@ impl Model for HistoryModel {
 
     fn on_resume(&mut self) {
         self.refresh_row_meta(true);
+        if self.histories.generation() != self.seen {
+            let shown = i32::try_from(self.rows.len()).unwrap_or(i32::MAX);
+            self.refresh(INITIAL_LOAD.max(shown));
+            self.base.bump();
+        }
     }
 }
 
@@ -425,14 +417,13 @@ impl HistoryModel {
                 Effect::ConfirmClear => self.dialog = Some(Dialog::ConfirmClear),
                 Effect::ClearHistory => {
                     let histories = Arc::clone(&self.histories);
-                    self.scope.spawn(&Slot::default(), async move {
-                        Message::Written(histories.clear().await)
-                    });
+                    self.base
+                        .detach(async move { Message::Written(histories.clear().await) });
                 }
                 Effect::DeleteGallery => {
                     if let Some(gallery_id) = target {
                         let histories = Arc::clone(&self.histories);
-                        self.scope.spawn(&Slot::default(), async move {
+                        self.base.detach(async move {
                             Message::Written(histories.delete(gallery_id).await)
                         });
                     }
@@ -440,6 +431,16 @@ impl HistoryModel {
             }
         }
     }
+}
+
+/// The page a row says the reader stopped at, counted from one, when the
+/// progress shows and the gallery was read past its first page.
+fn read_page(options: HistoryOptions, reads: &HashMap<i64, i32>, gallery_id: i64) -> Option<i32> {
+    reads
+        .get(&gallery_id)
+        .copied()
+        .filter(|&page| options.show_progress && page > 0)
+        .map(|page| page + 1)
 }
 
 #[cfg(test)]

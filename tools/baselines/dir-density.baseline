@@ -1,3 +1,0 @@
-# Shrink-only directory density counts of directories above the 16-file limit.
-# Split by domain/responsibility and lower or delete the row; never raise it.
-# Format: <production files>  <directory relative to the repository root>

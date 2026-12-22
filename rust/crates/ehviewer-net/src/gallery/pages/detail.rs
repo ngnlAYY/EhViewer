@@ -5,12 +5,12 @@ use ehviewer_domain::contracts::{
 };
 
 use ehviewer_domain::gallery_rules::category_value;
-use tl::{HTMLTag, Node, NodeHandle, Parser, ParserOptions, VDom};
+use tl::{HTMLTag, Node, NodeHandle, Parser, VDom};
 
-use crate::gallery::Error;
+use crate::Error;
 use crate::gallery::list::{gallery_key, thumbnail_key};
 use crate::gallery::{comments, preview, tags};
-use crate::html::first_element_child;
+use crate::html::{captures_from, first_element_child, is_document, parse as parse_html};
 use crate::news;
 use crate::text::unescape;
 
@@ -28,16 +28,8 @@ use crate::text::unescape;
 /// [`Error::Invalid`] for malformed required detail, tag, comment, or preview
 /// markup.
 pub fn parse(html: &str) -> Result<GalleryDetailPage, Error> {
-    let options = ParserOptions::default().track_ids();
-    let mut dom = match tl::parse(html, options) {
-        Ok(dom) => dom,
-        Err(error) => {
-            return Err(Error::Invalid(format!(
-                "invalid gallery-detail HTML: {error}"
-            )));
-        }
-    };
-    if dom.version().is_none() {
+    let mut dom = parse_html(html, true)?;
+    if !is_document(&dom) {
         return Err(Error::IpBanned(html.to_owned()));
     }
 
@@ -69,10 +61,13 @@ pub fn parse(html: &str) -> Result<GalleryDetailPage, Error> {
 }
 
 fn parse_metadata(dom: &VDom<'_>, parser: &Parser<'_>, html: &str) -> Result<GalleryDetail, Error> {
-    let script = regex!(
-        r#"var gid = (\d+);\s*var token = "([a-f0-9]+)";\s*var apiuid = ([-\d]+);\s*var apikey = "([a-f0-9]+)";\s*var average_rating = ([.\d]+);"#,
+    let script = captures_from(
+        regex!(
+            r#"var gid = (\d+);\s*var token = "([a-f0-9]+)";\s*var apiuid = ([-\d]+);\s*var apikey = "([a-f0-9]+)";\s*var average_rating = ([.\d]+);"#,
+        ),
+        html,
+        "var gid = ",
     )
-    .captures(html)
     .ok_or_else(|| Error::Invalid("gallery detail script metadata is malformed".to_owned()))?;
     let mut detail = GalleryDetail {
         gallery_info: empty_gallery_info(),
@@ -197,12 +192,10 @@ fn parse_detail_rows(
 }
 
 fn apply_detail_row(detail: &mut GalleryDetail, row: NodeHandle, parser: &Parser<'_>) {
-    let Some(children) = row.get(parser).and_then(Node::children) else {
-        return;
-    };
+    let children = row.get(parser).and_then(Node::children);
     let mut fields = children
-        .top()
         .iter()
+        .flat_map(|children| children.top().iter())
         .filter_map(|handle| handle.get(parser).and_then(Node::as_tag));
     let (Some(key), Some(value_tag)) = (fields.next(), fields.next()) else {
         return;
@@ -381,155 +374,4 @@ fn empty_gallery_info() -> GalleryItemSummary {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::gallery::Error;
-    use ehviewer_domain::contracts::{GalleryTagPower, GalleryTagVote};
-
-    use super::{parse, parse_favorite_slot};
-
-    const FULL_PAGE: &str = include_str!("../../../test_data/gallery_detail.html");
-    #[test]
-    fn parses_complete_rich_gallery_detail_from_offline_html() {
-        let page = parse(FULL_PAGE).expect("the checked-in gallery detail should parse");
-        let detail = &page.detail;
-        assert_eq!(detail.gallery_info.gallery_id, 42);
-        assert_eq!(detail.gallery_info.token, "0123456789");
-        assert_eq!(detail.gallery_info.title, "Title & More");
-        assert_eq!(
-            detail.gallery_info.title_japanese.as_deref(),
-            Some("日本語")
-        );
-        assert_eq!(detail.gallery_info.thumbnail_key, "sample/thumb.jpg");
-        assert_eq!(detail.gallery_info.category, 4);
-        assert_eq!(detail.gallery_info.posted, "2026-08-02 12:00");
-        assert_eq!(detail.gallery_info.uploader.as_deref(), Some("Alice & Bob"));
-        assert!(detail.gallery_info.disowned);
-        assert!((detail.gallery_info.rating - 4.5).abs() < f32::EPSILON);
-        assert_eq!(detail.gallery_info.page_count, 12);
-        assert_eq!(detail.gallery_info.favorite_slot, 0);
-        assert_eq!(
-            detail.gallery_info.favorite_name.as_deref(),
-            Some("Read & Later")
-        );
-        assert_eq!(detail.api_uid, -1);
-        assert_eq!(detail.api_key.as_deref(), Some("abcdef1234"));
-        assert_eq!(detail.torrent_count, 3);
-        assert_eq!(
-            detail.parent.as_deref(),
-            Some("https://e-hentai.org/g/41/parent0001/")
-        );
-        assert_eq!(detail.visible.as_deref(), Some("Yes"));
-        assert_eq!(detail.language.as_deref(), Some("English"));
-        assert_eq!(detail.size.as_deref(), Some("12 MiB"));
-        assert_eq!(detail.favorite_count, 3);
-        assert_eq!(detail.rating_count, 10);
-        assert_eq!(detail.newer_versions.len(), 1);
-        assert_eq!(detail.newer_versions[0].gallery_id, 43);
-        assert_eq!(detail.newer_versions[0].title, "New & Version");
-
-        assert_eq!(page.tag_groups.len(), 2);
-        assert_eq!(page.tag_groups[0].namespace, "artist");
-        assert_eq!(page.tag_groups[0].tags[0].text, "Alice & Bob");
-        assert_eq!(page.tag_groups[0].tags[0].power, GalleryTagPower::Active);
-        assert_eq!(page.tag_groups[0].tags[0].vote, GalleryTagVote::Up);
-        assert_eq!(page.tag_groups[0].tags[1].power, GalleryTagPower::Weak);
-        assert_eq!(page.tag_groups[1].tags[0].power, GalleryTagPower::Solid);
-        assert_eq!(page.tag_groups[1].tags[0].vote, GalleryTagVote::Down);
-        assert_eq!(page.comments.comments.len(), 1);
-        assert_eq!(page.previews.previews.len(), 2);
-        assert_eq!(page.previews.total, 12);
-        assert_eq!(
-            page.event_html.as_deref(),
-            Some("<strong>Event &amp; reward</strong>")
-        );
-    }
-
-    #[test]
-    fn preserves_optional_detail_boundaries() {
-        let html = FULL_PAGE
-            .replace("<div id=\"eventpane\"><strong>Event &amp; reward</strong></div>", "")
-            .replace("<div id=\"gdn\" style=\"opacity:0.5\"><a>Alice &amp; Bob</a></div>", "")
-            .replace(
-                "<div id=\"fav\">\n      <div title=\"Read &amp; Later\" style=\"background-position:0px -2px\"></div>\n    </div>",
-                "<div id=\"fav\"></div>",
-            )
-            .replace(
-                "<div id=\"gnd\">\n      <a href=\"https://e-hentai.org/g/43/abcdef1234/\">New &amp; Version</a>, added 2026-08-03<br>\n    </div>",
-                "",
-            );
-        let page = parse(&html).expect("optional detail fields may be absent");
-        assert_eq!(page.event_html, None);
-        assert_eq!(page.detail.gallery_info.uploader, None);
-        assert!(!page.detail.gallery_info.disowned);
-        assert_eq!(page.detail.gallery_info.favorite_slot, -2);
-        assert_eq!(page.detail.gallery_info.favorite_name, None);
-        assert_eq!(page.detail.newer_versions, [] as [_; 0]);
-    }
-
-    #[test]
-    fn rejects_missing_or_malformed_required_detail_markup() {
-        let cases = [
-            ("var gid = 42;", "script metadata"),
-            ("id=\"gd5\"", "download controls"),
-            ("id=\"gd1\"", "thumbnail container"),
-            ("id=\"gn\"", "gallery title"),
-            ("id=\"gj\"", "Japanese title"),
-            ("id=\"gdc\"", "gallery category"),
-            ("id=\"gdd\"", "detail table"),
-            ("id=\"rating_count\"", "rating count"),
-            ("id=\"fav\"", "favorite control"),
-            ("id=\"taglist\"", "tag table"),
-        ];
-        for (needle, expected) in cases {
-            let html = FULL_PAGE.replacen(needle, "removed=\"true\"", 1);
-            let error = parse(&html).expect_err("required detail markup must be rejected");
-            assert!(error.to_string().contains(expected), "{error}");
-        }
-
-        let bad_tag = FULL_PAGE.replacen("class=\"gtl\"", "class=\"unknown\"", 1);
-        assert!(
-            parse(&bad_tag)
-                .expect_err("unknown tag power must be rejected")
-                .to_string()
-                .contains("tag power")
-        );
-        assert!(
-            parse_favorite_slot("background-position:0px -1px")
-                .expect_err("favorite arithmetic underflow must be contained")
-                .to_string()
-                .contains("favorite slot")
-        );
-        assert_eq!(
-            parse_favorite_slot("background-position:0px -2px")
-                .expect("valid favorite slot should parse"),
-            Some(0)
-        );
-        let mismatched_pages = FULL_PAGE.replacen(
-            "<tr><td class=\"gdt1\">Length:</td><td class=\"gdt2\">12 pages</td></tr>",
-            "<tr><td class=\"gdt1\">Length:</td><td class=\"gdt2\">12 pages</td></tr>\n      <tr><td class=\"gdt1\">Length:</td><td class=\"gdt2\">11 pages</td></tr>",
-            1,
-        );
-        assert!(
-            parse(&mismatched_pages)
-                .expect_err("detail and preview page counts must agree")
-                .to_string()
-                .contains("do not match")
-        );
-        assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
-        assert_eq!(
-            parse(
-                "<!doctype html><html><body><div class='d'>Gallery removed by uploader</div></body></html>"
-            ),
-            Err(Error::GalleryUnavailable(
-                "Gallery removed by uploader".to_owned()
-            ))
-        );
-    }
-
-    #[test]
-    fn parses_success_and_reports_a_blocked_response() {
-        let page = parse(FULL_PAGE).expect("detail page should parse");
-        assert_eq!(page.detail.gallery_info.gallery_id, 42);
-        assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
-    }
-}
+mod tests;

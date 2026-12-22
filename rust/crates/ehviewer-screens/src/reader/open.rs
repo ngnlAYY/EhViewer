@@ -4,17 +4,19 @@ use std::collections::HashMap;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::reader_navigation;
+use ehviewer_domain::reader_options::Orientation;
+use ehviewer_domain::system_bars::{BarsBehavior, BarsEffect};
 use ehviewer_effects::request::Request;
-use ehviewer_effects::window::{Brightness, Orientation};
+use ehviewer_effects::window::Brightness;
 use ehviewer_reader::loader::PageLoader;
 use ehviewer_screen_rules::reader::{Action, Effect, update};
-use ehviewer_screen_rules::shell::system_bars::{BarsBehavior, BarsEffect};
 
 use super::{
     Archive, Choice, Dialog, Flag, Message, Open, PasswordError, ReaderModel, Setting,
-    SettingsPage, Source, State,
+    SettingsPage, Sizes, Source, State,
 };
 use crate::navigator::Command;
+use crate::scope;
 
 impl ReaderModel {
     /// Asks the host for the pages.
@@ -30,13 +32,13 @@ impl ReaderModel {
                     .and_then(|page| i32::try_from(page).ok())
                     .unwrap_or(*page);
                 let work = self.readers.open_gallery(*gallery_id, token.clone(), page);
-                self.scope.spawn(&self.slots.open, async move {
+                self.base.spawn(&self.slots.open, async move {
                     Message::Gallery(work.await.map(Box::new))
                 });
             }
             Source::Archive { source } => {
                 let work = self.readers.open_archive(source.clone());
-                self.scope.spawn(
+                self.base.spawn(
                     &self.slots.open,
                     async move { Message::Archive(work.await) },
                 );
@@ -76,6 +78,10 @@ impl ReaderModel {
             loader.set_start_page(page);
         }
         self.settings = self.readers.settings();
+        // What changed before now is part of the sizes read here.
+        drop(loader.take_changed());
+        let sizes = Sizes::new(loader.pages());
+        self.rows.replaced(loader.size());
         let start = loader.start_page();
         let mode = self.mode_of(gallery.as_ref());
         self.state = State::Reading(Box::new(Open {
@@ -88,6 +94,7 @@ impl ReaderModel {
             bars: false,
             overlay: false,
             pins: HashMap::new(),
+            sizes,
         }));
         self.follow_pages();
         self.apply_window();
@@ -113,20 +120,19 @@ impl ReaderModel {
         self.request(start);
     }
 
-    /// Counts every change of a page's status or size as a change of the
-    /// screen, for the pages the viewer asked for and those the loader
-    /// decodes ahead alike.
+    /// Asks for a pump with every change of a page's status or size, for the
+    /// pages the viewer asked for and those the loader decodes ahead alike;
+    /// the pump marks the page's row.
     fn follow_pages(&mut self) {
         let Some(open) = self.reading_ref() else {
             return;
         };
         let mut pages = open.loader.subscribe();
-        let changes = self.changes.clone();
         let handle = self.handle.clone();
         self.watchers.spawn_on(
             async move {
                 while pages.changed().await.is_ok() {
-                    changes.bump();
+                    scope::wake();
                 }
             },
             &handle,
@@ -162,7 +168,7 @@ impl ReaderModel {
                     *busy = true;
                     *error = None;
                     let work = prompt.try_password(password.to_owned());
-                    self.scope.spawn(
+                    self.base.spawn(
                         &self.slots.password,
                         async move { Message::Tried(work.await) },
                     );
@@ -170,7 +176,7 @@ impl ReaderModel {
                 _ => {}
             }
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn tried(&mut self, result: &Result<bool, crate::env::Failure>) {
@@ -198,7 +204,7 @@ impl ReaderModel {
         if accepted {
             *busy = true;
             let work = prompt.open();
-            self.scope.spawn(&self.slots.password, async move {
+            self.base.spawn(&self.slots.password, async move {
                 Message::Unlocked(work.await)
             });
         }
@@ -208,7 +214,7 @@ impl ReaderModel {
     pub fn password_dismissed(&mut self) {
         for effect in update(Action::PasswordDismissed) {
             if effect == Effect::Leave {
-                self.commands.push(Command::Pop);
+                self.base.command(Command::Pop);
             }
         }
     }
@@ -242,7 +248,7 @@ impl ReaderModel {
         if changed && let Some(open) = self.reading_mut() {
             open.overlay = true;
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn store(&mut self, setting: Setting) {
@@ -265,7 +271,7 @@ impl ReaderModel {
             self.dialog = Some(Dialog::Settings {
                 page: SettingsPage::Mode,
             });
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -281,7 +287,7 @@ impl ReaderModel {
     /// The sheet or dialog was dismissed.
     pub fn dismiss_dialog(&mut self) {
         self.dialog = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Applies the orientation, the screen kept on and the brightness.

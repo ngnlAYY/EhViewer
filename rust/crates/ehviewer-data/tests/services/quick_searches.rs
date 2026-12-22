@@ -1,6 +1,5 @@
 //! The saved quick searches.
 
-use ehviewer_data::Error;
 use ehviewer_data::quick_searches::Added;
 use ehviewer_domain::library::QuickSearchSnapshot;
 use ehviewer_domain::quick_search::NameError;
@@ -97,42 +96,6 @@ async fn an_empty_or_taken_name_is_refused_and_nothing_is_stored() {
         Added::Refused(NameError::Duplicate)
     );
     assert_eq!(harness.data.quick_searches().unwrap().len(), 1);
-}
-
-#[tokio::test]
-async fn the_check_finds_a_saved_search_that_resumes_after_the_same_gallery() {
-    let harness = Harness::start().await;
-    harness
-        .data
-        .add_quick_search(&query("cats"), "other", false, 0)
-        .unwrap();
-    harness
-        .data
-        .add_quick_search(&query("cats"), "cats", true, 101)
-        .unwrap();
-    let check = harness
-        .data
-        .check_quick_search(&query("cats"), 100)
-        .unwrap();
-    assert_eq!((check.next, check.duplicate), (101, Some(1)));
-    let check = harness.data.check_quick_search(&query("cats"), 5).unwrap();
-    assert_eq!((check.next, check.duplicate), (6, None));
-    let check = harness
-        .data
-        .check_quick_search(&query("dogs"), 100)
-        .unwrap();
-    assert_eq!(check.duplicate, None);
-}
-
-#[tokio::test]
-async fn a_query_that_cannot_be_saved_is_invalid_input() {
-    let harness = Harness::start().await;
-    let mut image_search = query("cats");
-    image_search.mode = 4;
-    assert!(matches!(
-        harness.data.check_quick_search(&image_search, 1),
-        Err(Error::InvalidInput)
-    ));
 }
 
 #[tokio::test]

@@ -10,11 +10,11 @@ use super::super::gallery_detail::tests::{loaded, rig};
 use super::super::gallery_list::tests::Rig;
 use super::super::tests::until;
 use super::super::{Destination, tests::ready};
+use super::{Cards, ago, notice, plain};
 use super::{
     CommentAction, CommentsDialog, CommentsPadding, CommentsScreen, CommentsSnapshot, DraftFormat,
     DraftSpan, DraftStyle,
 };
-use super::{ago, notice, plain};
 use crate::services::testing::Reply;
 
 const DETAIL: &str =
@@ -30,7 +30,7 @@ fn opened() -> (Rig, Arc<CommentsScreen>) {
         after.stack[2].destination,
         Destination::GalleryComments { gid: 42 }
     );
-    let screen = rig.shell.comments(after.stack[2].id);
+    let screen = CommentsScreen::open(&rig.shell, after.stack[2].id);
     (rig, screen)
 }
 
@@ -40,7 +40,7 @@ fn shown(
     done: impl Fn(&CommentsSnapshot) -> bool,
 ) -> CommentsSnapshot {
     loop {
-        if let Some(snapshot) = screen.snapshot()
+        if let Some(snapshot) = screen.snapshot(0)
             && done(&snapshot)
         {
             return snapshot;
@@ -56,7 +56,7 @@ fn english() -> Catalog {
 #[test]
 fn the_cards_show_the_commenter_the_time_and_the_body() {
     let (_rig, screen) = opened();
-    let snapshot = screen.snapshot().unwrap();
+    let snapshot = screen.snapshot(0).unwrap();
     assert_eq!(snapshot.more_text, "Click to load more comments");
     let card = &snapshot.comments[0];
     assert_eq!((card.id, card.user.as_str()), (123, "Alice & Bob"));
@@ -81,19 +81,34 @@ fn a_tap_offers_the_actions_of_the_comment() {
         assert_ne!(row.label, "");
     }
     screen.pick_action(CommentAction::Copy);
-    assert_eq!(screen.snapshot().unwrap().dialog, None);
+    assert_eq!(screen.snapshot(0).unwrap().dialog, None);
     screen.comment_tapped(0);
     screen.dismiss_dialog();
     screen.comment_tapped(u32::MAX);
 }
 
 #[test]
+fn a_snapshot_carries_only_the_cards_that_changed() {
+    let (_rig, screen) = opened();
+    let first = screen.snapshot(0).unwrap();
+    assert_eq!(first.patch.at, None);
+    assert_eq!(first.patch.total, 1);
+    assert_eq!(first.comments.len(), 1);
+    let _ = screen.set_draft("typing changes no card");
+    let typed = screen.snapshot(first.patch.revision).unwrap();
+    assert_eq!(typed.patch.at, Some(Vec::new()));
+    assert_eq!(typed.patch.revision, first.patch.revision);
+    assert_eq!(typed.comments, [] as [_; 0]);
+    assert_eq!(typed.draft, "typing changes no card");
+}
+
+#[test]
 fn the_composer_keeps_the_draft_and_sends_it() {
     let (rig, screen) = opened();
     assert_eq!(screen.set_draft("[b]hi[/b]"), [] as [_; 0]);
-    assert_eq!(screen.snapshot().unwrap().draft, "[b]hi[/b]");
+    assert_eq!(screen.snapshot(0).unwrap().draft, "[b]hi[/b]");
     screen.reply();
-    let snapshot = screen.snapshot().unwrap();
+    let snapshot = screen.snapshot(0).unwrap();
     if snapshot.offer_reply || snapshot.commenting {
         assert!(snapshot.commenting);
         assert_eq!(snapshot.padding, CommentsPadding::Composer);
@@ -124,7 +139,7 @@ fn the_formats_style_the_draft_in_utf16_units() {
         end: 2,
     }));
     assert_eq!(screen.set_draft("😀 日本 big word").len(), 2);
-    let snapshot = screen.snapshot().unwrap();
+    let snapshot = screen.snapshot(0).unwrap();
     assert!(snapshot.draft_spans.contains(&DraftSpan {
         style: DraftStyle::Bold,
         start: 10,
@@ -144,7 +159,7 @@ fn the_other_inputs_reach_the_model() {
     screen.link_tapped("https://example.org/");
     screen.link_tapped("#c123");
     screen.confirm();
-    assert!(screen.snapshot().is_some());
+    assert!(screen.snapshot(0).is_some());
     let _ = &rig;
     let _ = screen.take_scroll();
 }
@@ -152,8 +167,8 @@ fn the_other_inputs_reach_the_model() {
 #[test]
 fn a_handle_of_another_entry_has_no_snapshot() {
     let (rig, _screen) = opened();
-    let other = rig.shell.comments(9_999);
-    assert!(other.snapshot().is_none());
+    let other = CommentsScreen::open(&rig.shell, 9_999);
+    assert!(other.snapshot(0).is_none());
     assert_eq!(other.take_scroll(), None);
 }
 
@@ -167,6 +182,7 @@ fn a_notice_reads_in_the_catalog() {
         Notice::EditFailed(failure()),
         Notice::FilterAdded,
         Notice::VoteFailed,
+        Notice::NoBrowser,
         Notice::Voted(ehviewer_domain::gallery_actions::VoteFeedback::VotedUp),
         Notice::Voted(ehviewer_domain::gallery_actions::VoteFeedback::CancelledUp),
         Notice::Voted(ehviewer_domain::gallery_actions::VoteFeedback::VotedDown),
@@ -178,7 +194,7 @@ fn a_notice_reads_in_the_catalog() {
     assert_eq!(texts[3], "Failed to edit the comment\nwhy");
     assert_eq!(
         texts.iter().collect::<std::collections::HashSet<_>>().len(),
-        10
+        11
     );
 }
 
@@ -193,7 +209,12 @@ fn a_comment_is_dated_by_its_age() {
     };
     let at = |age: i64, catalog: Catalog| ago(catalog, now, now.millis - age, 0);
     let chinese = Catalog::new(Locale::resolve(&["zh-CN"]));
-    assert_eq!(at(-1, english()), "");
+    assert_eq!(at(-1, english()), "From the future");
+    assert_eq!(
+        ago(english(), now, 0, 0),
+        "From the future",
+        "an unset time"
+    );
     assert_eq!(at(10_000, english()), "Just now");
     assert_eq!(at(MINUTE + 1, english()), "A minute ago");
     assert_eq!(at(10 * MINUTE, english()), "10 minutes ago");
@@ -231,17 +252,17 @@ fn the_score_and_the_edit_time_show_on_the_card() {
         last_edited_at,
     };
     let catalog = Catalog::new(Locale::resolve::<&str>(&[]));
-    let cards = super::cards(
-        catalog,
-        None,
-        &[
-            comment(1, 5, 0),
-            comment(2, -2, 0),
-            comment(3, 0, 0),
-            comment(0, 9, 0),
-            comment(4, 1, 2_000),
-        ],
-    );
+    let maker = Cards::new(catalog, None);
+    let cards: Vec<_> = [
+        comment(1, 5, 0),
+        comment(2, -2, 0),
+        comment(3, 0, 0),
+        comment(0, 9, 0),
+        comment(4, 1, 2_000),
+    ]
+    .iter()
+    .map(|comment| maker.full(comment))
+    .collect();
     let scores: Vec<&str> = cards.iter().map(|card| card.score.as_str()).collect();
     assert_eq!(scores, ["+5", "-2", "", "", "+1"]);
     assert_eq!(cards[0].edited, "");
@@ -268,26 +289,22 @@ fn comment_action_rows_uploader_labels_and_dialogs_map_to_catalog() {
         let row = super::action_row(catalog, action);
         assert_ne!(row.label, "");
     }
-    let uploader_card = super::cards(
-        catalog,
-        None,
-        &[GalleryComment {
-            id: 9,
-            score: 0,
-            editable: true,
-            can_vote_up: true,
-            voted_up: false,
-            can_vote_down: false,
-            voted_down: false,
-            uploader: true,
-            vote_state: None,
-            posted_at: 1_000,
-            user: Some("OP".to_owned()),
-            body_html: "hi".to_owned(),
-            last_edited_at: 0,
-        }],
-    );
-    assert!(uploader_card[0].user.contains("OP"));
+    let uploader_card = Cards::new(catalog, None).full(&GalleryComment {
+        id: 9,
+        score: 0,
+        editable: true,
+        can_vote_up: true,
+        voted_up: false,
+        can_vote_down: false,
+        voted_down: false,
+        uploader: true,
+        vote_state: None,
+        posted_at: 1_000,
+        user: Some("OP".to_owned()),
+        body_html: "hi".to_owned(),
+        last_edited_at: 0,
+    });
+    assert!(uploader_card.user.contains("OP"));
 
     let (mut rig, screen) = opened();
     let _ = shown(&rig, &screen, |s| !s.comments.is_empty());
@@ -297,9 +314,9 @@ fn comment_action_rows_uploader_labels_and_dialogs_map_to_catalog() {
     let _ = screen.format_draft(0, 1, DraftFormat::Underline);
     let _ = screen.format_draft(0, 1, DraftFormat::Strikethrough);
     let _ = screen.format_draft(0, 1, DraftFormat::Plain);
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.dismiss_composer();
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.comment_tapped(0);
     screen.pick_action(CommentAction::Edit);
     screen.comment_tapped(0);
@@ -313,13 +330,13 @@ fn comment_action_rows_uploader_labels_and_dialogs_map_to_catalog() {
     screen.comment_tapped(0);
     screen.pick_action(CommentAction::VoteStatus);
     loop {
-        let s = screen.snapshot().unwrap();
+        let s = screen.snapshot(0).unwrap();
         if s.dialog.is_some() || s.notice.is_some() {
             break;
         }
         rig.notices.recv_timeout(Duration::from_secs(5)).unwrap();
     }
-    let _ = screen.snapshot();
+    let _ = screen.snapshot(0);
     screen.dismiss_dialog();
     screen.dismiss_notice();
     let _ = (
@@ -341,12 +358,12 @@ fn non_editable_comment_offers_block_dialog() {
     super::super::gallery_detail::tests::loaded(&rig2, &detail2);
     detail2.comments();
     let after2 = until(&rig2.shell, &rig2.notices, |shell| shell.stack.len() == 3);
-    let screen2 = rig2.shell.comments(after2.stack[2].id);
+    let screen2 = CommentsScreen::open(&rig2.shell, after2.stack[2].id);
     let _ = shown(&rig2, &screen2, |s| !s.comments.is_empty());
     screen2.comment_tapped(0);
     screen2.pick_action(CommentAction::Block);
     assert!(matches!(
-        screen2.snapshot().unwrap().dialog,
+        screen2.snapshot(0).unwrap().dialog,
         Some(CommentsDialog::ConfirmBlock { .. })
     ));
 }

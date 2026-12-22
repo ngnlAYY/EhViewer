@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use ehviewer_http::{Config, MemoryJar, Transport};
-use ehviewer_net::exchange::{Method, Plan};
+use ehviewer_net::exchange::Plan;
 use ehviewer_net::http_defaults::Timeouts;
 
 pub const CHROME: &str = "141.0.7390.122";
@@ -11,14 +11,8 @@ pub const CHROME: &str = "141.0.7390.122";
 /// A `GET` plan for `url`.
 pub fn get(url: &str, follow_redirects: bool) -> Plan {
     Plan {
-        method: Method::Get,
-        url: url.to_owned(),
-        referer: Some("https://referer.test/page".to_owned()),
-        origin: None,
-        form: Vec::new(),
         follow_redirects,
-        attempts: 1,
-        accept: None,
+        ..Plan::get(url, Some("https://referer.test/page"))
     }
 }
 

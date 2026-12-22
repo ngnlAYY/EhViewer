@@ -22,7 +22,6 @@ internal fun Project.rustSources(): ConfigurableFileTree =
       "**/tests/**",
       "**/test_data/**",
       "**/README.md",
-      "**/fixtures/**",
     )
   }
 

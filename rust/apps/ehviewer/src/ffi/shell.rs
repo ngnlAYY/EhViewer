@@ -4,30 +4,24 @@
 use std::sync::Arc;
 use std::thread;
 
+use ehviewer_domain::destination::DrawerItem;
 use ehviewer_i18n::{Catalog, Locale, Str};
-use ehviewer_screen_rules::shell::destination::DrawerItem;
 use ehviewer_screens::navigator::{EntryId, Navigator, Saved, SavedEntry, SavedStack as Stack};
 use ehviewer_screens::root::SignInGate;
 
-use super::access::Access;
-use super::comments::CommentsScreen;
+use super::access::{Access, text};
 use super::destination::Destination;
-use super::gallery_detail::GalleryDetailScreen;
 use super::images::ImageLoader;
 use super::inner::Inner;
 use super::intent::ShellIntent;
 use super::launch::{self, Started};
-use super::progress::ProgressScreen;
 use super::reader::{PageRenderer, Platform};
-use super::sign_in::SignInScreen;
-use super::site_page::SitePageScreen;
 use super::startup;
 use super::types::{
     DrawerDestination, DrawerEntry, DrawerSnapshot, Notifications, Phase, PlatformFacts,
     RootSnapshot, SavedEntry as SavedRecord, SavedStack, ShellListener, ShellSnapshot, StackEntry,
     UrlPrompt,
 };
-use super::web_view_sign_in::WebViewSignInScreen;
 use crate::screens::Facts;
 
 /// The label key of a drawer item.
@@ -88,12 +82,21 @@ impl Shell {
                 launch::receive(&mut navigator);
                 navigator.pump();
                 let changes = navigator.subscribe();
+                let mut translations = services.tags.loads();
+                if services.tags.initialized() {
+                    // The first screens may have been made before it loaded.
+                    translations.mark_changed();
+                }
                 starting.change(|state| {
                     state.services = Some(services);
                     state.navigator = Some(navigator);
                     state.phase = Phase::Ready;
                 });
                 handle.spawn(Inner::drive(Arc::downgrade(&starting), changes));
+                handle.spawn(Inner::follow_translations(
+                    Arc::downgrade(&starting),
+                    translations,
+                ));
             }
             Err(message) => starting.change(|state| state.phase = Phase::Failed { message }),
         });
@@ -135,7 +138,7 @@ fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEnt
                 .into_iter()
                 .map(|(item, selected)| DrawerEntry {
                     destination: item.into(),
-                    label: catalog.text(label(item)).to_owned(),
+                    label: text(catalog, label(item)),
                     selected,
                 })
                 .collect(),
@@ -151,9 +154,9 @@ fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEnt
         url_prompt: view
             .as_ref()
             .and_then(|view| view.url_prompt.clone())
-            .map(|text| UrlPrompt {
-                title: catalog.text(Str::ErrorCannotParseTheUrl).to_owned(),
-                text,
+            .map(|offered| UrlPrompt {
+                title: text(catalog, Str::ErrorCannotParseTheUrl),
+                text: offered,
             }),
         back_enabled: view.as_ref().is_some_and(|view| view.back_enabled),
         dialog: view
@@ -201,43 +204,6 @@ impl Shell {
         Self::with_launcher(locales, listener, move || {
             launch::start(facts, stack, renderer)
         })
-    }
-
-    /// The handle of the sign-in screen of entry `entry`.
-    #[must_use]
-    pub fn sign_in(&self, entry: u64) -> Arc<SignInScreen> {
-        Arc::new(SignInScreen::new(self.access(entry)))
-    }
-
-    /// The handle of the `WebView` sign-in screen of entry `entry`.
-    #[must_use]
-    pub fn web_view_sign_in(&self, entry: u64) -> Arc<WebViewSignInScreen> {
-        Arc::new(WebViewSignInScreen::new(self.access(entry)))
-    }
-
-    /// The handle of the gallery detail screen of entry `entry`.
-    #[must_use]
-    pub fn gallery_detail(&self, entry: u64) -> Arc<GalleryDetailScreen> {
-        self.detail_handle(entry)
-    }
-
-    /// The handle of the comments screen of entry `entry`.
-    #[must_use]
-    pub fn comments(&self, entry: u64) -> Arc<CommentsScreen> {
-        self.comments_handle(entry)
-    }
-
-    /// The handle of the progress screen of entry `entry`.
-    #[must_use]
-    pub fn progress(&self, entry: u64) -> Arc<ProgressScreen> {
-        Arc::new(ProgressScreen::new(self.access(entry)))
-    }
-
-    /// The handle of the site page (my tags or the user configuration) of
-    /// entry `entry`.
-    #[must_use]
-    pub fn site_page(&self, entry: u64) -> Arc<SitePageScreen> {
-        Arc::new(SitePageScreen::new(self.access(entry)))
     }
 
     /// The loader of images for the UI.
@@ -379,9 +345,14 @@ impl Shell {
         self.inner.act(Navigator::resumed);
     }
 
-    /// The activity paused.
+    /// The activity paused: what is still only in memory is written, since the
+    /// system may end the process from here on.
     pub fn paused(&self) {
         self.inner.act(Navigator::paused);
+        let services = self.inner.state().services.clone();
+        if let Some(services) = services {
+            services.flush();
+        }
     }
 
     /// The window gained focus while the lock covers the application: the
@@ -389,9 +360,10 @@ impl Shell {
     pub fn lock_focused(&self) {
         let title = {
             let state = self.inner.state();
-            Catalog::new(state.locale)
-                .text(Str::SettingsPrivacyRequireUnlock)
-                .to_owned()
+            text(
+                Catalog::new(state.locale),
+                Str::SettingsPrivacyRequireUnlock,
+            )
         };
         self.inner.act(|navigator| navigator.lock_focused(title));
     }
@@ -405,7 +377,11 @@ impl Shell {
     /// Replaces the device's language tags, most preferred first.
     pub fn set_locales(&self, locales: Vec<String>) {
         self.inner.change(|state| {
-            state.locale = Locale::resolve(&locales);
+            let locale = Locale::resolve(&locales);
+            if locale != state.locale {
+                state.locale = locale;
+                state.locale_changes += 1;
+            }
             state.locales = locales;
         });
     }

@@ -1,24 +1,52 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use ehviewer_domain::destination::{DrawerItem, Screen};
 use ehviewer_effects::event::{Event, Sink, Ticket, channel};
 use ehviewer_effects::port::{self, Effects};
 use ehviewer_effects::recorder::Recorder;
 use ehviewer_effects::request::{Permission, Request};
+use ehviewer_locks::Locked;
 use ehviewer_screen_rules::shell::back::BackTarget;
-use ehviewer_screen_rules::shell::destination::{DrawerItem, Screen};
 use ehviewer_screen_rules::shell::intent::{Intent, Shared as Share, Uri};
 use ehviewer_screen_rules::shell::{Action, Config, Effect, Error, Platform};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
 use super::{
-    Answer, Blank, Blanks, Command, Context, EntryId, Factory, Model, Navigator, Saved, SavedEntry,
-    SavedStack, Target,
+    Answer, Command, Context, EntryId, Factory, Model, Navigator, Saved, SavedEntry, SavedStack,
+    Target,
 };
 use crate::env::Env;
 use crate::root::{Notifications, SignInGate};
 use crate::scope::{Scope, Slot};
+
+/// The model of a screen that keeps no state and asks for nothing.
+struct Blank;
+
+impl Model for Blank {
+    fn saved(&self) -> Saved {
+        Saved::Blank
+    }
+
+    fn pump(&mut self) -> Vec<Command> {
+        Vec::new()
+    }
+}
+
+/// A factory that builds a [`Blank`] for every destination.
+struct Blanks;
+
+impl Factory for Blanks {
+    fn create(
+        &self,
+        _context: Context,
+        _destination: &Target,
+        _saved: Option<&Saved>,
+    ) -> Box<dyn Model> {
+        Box::new(Blank)
+    }
+}
 
 struct Fake {
     effects: Arc<Recorder>,
@@ -108,10 +136,6 @@ struct Shared {
 
 type Control = Arc<Mutex<Shared>>;
 
-fn lock(control: &Control) -> MutexGuard<'_, Shared> {
-    control.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 struct Probe {
     control: Control,
     scope: Scope<u32>,
@@ -124,7 +148,7 @@ impl Model for Probe {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        let mut control = lock(&self.control);
+        let mut control = self.control.locked();
         for job in control.jobs.drain(..) {
             self.scope.spawn(&self.slot, job);
         }
@@ -135,19 +159,19 @@ impl Model for Probe {
     }
 
     fn answered(&mut self, tag: u64, answer: Answer) {
-        lock(&self.control).answers.push((tag, answer));
+        self.control.locked().answers.push((tag, answer));
     }
 
     fn drawer_wanted(&self) -> bool {
-        !lock(&self.control).drawer_withdrawn
+        !self.control.locked().drawer_withdrawn
     }
 
     fn handles_back(&self) -> bool {
-        lock(&self.control).handles_back
+        self.control.locked().handles_back
     }
 
     fn back(&mut self) -> bool {
-        let mut control = lock(&self.control);
+        let mut control = self.control.locked();
         control.backs += 1;
         control.takes_back
     }
@@ -395,10 +419,9 @@ async fn navigation_pushes_replaces_and_pops() {
 
     assert!(rig.navigator.pop());
     assert_eq!(rig.navigator.shell().current(), Screen::GalleryDetail);
-    assert!(!rig.navigator.pop_to(Screen::Settings));
-    assert!(rig.navigator.pop_to(Screen::GalleryDetail));
     assert_eq!(screens(&rig).len(), 3);
-    assert!(rig.navigator.pop_to(Screen::HomePage));
+    assert!(rig.navigator.pop());
+    assert!(rig.navigator.pop());
     assert_eq!(screens(&rig), [Screen::HomePage]);
     assert_eq!(rig.navigator.shell().current(), Screen::HomePage);
 }
@@ -487,31 +510,31 @@ async fn the_view_revision_moves_and_wakes_subscribers() {
 async fn a_platform_request_is_answered_now_or_later() {
     let mut rig = rig();
     let control = rig.probes.control(0);
-    lock(&control).outbox.push(Command::Platform {
+    control.locked().outbox.push(Command::Platform {
         request: Request::ShareText("hello".to_owned()),
         tag: 1,
     });
     rig.navigator.pump();
-    assert_eq!(lock(&control).answers, [(1, Answer::Done)]);
+    assert_eq!(control.locked().answers, [(1, Answer::Done)]);
 
     rig.recorder.fail_with(Some(port::Error::NoHandler));
-    lock(&control).outbox.push(Command::Platform {
+    control.locked().outbox.push(Command::Platform {
         request: Request::OpenUrl("https://e-hentai.org/".to_owned()),
         tag: 2,
     });
     rig.navigator.pump();
     assert_eq!(
-        lock(&control).answers[1],
+        control.locked().answers[1],
         (2, Answer::Failed(port::Error::NoHandler))
     );
 
     rig.recorder.fail_with(None);
-    lock(&control).outbox.push(Command::Platform {
+    control.locked().outbox.push(Command::Platform {
         request: Request::PickDirectory,
         tag: 3,
     });
     rig.navigator.pump();
-    assert_eq!(lock(&control).answers.len(), 2);
+    assert_eq!(control.locked().answers.len(), 2);
     assert_eq!(rig.recorder.requests().len(), 3);
 }
 
@@ -520,11 +543,11 @@ async fn an_answer_reaches_only_the_screen_that_asked() {
     let mut rig = rig();
     rig.navigator.navigate(Target::History, false);
     let (bottom, top) = (rig.probes.control(0), rig.probes.control(1));
-    lock(&bottom).outbox.push(Command::Platform {
+    bottom.locked().outbox.push(Command::Platform {
         request: Request::PickDirectory,
         tag: 7,
     });
-    lock(&top).outbox.push(Command::Platform {
+    top.locked().outbox.push(Command::Platform {
         request: Request::PickDirectory,
         tag: 8,
     });
@@ -535,8 +558,8 @@ async fn an_answer_reaches_only_the_screen_that_asked() {
     };
     rig.sink.send(answered.clone());
     rig.navigator.pump();
-    assert_eq!(lock(&bottom).answers, [(7, Answer::Event(answered))]);
-    assert_eq!(lock(&top).answers, [] as [_; 0]);
+    assert_eq!(bottom.locked().answers, [(7, Answer::Event(answered))]);
+    assert_eq!(top.locked().answers, [] as [_; 0]);
 
     assert!(rig.navigator.pop());
     rig.sink.send(ehviewer_effects::event::Event::Picked {
@@ -544,18 +567,18 @@ async fn an_answer_reaches_only_the_screen_that_asked() {
         uri: None,
     });
     rig.navigator.pump();
-    assert_eq!(lock(&top).answers, [] as [_; 0]);
+    assert_eq!(top.locked().answers, [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_model_navigates_and_pops_only_from_its_place() {
     let mut rig = rig();
     let home = rig.probes.control(0);
-    lock(&home).outbox.push(Command::Pop);
+    home.locked().outbox.push(Command::Pop);
     rig.navigator.pump();
     assert_eq!(screens(&rig).len(), 1);
 
-    lock(&home).outbox.push(Command::Navigate {
+    home.locked().outbox.push(Command::Navigate {
         destination: detail(3),
         single_top: false,
     });
@@ -563,8 +586,8 @@ async fn a_model_navigates_and_pops_only_from_its_place() {
     assert_eq!(screens(&rig), [Screen::HomePage, Screen::GalleryDetail]);
 
     let top = rig.probes.control(1);
-    lock(&home).outbox.push(Command::Pop);
-    lock(&top).outbox.push(Command::Pop);
+    home.locked().outbox.push(Command::Pop);
+    top.locked().outbox.push(Command::Pop);
     rig.navigator.pump();
     assert_eq!(screens(&rig), [Screen::HomePage]);
 }
@@ -574,11 +597,11 @@ async fn a_command_of_an_entry_that_left_in_the_same_round_is_dropped() {
     let mut rig = rig();
     rig.navigator.navigate(detail(1), false);
     let (home, top) = (rig.probes.control(0), rig.probes.control(1));
-    lock(&home).outbox.push(Command::Navigate {
+    home.locked().outbox.push(Command::Navigate {
         destination: detail(2),
         single_top: true,
     });
-    lock(&top).outbox.push(Command::Platform {
+    top.locked().outbox.push(Command::Platform {
         request: Request::PickDirectory,
         tag: 1,
     });
@@ -596,7 +619,7 @@ async fn work_ends_with_the_entry_and_a_stale_result_never_arrives() {
     let (second_open, second) = oneshot::channel::<()>();
     let (hold, gate) = oneshot::channel::<()>();
     {
-        let mut control = lock(&control);
+        let mut control = control.locked();
         control.jobs.push(Box::pin(async move {
             first.await.unwrap();
             1
@@ -604,7 +627,7 @@ async fn work_ends_with_the_entry_and_a_stale_result_never_arrives() {
     }
     rig.navigator.pump();
     {
-        let mut control = lock(&control);
+        let mut control = control.locked();
         control.jobs.push(Box::pin(async move {
             second.await.unwrap();
             2
@@ -615,9 +638,9 @@ async fn work_ends_with_the_entry_and_a_stale_result_never_arrives() {
     second_open.send(()).unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;
     rig.navigator.pump();
-    assert_eq!(lock(&control).received, [2]);
+    assert_eq!(control.locked().received, [2]);
 
-    lock(&control).jobs.push(Box::pin(async move {
+    control.locked().jobs.push(Box::pin(async move {
         let _ = gate.await;
         3
     }));
@@ -659,7 +682,7 @@ async fn the_blank_factory_builds_screens_without_state() {
             .all(|entry| entry.saved == Some(Saved::Blank))
     );
 
-    let mut blank = super::Blank;
+    let mut blank = Blank;
     blank.answered(0, Answer::Done);
     assert_eq!(blank.pump(), [] as [_; 0]);
 }
@@ -670,11 +693,13 @@ async fn a_typed_model_is_reachable_by_its_entry() {
     let id = rig.navigator.view().stack[0].id;
     assert!(rig.navigator.model::<Probe>(id).is_some());
     assert!(rig.navigator.model_mut::<Probe>(id).is_some());
-    assert!(rig.navigator.model::<super::Blank>(id).is_none());
-    assert!(rig.navigator.model_mut::<super::Blank>(id).is_none());
+    assert!(rig.navigator.model::<Blank>(id).is_none());
+    assert!(rig.navigator.model_mut::<Blank>(id).is_none());
+    assert!(rig.navigator.entry_model_mut(id).is_some());
     let gone = EntryId::new(99);
     assert!(rig.navigator.model::<Probe>(gone).is_none());
     assert!(rig.navigator.model_mut::<Probe>(gone).is_none());
+    assert!(rig.navigator.entry_model_mut(gone).is_none());
 }
 
 fn click(rig: &mut Rig, item: DrawerItem) {
@@ -692,14 +717,22 @@ async fn signing_in_replaces_the_gated_stack_with_the_start_destination() {
     let mut rig = rig_with(gated, None).unwrap();
     assert_eq!(rig.navigator.root_view().gate, SignInGate::Closed);
     rig.navigator.navigate(Target::WebViewSignIn, false);
-    lock(&rig.probes.control(0)).outbox.push(Command::SignedIn);
+    rig.probes
+        .control(0)
+        .locked()
+        .outbox
+        .push(Command::SignedIn);
     rig.navigator.pump();
     assert_eq!(screens(&rig), [Screen::Whatshot]);
     assert_eq!(rig.navigator.shell().current(), Screen::Whatshot);
     assert_eq!(rig.navigator.root_view().gate, SignInGate::Open);
     assert_eq!(rig.probes.count(), 3);
 
-    lock(&rig.probes.control(2)).outbox.push(Command::SignedIn);
+    rig.probes
+        .control(2)
+        .locked()
+        .outbox
+        .push(Command::SignedIn);
     rig.navigator.pump();
     assert_eq!(rig.probes.count(), 3);
 }
@@ -714,7 +747,11 @@ async fn signing_in_on_a_pushed_webview_returns_to_the_screen_below() {
         [Screen::HomePage, Screen::SignIn, Screen::WebViewSignIn]
     );
 
-    lock(&rig.probes.control(2)).outbox.push(Command::SignedIn);
+    rig.probes
+        .control(2)
+        .locked()
+        .outbox
+        .push(Command::SignedIn);
     rig.navigator.pump();
 
     assert_eq!(screens(&rig), [Screen::HomePage]);
@@ -727,7 +764,11 @@ async fn signing_in_on_a_pushed_sign_in_screen_returns_to_the_screen_below() {
     rig.navigator.navigate(Target::SignIn, false);
     assert_eq!(screens(&rig), [Screen::HomePage, Screen::SignIn]);
 
-    lock(&rig.probes.control(1)).outbox.push(Command::SignedIn);
+    rig.probes
+        .control(1)
+        .locked()
+        .outbox
+        .push(Command::SignedIn);
     rig.navigator.pump();
 
     assert_eq!(screens(&rig), [Screen::HomePage]);
@@ -742,7 +783,11 @@ async fn a_launch_page_outside_the_drawer_keeps_the_gate_closed() {
         ..config()
     };
     let mut rig = rig_with(gated, None).unwrap();
-    lock(&rig.probes.control(0)).outbox.push(Command::SignedIn);
+    rig.probes
+        .control(0)
+        .locked()
+        .outbox
+        .push(Command::SignedIn);
     rig.navigator.pump();
     assert_eq!(screens(&rig), [Screen::SignIn]);
     assert_eq!(rig.navigator.root_view().gate, SignInGate::Closed);
@@ -763,7 +808,8 @@ async fn the_drawer_follows_the_screens_that_registered_for_it() {
     assert!(rig.navigator.root_view().drawer.gestures);
     rig.navigator.navigate(detail(1), false);
     assert!(rig.navigator.root_view().drawer.gestures);
-    assert!(rig.navigator.pop_to(Screen::Settings));
+    assert!(rig.navigator.pop());
+    assert!(rig.navigator.pop());
     assert!(!rig.navigator.root_view().drawer.gestures);
 }
 
@@ -816,15 +862,15 @@ async fn a_screen_can_withdraw_its_drawer_registration_and_take_it_back() {
     rig.navigator.navigate(Target::History, false);
     let id = rig.probes.count() as u64 - 1;
     assert!(rig.navigator.root_view().drawer.gestures);
-    lock(&rig.probes.control(id)).drawer_withdrawn = true;
+    rig.probes.control(id).locked().drawer_withdrawn = true;
     rig.navigator.pump();
     assert!(!rig.navigator.root_view().drawer.gestures);
-    lock(&rig.probes.control(id)).drawer_withdrawn = false;
+    rig.probes.control(id).locked().drawer_withdrawn = false;
     rig.navigator.pump();
     assert!(rig.navigator.root_view().drawer.gestures);
-    lock(&rig.probes.control(id)).drawer_withdrawn = true;
+    rig.probes.control(id).locked().drawer_withdrawn = true;
     rig.navigator.pump();
-    assert!(rig.navigator.pop_to(Screen::Settings));
+    assert!(rig.navigator.pop());
     assert!(!rig.navigator.root_view().drawer.gestures);
 }
 
@@ -868,15 +914,15 @@ async fn a_screen_with_a_step_of_its_own_takes_back_first() {
     let mut rig = rig();
     click(&mut rig, DrawerItem::Settings);
     let top = rig.probes.control(1);
-    lock(&top).handles_back = true;
-    lock(&top).takes_back = true;
+    top.locked().handles_back = true;
+    top.locked().takes_back = true;
     assert!(rig.navigator.root_view().back_enabled);
     assert!(rig.navigator.back());
-    assert_eq!((lock(&top).backs, screens(&rig).len()), (1, 2));
+    assert_eq!((top.locked().backs, screens(&rig).len()), (1, 2));
 
-    lock(&top).takes_back = false;
+    top.locked().takes_back = false;
     assert!(rig.navigator.back());
-    assert_eq!((lock(&top).backs, screens(&rig).len()), (2, 1));
+    assert_eq!((top.locked().backs, screens(&rig).len()), (2, 1));
 }
 
 #[tokio::test]
@@ -1071,10 +1117,7 @@ async fn a_device_that_cannot_authenticate_has_no_lock() {
 }
 
 fn lock_flag(downloads: &crate::testing::ScriptedDownloads) -> MutexGuard<'_, bool> {
-    downloads
-        .asks_notifications
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    downloads.asks_notifications.locked()
 }
 
 #[tokio::test]
@@ -1093,6 +1136,20 @@ fn a_blank_model_has_no_step_back_of_its_own() {
     let mut blank = Blank;
     assert!(!blank.handles_back());
     assert!(!blank.back());
+}
+
+#[tokio::test(start_paused = true)]
+async fn changed_tag_translations_have_every_screen_read_again() {
+    let mut rig = rig();
+    click(&mut rig, DrawerItem::Favourites);
+    let screens_before = screens(&rig);
+    let revision = rig.navigator.revision();
+    rig.navigator.translations_changed();
+    assert_eq!(
+        rig.navigator.revision(),
+        revision + screens_before.len() as u64
+    );
+    assert_eq!(screens(&rig), screens_before);
 }
 
 #[test]
@@ -1328,7 +1385,7 @@ async fn host_effects_intents_clipboard_and_error_paths_work() {
         clear_download_service: true,
     });
 
-    // Clipboard timer + cancel + settings sync after 100ms interval.
+    // Clipboard timer + cancel + settings sync after a write.
     rig.navigator.run(vec![
         Effect::ScheduleClipboardRead { delay_ms: 10 },
         Effect::CancelClipboardRead,

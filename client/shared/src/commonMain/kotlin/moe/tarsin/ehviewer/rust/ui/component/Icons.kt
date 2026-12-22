@@ -388,7 +388,7 @@ object EhIcons {
    * An icon of one filled path per element of [paths], black before tinting; [evenOdd] fills by the
    * even-odd rule.
    */
-  private fun icon(
+  internal fun icon(
     name: String,
     vararg paths: String,
     autoMirror: Boolean = false,

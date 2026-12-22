@@ -68,12 +68,12 @@ pub struct Download {
 }
 
 impl Download {
-    pub(crate) fn new(status: u16, url: Url, headers: Headers, body: reqwest::Response) -> Self {
+    pub(crate) fn new(url: Url, mut response: reqwest::Response) -> Self {
         Self {
-            status,
+            status: response.status().as_u16(),
             url,
-            headers,
-            body,
+            headers: Headers::new(std::mem::take(response.headers_mut())),
+            body: response,
         }
     }
 
@@ -90,6 +90,29 @@ impl Download {
     /// [`Error::Timeout`] or [`Error::Transfer`] when the body fails.
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, Error> {
         self.body.chunk().await.map_err(Error::from_reqwest)
+    }
+
+    /// The rest of the body, of at most `limit` bytes. The buffer is reserved
+    /// once from the announced length.
+    ///
+    /// # Errors
+    /// [`Error::BodyTooLarge`] when the body passes `limit` or an announced
+    /// length within it cannot be allocated, and the errors of
+    /// [`Download::chunk`].
+    pub async fn collect(&mut self, limit: usize) -> Result<Vec<u8>, Error> {
+        let too_large = || Error::BodyTooLarge { limit };
+        let announced = self.content_length().map_or(0, |length| {
+            usize::try_from(length).map_or(limit, |length| length.min(limit))
+        });
+        let mut body = Vec::new();
+        body.try_reserve_exact(announced).map_err(|_| too_large())?;
+        while let Some(chunk) = self.chunk().await? {
+            if chunk.len() > limit.saturating_sub(body.len()) {
+                return Err(too_large());
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(body)
     }
 }
 

@@ -1,11 +1,7 @@
 package moe.tarsin.ehviewer.rust.ui.reader
 
-import androidx.compose.material.icons.materialIcon
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
+import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 
 /**
  * The icons of the reader: the reading modes, the orientations, the border cropping and the actions
@@ -13,7 +9,7 @@ import androidx.compose.ui.graphics.vector.PathParser
  */
 internal object ReaderIcons {
   val ContinuousVertical: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "ContinuousVertical",
       "M17.3159,1.0h-10.0a2.0059,2.0059,0.0,0,0,-2.0,2.0L5.3159,21.0a2.0059,2.0059,0.0,0,0,2.0,2.0h10.0" +
         "a2.0059,2.0059,0.0,0,0,2.0,-2.0L19.3159,3.0A2.0059,2.0059,0.0,0,0,17.3159,1.0zM17.3159,21.0" +
@@ -23,7 +19,7 @@ internal object ReaderIcons {
   }
 
   val Default: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "Default",
       "M6.9906,18.0L6.9906,6.0h12.0L18.9906,3.0a2.0059,2.0059,0.0,0,0,-2.0,-2.0h-10.0" +
         "a2.0059,2.0059,0.0,0,0,-2.0,2.0L4.9906,21.0a2.0059,2.0059,0.0,0,0,2.0,2.0h10.0" +
@@ -44,7 +40,7 @@ internal object ReaderIcons {
   }
 
   val Landscape: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "Landscape",
       "M1.01,7.0L1.0,17.0c0.0,1.1,0.9,2.0,2.0,2.0h18.0c1.1,0.0,2.0,-0.9,2.0,-2.0V7.0" +
         "c0.0,-1.1,-0.9,-2.0,-2.0,-2.0H3.0c-1.1,0.0,-1.99,0.9,-1.99,2.0zM19.0,7.0v10.0H5.0V7.0h14.0z",
@@ -52,7 +48,7 @@ internal object ReaderIcons {
   }
 
   val LandscapeLocked: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "LandscapeLocked",
       "M21.0,5.0L3.0,5.0c-1.1,0.0,-2.0,0.9,-2.0,2.0v10.0c0.0,1.1,0.9,2.0,2.0,2.0h18.0" +
         "c1.1,0.0,2.0,-0.9,2.0,-2.0L23.0,7.0c0.0,-1.1,-0.9,-2.0,-2.0,-2.0zM19.0,17.0L5.0,17.0L5.0,7.0" +
@@ -64,7 +60,7 @@ internal object ReaderIcons {
   }
 
   val LeftToRight: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "LeftToRight",
       "M17.3159,18.0h-10.0L7.3159,16.0h-2.0v5.0a2.0059,2.0059,0.0,0,0,2.0,2.0h10.0" +
         "a2.0059,2.0059,0.0,0,0,2.0,-2.0L19.3159,16.0h-2.0zM17.3159,21.0h-10.0L7.3159,20.0h10.0z" +
@@ -76,7 +72,7 @@ internal object ReaderIcons {
   }
 
   val Portrait: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "Portrait",
       "M17.0,1.01L7.0,1.0c-1.1,0.0,-1.99,0.9,-1.99,2.0v18.0c0.0,1.1,0.89,2.0,1.99,2.0h10.0" +
         "c1.1,0.0,2.0,-0.9,2.0,-2.0V3.0c0.0,-1.1,-0.9,-1.99,-2.0,-1.99zM17.0,19.0H7.0V5.0h10.0v14.0z",
@@ -84,7 +80,7 @@ internal object ReaderIcons {
   }
 
   val PortraitLocked: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "PortraitLocked",
       "M10.0,16.0h4.0c0.55,0.0,1.0,-0.45,1.0,-1.0v-3.0c0.0,-0.55,-0.45,-1.0,-1.0,-1.0v-1.0" +
         "c0.0,-1.11,-0.9,-2.0,-2.0,-2.0c-1.11,0.0,-2.0,0.9,-2.0,2.0v1.0c-0.55,0.0,-1.0,0.45,-1.0,1.0v3.0" +
@@ -96,7 +92,7 @@ internal object ReaderIcons {
   }
 
   val RightToLeft: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "RightToLeft",
       "M7.0,6.0H17.0V8.0h2.0V3.0a2.0059,2.0059,0.0,0,0,-2.0,-2.0H7.0A2.0059,2.0059,0.0,0,0,5.0,3.0V8.0" +
         "H7.0zM7.0,3.0H17.0V4.0H7.0zM17.0,18.0L7.0,18.0L7.0,16.0L5.0,16.0v5.0" +
@@ -107,7 +103,7 @@ internal object ReaderIcons {
   }
 
   val ScreenRotation: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "ScreenRotation",
       "M16.48,2.52c3.27,1.55,5.61,4.72,5.97,8.48h1.5C23.44,4.84,18.29,0.0,12.0,0.0l-0.66,0.03l3.81,3.81" +
         "l1.33,-1.32zM10.23,1.75c-0.59,-0.59,-1.54,-0.59,-2.12,0.0L1.75,8.11" +
@@ -119,7 +115,7 @@ internal object ReaderIcons {
   }
 
   val Vertical: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "Vertical",
       "M17.0,1.0L7.0,1.0A2.0059,2.0059,0.0,0,0,5.0,3.0L5.0,21.0a2.0059,2.0059,0.0,0,0,2.0,2.0L17.0,23.0" +
         "a2.0059,2.0059,0.0,0,0,2.0,-2.0L19.0,3.0A2.0059,2.0059,0.0,0,0,17.0,1.0zM17.0,3.0v1.0462" +
@@ -129,7 +125,7 @@ internal object ReaderIcons {
   }
 
   val Webtoon: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "Webtoon",
       "M11.992,19.0l3.0,-3.0l-2.0,0.0l0.0,-11.0l-2.0,0.0l0.0,11.0l-2.0,0.0l3.0,3.0zM17.0,1.0L7.0,1.0" +
         "A2.0059,2.0059,0.0,0,0,5.0,3.0L5.0,21.0a2.0059,2.0059,0.0,0,0,2.0,2.0L17.0,23.0" +
@@ -139,7 +135,7 @@ internal object ReaderIcons {
   }
 
   val Crop: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "Crop",
       "M17.0,15.0h2.0V7.0c0.0,-1.1,-0.9,-2.0,-2.0,-2.0H9.0v2.0h8.0v8.0zM7.0,17.0V1.0H5.0v4.0H1.0v2.0" +
         "h4.0v10.0c0.0,1.1,0.9,2.0,2.0,2.0h10.0v4.0h2.0v-4.0h4.0v-2.0H7.0z",
@@ -147,7 +143,7 @@ internal object ReaderIcons {
   }
 
   val CropOff: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "CropOff",
       "M7.0,1.0l-2.0,0.0l0.0,1.18l2.0,2.0l0.0,-3.18zM17.0,7.0v7.18l0.82,0.82H19.0V7.0" +
         "a2.0059,2.0059,0.0,0,0,-2.0,-2.0H9.0V6.18L9.82,7.0zM19.0001,19.0l-2.0,-2.0h0.0L2.1,2.1L0.68,3.51" +
@@ -158,7 +154,7 @@ internal object ReaderIcons {
   }
 
   val Save: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "Save",
       "M17,3H5C3.89,3 3,3.9 3,5v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V7l-4,-4zM12,19" +
         "c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3 3,1.34 3,3 -1.34,3 -3,3zM15,9H5V5h10v4z",
@@ -166,7 +162,7 @@ internal object ReaderIcons {
   }
 
   val FileCopy: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "FileCopy",
       "M16,1L4,1C2.9,1 2,1.9 2,3v14h2L4,3h12L16,1zM15,5l6,6v10c0,1.1 -0.9,2 -2,2L7.99,23C6.89,23 6,22.1 6,21" +
         "l0.01,-14c0,-1.1 0.89,-2 2,-2h7zM14,12h5.5L14,6.5L14,12z",
@@ -174,20 +170,10 @@ internal object ReaderIcons {
   }
 
   val Brightness5: ImageVector by lazy {
-    icon(
+    EhIcons.icon(
       "Brightness5",
       "M20,15.31L23.31,12 20,8.69V4h-4.69L12,0.69 8.69,4H4v4.69L0.69,12 4,15.31V20h4.69" +
         "L12,23.31 15.31,20H20v-4.69zM12,18c-3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6 6,2.69 6,6 -2.69,6 -6,6z",
     )
   }
-
-  /** A filled icon of one path, black before tinting. */
-  private fun icon(name: String, path: String): ImageVector =
-    materialIcon(name = name) {
-      addPath(
-        pathData = PathParser().parsePathString(path).toNodes(),
-        pathFillType = PathFillType.NonZero,
-        fill = SolidColor(Color.Black),
-      )
-    }
 }

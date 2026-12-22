@@ -1,19 +1,18 @@
 //! The download settings page: the location and the download options.
 
-use std::sync::Arc;
-
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::port::Error;
 use ehviewer_effects::request::{Permission, Request, Uri};
-use ehviewer_screen_rules::download::{Action, Effect, plan};
+use ehviewer_screen_rules::download::{Action, Effect, update};
 
+use super::page::{PageBase, StoredRows};
 use super::rows::{Id, Kind, Row, Summary};
 use super::store;
-use crate::env::{Configuration, Failure};
+use crate::base::Base;
+use crate::env::Failure;
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::scope::Slot;
 
 const TREE: Tag = 0;
 const PERMISSION: Tag = 1;
@@ -38,6 +37,12 @@ pub enum Notice {
     Failed(Failure),
 }
 
+impl From<Failure> for Notice {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
 /// What the page shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
@@ -50,19 +55,18 @@ pub struct View {
 }
 
 enum Message {
-    TreeUsed(Result<(), Failure>),
-    AppDirectoryUsed(Result<(), Failure>),
+    Tree(Result<(), Failure>),
+    AppDirectory(Result<(), Failure>),
+    /// The default directory became the location.
+    Default,
 }
 
 /// The model of the download settings page.
 pub struct DownloadModel {
-    config: Arc<dyn Configuration>,
-    scope: Scope<Message>,
+    base: Base<Message>,
+    page: PageBase<Option<Notice>>,
     slot: Slot,
-    changes: Changes,
-    commands: Vec<Command>,
     dialog: Option<Dialog>,
-    notice: Option<Notice>,
     at_default: bool,
     tree: Option<Uri>,
 }
@@ -72,13 +76,10 @@ impl DownloadModel {
     #[must_use]
     pub fn new(context: &Context) -> Self {
         Self {
-            config: context.env.configuration(),
-            scope: Scope::new(context.env.handle()),
+            base: Base::new(context),
+            page: PageBase::new(context),
             slot: Slot::default(),
-            changes: context.changes.clone(),
-            commands: Vec::new(),
             dialog: None,
-            notice: None,
             at_default: false,
             tree: None,
         }
@@ -87,7 +88,7 @@ impl DownloadModel {
     /// What the page shows.
     #[must_use]
     pub fn view(&self) -> View {
-        let config = &*self.config;
+        let config = &*self.page.config;
         let counted =
             |id, setting| store::row(config, id).with(Summary::Number(config.number(setting)));
         let fixed = |id| store::row(config, id).with(Summary::Fixed);
@@ -106,7 +107,7 @@ impl DownloadModel {
                 fixed(Id::ArchiveMetadata),
             ],
             dialog: self.dialog,
-            notice: self.notice.clone(),
+            notice: self.page.notices.clone(),
         }
     }
 
@@ -115,24 +116,6 @@ impl DownloadModel {
         if id == Id::DownloadLocation {
             self.act(Action::LocationTapped);
         }
-    }
-
-    /// A switch was set.
-    pub fn set_switch(&mut self, id: Id, on: bool) {
-        let stored = store::flip(&*self.config, id, on);
-        self.stored(stored);
-    }
-
-    /// An entry of a choice was picked.
-    pub fn choose(&mut self, id: Id, value: i32) {
-        let stored = store::choose(&*self.config, id, value);
-        self.stored(stored);
-    }
-
-    /// A slider was moved to `value`.
-    pub fn slide(&mut self, id: Id, value: i32) {
-        let stored = store::slide(&*self.config, id, value).map(drop);
-        self.stored(stored);
     }
 
     /// The warning's "pick a new location" button.
@@ -155,33 +138,20 @@ impl DownloadModel {
     /// The warning was dismissed.
     pub fn dismiss(&mut self) {
         self.dialog = None;
-        self.changes.bump();
-    }
-
-    /// The message was read.
-    pub fn dismiss_notice(&mut self) {
-        self.notice = None;
-        self.changes.bump();
-    }
-
-    fn stored(&mut self, result: Result<(), Failure>) {
-        if let Err(failure) = result {
-            self.notice = Some(Notice::Failed(failure));
-        }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn act(&mut self, action: Action) {
-        for effect in plan(action) {
+        for effect in update(action) {
             self.run(effect);
         }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn run(&mut self, effect: Effect) {
         match effect {
             Effect::ClearDefaultDirectory => {
-                let cleared = self.config.clear_default_directory();
+                let cleared = self.page.config.clear_default_directory();
                 self.at_default = cleared.at_default;
                 self.act(Action::DefaultDirectoryCleared {
                     kept: cleared.kept,
@@ -197,27 +167,41 @@ impl DownloadModel {
                 );
             }
             Effect::UseAppDirectory => {
-                let work = self.config.use_app_directory();
-                self.scope.spawn(
-                    &self.slot,
-                    async move { Message::AppDirectoryUsed(work.await) },
-                );
+                let work = self.page.config.use_app_directory();
+                self.base
+                    .spawn(&self.slot, async move { Message::AppDirectory(work.await) });
             }
             Effect::UseTree => {
                 if let Some(tree) = self.tree.take() {
-                    let work = self.config.use_tree(tree);
-                    self.scope
-                        .spawn(&self.slot, async move { Message::TreeUsed(work.await) });
+                    let work = self.page.config.use_tree(tree);
+                    self.base
+                        .spawn(&self.slot, async move { Message::Tree(work.await) });
                 }
             }
-            Effect::ReleasePermissions => self.config.release_permissions(),
-            Effect::UseDefaultDirectory => self.config.use_default_directory(),
-            Effect::ShowCannotGetLocation => self.notice = Some(Notice::CannotGetLocation),
+            Effect::ReleasePermissions => self.page.config.release_permissions(),
+            Effect::UseDefaultDirectory => {
+                let work = self.page.config.use_default_directory();
+                self.base.detach(async move {
+                    work.await;
+                    Message::Default
+                });
+            }
+            Effect::ShowCannotGetLocation => {
+                self.page.notices = Some(Notice::CannotGetLocation);
+            }
         }
     }
 
     fn command(&mut self, request: Request, tag: Tag) {
-        self.commands.push(Command::Platform { request, tag });
+        self.base.command(Command::Platform { request, tag });
+    }
+}
+
+impl StoredRows for DownloadModel {
+    type Notices = Option<Notice>;
+
+    fn page(&mut self) -> &mut PageBase<Option<Notice>> {
+        &mut self.page
     }
 }
 
@@ -227,21 +211,22 @@ impl Model for DownloadModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             match message {
-                Message::TreeUsed(result) => {
+                Message::Tree(result) => {
                     self.act(Action::TreeUsed {
                         succeeded: result.is_ok(),
                     });
                 }
-                Message::AppDirectoryUsed(result) => {
+                Message::AppDirectory(result) => {
                     self.act(Action::AppDirectoryUsed {
                         succeeded: result.is_ok(),
                     });
                 }
+                Message::Default => self.base.bump(),
             }
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
     fn answered(&mut self, tag: Tag, answer: Answer) {
@@ -253,7 +238,7 @@ impl Model for DownloadModel {
                 });
             }
             (TREE, Answer::Failed(Error::NoHandler | Error::Unsupported)) => {
-                let old_platform = self.config.old_platform();
+                let old_platform = self.page.config.old_platform();
                 self.act(Action::PickerMissing { old_platform });
             }
             (PERMISSION, Answer::Event(Event::PermissionAnswered { granted, .. })) => {

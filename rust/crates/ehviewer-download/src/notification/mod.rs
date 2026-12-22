@@ -19,7 +19,7 @@ mod summary;
 use crate::event::Event;
 use crate::item::Item;
 
-pub use summary::Summary;
+use summary::Summary;
 
 /// The least time between two posts of one slot.
 pub const POST_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
@@ -313,8 +313,8 @@ impl Notifier {
     }
 
     /// The downloads the notification of ended downloads counts.
-    #[must_use]
-    pub fn summary(&self) -> &Summary {
+    #[cfg(test)]
+    pub(crate) fn summary(&self) -> &Summary {
         &self.summary
     }
 }

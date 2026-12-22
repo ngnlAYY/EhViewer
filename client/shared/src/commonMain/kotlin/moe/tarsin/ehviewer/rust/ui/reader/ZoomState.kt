@@ -52,7 +52,6 @@ class ZoomCache(private val maxSize: Int = MAX_ZOOM_STATES) {
 enum class PagerAxis {
   Horizontal,
   Vertical,
-  None,
 }
 
 /**
@@ -210,7 +209,6 @@ internal suspend fun PointerInputScope.detectZoomGestures(state: ZoomState, axis
                   if (abs(panChange.x) >= abs(panChange.y)) moved.x != 0f else moved.y != 0f
                 PagerAxis.Vertical ->
                   if (abs(panChange.y) >= abs(panChange.x)) moved.y != 0f else moved.x != 0f
-                PagerAxis.None -> moved != Offset.Zero
               }
           if (usable) event.changes.forEach { if (it.positionChanged()) it.consume() }
         }

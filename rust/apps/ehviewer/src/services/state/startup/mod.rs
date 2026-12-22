@@ -1,23 +1,11 @@
 //! The settings the services read from the preferences at start and when a
 //! reader loader opens.
 
-use ehviewer_domain::settings::catalog;
+use ehviewer_data::settings::TypedRead;
+use ehviewer_domain::settings::catalog::{self, Setting};
 use ehviewer_preferences::preferences::Preferences;
-use ehviewer_spider::storage::DEFAULT_READ_CACHE_MIB;
 
 use crate::services::Error;
-use crate::services::stored::{boolean, integer, unsigned};
-
-const READ_CACHE_SIZE: &str = catalog::READ_CACHE_SIZE.key;
-const DESKTOP_SITE: &str = catalog::DESKTOP_SITE.key;
-const PRELOAD_IMAGE: &str = catalog::PRELOAD_IMAGE.key;
-const HARDWARE_BITMAP_THRESHOLD: &str = catalog::HARDWARE_BITMAP_THRESHOLD.key;
-const CROP_BORDERS: &str = catalog::CROP_BORDER.key;
-const SHOW_JAPANESE_TITLE: &str = catalog::SHOW_JPN_TITLE.key;
-pub(in crate::services) const REQUEST_NEWS: &str = catalog::REQUEST_NEWS.key;
-pub(in crate::services) const REQUEST_NEWS_TIME: &str = catalog::REQUEST_NEWS_TIME.key;
-const SAVE_CRASH_LOG: &str = catalog::SAVE_CRASH_LOG.key;
-const MEDIA_SCAN: &str = catalog::MEDIA_SCAN.key;
 
 /// The startup settings; an absent key reads as its default.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -59,18 +47,23 @@ impl Startup {
     /// negative count or threshold.
     pub fn from_preferences(preferences: &Preferences) -> Result<Self, Error> {
         Ok(Self {
-            read_cache_mib: integer(preferences, READ_CACHE_SIZE, DEFAULT_READ_CACHE_MIB)?,
-            desktop_site: boolean(preferences, DESKTOP_SITE, true)?,
-            preload_pages: unsigned(preferences, PRELOAD_IMAGE, 5)?,
-            hardware_threshold: unsigned(preferences, HARDWARE_BITMAP_THRESHOLD, 16384)?,
-            crop_borders: boolean(preferences, CROP_BORDERS, false)?,
-            japanese_title: boolean(preferences, SHOW_JAPANESE_TITLE, false)?,
-            request_news: boolean(preferences, REQUEST_NEWS, false)?,
-            request_news_time: integer(preferences, REQUEST_NEWS_TIME, 0)?,
-            save_crash_log: boolean(preferences, SAVE_CRASH_LOG, true)?,
-            media_scan: boolean(preferences, MEDIA_SCAN, false)?,
+            read_cache_mib: preferences.try_number(catalog::READ_CACHE_SIZE)?,
+            desktop_site: preferences.try_flag(catalog::DESKTOP_SITE)?,
+            preload_pages: unsigned(preferences, catalog::PRELOAD_IMAGE)?,
+            hardware_threshold: unsigned(preferences, catalog::HARDWARE_BITMAP_THRESHOLD)?,
+            crop_borders: preferences.try_flag(catalog::CROP_BORDER)?,
+            japanese_title: preferences.try_flag(catalog::SHOW_JPN_TITLE)?,
+            request_news: preferences.try_flag(catalog::REQUEST_NEWS)?,
+            request_news_time: preferences.try_number(catalog::REQUEST_NEWS_TIME)?,
+            save_crash_log: preferences.try_flag(catalog::SAVE_CRASH_LOG)?,
+            media_scan: preferences.try_flag(catalog::MEDIA_SCAN)?,
         })
     }
+}
+
+/// The non-negative number stored for `setting`.
+fn unsigned(preferences: &Preferences, setting: Setting) -> Result<u32, Error> {
+    u32::try_from(preferences.try_number(setting)?).map_err(|_| Error::Setting(setting.key))
 }
 
 #[cfg(test)]

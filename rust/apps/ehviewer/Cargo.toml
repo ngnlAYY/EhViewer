@@ -12,15 +12,15 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 ehviewer-data.workspace = true
 ehviewer-database.workspace = true
 ehviewer-domain.workspace = true
-ehviewer-effects.workspace = true
 ehviewer-download.workspace = true
+ehviewer-effects.workspace = true
 ehviewer-engine.workspace = true
 ehviewer-http.workspace = true
 ehviewer-i18n.workspace = true
+ehviewer-locks.workspace = true
 ehviewer-net.workspace = true
 ehviewer-preferences.workspace = true
 ehviewer-reader.workspace = true
@@ -31,21 +31,23 @@ ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 ehviewer-thumbnail.workspace = true
 ehviewer-updater.workspace = true
+chrono = { workspace = true, features = ["clock"] }
 log.workspace = true
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 uniffi.workspace = true
-url = "2.5"
-zip = { version = "=8.6.0", default-features = false, features = ["deflate"] }
+url.workspace = true
+zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-android_logger.workspace = true
 ehviewer-android.workspace = true
+android_logger.workspace = true
 jni.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
-zip = { version = "=8.6.0", default-features = false, features = ["aes-crypto"] }
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+ehviewer-testing.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+zip = { workspace = true, features = ["aes-crypto"] }
 
 [lints]
 workspace = true

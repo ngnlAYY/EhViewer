@@ -1,15 +1,19 @@
 package moe.tarsin.ehviewer.rust.ui.screen.list
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import java.nio.ByteBuffer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.tarsin.ehviewer.rust.ui.image.ImageLoadException
 import moe.tarsin.ehviewer.rust.ui.image.ImageSource
+import moe.tarsin.ehviewer.rust.ui.viewOf
+import moe.tarsin.ehviewer.rust.ui.wholeList
 import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.CategoryColor
-import uniffi.ehviewer.DecodedImage
-import uniffi.ehviewer.GalleryAction
 import uniffi.ehviewer.GalleryItem
+import uniffi.ehviewer.GalleryListInterface
 import uniffi.ehviewer.GalleryListSnapshot
 import uniffi.ehviewer.ListBody
 import uniffi.ehviewer.ListFab
@@ -81,23 +85,25 @@ fun fakeList(
     dialog = null,
     toplists = null,
     actions = ActionsSnapshot(sheet = null, notice = null),
+    patch = wholeList(count),
   )
 
-/** A surface whose snapshot a test sets and whose inputs it records. */
-class FakeSurface(initial: GalleryListSnapshot?) : GalleryListSurface {
+/** A list whose snapshot a test sets and whose inputs it records, those of its action sheet too. */
+class FakeSurface(initial: GalleryListSnapshot?) : GalleryListInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()
   var prefetched: List<ThumbnailKey> = emptyList()
+  val view = viewOf<GalleryListInterface, GalleryListSnapshot>(this, state)
+  val actions = FakeEntryActions(calls)
 
-  override val snapshot: Flow<GalleryListSnapshot?>
-    get() = state
+  override fun snapshot(held: ULong) = state.value
 
-  override fun prefetch(index: Int): List<ThumbnailKey> {
+  override fun prefetch(index: UInt): List<ThumbnailKey> {
     calls += "prefetch:$index"
     return prefetched
   }
 
-  override fun itemShown(index: Int) {
+  override fun itemShown(index: UInt) {
     calls += "shown:$index"
   }
 
@@ -109,11 +115,11 @@ class FakeSurface(initial: GalleryListSnapshot?) : GalleryListSurface {
     calls += "pull"
   }
 
-  override fun openItem(index: Int) {
+  override fun openItem(index: UInt) {
     calls += "open:$index"
   }
 
-  override fun longPress(index: Int) {
+  override fun longPress(index: UInt) {
     calls += "long:$index"
   }
 
@@ -144,38 +150,6 @@ class FakeSurface(initial: GalleryListSnapshot?) : GalleryListSurface {
   override fun cancelDialog() {
     calls += "cancel"
   }
-
-  override fun setGrid(grid: Boolean) {
-    calls += "grid:$grid"
-  }
-
-  override fun pickAction(action: GalleryAction) {
-    calls += "action:$action"
-  }
-
-  override fun pickDownloadLabel(row: Int, remember: Boolean) {
-    calls += "download-label:$row:$remember"
-  }
-
-  override fun pickFavoriteSlot(row: Int, note: String) {
-    calls += "favorite-slot:$row:$note"
-  }
-
-  override fun confirmRemove(files: Boolean) {
-    calls += "remove:$files"
-  }
-
-  override fun pickMoveLabel(row: Int) {
-    calls += "move:$row"
-  }
-
-  override fun dismissSheet() {
-    calls += "dismiss-sheet"
-  }
-
-  override fun dismissNotice() {
-    calls += "dismiss-notice"
-  }
 }
 
 /**
@@ -188,13 +162,12 @@ class FakeImages : ImageSource {
   val previewLoads = mutableListOf<String>()
   val previewPrefetches = mutableListOf<List<PreviewKey>>()
   val prefetches = mutableListOf<List<ThumbnailKey>>()
-  val trims = mutableListOf<Int>()
   var failing: Set<String> = emptySet()
   var sizes: Map<String, Pair<Int, Int>> = emptyMap()
   var gate: CompletableDeferred<Unit>? = null
   override var memoryBudget: Long = 64L * 1024 * 1024
 
-  override suspend fun load(key: ThumbnailKey): DecodedImage {
+  override suspend fun load(key: ThumbnailKey): ImageBitmap {
     loads += key.key
     gate?.await()
     if (key.key in failing) throw ImageLoadException("offline")
@@ -203,20 +176,20 @@ class FakeImages : ImageSource {
 
   val pictures = mutableListOf<String>()
 
-  override suspend fun loadPicture(address: String): DecodedImage {
+  override suspend fun loadPicture(address: String): ImageBitmap {
     pictures += address
     if (address in failing) throw ImageLoadException("offline")
     return gradient(address.length)
   }
 
-  override suspend fun loadPreview(key: PreviewKey): DecodedImage {
+  override suspend fun loadPreview(key: PreviewKey): ImageBitmap {
     previewLoads += key.url
     gate?.await()
     if (key.url in failing) throw ImageLoadException("offline")
     return sized(key.url.length, key.url)
   }
 
-  private fun sized(seed: Int, name: String): DecodedImage {
+  private fun sized(seed: Int, name: String): ImageBitmap {
     val (width, height) = sizes[name] ?: return gradient(seed)
     return gradient(seed, width, height)
   }
@@ -229,13 +202,9 @@ class FakeImages : ImageSource {
     previewPrefetches += keys
   }
 
-  override fun trimMemory(level: Int) {
-    trims += level
-  }
-
   companion object {
     /** An opaque picture, 40 by 60 unless told: the hue follows [seed], the lightness the row. */
-    fun gradient(seed: Int, width: Int = 40, height: Int = 60): DecodedImage {
+    fun gradient(seed: Int, width: Int = 40, height: Int = 60): ImageBitmap {
       val bytes = ByteArray(width * height * 4)
       for (y in 0 until height) {
         for (x in 0 until width) {
@@ -246,7 +215,9 @@ class FakeImages : ImageSource {
           bytes[at + 3] = 0xFF.toByte()
         }
       }
-      return DecodedImage(width.toUInt(), height.toUInt(), bytes)
+      val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+      bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
+      return bitmap.asImageBitmap()
     }
   }
 }

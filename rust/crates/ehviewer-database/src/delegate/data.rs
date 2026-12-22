@@ -2,7 +2,7 @@
 
 use super::{Column, Delegate, Expected, ForeignKey, FtsTableInfo, Index, TableInfo};
 
-/// `EhDatabase_Impl`'s open delegate and tracker arguments.
+/// `EhDatabase_Impl`'s open delegate.
 pub(super) static EH: Delegate = Delegate {
     version: 25,
     identity_hash: "7d1cfc4e9a9d506a73eb0520ae414d25",
@@ -37,20 +37,6 @@ pub(super) static EH: Delegate = Delegate {
         "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_GALLERIES_FTS_AFTER_INSERT AFTER INSERT ON `GALLERIES` BEGIN INSERT INTO `GALLERIES_FTS`(`docid`, `TITLE`, `TITLE_JPN`, `SIMPLE_TAGS`) VALUES (NEW.`rowid`, NEW.`TITLE`, NEW.`TITLE_JPN`, NEW.`SIMPLE_TAGS`); END",
     ],
     expected: EH_EXPECTED,
-    tracked_tables: &[
-        "GALLERIES",
-        "DOWNLOAD_LABELS",
-        "DOWNLOADS",
-        "DOWNLOAD_DIRNAME",
-        "DOWNLOAD_ARTISTS",
-        "FILTER",
-        "HISTORY",
-        "LOCAL_FAVORITES",
-        "PROGRESS",
-        "QUICK_SEARCH",
-        "GALLERIES_FTS",
-    ],
-    shadow_tables: &[("GALLERIES_FTS", "GALLERIES")],
 };
 
 static EH_EXPECTED: &[Expected] = &[
@@ -506,7 +492,7 @@ static EH_EXPECTED: &[Expected] = &[
     }),
 ];
 
-/// `SearchDatabase_Impl`'s open delegate and tracker arguments.
+/// `SearchDatabase_Impl`'s open delegate.
 pub(super) static SEARCH: Delegate = Delegate {
     version: 2,
     identity_hash: "bf4a5b5f3cb9bc7383488bae14f5d4bd",
@@ -520,8 +506,6 @@ pub(super) static SEARCH: Delegate = Delegate {
     drops_fts_sync_triggers: true,
     post_migrate: &[],
     expected: SEARCH_EXPECTED,
-    tracked_tables: &["suggestions"],
-    shadow_tables: &[],
 };
 
 static SEARCH_EXPECTED: &[Expected] = &[Expected::Table(TableInfo {

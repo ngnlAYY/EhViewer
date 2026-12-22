@@ -2,11 +2,11 @@
 
 use jni::NativeMethod;
 use jni::objects::JClass;
-use jni::refs::LoaderContext;
 use jni::sys::jlong;
 use jni::{Env, JValue, jni_sig, jni_str, native_method};
 use tokio::sync::oneshot;
 
+use crate::framework::register_natives;
 use crate::runtime::{Error, Runtime};
 
 #[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
@@ -33,12 +33,8 @@ pub(super) async fn remove_all(runtime: &'static Runtime) {
 }
 
 fn start(env: &mut Env<'_>, runtime: &Runtime, token: jlong) -> Result<(), Error> {
-    let class = LoaderContext::Loader(runtime.class_loader()).load_class(
-        env,
-        jni_str!("moe.tarsin.ehviewer.rust.CookieCompletion"),
-        true,
-    )?;
-    register(env, &class)?;
+    let class = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.CookieCompletion"))?;
+    register_natives(env, &class, &[COMPLETE])?;
     let callback = env.new_object(
         &class,
         jni_sig!((token: jlong) -> void),
@@ -58,15 +54,6 @@ fn start(env: &mut Env<'_>, runtime: &Runtime, token: jlong) -> Result<(), Error
         jni_sig!((callback: android.webkit.ValueCallback) -> void),
         &[JValue::Object(&callback)],
     )?;
-    Ok(())
-}
-
-#[allow(unsafe_code, reason = "registers a native method with the JVM")]
-fn register(env: &mut Env<'_>, class: &JClass<'_>) -> Result<(), Error> {
-    // SAFETY: COMPLETE comes from native_method!, which checks the Rust
-    // function against the static `(J)V` signature of `complete` declared
-    // in CookieCompletion.
-    unsafe { env.register_native_methods(class, &[COMPLETE])? };
     Ok(())
 }
 

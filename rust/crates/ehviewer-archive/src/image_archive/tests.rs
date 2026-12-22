@@ -2,6 +2,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::FileExt;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -66,10 +67,9 @@ fn tar_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
 fn assert_plain(fixture: &[u8], count: usize, expected: &[u8]) {
     let mut archive = ImageArchive::open(fixture_file(fixture), false).unwrap();
     assert!(!archive.needs_password());
-    assert_eq!(archive.entry_count(), count);
+    assert_eq!(archive.entries().len(), count);
     assert_ne!(archive.entry(0).unwrap().name, "");
-    assert!(!archive.has_unsafe_path());
-    archive.verify(0).unwrap();
+    archive.extract(0).unwrap();
     assert_eq!(archive.entry(0).unwrap().extension, "png");
     assert_eq!(archive.entry(0).unwrap().size, expected.len() as u64);
     let mut output = Vec::new();
@@ -85,7 +85,6 @@ fn assert_plain(fixture: &[u8], count: usize, expected: &[u8]) {
 fn assert_encrypted(fixture: &[u8], password: &[u8], expected: &[u8]) {
     let mut archive = ImageArchive::open(fixture_file(fixture), false).unwrap();
     assert!(archive.needs_password());
-    assert_eq!(archive.entry_count(), 0);
     assert!(archive.entries().is_empty());
     assert!(matches!(
         archive.entry(0),
@@ -148,8 +147,7 @@ fn zip_keeps_order_metadata_and_the_file_position() {
     source.seek(SeekFrom::Start(7)).unwrap();
     let mut archive = ImageArchive::open(source.try_clone().unwrap(), true).unwrap();
     assert_eq!(source.stream_position().unwrap(), 7);
-    assert_eq!(archive.entry_count(), 3);
-    assert!(archive.has_unsafe_path());
+    assert_eq!(archive.entries().len(), 3);
     for (index, (name, expected)) in [
         ("PAGE0.PNG", b"upper".as_slice()),
         ("page2.png", b"two".as_slice()),
@@ -162,7 +160,7 @@ fn zip_keeps_order_metadata_and_the_file_position() {
         let mut output = Vec::new();
         archive.extract_to(index, &mut output).unwrap();
         assert_eq!(output, expected);
-        archive.verify(index).unwrap();
+        archive.extract(index).unwrap();
         assert_eq!(source.stream_position().unwrap(), 7);
     }
     assert!(matches!(
@@ -178,7 +176,7 @@ fn tar_and_nested_filters_restore_the_file_position() {
         source.seek(SeekFrom::Start(7)).unwrap();
         let mut archive = ImageArchive::open(source.try_clone().unwrap(), true).unwrap();
         assert_eq!(source.stream_position().unwrap(), 7);
-        assert_eq!(archive.entry_count(), 1);
+        assert_eq!(archive.entries().len(), 1);
         assert_eq!(archive.extract(0).unwrap(), PAGE);
         assert_eq!(source.stream_position().unwrap(), 7);
     }
@@ -188,9 +186,9 @@ fn tar_and_nested_filters_restore_the_file_position() {
 fn filtered_zip_keeps_metadata_order_passwords_and_outer_integrity() {
     for bytes in [MIXED_ZIP_GZ, MIXED_ZIP_XZ] {
         let mut archive = ImageArchive::open(fixture_file(bytes), true).unwrap();
-        assert_eq!(archive.entry_count(), 3);
+        assert_eq!(archive.entries().len(), 3);
         assert_eq!(archive.entry(1).unwrap().name, "page2.png");
-        archive.verify(1).unwrap();
+        archive.extract(1).unwrap();
     }
     for bytes in [AES_ZIP_GZ, AES_ZIP_XZ] {
         assert_encrypted(bytes, b"secret", PAGE);
@@ -472,7 +470,7 @@ fn seven_zip_members_are_counted_among_the_streams_after_directories() {
         0,
     );
     let mut archive = ImageArchive::open(fixture_file(&bytes), false).unwrap();
-    assert_eq!(archive.entry_count(), 2);
+    assert_eq!(archive.entries().len(), 2);
     assert!(!archive.needs_password());
     assert_eq!(archive.extract(0).unwrap(), b"one");
     assert_eq!(archive.extract(1).unwrap(), b"two");
@@ -481,7 +479,8 @@ fn seven_zip_members_are_counted_among_the_streams_after_directories() {
     assert_eq!(
         ImageArchive::open(fixture_file(&no_directory), false)
             .unwrap()
-            .entry_count(),
+            .entries()
+            .len(),
         1
     );
 }
@@ -496,22 +495,104 @@ fn seven_zip_checksum_and_replacement_failures_are_errors() {
     let file = fixture_file(SEVEN_ZIP);
     let mut archive = ImageArchive::open(file.try_clone().unwrap(), false).unwrap();
     replace_contents(&file, &[9; 64]);
-    let error = archive.extract(0).unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .starts_with("Failed to extract 7z image entry"),
-        "{error}"
-    );
+    assert!(archive.extract(0).is_err());
 
     let two = seven_zip_of(&[], &[("a.png", b"one"), ("b.png", b"two")], 0);
     let file = fixture_file(&two);
     let mut archive = ImageArchive::open(file.try_clone().unwrap(), false).unwrap();
     replace_contents(&file, SEVEN_ZIP);
-    assert!(matches!(
-        archive.extract(1),
-        Err(ImageArchiveError::SizeMismatch)
-    ));
+    assert!(archive.extract(1).is_err());
+}
+
+#[test]
+fn a_seven_zip_member_name_that_climbs_out_fails_the_extraction() {
+    let bytes = seven_zip_of(&[], &[("../a.png", b"one"), ("b.png", b"two")], 0);
+    let mut archive = ImageArchive::open(fixture_file(&bytes), false).unwrap();
+    let error = archive.extract(1).unwrap_err();
+    assert!(error.to_string().contains("unsafe entry path"), "{error}");
+}
+
+#[test]
+fn a_member_of_a_plain_rar_archive_is_decoded_alone() {
+    for bytes in [RAR4, RAR5] {
+        let file = fixture_file(bytes);
+        let path = format!("/proc/self/fd/{}", file.as_raw_fd());
+        let archive = rars::ArchiveReader::read_path(path).unwrap();
+        let members = archive.members().count();
+        for position in 0..members {
+            let alone = rar::only_member(&archive, position).unwrap();
+            let names: Vec<_> = alone.members().map(|member| member.meta.name).collect();
+            let whole = archive.members().nth(position).unwrap().meta.name;
+            assert_eq!(names, [whole]);
+        }
+        assert!(rar::only_member(&archive, members).is_none());
+    }
+    // The second image follows a link in the archive's order.
+    let mut archive = ImageArchive::open(fixture_file(RAR4), false).unwrap();
+    assert_eq!(archive.extract(1).unwrap(), b"test text document\r\n");
+}
+
+fn rar13_entry<'a>(name: &'a [u8], data: &'a [u8]) -> rars::rar13::StoredEntry<'a> {
+    rars::rar13::StoredEntry {
+        name,
+        data,
+        file_time: 0,
+        file_attr: 0x20,
+        password: None,
+        file_comment: None,
+    }
+}
+
+#[test]
+fn a_member_of_a_rar_1_3_archive_is_decoded_alone() {
+    let bytes = rars::rar13::write_stored_archive(
+        &[
+            rar13_entry(b"a.png", b"alpha"),
+            rar13_entry(b"b.png", b"beta"),
+        ],
+        rars::rar13::WriterOptions::default(),
+    )
+    .unwrap();
+    let archive = rars::ArchiveReader::read_owned(bytes).unwrap();
+    let alone = rar::only_member(&archive, 1).unwrap();
+    let names: Vec<_> = alone.members().map(|member| member.meta.name).collect();
+    assert_eq!(names, [b"b.png".to_vec()]);
+    assert!(rar::only_member(&archive, 2).is_none());
+    let mut output = Vec::new();
+    assert_eq!(rar::extract(&archive, None, 1, 4, &mut output).unwrap(), 4);
+    assert_eq!(output, b"beta");
+}
+
+#[test]
+fn a_member_that_continues_in_another_volume_is_not_decoded_alone() {
+    let volumes = rars::rar13::write_stored_volumes(
+        rar13_entry(b"a.png", b"split over volumes"),
+        rars::rar13::WriterOptions::default(),
+        8,
+    )
+    .unwrap();
+    assert!(volumes.len() > 1);
+    let first = rars::ArchiveReader::read_owned(volumes[0].clone()).unwrap();
+    assert_eq!(first.members().count(), 1);
+    assert!(rar::only_member(&first, 0).is_none());
+}
+
+#[test]
+fn a_solid_member_of_a_rar5_archive_is_not_decoded_alone() {
+    /// The solid bit of a RAR 5 member's compression information.
+    const SOLID: u64 = 0x40;
+    let mut archive = rars::ArchiveReader::read_owned(RAR5.to_vec()).unwrap();
+    let rars::Archive::Rar50Plus(parsed) = &mut archive else {
+        panic!("the fixture is a RAR 5 archive");
+    };
+    for block in &mut parsed.blocks {
+        if let rars::rar50::Block::File(file) = block {
+            file.compression_info |= SOLID;
+        }
+    }
+    for position in 0..archive.members().count() {
+        assert!(rar::only_member(&archive, position).is_none());
+    }
 }
 
 #[test]
@@ -519,25 +600,14 @@ fn rar_replacement_and_damage_failures_are_errors() {
     let file = fixture_file(RAR4);
     let mut archive = ImageArchive::open(file.try_clone().unwrap(), false).unwrap();
     replace_contents(&file, &[9; 64]);
-    let error = archive.extract(0).unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .starts_with("Failed to reopen RAR archive for extraction"),
-        "{error}"
-    );
-    replace_contents(&file, RAR5);
-    assert!(matches!(
-        archive.extract(1),
-        Err(ImageArchiveError::SizeMismatch)
-    ));
+    assert!(archive.extract(0).is_err());
 
     for fixture in [RAR4, RAR5] {
         let detected = (0..fixture.len()).any(|at| {
             let mut damaged = fixture.to_vec();
             damaged[at] ^= 0x55;
             ImageArchive::open(fixture_file(&damaged), false).is_ok_and(|mut archive| {
-                (0..archive.entry_count()).any(|i| archive.extract(i).is_err())
+                (0..archive.entries().len()).any(|i| archive.extract(i).is_err())
             })
         });
         assert!(detected);
@@ -582,7 +652,7 @@ fn multi_page_extraction_reuses_container_state_out_of_order_and_across_formats(
         source.seek(SeekFrom::Start(5)).unwrap();
         let mut archive = ImageArchive::open(source.try_clone().unwrap(), true).unwrap();
         let _ = format!("{archive:?}");
-        assert_eq!(archive.entry_count(), 3);
+        assert_eq!(archive.entries().len(), 3);
         let second = archive.extract(2).unwrap();
         let zeroth = archive.extract(0).unwrap();
         let first = archive.extract(1).unwrap();

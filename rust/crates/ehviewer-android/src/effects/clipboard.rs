@@ -3,10 +3,11 @@
 use ehviewer_effects::clipboard::url_text;
 use ehviewer_effects::port::Error as EffectError;
 use ehviewer_effects::request::Uri;
-use jni::objects::{JObject, JString};
+use jni::objects::JObject;
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::{Android, failure, provider};
+use crate::framework::{java_string, system_service};
 use crate::runtime::Error;
 
 /// `ClipboardManager.setPrimaryClip` of a plain text; a sensitive text carries
@@ -119,7 +120,7 @@ fn read(
         .call_method(
             &clip,
             jni_str!("getItemAt"),
-            jni_sig!("(I)Landroid/content/ClipData$Item;"),
+            jni_sig!((value: jint) -> android.content.ClipData::Item),
             &[JValue::Int(0)],
         )?
         .l()?;
@@ -137,7 +138,7 @@ fn read(
     let text = env
         .call_method(&text, jni_str!("toString"), jni_sig!(() -> JString), &[])?
         .l()?;
-    let text = env.cast_local::<JString<'_>>(text)?.try_to_string(env)?;
+    let text = java_string(env, text)?;
     Ok(url_text(&text, confidence))
 }
 
@@ -232,13 +233,5 @@ fn set_primary_clip(
 
 /// The `ClipboardManager` system service.
 fn manager<'local>(env: &mut Env<'local>, context: &JObject<'_>) -> Result<JObject<'local>, Error> {
-    let name = env.new_string("clipboard")?;
-    Ok(env
-        .call_method(
-            context,
-            jni_str!("getSystemService"),
-            jni_sig!((name: JString) -> java.lang.Object),
-            &[JValue::Object(&name)],
-        )?
-        .l()?)
+    Ok(system_service(env, context, "clipboard")?)
 }

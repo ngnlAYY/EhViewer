@@ -12,6 +12,8 @@ use ehviewer_preferences::preferences::{PreferenceSet, Value};
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_spider::{Directory, Downloads};
 
+use super::super::settings_read;
+
 const ARCHIVE_PASSWORDS: &str = catalog::ARCHIVE_PASSWDS.key;
 
 /// The archive of the download of `gallery`: its open file and its name, or
@@ -76,13 +78,12 @@ pub(super) fn copy_out(
 
 /// The passwords the user saved, in the order they were saved.
 pub(super) fn saved_passwords(settings: &SharedPreferences) -> Vec<String> {
-    let Ok(stored) = settings.read() else {
-        return Vec::new();
-    };
-    match stored.get(ARCHIVE_PASSWORDS) {
-        Some(Value::StringSet(passwords)) => passwords.iter().map(str::to_owned).collect(),
-        _ => Vec::new(),
-    }
+    settings_read::read(settings, |preferences| {
+        match preferences.get(ARCHIVE_PASSWORDS) {
+            Some(Value::StringSet(passwords)) => passwords.iter().map(str::to_owned).collect(),
+            _ => Vec::new(),
+        }
+    })
 }
 
 /// Saves `password`, which an archive accepted.

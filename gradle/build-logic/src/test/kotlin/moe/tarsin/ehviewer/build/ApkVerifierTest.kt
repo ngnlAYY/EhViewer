@@ -702,30 +702,45 @@ class ApkVerifierTest {
     val android = Files.readString(repoRoot.resolve("client/android/build.gradle.kts"))
     val shared = Files.readString(repoRoot.resolve("client/shared/build.gradle.kts"))
     for (gradle in listOf(android, shared)) {
-      assertTrue("minSdk = ${ApkContract.MIN_SDK}" in gradle)
-      assertTrue("buildToolsVersion = \"${ApkContract.BUILD_TOOLS_VERSION}\"" in gradle)
-      assertTrue("compileSdk = ${ApkContract.TARGET_SDK}" in gradle)
+      assertTrue("minSdk = libs.versions.min.sdk" in gradle)
+      assertTrue("buildToolsVersion = libs.versions.build.tools" in gradle)
+      assertTrue("compileSdk = libs.versions.compile.sdk" in gradle)
     }
-    assertTrue("ndkVersion = \"${ApkContract.NDK_VERSION}\"" in android)
+    val catalog = Files.readString(repoRoot.resolve("gradle/libs.versions.toml"))
+    assertTrue("compile-sdk = \"${ApkContract.TARGET_SDK}\"" in catalog)
+    assertTrue("ndk = \"${ApkContract.NDK_VERSION}\"" in catalog)
+    assertTrue("ndkVersion = libs.versions.ndk" in android)
     assertTrue("id(\"ehviewer.android-app\")" in android)
     assertTrue("id(\"ehviewer.rust-jni-libs\")" in android)
     assertTrue("id(\"ehviewer.uniffi-bindings\")" in shared)
     val buildLogicDir =
       repoRoot.resolve("gradle/build-logic/src/main/kotlin/moe/tarsin/ehviewer/build")
     val jniPlugin = Files.readString(buildLogicDir.resolve("RustJniLibsPlugin.kt"))
-    assertTrue("const val MIN_SDK = ${ApkContract.MIN_SDK}" in jniPlugin)
+    assertTrue("apiLevel.set(BuildVersions.MIN_SDK)" in jniPlugin)
     val appPlugin = Files.readString(buildLogicDir.resolve("AndroidAppPlugin.kt"))
     assertTrue("recordFrameworkOrigins" in appPlugin)
     assertTrue("verifyDebugApk" in appPlugin)
     assertTrue("configureReleaseSigning" in appPlugin)
     assertTrue("ReleaseSigning" in appPlugin)
-    assertTrue("targetSdk = ${ApkContract.TARGET_SDK}" in android)
+    assertTrue("targetSdk = libs.versions.target.sdk" in android)
+    assertTrue("\"proguard-rules.pro\"" in android)
+    assertTrue("verifyReleaseApk" in appPlugin)
     assertTrue("applicationId = \"${ApkContract.APPLICATION_ID}\"" in android)
     val uniffiToml = Files.readString(repoRoot.resolve("rust/apps/ehviewer/uniffi.toml"))
     assertTrue("kotlin_multiplatform = true" in uniffiToml)
     assertTrue("kotlin_targets = [\"android\", \"native\"]" in uniffiToml)
     val cargoToml = Files.readString(repoRoot.resolve("rust/apps/ehviewer/Cargo.toml"))
     assertTrue("crate-type = [\"cdylib\", \"rlib\"]" in cargoToml)
+  }
+
+  @Test
+  fun release_apk_must_keep_every_class_used_by_name() {
+    val path = archive(listOf("lib/arm64-v8a/libehviewer.so"))
+    val dexdump = { _: Path -> "Class descriptor  : '$loader'".toByteArray() }
+    ApkPayloadVerifier.verifyKeptClasses(path, temp.root.toPath(), setOf(loader), dexdump)
+    assertFailureMessage("lacks classes used by name") {
+      ApkPayloadVerifier.verifyKeptClasses(path, temp.root.toPath(), setOf(worker), dexdump)
+    }
   }
 
   @Test

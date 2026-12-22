@@ -13,7 +13,8 @@ import org.gradle.api.tasks.testing.Test
 
 /**
  * Configures the Android application's verification gates: framework artifact origin recording,
- * original screenshot baseline extraction for unit tests, and debug APK verification/publication.
+ * original screenshot baseline extraction for unit tests, debug APK verification/publication and
+ * release APK verification.
  */
 class AndroidAppPlugin : Plugin<Project> {
   override fun apply(project: Project) {
@@ -98,6 +99,26 @@ class AndroidAppPlugin : Plugin<Project> {
           .matching { it.name == "assembleDebug" }
           .configureEach {
             finalizedBy(verifyDebugApk)
+          }
+      }
+      if (variant.buildType == "release") {
+        val verifyReleaseApk =
+          project.tasks.register("verifyReleaseApk", VerifyReleaseApkTask::class.java) {
+            description = "Verifies that shrinking kept what the release APK reaches by name."
+            group = "verification"
+            apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
+            // The application crate and the libraries; the vendored crates name no class.
+            rustSources.from(
+              project.rustSources().matching { include("rust/apps/**", "rust/crates/**") }
+            )
+            requestedAbis.set(abis.map { it.abi })
+            sdkDirectory.set(components.sdkComponents.sdkDirectory)
+            ndkDirectory.set(ndk)
+          }
+        project.tasks
+          .matching { it.name == "assembleRelease" }
+          .configureEach {
+            finalizedBy(verifyReleaseApk)
           }
       }
     }

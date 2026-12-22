@@ -7,12 +7,13 @@ use ehviewer_domain::settings::catalog;
 use ehviewer_effects::port::Effects;
 use ehviewer_screen_rules::privacy::{Action, Effect, update};
 
+use super::page::{PageBase, StoredRows};
 use super::rows::{Id, Kind, Row, Summary};
 use super::store;
-use crate::env::{Configuration, Failure};
-use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::view::Changes;
+use crate::base::Base;
+use crate::env::Failure;
+use crate::navigator::{Command, Context, Model, Saved};
+use crate::scope::Slot;
 
 /// A dialog the page shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,6 +31,12 @@ pub enum Notice {
     Failed(Failure),
 }
 
+impl From<Failure> for Notice {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
 /// What the page shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
@@ -43,13 +50,11 @@ pub struct View {
 
 /// The model of the privacy settings page.
 pub struct PrivacyModel {
-    config: Arc<dyn Configuration>,
+    base: Base<Result<(), Failure>>,
+    page: PageBase<Option<Notice>>,
     effects: Arc<dyn Effects>,
-    scope: Scope<Result<(), Failure>>,
     slot: Slot,
-    changes: Changes,
     dialog: Option<Dialog>,
-    notice: Option<Notice>,
     announce_cleared: bool,
 }
 
@@ -58,13 +63,11 @@ impl PrivacyModel {
     #[must_use]
     pub fn new(context: &Context) -> Self {
         Self {
-            config: context.env.configuration(),
+            base: Base::new(context),
+            page: PageBase::new(context),
             effects: context.env.effects(),
-            scope: Scope::new(context.env.handle()),
             slot: Slot::default(),
-            changes: context.changes.clone(),
             dialog: None,
-            notice: None,
             announce_cleared: false,
         }
     }
@@ -73,21 +76,22 @@ impl PrivacyModel {
     #[must_use]
     pub fn view(&self) -> View {
         let supported = self.effects.authentication_supported();
-        let mut rows = vec![store::row(&*self.config, Id::Security).enabled(supported)];
-        if self.config.flag(catalog::SECURITY) {
-            let mut delay = store::row(&*self.config, Id::SecurityDelay).enabled(supported);
-            delay.summary = match self.config.number(catalog::SECURITY_DELAY) {
+        let config = &*self.page.config;
+        let mut rows = vec![store::row(config, Id::Security).enabled(supported)];
+        if config.flag(catalog::SECURITY) {
+            let mut delay = store::row(config, Id::SecurityDelay).enabled(supported);
+            delay.summary = match config.number(catalog::SECURITY_DELAY) {
                 0 => Summary::Immediately,
                 minutes => Summary::Number(minutes),
             };
             rows.push(delay);
         }
-        rows.push(store::row(&*self.config, Id::EnabledSecurity).with(Summary::Fixed));
+        rows.push(store::row(config, Id::EnabledSecurity).with(Summary::Fixed));
         rows.push(Row::new(Id::ClearSearchHistory, Kind::Action).with(Summary::Fixed));
         View {
             rows,
             dialog: self.dialog,
-            notice: self.notice.clone(),
+            notice: self.page.notices.clone(),
         }
     }
 
@@ -96,18 +100,6 @@ impl PrivacyModel {
         if id == Id::ClearSearchHistory {
             self.act(Action::ClearTapped);
         }
-    }
-
-    /// A switch was set.
-    pub fn set_switch(&mut self, id: Id, on: bool) {
-        let stored = store::flip(&*self.config, id, on);
-        self.stored(stored);
-    }
-
-    /// The lock delay slider was moved to `value`.
-    pub fn slide(&mut self, id: Id, value: i32) {
-        let stored = store::slide(&*self.config, id, value).map(drop);
-        self.stored(stored);
     }
 
     /// The dialog's confirm button.
@@ -120,20 +112,7 @@ impl PrivacyModel {
     /// The dialog was dismissed.
     pub fn dismiss(&mut self) {
         self.dialog = None;
-        self.changes.bump();
-    }
-
-    /// The message was read.
-    pub fn dismiss_notice(&mut self) {
-        self.notice = None;
-        self.changes.bump();
-    }
-
-    fn stored(&mut self, result: Result<(), Failure>) {
-        if let Err(failure) = result {
-            self.notice = Some(Notice::Failed(failure));
-        }
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn act(&mut self, action: Action) {
@@ -141,13 +120,21 @@ impl PrivacyModel {
             match effect {
                 Effect::ConfirmClear => self.dialog = Some(Dialog::ConfirmClear),
                 Effect::ClearHistory => {
-                    let work = self.config.clear_search_history();
-                    self.scope.spawn(&self.slot, work);
+                    let work = self.page.config.clear_search_history();
+                    self.base.spawn(&self.slot, work);
                 }
                 Effect::ShowCleared => self.announce_cleared = true,
             }
         }
-        self.changes.bump();
+        self.base.bump();
+    }
+}
+
+impl StoredRows for PrivacyModel {
+    type Notices = Option<Notice>;
+
+    fn page(&mut self) -> &mut PageBase<Option<Notice>> {
+        &mut self.page
     }
 }
 
@@ -157,17 +144,15 @@ impl Model for PrivacyModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(result) = self.scope.try_next() {
-            self.notice = Some(match result {
+        while let Some(result) = self.base.message() {
+            self.page.notices = Some(match result {
                 Ok(()) if self.announce_cleared => Notice::HistoryCleared,
                 Ok(()) => continue,
                 Err(failure) => Notice::Failed(failure),
             });
             self.announce_cleared = false;
-            self.changes.bump();
+            self.base.bump();
         }
-        Vec::new()
+        self.base.take_commands()
     }
-
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
 }

@@ -68,16 +68,21 @@ class GalleryDetailScreenTest {
   private val images = FakeImages()
   private var backs = 0
 
-  private fun show(session: FakeGalleryDetailSession) {
+  private fun show(session: FakeDetailScreen) {
     composeRule.show {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
-        GalleryDetailScreen(session, DialogLabels("OK", "Cancel"), onBack = { backs++ })
+        GalleryDetailScreen(
+          session.view,
+          session.actions,
+          DialogLabels("OK", "Cancel"),
+          onBack = { backs++ },
+        )
       }
     }
   }
 
   private fun session(snapshot: uniffi.ehviewer.DetailSnapshot = detail()) =
-    FakeGalleryDetailSession(snapshot)
+    FakeDetailScreen(snapshot)
 
   private fun scrollTo(tag: String) {
     composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(tag))
@@ -259,6 +264,19 @@ class GalleryDetailScreenTest {
     assertTrue("openPreview:3" in session.calls)
     assertTrue(session.calls.any { it.startsWith("prefetch:") })
     assertTrue(images.previewLoads.isNotEmpty())
+  }
+
+  @Test
+  fun thePreviewsTheSessionNamesAreWarmedAsTheGridScrolls() {
+    val cells = previewCells(4)
+    val session =
+      session(detail(DetailBody.Content(content(DetailState.Loaded(loadedPage(cells))))))
+    val warm = listOfNotNull(cells.last().image)
+    session.prefetched = warm
+    show(session)
+    scrollTo(previewTag(3))
+    composeRule.waitForIdle()
+    assertTrue(warm in images.previewPrefetches, images.previewPrefetches.toString())
   }
 
   @Test

@@ -107,7 +107,16 @@ async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
         })
         .to_string()
     );
-    assert_eq!(manager.current(), Some(GID));
+    assert_eq!(
+        manager
+            .queue
+            .lock()
+            .unwrap()
+            .current
+            .as_ref()
+            .map(|c| c.gallery_id),
+        Some(GID)
+    );
 
     let plan = DownloadQueuePlan {
         snapshot: DownloadQueueSnapshot {

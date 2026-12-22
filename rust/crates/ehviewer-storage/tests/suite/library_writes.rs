@@ -102,7 +102,7 @@ fn gallery_upsert_binds_every_column_and_keeps_full_text_in_sync() {
 }
 
 #[test]
-fn gallery_inserts_updates_and_deletes_bind_every_column() {
+fn gallery_inserts_and_updates_bind_every_column() {
     let mut writer = current();
     library::insert_or_ignore_galleries(&mut writer, &[gallery(1, "one"), gallery(2, "two")])
         .unwrap();
@@ -135,18 +135,6 @@ fn gallery_inserts_updates_and_deletes_bind_every_column() {
         (third.favorite_slot, third.title.as_deref()),
         (7, Some("third"))
     );
-    library::upsert_history(&mut writer, &record(1, 5)).unwrap();
-    assert_eq!(
-        library::delete_gallery(&mut writer, &gallery(1, "")),
-        Err(Error::Constraint)
-    );
-    assert_eq!(
-        library::delete_gallery_by_key(&mut writer, 1),
-        Err(Error::Constraint)
-    );
-    library::delete_gallery(&mut writer, &gallery(2, "")).unwrap();
-    library::delete_gallery_by_key(&mut writer, 3).unwrap();
-    assert_eq!(gids(&writer), [1]);
 }
 
 #[test]
@@ -219,10 +207,12 @@ fn local_favorites_and_progress_operations() {
     assert!(library::is_local_favorite(&writer, 4).unwrap());
     library::put_history(&mut writer, &gallery(2, "b"), 1).unwrap();
     library::remove_local_favorites(&mut writer, &[1, 2]).unwrap();
-    library::delete_local_favorite_by_key(&mut writer, 3).unwrap();
+    // History keeps gallery 3 when its favorite goes.
+    library::put_history(&mut writer, &gallery(3, "c"), 1).unwrap();
+    library::remove_local_favorites(&mut writer, &[3]).unwrap();
     assert_eq!(pairs(library::local_favorites(&writer).unwrap()), [(4, 0)]);
     assert_eq!(gids(&writer), [2, 3, 4]);
-    library::remove_local_favorite(&mut writer, 4).unwrap();
+    library::remove_local_favorites(&mut writer, &[4]).unwrap();
     assert_eq!(gids(&writer), [2, 3]);
 
     library::put_read_progress(&mut writer, &Progress { gid: 2, page: 1 }).unwrap();
@@ -264,6 +254,9 @@ fn library_writes_require_the_current_eh_database() {
         library::put_local_favorite(&mut writer, &gallery(1, "x"), 0),
         unsupported
     );
-    assert_eq!(library::remove_local_favorite(&mut writer, 1), unsupported);
+    assert_eq!(
+        library::remove_local_favorites(&mut writer, &[1]),
+        unsupported
+    );
     assert_eq!(library::clear_progress(&mut writer), unsupported);
 }

@@ -59,9 +59,10 @@ async fn without_a_default_slot_the_sheet_asks_where_and_takes_the_note() {
     actions.pick_favorite_slot(11, "x");
     assert!(actions.view().sheet.is_some());
     let long = "n".repeat(NOTE_LIMIT + 5);
+    // The counter does not cut the note: it is sent as typed.
     actions.pick_favorite_slot(1, &long);
     assert_eq!(actions.view().sheet, None);
-    assert_eq!(changed(&host), [(1, 0, "n".repeat(NOTE_LIMIT))]);
+    assert_eq!(changed(&host), [(1, 0, long)]);
     answer.send(Ok(true)).unwrap();
     pumped(&mut actions).await;
     assert_eq!(actions.view().notice, Some(Notice::Favorited));
@@ -145,4 +146,36 @@ async fn removing_a_favorite_says_whether_it_worked() {
     failed.send(Err(Failure::new("site"))).unwrap();
     pumped(&mut actions).await;
     assert_eq!(actions.view().notice, Some(Notice::UnfavoriteFailed));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_favorite_button_says_what_the_answer_says() {
+    let host = Host::new();
+    *host.details.default_slot.lock().unwrap() = 3;
+    let answer = host.details.changes.expect();
+    let mut actions = actions(&host);
+    actions.favorite(gallery(1));
+    assert_eq!(changed(&host), [(1, 3, String::new())]);
+    answer.send(Ok(false)).unwrap();
+    pumped(&mut actions).await;
+    assert_eq!(actions.view().notice, Some(Notice::Unfavorited));
+    assert_eq!(actions.gallery().map(|gallery| gallery.gallery_id), Some(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_download_button_asks_to_remove_with_the_listed_title() {
+    let host = Host::new();
+    host.downloads
+        .configure(|options| options.japanese_title = true);
+    let mut actions = actions(&host);
+    let mut japanese = gallery(1);
+    japanese.title_japanese = Some("nihongo".to_owned());
+    actions.remove(japanese);
+    assert_eq!(
+        actions.view().sheet,
+        Some(Sheet::ConfirmRemove {
+            title: "gallery 1".to_owned(),
+            remove_files: false
+        })
+    );
 }

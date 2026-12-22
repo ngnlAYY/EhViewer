@@ -1,4 +1,27 @@
 use super::*;
+#[test]
+fn text_whitespace_is_the_separators_and_controls_without_next_line() {
+    let expected = [
+        '\u{9}'..='\u{d}',
+        '\u{1c}'..='\u{20}',
+        '\u{a0}'..='\u{a0}',
+        '\u{1680}'..='\u{1680}',
+        '\u{2000}'..='\u{200a}',
+        '\u{2028}'..='\u{2029}',
+        '\u{202f}'..='\u{202f}',
+        '\u{205f}'..='\u{205f}',
+        '\u{3000}'..='\u{3000}',
+    ];
+    for character in '\0'..=char::MAX {
+        assert_eq!(
+            is_text_whitespace(character),
+            expected.iter().any(|range| range.contains(&character)),
+            "U+{:04X}",
+            u32::from(character)
+        );
+    }
+}
+
 fn span(start: usize, end: usize, flags: u8) -> TextSpan {
     TextSpan { start, end, flags }
 }

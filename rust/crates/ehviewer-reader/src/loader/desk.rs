@@ -17,9 +17,11 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
+use ehviewer_domain::reader::ReaderPageState;
+
 use super::PageSource;
 use crate::memory::{MemoryPolicy, PageCache, Removal};
-use crate::page::{Page, PageStatus};
+use crate::page::Page;
 use crate::picture::Image;
 
 /// How many times as far a page behind the direction of reading counts as a
@@ -245,8 +247,8 @@ impl Desk {
             !self.running.contains_key(&index)
                 && self.refetched != Some(index)
                 && matches!(
-                    pages[index].status(),
-                    PageStatus::Wait | PageStatus::Loading { .. }
+                    pages[index].schedule_state(),
+                    ReaderPageState::Queued | ReaderPageState::Loading
                 )
                 && source.stored(index)
         };

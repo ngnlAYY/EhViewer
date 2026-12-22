@@ -3,8 +3,10 @@
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::history::{Body, Dialog, EmptyHint, HistoryModel, Notice, Row};
 
+use super::super::gallery_list::convert::layout;
 use super::super::gallery_list::{GalleryItem, ListLayout, actions_snapshot, gallery_item};
-use super::super::list_search::convert::bar_snapshot;
+use super::super::list_search::convert::{bar_snapshot, delete_search};
+use super::super::rows::Held;
 use super::records::{HistoryBody, HistoryDialog, HistorySnapshot};
 use crate::ffi::access::{format_one, text};
 
@@ -17,7 +19,7 @@ fn item(model: &HistoryModel, row: &Row, japanese_title: bool) -> GalleryItem {
     gallery_item(
         &row.gallery,
         japanese_title,
-        model.downloaded_cached(row.gallery.gallery_id),
+        model.downloaded(row.gallery.gallery_id),
         pages,
         badge,
     )
@@ -29,17 +31,21 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> HistoryDialog {
             message: text(catalog, Str::ClearAllHistory),
             confirm: text(catalog, Str::ClearAll),
         },
-        Dialog::DeleteSearch { keyword } => HistoryDialog::DeleteSearch {
-            message: format_one(catalog, Str::DeleteSearchHistory, Arg::Text(keyword)),
-            confirm: text(catalog, Str::Delete),
-        },
+        Dialog::DeleteSearch { keyword } => {
+            let (message, confirm) = delete_search(catalog, keyword);
+            HistoryDialog::DeleteSearch { message, confirm }
+        }
     }
 }
 
 /// The snapshot of `model` in the texts of `catalog`.
-pub(super) fn snapshot(model: &HistoryModel, catalog: Catalog) -> HistorySnapshot {
-    let view = model.meta_view();
+pub(super) fn snapshot(model: &HistoryModel, catalog: Catalog, held: Held) -> HistorySnapshot {
+    let view = model.view();
     let display = model.display();
+    let rows = model.rows();
+    let (patch, items) = held.patch(model.row_changes(), rows.len(), |index| {
+        item(model, &rows[index], display.japanese_title)
+    });
     let title = text(catalog, Str::History);
     HistorySnapshot {
         search_hint: format_one(catalog, Str::SearchBarHint, Arg::Text(&title)),
@@ -60,17 +66,13 @@ pub(super) fn snapshot(model: &HistoryModel, catalog: Catalog) -> HistorySnapsho
             },
             Body::Rows => HistoryBody::Rows,
         },
-        items: model
-            .rows()
-            .iter()
-            .map(|row| item(model, row, display.japanese_title))
-            .collect(),
+        items,
+        patch,
         loading_more: view.loading_more,
         layout: ListLayout {
             grid: false,
             thumb_columns: 1,
-            wide_columns: display.wide_columns,
-            thumb_size: u32::try_from(display.thumb_size).unwrap_or_default(),
+            ..layout(display)
         },
         animate_items: view.animate_items,
         bar: bar_snapshot(catalog, view.search_bar, view.search_text),

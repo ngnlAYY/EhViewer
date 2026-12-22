@@ -1,10 +1,13 @@
+use ehviewer_effects::port::Error;
 use ehviewer_effects::request::Request;
+use ehviewer_i18n::Str;
+use ehviewer_locks::Locked;
 
 use super::licenses::LicensesModel;
 use super::support::context;
-use crate::env::Library;
+use crate::env::{Failure, Library};
 use crate::navigator::{Answer, Command, Model, Saved};
-use crate::testing::{Host, lock};
+use crate::testing::Host;
 
 fn library(name: &str, website: Option<&str>) -> Library {
     Library {
@@ -18,7 +21,7 @@ fn library(name: &str, website: Option<&str>) -> Library {
 #[tokio::test(start_paused = true)]
 async fn the_page_lists_the_hosts_libraries_and_opens_their_websites() {
     let host = Host::new();
-    *lock(&host.libraries.libraries) = vec![
+    *host.libraries.libraries.locked() = vec![
         library("alpha", Some("https://alpha.test")),
         library("beta", None),
     ];
@@ -39,4 +42,16 @@ async fn the_page_lists_the_hosts_libraries_and_opens_their_websites() {
             tag: 0
         }]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_without_a_browser_says_so_until_read() {
+    let mut model = LicensesModel::new(&context(&Host::new()));
+    model.answered(0, Answer::Failed(Error::NoHandler));
+    assert_eq!(
+        model.notice(),
+        Some(&Failure::keyed(Str::NoBrowserInstalled))
+    );
+    model.dismiss_notice();
+    assert_eq!(model.notice(), None);
 }

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use ehviewer_data::Data;
 use ehviewer_data::clock::Clock;
@@ -13,10 +13,8 @@ use ehviewer_http::{Config, MemoryJar, Route};
 use ehviewer_net::gallery::list;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::store::PreferencesFile;
-use ehviewer_storage::inspection::{self, ReadOnlyCopy};
-use ehviewer_storage::writer::{self, JournalMode, Platform};
-
-use crate::server::{Recorded, Reply, Server};
+use ehviewer_storage::writer::{self, JournalMode, Platform, Writer};
+use ehviewer_testing::{Recorded, Reply, Server, scratch};
 
 /// 2023-11-14 22:13:20 UTC, UTC day 19675.
 pub const NOW_MILLIS: i64 = 1_700_000_000_000;
@@ -59,19 +57,6 @@ pub struct Harness {
     pub server: Server,
     pub clock: Arc<TestClock>,
     pub database: PathBuf,
-}
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-fn directory() -> PathBuf {
-    let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "ehviewer-data-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&directory);
-    std::fs::create_dir_all(&directory).expect("directory");
-    directory
 }
 
 /// A fixture of `ehviewer-net`.
@@ -118,7 +103,7 @@ impl Harness {
         handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static,
         offline: bool,
     ) -> Self {
-        let directory = directory();
+        let directory = scratch();
         let database = directory.join("eh.db");
         std::fs::write(&database, []).expect("database file");
         let platform = Platform {
@@ -167,8 +152,13 @@ impl Harness {
     }
 
     /// A reader of the database file as the data services left it.
-    pub fn store(&self) -> ReadOnlyCopy {
-        inspection::open(&self.database, Database::Eh).expect("store")
+    pub fn store(&self) -> Writer {
+        let platform = Platform {
+            journal: JournalMode::WriteAheadLogging,
+            page_size: 4096,
+            locale: "en_US".to_owned(),
+        };
+        writer::open(&self.database, Database::Eh, &platform).expect("store")
     }
 }
 

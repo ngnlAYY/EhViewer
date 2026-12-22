@@ -1,6 +1,8 @@
 package moe.tarsin.ehviewer.rust.ui.component
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -14,12 +16,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+
+/** How high a dragged row is lifted, as the shadow elevation of its card. */
+private val DraggedElevation = 8.dp
+
+/** How high a resting row is lifted. */
+val RestingElevation = 1.dp
 
 /**
  * The drag of one row of a column of equally high rows by its handle: the row follows the finger,
@@ -92,7 +104,7 @@ fun rememberRowDrag(): RowDrag {
 /** A row that is swiped to the start to delete it; it springs back, the question follows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Swipeable(
+private fun Swipeable(
   onSwipe: () -> Unit,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
@@ -110,5 +122,29 @@ fun Swipeable(
     },
   ) {
     content()
+  }
+}
+
+/**
+ * The row at [index] among the [count] rows [drag] reorders, which a swipe to the start deletes.
+ * [row] draws it with the modifier that moves it with a drag and the elevation that lifts it while
+ * it is the dragged one.
+ */
+@Composable
+fun LazyItemScope.DraggableRow(
+  drag: RowDrag,
+  index: Int,
+  count: Int,
+  onSwipe: () -> Unit,
+  row: @Composable (Modifier, Dp) -> Unit,
+) {
+  Swipeable(onSwipe = onSwipe, modifier = draggedItemAnimation()) {
+    val elevation by
+      animateDpAsState(if (index == drag.dragged) DraggedElevation else RestingElevation)
+    row(
+      Modifier.onSizeChanged { drag.rowHeight = it.height.toFloat().coerceAtLeast(1f) }
+        .graphicsLayer { translationY = drag.shift(index, count) },
+      elevation,
+    )
   }
 }

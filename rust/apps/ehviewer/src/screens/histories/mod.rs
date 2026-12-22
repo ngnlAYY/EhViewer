@@ -2,22 +2,22 @@
 
 use std::sync::Arc;
 
+use ehviewer_data::settings::TypedRead;
 use ehviewer_data::{Data, HistoryPage};
 use ehviewer_domain::settings::catalog;
-use ehviewer_preferences::preferences::Value;
 use ehviewer_screens::env::{Failure, Histories, HistoryOptions, HistoryPage as Page, Work};
 
 use super::blocking::try_blocking;
 use super::failure::failure;
-
-const SHOW_GALLERY_PAGES: &str = catalog::SHOW_GALLERY_PAGES.key;
-const SHOW_READING_PROGRESS: &str = catalog::SHOW_READING_PROGRESS.key;
-const ANIMATE_ITEMS: &str = catalog::ANIMATE_ITEMS.key;
+use super::settings_read;
+use crate::services::VisitLog;
 
 /// The paged history, its deletions and its settings over the services.
 pub(super) struct Visits {
     pub data: Arc<Data>,
     pub settings: ehviewer_preferences::shared::SharedPreferences,
+    /// The visits that may still be on their way into the history.
+    pub log: VisitLog,
 }
 
 fn page(page: HistoryPage) -> Page {
@@ -28,31 +28,24 @@ fn page(page: HistoryPage) -> Page {
     }
 }
 
-impl Visits {
-    fn flag(&self, key: &str, default: bool) -> bool {
-        self.settings
-            .with(|preferences| match preferences.get(key) {
-                Some(Value::Boolean(value)) => Some(*value),
-                _ => None,
-            })
-            .ok()
-            .flatten()
-            .unwrap_or(default)
-    }
-}
-
 impl Histories for Visits {
     fn options(&self) -> HistoryOptions {
-        HistoryOptions {
-            show_pages: self.flag(SHOW_GALLERY_PAGES, true),
-            show_progress: self.flag(SHOW_READING_PROGRESS, false),
-            animate_items: self.flag(ANIMATE_ITEMS, true),
-        }
+        settings_read::read(&self.settings, |preferences| HistoryOptions {
+            show_pages: preferences.flag(catalog::SHOW_GALLERY_PAGES),
+            show_progress: preferences.flag(catalog::SHOW_READING_PROGRESS),
+            animate_items: preferences.flag(catalog::ANIMATE_ITEMS),
+        })
+    }
+
+    fn generation(&self) -> u64 {
+        self.log.stored()
     }
 
     fn first(&self, keyword: Option<String>, size: i32) -> Work<Result<Page, Failure>> {
         let data = Arc::clone(&self.data);
+        let log = self.log.clone();
         try_blocking(move || {
+            log.wait();
             data.history_first(keyword.as_deref(), size)
                 .map(page)
                 .map_err(failure)
@@ -67,7 +60,9 @@ impl Histories for Visits {
         total: i32,
     ) -> Work<Result<Page, Failure>> {
         let data = Arc::clone(&self.data);
+        let log = self.log.clone();
         try_blocking(move || {
+            log.wait();
             data.history_after(keyword.as_deref(), key, size, total)
                 .map(page)
                 .map_err(failure)
@@ -76,12 +71,20 @@ impl Histories for Visits {
 
     fn delete(&self, gallery_id: i64) -> Work<Result<(), Failure>> {
         let data = Arc::clone(&self.data);
-        try_blocking(move || data.delete_history(gallery_id).map_err(failure))
+        let log = self.log.clone();
+        try_blocking(move || {
+            log.wait();
+            data.delete_history(gallery_id).map_err(failure)
+        })
     }
 
     fn clear(&self) -> Work<Result<(), Failure>> {
         let data = Arc::clone(&self.data);
-        try_blocking(move || data.clear_history().map_err(failure))
+        let log = self.log.clone();
+        try_blocking(move || {
+            log.wait();
+            data.clear_history().map_err(failure)
+        })
     }
 }
 

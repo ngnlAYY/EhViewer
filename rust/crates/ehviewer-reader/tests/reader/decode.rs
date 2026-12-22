@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ehviewer_reader::decode::{
     DecodeOptions, Decoder, Device, Error, PlatformDecoder, PlatformFormat, PlatformImage,
-    PlatformRequest, StandardDecoder, decode,
+    PlatformRequest, StandardDecoder, decode_with,
 };
 use ehviewer_reader::picture::{Alpha, Format, Residency};
 use image::codecs::jpeg::JpegEncoder;
@@ -14,6 +14,13 @@ use image::codecs::png::PngEncoder;
 use image::{DynamicImage, ExtendedColorType, ImageEncoder as _, ImageFormat};
 
 use crate::fixtures::{bytes, options};
+
+fn decode(
+    source: Vec<u8>,
+    options: &DecodeOptions,
+) -> Result<ehviewer_reader::picture::Content, Error> {
+    decode_with(source, options, None)
+}
 
 fn pixel(content: &ehviewer_reader::picture::Content, x: usize, y: usize) -> [u8; 4] {
     let at = (y * content.width as usize + x) * 4;

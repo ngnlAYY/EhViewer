@@ -1,15 +1,15 @@
 //! The steps of the screen's actions: the domain's effects, run in order.
 
 use ehviewer_domain::catalog_state::{Action as Cursor, Navigation};
+use ehviewer_domain::destination::Destination;
 use ehviewer_domain::favorite_batch;
 use ehviewer_screen_rules::favorites::{self as steps, Action, Category, Effect};
 use ehviewer_screen_rules::list_selection::{self as selection, Tap};
-use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::{Batch, Dialog, FabAction, Facts, FavoritesModel, Message, view};
 use crate::gallery_detail::open_reader;
+use crate::gallery_list::pager::PagedScreen as _;
 use crate::navigator::Command;
-use crate::scope::Slot;
 
 /// The ten cloud categories.
 const CLOUD_CATEGORIES: u8 = 10;
@@ -20,7 +20,7 @@ impl FavoritesModel {
     pub(super) fn act(&mut self, action: Action, facts: &mut Facts) {
         let mut next = Some(action);
         while let Some(action) = next.take() {
-            next = self.run(steps::plan(action), facts);
+            next = self.run(steps::update(action), facts);
         }
     }
 
@@ -34,7 +34,7 @@ impl FavoritesModel {
                     self.category = facts.category.unwrap_or(Category::Local);
                     self.keyword = None;
                     self.navigation = Navigation::default();
-                    self.search_text.clear();
+                    self.bar.text.clear();
                     self.query_shown();
                 }
                 Effect::RefreshList => self.refresh(),
@@ -44,14 +44,14 @@ impl FavoritesModel {
                 }
                 Effect::ShowFab => self.fab_hidden = false,
                 Effect::HideFab => self.fab_hidden = true,
-                Effect::CloseSheet => self.commands.push(Command::CloseSideSheet),
+                Effect::CloseSheet => self.base.command(Command::CloseSideSheet),
                 Effect::SearchCategory => {
                     self.keyword =
                         Some(facts.keyword.clone()).filter(|keyword| !keyword.is_empty());
                     self.navigation = Navigation::default();
                     self.query_shown();
                 }
-                Effect::ClearSelection => self.selected.clear(),
+                Effect::ClearSelection => self.select(Vec::new()),
                 Effect::OpenRandomLocal => {
                     if let Some(gallery) = self.favorites.random_local() {
                         self.open_gallery(gallery.gallery_id, gallery.token);
@@ -126,9 +126,9 @@ impl FavoritesModel {
     }
 
     fn take_selection(&mut self) {
-        let taken = std::mem::take(&mut self.selected);
+        let taken = self.selected.clone();
+        self.select(Vec::new());
         self.batch.galleries = self
-            .pages
             .rows()
             .iter()
             .filter(|row| taken.contains(&row.gallery.gallery_id))
@@ -150,7 +150,7 @@ impl FavoritesModel {
             self.category.id(),
             self.batch.destination.take().map(Category::id),
         );
-        self.scope.spawn(&Slot::default(), async move {
+        self.base.detach(async move {
             Message::Batch {
                 rest,
                 result: work.await,
@@ -187,53 +187,48 @@ impl FavoritesModel {
     }
 
     fn selecting(&mut self, action: selection::Action, gallery_id: i64) {
-        for effect in selection::plan(action) {
+        for effect in selection::update(action) {
             match effect {
                 selection::Effect::CheckItem => {
                     let loaded = self
-                        .pages
                         .rows()
                         .iter()
                         .any(|row| row.gallery.gallery_id == gallery_id);
                     if loaded && !self.selected.contains(&gallery_id) {
-                        self.selected.push(gallery_id);
+                        let mut selected = self.selected.clone();
+                        selected.push(gallery_id);
+                        self.select(selected);
                     }
                 }
-                selection::Effect::UncheckItem => self.selected.retain(|gid| *gid != gallery_id),
+                selection::Effect::UncheckItem => {
+                    let mut selected = self.selected.clone();
+                    selected.retain(|gid| *gid != gallery_id);
+                    self.select(selected);
+                }
                 selection::Effect::OpenItem => self.open_detail(gallery_id),
                 selection::Effect::CheckLoaded => {
-                    self.selected = self
-                        .pages
+                    let loaded = self
                         .rows()
                         .iter()
                         .map(|row| row.gallery.gallery_id)
                         .collect();
+                    self.select(loaded);
                 }
                 selection::Effect::OpenMenu => self.fab_expanded = true,
                 selection::Effect::CloseMenu => self.fab_expanded = false,
-                selection::Effect::ClearSelection => self.selected.clear(),
+                selection::Effect::ClearSelection => self.select(Vec::new()),
                 selection::Effect::PinMenu
                 | selection::Effect::OfferSelectionActions
                 | selection::Effect::OfferListActions
                 | selection::Effect::LockDrawer => {}
             }
         }
-        self.changes.bump();
-    }
-
-    /// The image search button of the search bar.
-    pub fn open_image_search(&mut self) {
-        self.commands.push(Command::Navigate {
-            destination: Destination::ImageSearch,
-            single_top: false,
-        });
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Opens the detail screen of a loaded favorite.
     pub fn open_detail(&mut self, gallery_id: i64) {
         let token = self
-            .pages
             .rows()
             .iter()
             .find(|row| row.gallery.gallery_id == gallery_id)
@@ -244,13 +239,10 @@ impl FavoritesModel {
     }
 
     fn open_gallery(&mut self, gid: i64, token: String) {
-        self.commands.push(Command::Navigate {
-            destination: Destination::GalleryDetail {
-                gid,
-                token,
-                page: 0,
-            },
-            single_top: false,
+        self.base.navigate(Destination::GalleryDetail {
+            gid,
+            token,
+            page: 0,
         });
     }
 
@@ -258,7 +250,6 @@ impl FavoritesModel {
     /// records the visit in the history.
     pub fn open_reader(&mut self, gallery_id: i64) {
         let gallery = self
-            .pages
             .rows()
             .iter()
             .find(|row| row.gallery.gallery_id == gallery_id)
@@ -266,7 +257,7 @@ impl FavoritesModel {
         if let Some(gallery) = gallery {
             self.details.record_history(gallery.clone());
             let page = self.details.read_page(gallery_id);
-            self.commands.push(open_reader(&gallery, page));
+            self.base.command(open_reader(&gallery, page));
         }
     }
 
@@ -297,7 +288,7 @@ impl FavoritesModel {
             self.batch = Batch::default();
         }
         self.act(action, &mut Facts::default());
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The date dialog's pick, as the platform's picker writes it
@@ -312,7 +303,7 @@ impl FavoritesModel {
                     ..Facts::default()
                 },
             );
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -321,7 +312,7 @@ impl FavoritesModel {
         if matches!(self.dialog, Some(Dialog::ConfirmDelete { .. })) {
             self.dialog = None;
             self.act(Action::DeleteConfirmed, &mut Facts::default());
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -336,7 +327,7 @@ impl FavoritesModel {
             self.batch.destination = Some(destination);
             self.act(Action::DestinationPicked, &mut Facts::default());
             self.batch.destinations.clear();
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -345,6 +336,6 @@ impl FavoritesModel {
     pub fn cancel_dialog(&mut self) {
         self.dialog = None;
         self.batch = Batch::default();
-        self.changes.bump();
+        self.base.bump();
     }
 }

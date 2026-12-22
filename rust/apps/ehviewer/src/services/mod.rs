@@ -9,12 +9,15 @@
 //! device, the download library (which restores the list from the database),
 //! the spider registry with its read cache, the download queue, the reader's
 //! loaders with the platform's image decoder, and the thumbnail cache. It then
-//! returns; the rest runs in the background (see [`background`]): the session
-//! is restored, then the tag dictionary is refreshed beside the preparation of
-//! the download list, the cleanup of reports and scratch directories and the
-//! daily event check. Starting reads and writes only the files under the
+//! returns; the rest runs in the background (see [`background`]): the download
+//! list is prepared and reports and scratch directories are cleaned while the
+//! session is restored, and the tag dictionary refresh and the daily event
+//! check follow the restore. Starting reads and writes only the files under the
 //! host's [`Environment`]; a second start over the same directories finds the
 //! state the first one left.
+//!
+//! Changed settings and visited galleries are in memory at once and written
+//! behind their callers; [`Services::flush`] waits for them.
 //!
 //! - `build`: the commit and the channel the application was built from.
 //! - `environment`: the [`Environment`] a [`Host`] reports.
@@ -27,6 +30,8 @@
 //!   platform.
 //! - `live`: the settings read where they are used.
 //! - `repair`: the repairs of the stored settings.
+//! - `visits`: [`VisitLog`], the history visits on their way to the database.
+//! - `caches`: the disk caches, scanned at once.
 //! - `session`: the sign-in state reconciled with the cookies, kept in the
 //!   settings file for the session controller.
 //! - `tags`: the tag translation database and its refresh.
@@ -38,7 +43,7 @@
 //! - `location`: the download location the settings name.
 //! - `system_log`: [`SystemLog`], the log of the whole device.
 //! - `daily`: [`DailyScheduler`], the platform's scheduler of the daily event
-//!   check.
+//!   check, and [`EventNotices`], its notification of an event pane.
 //! - `process`: [`Process`], the one set of services of the process.
 //! - `loaders`: the factory of the reader's page loaders.
 //! - `thumbnails`: [`Images`], the thumbnail and image loader.
@@ -49,6 +54,7 @@
 
 #[cfg(target_os = "android")]
 pub mod android;
+mod caches;
 mod error;
 mod host;
 pub mod media;
@@ -64,7 +70,7 @@ pub use runtime::{
     background, build, cleanup, crash, daily, parse_errors, process, system_log, update,
 };
 pub(crate) use state::changes;
-pub use state::{databases, live, repair, session, startup, stored};
+pub use state::{databases, live, repair, session, startup, visits};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -79,6 +85,7 @@ use ehviewer_effects::event::Events;
 use ehviewer_effects::port::Effects;
 use ehviewer_engine::Engine;
 use ehviewer_http::Config;
+use ehviewer_locks::Locked;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::WebPages;
 use ehviewer_spider::storage::DiskCache;
@@ -86,11 +93,10 @@ use ehviewer_spider::{BlobCache, Downloads, Registry};
 use ehviewer_storage::writer::Platform;
 use ehviewer_updater::Updater;
 use tokio::runtime::{Builder, Handle, Runtime};
-use tokio::task::JoinHandle;
 
 pub use background::Progress;
 pub use build::Build;
-pub use daily::DailyScheduler;
+pub use daily::{DailyScheduler, EventNotices};
 pub use desktop::Desktop;
 pub use environment::{Environment, Package};
 pub use error::Error;
@@ -104,9 +110,18 @@ pub use startup::Startup;
 pub use system_log::SystemLog;
 pub use tags::TagDatabase;
 pub use thumbnails::Images;
+pub use visits::VisitLog;
 
-/// The most bytes the thumbnail cache holds.
-const THUMB_CACHE_BYTES: u64 = 80 * 1024 * 1024;
+/// What the process was started for.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Launch {
+    /// The activity: the daily check is scheduled and runs.
+    Activity,
+    /// The download service, restarted by the system: the daily check runs.
+    Service,
+    /// The daily check worker, which runs the check itself.
+    Worker,
+}
 
 /// The running application's services; the UI layer holds one.
 pub struct Services {
@@ -131,6 +146,10 @@ pub struct Services {
     pub layout: Layout,
     /// The settings file every part of the application shares.
     pub settings: SharedPreferences,
+    /// The file of the state screens keep across launches.
+    remembered_file: SharedPreferences,
+    /// The history visits of the screens.
+    pub visits: VisitLog,
     /// The tag translations.
     pub tags: Arc<TagDatabase>,
     /// The cache of thumbnails, limited to 80 MiB.
@@ -166,7 +185,9 @@ pub struct Services {
     events: std::sync::Mutex<Option<Events>>,
     pub(crate) scheduler: Option<Arc<dyn DailyScheduler>>,
     pub(crate) progress: Arc<Progress>,
-    background: std::sync::Mutex<Option<JoinHandle<()>>>,
+    /// The startup tasks, for tests that wait for their end.
+    #[cfg(test)]
+    background: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
     runtime: Option<Runtime>,
 }
 
@@ -181,24 +202,35 @@ impl Services {
     /// location or cache directory that cannot be reached, or a download list
     /// that cannot be restored.
     pub fn start(host: &dyn Host) -> Result<Self, Error> {
-        Self::start_with(host, true)
+        Self::start_with(host, Launch::Activity)
     }
 
-    /// Starts the services on `host` in a process the platform started for a
-    /// background job: the job exists, so the daily check is not scheduled
-    /// again. Otherwise like [`Services::start`].
+    /// Starts the services on `host` in a process the system started for the
+    /// download service: the daily check is not scheduled. Otherwise like
+    /// [`Services::start`].
+    ///
+    /// # Errors
+    /// The same as [`Services::start`].
+    pub fn start_for_service(host: &dyn Host) -> Result<Self, Error> {
+        Self::start_with(host, Launch::Service)
+    }
+
+    /// Starts the services on `host` in a process the platform started for the
+    /// daily check job: the job exists, so the check is not scheduled again,
+    /// and the job runs it, so the startup tasks do not. Otherwise like
+    /// [`Services::start`].
     ///
     /// # Errors
     /// The same as [`Services::start`].
     pub fn start_for_job(host: &dyn Host) -> Result<Self, Error> {
-        Self::start_with(host, false)
+        Self::start_with(host, Launch::Worker)
     }
 
     #[allow(
         clippy::too_many_lines,
         reason = "the start order is one sequence of dependent steps"
     )]
-    fn start_with(host: &dyn Host, schedule_daily_check: bool) -> Result<Self, Error> {
+    fn start_with(host: &dyn Host, launch: Launch) -> Result<Self, Error> {
         let environment = host.environment();
         let layout = Layout::of(environment);
         layout.create()?;
@@ -213,10 +245,9 @@ impl Services {
                 (environment.app_max_memory, environment.total_memory),
             )
         }));
-        let settings = SharedPreferences::new(&layout.settings);
+        let settings = SharedPreferences::deferred(&layout.settings);
         repair::initialize(&settings, environment.country())?;
-        let preferences = settings.read()?;
-        let startup = Startup::from_preferences(&preferences)?;
+        let startup = settings.with(Startup::from_preferences)??;
         crash::set_enabled(startup.save_crash_log);
 
         let mut runtime = Builder::new_multi_thread();
@@ -247,7 +278,8 @@ impl Services {
             settings.clone(),
             Arc::clone(&clock),
         ));
-        let remembered = Arc::new(Remembered::new(SharedPreferences::new(&layout.remembered)));
+        let remembered_file = SharedPreferences::deferred(&layout.remembered);
+        let remembered = Arc::new(Remembered::new(remembered_file.clone()));
         let search_history = databases::open_search_history(&layout, environment, &clock);
         let daily_check = daily::plan(startup.request_news, startup.request_news_time, &*clock)?;
         let updater = Arc::new(Updater::new(
@@ -257,7 +289,8 @@ impl Services {
             settings.clone(),
         ));
 
-        let target = Target::from_preferences(&preferences, &environment.downloads)?;
+        let target = settings
+            .with(|preferences| Target::from_preferences(preferences, &environment.downloads))??;
         let moving = Arc::new(Moving::new(
             host.download_location(&target)
                 .map_err(|error| Error::Location(error.kind()))?,
@@ -269,19 +302,14 @@ impl Services {
             Arc::new(SystemClock),
         )?;
 
+        let caches = caches::open(&layout, startup.read_cache_mib)?;
         let stored = Arc::new(ehviewer_data::settings::Settings::new(settings.clone()));
         let registry = Arc::new(Registry::new(
             ehviewer_spider::Services {
                 engine: engine.clone(),
                 downloads: Arc::clone(&library) as Arc<dyn Downloads>,
-                image_cache: Arc::new(
-                    DiskCache::images(&layout.image_cache, startup.read_cache_mib)
-                        .map_err(|error| Error::Cache(error.kind()))?,
-                ),
-                info_cache: Arc::new(
-                    DiskCache::info(&layout.info_cache)
-                        .map_err(|error| Error::Cache(error.kind()))?,
-                ),
+                image_cache: Arc::new(caches.images),
+                info_cache: Arc::new(caches.info),
             },
             live::spider(Arc::clone(&library), Arc::clone(&stored), host.cookies())?,
         ));
@@ -300,10 +328,7 @@ impl Services {
             (environment.app_max_memory, environment.total_memory),
             host.platform_decoder(),
         );
-        let thumbs = Arc::new(
-            DiskCache::new(&layout.thumb_cache, THUMB_CACHE_BYTES)
-                .map_err(|error| Error::Cache(error.kind()))?,
-        );
+        let thumbs = Arc::new(caches.thumbs);
         let images = Images::new(
             environment,
             engine.clone(),
@@ -325,7 +350,7 @@ impl Services {
             Arc::clone(&identity),
         ))));
         let progress = Arc::new(Progress::default());
-        let background = runtime.spawn(background::run(background::Job {
+        let task = runtime.spawn(background::run(background::Job {
             settings: settings.clone(),
             identity,
             session: Arc::clone(&session),
@@ -335,14 +360,20 @@ impl Services {
             tags: Arc::clone(&tags),
             layout: layout.clone(),
             progress: Arc::clone(&progress),
+            check_events: launch != Launch::Worker,
+            notices: host.event_notices(),
         }));
+        #[cfg(not(test))]
+        drop(task);
         let scheduler = host.daily_scheduler();
-        if let (true, Some(scheduler)) = (schedule_daily_check, &scheduler)
+        if let (Launch::Activity, Some(scheduler)) = (launch, &scheduler)
             && let Err(error) = scheduler.schedule(daily_check.as_ref())
         {
             log::error!("daily check job: {error}");
         }
         Ok(Self {
+            visits: VisitLog::new(Arc::clone(&data)),
+            remembered_file,
             engine,
             data,
             session,
@@ -377,7 +408,8 @@ impl Services {
             events: std::sync::Mutex::new(Some(events)),
             scheduler,
             progress,
-            background: std::sync::Mutex::new(Some(background)),
+            #[cfg(test)]
+            background: std::sync::Mutex::new(Some(task)),
             runtime: Some(runtime),
         })
     }
@@ -406,28 +438,28 @@ impl Services {
     /// The first call returns them; later calls return `None`.
     #[must_use]
     pub fn take_events(&self) -> Option<Events> {
-        self.events
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
+        self.events.locked().take()
     }
 
-    /// The event notices the daily check found since the last call.
-    #[must_use]
-    pub fn take_event_notices(&self) -> Vec<String> {
-        self.progress.take_notices()
+    /// Returns once the visits are in the history and the changed settings are
+    /// in their files; the application calls it before the system may end the
+    /// process. A write that fails is logged.
+    pub fn flush(&self) {
+        self.visits.wait();
+        for file in [&self.settings, &self.remembered_file] {
+            if let Err(error) = file.flush() {
+                log::error!("preferences write: {error}");
+            }
+        }
     }
 
     /// Blocks until the startup tasks have ended; they end by themselves.
     ///
     /// # Panics
     /// When called from a thread that runs a task of an async runtime.
-    pub fn wait_for_background(&self) {
-        let task = self
-            .background
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+    #[cfg(test)]
+    pub(crate) fn wait_for_background(&self) {
+        let task = self.background.locked().take();
         if let (Some(task), Some(runtime)) = (task, &self.runtime) {
             let _ = runtime.block_on(task);
         }
@@ -439,6 +471,7 @@ impl Drop for Services {
         if let Some(runtime) = self.runtime.take() {
             runtime.shutdown_background();
         }
+        self.flush();
     }
 }
 

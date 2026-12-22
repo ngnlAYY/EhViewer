@@ -159,7 +159,7 @@ pub struct Group {
 }
 
 /// The side sheet that lists the groups.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Sheet {
     /// Whether the labels can be added, renamed, deleted and reordered.
     pub editable: bool,
@@ -270,8 +270,6 @@ pub struct View {
     pub layout: Layout,
     /// What the body shows.
     pub body: Body,
-    /// The downloads shown, in list order.
-    pub cards: Vec<Card>,
     /// Whether any download is selected; the cards then select on a tap.
     pub selecting: bool,
     /// The action button.

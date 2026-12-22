@@ -56,7 +56,7 @@ class ImageSearchTest {
   private val images = FakeImages()
 
   private fun show(surface: FakeImageSearchSurface, theme: ThemeSnapshot = light) {
-    composeRule.show(theme) { ImageSearchScreen(surface) }
+    composeRule.show(theme) { ImageSearchScreen(surface.view) }
   }
 
   @Test

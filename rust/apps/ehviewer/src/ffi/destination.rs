@@ -4,6 +4,8 @@ use ehviewer_i18n::{Catalog, Str};
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 use ehviewer_screens::navigator::Target;
 
+use super::access::text;
+
 /// The query a gallery list opens with: what the site's list URL describes.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct ListQuery {
@@ -199,7 +201,7 @@ impl Destination {
             | Self::Reader { .. }
             | Self::ReaderArchive { .. } => return String::new(),
         };
-        catalog.text(key).to_owned()
+        text(catalog, key)
     }
 }
 

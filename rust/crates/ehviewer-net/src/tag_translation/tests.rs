@@ -110,9 +110,10 @@ fn handles_case_utf16_lengths_unknown_namespaces_and_all_weights() {
     assert_eq!(index.suggest(&query("absent:AA", false, 50)), [] as [_; 0]);
     assert_eq!(index.suggest(&query("n:AA", false, 50)), [] as [_; 0]);
     assert_eq!(simple_fold('ß'), 'ß');
-    assert!(starts_ignore_case("İST", "ist"));
-    assert!(starts_ignore_case("Σ", "ς"));
-    assert!(!starts_ignore_case("a", "aa"));
+    let folded = |query: &str| query.chars().map(simple_fold).collect::<Vec<_>>();
+    assert!(starts_folded("İST", &folded("ist")));
+    assert!(starts_folded("Σ", &folded("ς")));
+    assert!(!starts_folded("a", &folded("aa")));
 }
 #[test]
 fn namespaces_name_their_dictionary_prefix() {

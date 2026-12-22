@@ -5,9 +5,10 @@ use ehviewer_domain::contracts::GalleryItemSummary;
 
 use super::super::gallery_list::GalleryAction;
 use super::super::tests::{FACTS, ready, signed_in, started, until};
-use super::super::{Destination, DrawerDestination};
+use super::super::{Destination, DrawerDestination, EntryActions, EntrySearch};
 use super::{HistoryBody, HistoryDialog, HistoryScreen};
 use crate::ffi::launch;
+use crate::ffi::rows::Held;
 use crate::services::testing::{Reply, Server, routes};
 use crate::services::{Desktop, Services};
 
@@ -75,7 +76,7 @@ fn history_screen_covers_rows_search_clear_dismiss_and_actions() {
     let screen = HistoryScreen::open(&shell, entry);
 
     let loaded = loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && s.body == HistoryBody::Rows
         {
             break s;
@@ -87,45 +88,48 @@ fn history_screen_covers_rows_search_clear_dismiss_and_actions() {
     screen.item_shown(0);
     screen.retry();
     screen.long_press(10);
-    screen.pick_action(GalleryAction::Download);
-    screen.pick_download_label(0, false);
-    screen.pick_favorite_slot(0, "note");
-    screen.confirm_remove(false);
-    screen.pick_move_label(0);
-    screen.dismiss_sheet();
-    screen.dismiss_sheet_notice();
-    exercise_history_search_and_clear(&screen, &shell, &notices);
+    let actions = EntryActions::open(&shell, entry);
+    actions.pick(GalleryAction::Download);
+    actions.pick_download_label(0, false);
+    actions.pick_favorite_slot(0, "note");
+    actions.confirm_remove(false);
+    actions.pick_move_label(0);
+    actions.dismiss();
+    actions.dismiss_notice();
+    let search = EntrySearch::open(&shell, entry);
+    exercise_history_search_and_clear(&screen, &search, &shell, &notices);
 }
 
 fn exercise_history_search_and_clear(
     screen: &HistoryScreen,
+    search: &EntrySearch,
     shell: &super::super::Shell,
     notices: &std::sync::mpsc::Receiver<super::super::tests::Notice>,
 ) {
-    screen.set_expanded(true);
-    screen.text_changed("Old");
+    search.set_expanded(true);
+    search.set_text("Old");
     loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && !s.bar.suggestions.is_empty()
         {
             break;
         }
         notices.recv_timeout(Duration::from_secs(5)).unwrap();
     }
-    screen.delete_suggestion(0);
-    let _ = screen.snapshot();
+    search.delete_suggestion(0);
+    let _ = screen.snapshot(0);
     if matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(HistoryDialog::DeleteSearch { .. })
     ) {
-        screen.answer_search_delete(true);
+        search.answer_delete(true);
     }
-    screen.text_changed("H");
+    search.set_text("H");
     let _ = notices.recv_timeout(Duration::from_secs(2));
-    screen.tap_suggestion(0);
-    screen.submit("no-such-match");
+    search.tap_suggestion(0);
+    search.submit("no-such-match");
     let empty_match = loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && matches!(s.body, HistoryBody::Empty { .. })
         {
             break s;
@@ -133,9 +137,9 @@ fn exercise_history_search_and_clear(
         notices.recv_timeout(Duration::from_secs(5)).unwrap();
     };
     assert!(matches!(empty_match.body, HistoryBody::Empty { .. }));
-    screen.submit("");
+    search.submit("");
     loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && s.body == HistoryBody::Rows
         {
             break;
@@ -143,7 +147,7 @@ fn exercise_history_search_and_clear(
         notices.recv_timeout(Duration::from_secs(5)).unwrap();
     }
 
-    screen.open_image_search();
+    search.open_image_search();
     assert!(shell.back());
     screen.open_item(10);
     assert!(shell.back());
@@ -151,12 +155,12 @@ fn exercise_history_search_and_clear(
     screen.dismiss_item(20);
     screen.clear_tapped();
     assert!(matches!(
-        screen.snapshot().unwrap().dialog,
+        screen.snapshot(0).unwrap().dialog,
         Some(HistoryDialog::ConfirmClear { .. })
     ));
     screen.answer_clear(true);
     let empty_all = loop {
-        if let Some(s) = screen.snapshot()
+        if let Some(s) = screen.snapshot(0)
             && matches!(s.body, HistoryBody::Empty { .. })
         {
             break s;
@@ -170,6 +174,9 @@ fn exercise_history_search_and_clear(
 struct FailingHistories;
 
 impl ehviewer_screens::env::Histories for FailingHistories {
+    fn generation(&self) -> u64 {
+        0
+    }
     fn options(&self) -> ehviewer_screens::env::HistoryOptions {
         ehviewer_screens::env::HistoryOptions {
             show_pages: false,
@@ -292,11 +299,11 @@ fn history_convert_renders_body_failed_and_notice_failed() {
             },
             None,
         );
-        let mut body_failed = super::convert::snapshot(&model, catalog);
+        let mut body_failed = super::convert::snapshot(&model, catalog, Held::new(0, 0));
         for _ in 0..32 {
             tokio::task::yield_now().await;
             let _ = model.pump();
-            body_failed = super::convert::snapshot(&model, catalog);
+            body_failed = super::convert::snapshot(&model, catalog, Held::new(0, 0));
             if matches!(body_failed.body, HistoryBody::Failed { .. }) {
                 break;
             }
@@ -305,11 +312,11 @@ fn history_convert_renders_body_failed_and_notice_failed() {
 
         model.clear_tapped();
         model.answer_clear(true);
-        let mut notice_failed = super::convert::snapshot(&model, catalog);
+        let mut notice_failed = super::convert::snapshot(&model, catalog, Held::new(0, 0));
         for _ in 0..32 {
             tokio::task::yield_now().await;
             let _ = model.pump();
-            notice_failed = super::convert::snapshot(&model, catalog);
+            notice_failed = super::convert::snapshot(&model, catalog, Held::new(0, 0));
             if notice_failed.notice.is_some() {
                 break;
             }

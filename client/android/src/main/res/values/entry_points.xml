@@ -4,4 +4,5 @@
     <string name="image_search">Image search</string>
     <string name="download_start_all">Start all</string>
     <string name="download_stop_all">Stop all</string>
+    <string name="download_service_label">EhViewer Download Service</string>
 </resources>

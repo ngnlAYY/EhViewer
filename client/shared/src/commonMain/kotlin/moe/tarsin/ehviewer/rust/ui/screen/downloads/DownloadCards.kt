@@ -1,7 +1,5 @@
 package moe.tarsin.ehviewer.rust.ui.screen.downloads
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.ProvideTextStyle
@@ -29,10 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,6 +34,8 @@ import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.gallery.CategoryChip
 import moe.tarsin.ehviewer.rust.ui.component.gallery.DEFAULT_THUMB_RATIO
 import moe.tarsin.ehviewer.rust.ui.component.gallery.ListRating
+import moe.tarsin.ehviewer.rust.ui.component.gallery.cardClick
+import moe.tarsin.ehviewer.rust.ui.component.gallery.uploaderColor
 import moe.tarsin.ehviewer.rust.ui.component.transparentCardBorder
 import uniffi.ehviewer.DownloadsButton
 import uniffi.ehviewer.DownloadsCard
@@ -69,7 +65,7 @@ private fun DownloadsButton.icon(): ImageVector =
  * download, the rating, the category and the button that starts or stops it. [selecting] turns the
  * cover and the button into plain pictures, as a tap then selects.
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DownloadCard(
   card: DownloadsCard,
@@ -82,23 +78,11 @@ internal fun DownloadCard(
   modifier: Modifier = Modifier,
   cover: @Composable (Modifier) -> Unit,
 ) {
-  val haptics = LocalHapticFeedback.current
   OutlinedCard(
     modifier = modifier,
     border = transparentCardBorder(),
   ) {
-    Row(
-      modifier =
-        Modifier.combinedClickable(
-          interactionSource = interactionSource,
-          indication = androidx.compose.foundation.LocalIndication.current,
-          onClick = onClick,
-          onLongClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onLongClick()
-          },
-        )
-    ) {
+    Row(modifier = Modifier.cardClick(interactionSource, onClick, onLongClick)) {
       if (selecting) {
         Card { cover(Modifier.aspectRatio(DEFAULT_THUMB_RATIO).fillMaxSize()) }
       } else {
@@ -151,9 +135,7 @@ private fun Progress(card: DownloadsCard) {
           Text(
             text = card.uploader,
             modifier = Modifier.alignByBaseline(),
-            color =
-              if (card.disowned) LocalContentColor.current.let { it.copy(alpha = it.alpha * 0.5f) }
-              else Color.Unspecified,
+            color = uploaderColor(card.disowned),
           )
           Spacer(modifier = Modifier.weight(1f))
           Text(text = card.status, modifier = Modifier.alignByBaseline())

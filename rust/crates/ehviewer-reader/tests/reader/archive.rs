@@ -96,6 +96,12 @@ fn opened(opening: Result<Opening, ArchiveError>) -> OpenedArchive {
     }
 }
 
+fn saved(loader: &PageLoader, index: usize) -> Vec<u8> {
+    let mut saved = Vec::new();
+    assert!(loader.save(index, &mut saved));
+    saved
+}
+
 fn gallery() -> ArchiveGallery {
     ArchiveGallery {
         id: 5,
@@ -133,15 +139,6 @@ fn pages() -> Vec<(&'static str, Vec<u8>)> {
 #[tokio::test]
 async fn a_zip_is_sorted_naturally_and_its_images_decode() {
     let archive = opened(open(&zip(&pages(), None), "My Book.zip", None, &[]));
-    let names: Vec<_> = archive
-        .entries
-        .iter()
-        .map(|entry| entry.name.as_str())
-        .collect();
-    assert_eq!(names, ["p1.png", "p2.PNG", "p10.png"]);
-    assert_eq!(archive.entries[1].extension, "png");
-    assert_eq!(archive.entries[0].size, bytes("page.png").len() as u64);
-    assert!(!archive.has_unsafe_path);
     assert_eq!(archive.password, None);
     let loader = &archive.loader;
     assert_eq!(loader.size(), 3);
@@ -150,9 +147,9 @@ async fn a_zip_is_sorted_naturally_and_its_images_decode() {
     assert_eq!(size_of(loader, 1).await, (40, 30));
     assert_eq!(size_of(loader, 2).await, (6, 4));
     assert_eq!(loader.image_filename(1).as_deref(), Some("My Book - 2.png"));
-    let mut saved = Vec::new();
-    assert!(loader.save(2, &mut saved));
-    assert_eq!(saved, bytes("sample.bmp"));
+    assert_eq!(saved(loader, 0), bytes("page.png"));
+    assert_eq!(saved(loader, 1), bytes("bordered.png"));
+    assert_eq!(saved(loader, 2), bytes("sample.bmp"));
     assert!(loader.close().is_none());
 }
 
@@ -179,12 +176,9 @@ async fn a_downloaded_gallery_keeps_the_archive_order_unless_it_is_a_zip() {
         Some(gallery()),
         &[],
     ));
-    let names: Vec<_> = kept
-        .entries
-        .iter()
-        .map(|entry| entry.name.as_str())
-        .collect();
-    assert_eq!(names, ["p10.png", "p2.PNG", "p1.png"]);
+    assert_eq!(saved(&kept.loader, 0), bytes("sample.bmp"));
+    assert_eq!(saved(&kept.loader, 1), bytes("bordered.png"));
+    assert_eq!(saved(&kept.loader, 2), bytes("page.png"));
     assert_eq!(kept.loader.title(), "Gallery Title");
     kept.loader.set_start_page(2);
     let progress = kept.loader.close().unwrap();
@@ -195,13 +189,7 @@ async fn a_downloaded_gallery_keeps_the_archive_order_unless_it_is_a_zip() {
         Some(gallery()),
         &[],
     ));
-    assert_eq!(sorted.entries[0].name, "p1.png");
-}
-
-#[tokio::test]
-async fn unsafe_member_paths_are_flagged() {
-    let data = zip(&[("../outside.png", bytes("page.png"))], None);
-    assert!(opened(open(&data, "a.zip", None, &[])).has_unsafe_path);
+    assert_eq!(saved(&sorted.loader, 0), bytes("page.png"));
 }
 
 #[tokio::test]
@@ -211,14 +199,14 @@ async fn tar_and_compressed_archives_are_read_like_zips() {
         .filter(|(name, _)| !name.ends_with('/'))
         .collect::<Vec<_>>());
     let plain = opened(open(&archive, "book.tar", None, &[]));
-    assert_eq!(plain.entries.len(), 3);
+    assert_eq!(plain.loader.size(), 3);
     assert_eq!(size_of(&plain.loader, 0).await, (32, 48));
     let compressed = opened(open(&gzip(&archive), "book.tar.gz", None, &[]));
-    assert_eq!(compressed.entries.len(), 3);
-    assert_eq!(compressed.entries[2].name, "p10.png");
+    assert_eq!(compressed.loader.size(), 3);
+    assert_eq!(saved(&compressed.loader, 2), bytes("sample.bmp"));
     assert_eq!(size_of(&compressed.loader, 2).await, (6, 4));
     let zipped = opened(open(&gzip(&zip(&pages(), None)), "book.zip.gz", None, &[]));
-    assert_eq!(zipped.entries.len(), 3);
+    assert_eq!(zipped.loader.size(), 3);
     assert_eq!(size_of(&zipped.loader, 1).await, (40, 30));
 }
 
@@ -287,7 +275,7 @@ async fn a_locked_archive_is_a_typed_state_a_password_answers() {
     assert!(prompt.provide_password("anything now").unwrap());
     let archive = prompt.into_opened().unwrap();
     assert_eq!(archive.password.as_deref(), Some("secret"));
-    assert_eq!(archive.entries.len(), 2);
+    assert_eq!(archive.loader.size(), 2);
     assert_eq!(size_of(&archive.loader, 0).await, (32, 48));
     assert_eq!(size_of(&archive.loader, 1).await, (6, 4));
 }
@@ -307,7 +295,7 @@ async fn saved_passwords_unlock_the_archive_without_a_prompt() {
         Ok(Opening::PasswordRequired(_))
     ));
     let compressed = opened(open(&gzip(&locked()), "a.zip.gz", None, &["secret"]));
-    assert_eq!(compressed.entries.len(), 2);
+    assert_eq!(compressed.loader.size(), 2);
     assert_eq!(size_of(&compressed.loader, 1).await, (6, 4));
 }
 
@@ -321,13 +309,15 @@ const SEVEN_ZIP_ENCRYPTED: &[u8] =
 #[tokio::test]
 async fn rar_and_7z_archives_open_as_pages() {
     let rar = opened(open(RAR4, "a.rar", None, &[]));
-    assert_eq!(rar.entries.len(), 2);
-    assert_eq!(rar.entries[0].extension, "png");
-    assert!(!rar.has_unsafe_path);
+    assert_eq!(rar.loader.size(), 2);
+    assert_eq!(
+        rar.loader.image_filename(0).unwrap().rsplit('.').next(),
+        Some("png")
+    );
     assert_eq!(rar.loader.pages().len(), 2);
     let seven = opened(open(SEVEN_ZIP, "a.7z", Some(gallery()), &[]));
-    assert_eq!(seven.entries.len(), 1);
-    assert_eq!(seven.entries[0].size, 16);
+    assert_eq!(seven.loader.size(), 1);
+    assert_eq!(saved(&seven.loader, 0).len(), 16);
     assert_eq!(seven.loader.title(), "Gallery Title");
 }
 
@@ -335,7 +325,7 @@ async fn rar_and_7z_archives_open_as_pages() {
 async fn locked_rar_and_7z_archives_take_saved_and_typed_passwords() {
     let unlocked = opened(open(RAR5_ENCRYPTED, "a.rar", None, &["nope", "password"]));
     assert_eq!(unlocked.password.as_deref(), Some("password"));
-    assert_eq!(unlocked.entries.len(), 1);
+    assert_eq!(unlocked.loader.size(), 1);
     let Ok(Opening::PasswordRequired(mut prompt)) =
         open(SEVEN_ZIP_ENCRYPTED, "a.7z", None, &["nope"])
     else {
@@ -343,7 +333,7 @@ async fn locked_rar_and_7z_archives_take_saved_and_typed_passwords() {
     };
     assert!(!prompt.provide_password("wrong").unwrap());
     assert!(prompt.provide_password("secret").unwrap());
-    assert_eq!(prompt.into_opened().unwrap().entries.len(), 1);
+    assert_eq!(prompt.into_opened().unwrap().loader.size(), 1);
 }
 
 #[test]

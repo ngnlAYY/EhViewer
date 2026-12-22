@@ -8,25 +8,24 @@
 //! untouched.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use ehviewer_domain::comic_info::{ComicInfo, decode_xml};
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::download_files::page_filename;
+use ehviewer_domain::entry_actions::NOT_FAVORITED;
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_domain::thumbnail_flow::local_cover_key;
-use ehviewer_net::gallery::listing::list::gallery_key;
+use ehviewer_net::gallery::list::gallery_key;
 use ehviewer_spider::Directory;
-use ehviewer_storage::downloads::{self, Artist, Dirname};
+use ehviewer_storage::downloads::{self, Dirname};
 
-use super::Library;
+use super::{Library, artist_rows, ordering};
 use crate::archive::{self, COMIC_INFO_FILE, SPIDER_INFO_FILE};
 use crate::error::Error;
 use crate::event::Event;
 use crate::item::Item;
-
-/// The favorite slot that means no favorite.
-const NOT_FAVORITED: i32 = -2;
 
 impl Library {
     /// Imports every download directory under the download root that is not
@@ -36,9 +35,31 @@ impl Library {
     ///
     /// # Errors
     /// [`Error::Io`] when the download root or a directory cannot be listed,
-    /// and the database error when a row cannot be stored.
+    /// and the database error when a row cannot be stored. What was stored
+    /// before the failure stays imported.
     pub fn import_existing_downloads(&self) -> Result<usize, Error> {
         self.recover_local_covers()?;
+        let mut imported = Vec::new();
+        let outcome = self.import_directories(&mut imported);
+        // The list is ordered once, after the last import, and only then
+        // announced.
+        if !imported.is_empty() {
+            let settings = self.settings()?;
+            {
+                let mut lists = self.lists();
+                ordering::arrange(&mut lists.items, settings);
+                lists.rebuild_index();
+            }
+            for item in &imported {
+                self.emit(&Event::Changed(Arc::clone(item)));
+            }
+        }
+        outcome.map(|()| imported.len())
+    }
+
+    /// Stores each importable directory and appends its download to the list
+    /// and to `imported`.
+    fn import_directories(&self, imported: &mut Vec<Arc<Item>>) -> Result<(), Error> {
         let names = self.location.directories()?;
         let known: HashSet<String> = self
             .lists()
@@ -46,7 +67,6 @@ impl Library {
             .iter()
             .filter_map(|item| item.dirname.clone())
             .collect();
-        let mut imported = 0_usize;
         for dirname in names {
             if known.contains(&dirname) {
                 continue;
@@ -66,52 +86,40 @@ impl Library {
                 gid,
                 dirname: dirname.clone(),
             };
-            let artists: Vec<Artist> = item
-                .artists
-                .iter()
-                .map(|artist| Artist {
-                    gid,
-                    artist: artist.clone(),
-                })
-                .collect();
+            let artists = artist_rows(gid, &item.artists);
             self.write(|database| {
                 downloads::put_download_info(database, &row)?;
                 downloads::put_dirname(database, &directory_row)?;
                 downloads::put_download_artists(database, gid, &artists)?;
                 Ok(())
             })?;
-            self.insert(item.clone())?;
-            self.emit(&Event::Changed(item));
-            imported += 1;
+            imported.push(Arc::new(item.clone()));
+            self.lists().push(item);
         }
-        Ok(imported)
+        Ok(())
     }
 
     fn recover_local_covers(&self) -> Result<(), Error> {
-        for item in self.items() {
-            if item
-                .gallery
-                .thumb_key
-                .as_deref()
-                .is_some_and(|key| !key.is_empty())
-            {
-                continue;
-            }
-            let Some(dirname) = item.dirname.as_deref() else {
-                continue;
-            };
-            let Some(directory) = self.location.directory(dirname, false)? else {
+        let uncovered: Vec<(i64, String)> = self
+            .lists()
+            .items
+            .iter()
+            .filter(|item| item.gallery.thumb_key.as_deref().is_none_or(str::is_empty))
+            .filter_map(|item| Some((item.gid(), item.dirname.clone()?)))
+            .collect();
+        for (gid, dirname) in uncovered {
+            let Some(directory) = self.location.directory(&dirname, false)? else {
                 continue;
             };
             let extension = cover_extension(directory.as_ref()).or_else(|| {
-                archive::write_archive_cover(directory.as_ref(), item.gid())
+                archive::write_archive_cover(directory.as_ref(), gid)
                     .ok()
                     .flatten()
             });
             let Some(extension) = extension else {
                 continue;
             };
-            self.set_thumbnail_key(item.gid(), &local_cover_key(item.gid(), &extension))?;
+            self.set_thumbnail_key(gid, &local_cover_key(gid, &extension))?;
         }
         Ok(())
     }
@@ -265,7 +273,7 @@ fn cover_extension(directory: &dyn Directory) -> Option<String> {
         .iter()
         .find_map(|name| {
             let extension = name.strip_prefix("thumb.")?;
-            valid_cover_extension(extension).then(|| extension.to_owned())
+            archive::is_extension(extension).then(|| extension.to_owned())
         })
         .or_else(|| {
             let prefix = page_filename(0, '0', "").ok()?;
@@ -277,17 +285,9 @@ fn cover_extension(directory: &dyn Directory) -> Option<String> {
                     return None;
                 }
                 let extension = name.strip_prefix(&prefix)?;
-                valid_cover_extension(extension).then(|| extension.to_owned())
+                archive::is_extension(extension).then(|| extension.to_owned())
             })
         })
-}
-
-fn valid_cover_extension(extension: &str) -> bool {
-    !extension.is_empty()
-        && extension.len() <= 16
-        && extension
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 fn gid_from_dirname(dirname: &str) -> Option<i64> {

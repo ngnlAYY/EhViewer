@@ -3,8 +3,8 @@
 use std::sync::Mutex;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_locks::Locked;
 
-use super::lock;
 use crate::env::{Failure, Histories, HistoryOptions, HistoryPage, Work};
 
 /// What the screen asked of the host, in order.
@@ -20,6 +20,8 @@ pub(crate) enum Call {
 pub(crate) struct ScriptedHistories {
     pub galleries: Mutex<Vec<GalleryItemSummary>>,
     pub options: Mutex<HistoryOptions>,
+    /// How many visits were stored.
+    pub generation: Mutex<u64>,
     /// The failure the next operation answers with.
     pub failure: Mutex<Option<Failure>>,
     calls: Mutex<Vec<Call>>,
@@ -34,6 +36,7 @@ impl Default for ScriptedHistories {
                 show_progress: false,
                 animate_items: true,
             }),
+            generation: Mutex::default(),
             failure: Mutex::default(),
             calls: Mutex::default(),
         }
@@ -43,11 +46,12 @@ impl Default for ScriptedHistories {
 impl ScriptedHistories {
     /// The calls received, in order.
     pub(crate) fn calls(&self) -> Vec<Call> {
-        lock(&self.calls).clone()
+        self.calls.locked().clone()
     }
 
     fn matching(&self, keyword: Option<&str>) -> Vec<GalleryItemSummary> {
-        lock(&self.galleries)
+        self.galleries
+            .locked()
             .iter()
             .filter(|gallery| keyword.is_none_or(|word| gallery.title.contains(word)))
             .cloned()
@@ -60,7 +64,7 @@ impl ScriptedHistories {
         from: usize,
         size: usize,
     ) -> Result<HistoryPage, Failure> {
-        if let Some(failure) = lock(&self.failure).take() {
+        if let Some(failure) = self.failure.locked().take() {
             return Err(failure);
         }
         let all = self.matching(keyword);
@@ -73,18 +77,22 @@ impl ScriptedHistories {
     }
 
     fn write(&self, call: Call) -> Result<(), Failure> {
-        lock(&self.calls).push(call);
-        lock(&self.failure).take().map_or(Ok(()), Err)
+        self.calls.locked().push(call);
+        self.failure.locked().take().map_or(Ok(()), Err)
     }
 }
 
 impl Histories for ScriptedHistories {
     fn options(&self) -> HistoryOptions {
-        *lock(&self.options)
+        *self.options.locked()
+    }
+
+    fn generation(&self) -> u64 {
+        *self.generation.locked()
     }
 
     fn first(&self, keyword: Option<String>, size: i32) -> Work<Result<HistoryPage, Failure>> {
-        lock(&self.calls).push(Call::First(keyword.clone(), size));
+        self.calls.locked().push(Call::First(keyword.clone(), size));
         let page = self.slice(keyword.as_deref(), 0, usize::try_from(size).unwrap());
         Box::pin(async move { page })
     }
@@ -96,7 +104,9 @@ impl Histories for ScriptedHistories {
         size: i32,
         total: i32,
     ) -> Work<Result<HistoryPage, Failure>> {
-        lock(&self.calls).push(Call::After(keyword.clone(), key, size, total));
+        self.calls
+            .locked()
+            .push(Call::After(keyword.clone(), key, size, total));
         let page = self.slice(
             keyword.as_deref(),
             usize::try_from(key).unwrap(),
@@ -108,7 +118,9 @@ impl Histories for ScriptedHistories {
     fn delete(&self, gallery_id: i64) -> Work<Result<(), Failure>> {
         let result = self.write(Call::Delete(gallery_id));
         if result.is_ok() {
-            lock(&self.galleries).retain(|gallery| gallery.gallery_id != gallery_id);
+            self.galleries
+                .locked()
+                .retain(|gallery| gallery.gallery_id != gallery_id);
         }
         Box::pin(async move { result })
     }
@@ -116,7 +128,7 @@ impl Histories for ScriptedHistories {
     fn clear(&self) -> Work<Result<(), Failure>> {
         let result = self.write(Call::Clear);
         if result.is_ok() {
-            lock(&self.galleries).clear();
+            self.galleries.locked().clear();
         }
         Box::pin(async move { result })
     }

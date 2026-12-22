@@ -19,13 +19,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,7 +36,6 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +50,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
+import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import uniffi.ehviewer.ReaderDialog
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.ReaderSettingsPage
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
@@ -68,72 +70,65 @@ fun pageActionTag(name: String): String = "reader-page-action-$name"
 /** The password dialog of a locked archive; leaving it leaves the reader. */
 @Composable
 internal fun PasswordDialog(
-  session: ReaderSession,
+  reader: ReaderInterface,
   dialog: ReaderDialog.Password,
   texts: ReaderTexts,
   labels: DialogLabels,
 ) {
   val field = rememberTextFieldState()
-  AlertDialog(
-    onDismissRequest = session::passwordDismissed,
-    title = { Text(texts.passwordTitle, style = MaterialTheme.typography.headlineSmall) },
-    text = {
-      OutlinedTextField(
-        state = field,
-        modifier = Modifier.testTag(PASSWORD_FIELD_TAG),
-        label = { Text(texts.passwordHint) },
-        isError = dialog.error != null,
-        trailingIcon = dialog.error?.let { { Icon(Icons.Filled.Info, contentDescription = null) } },
-        supportingText = dialog.error?.let { { Text(it) } },
-        lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
-      )
-    },
-    confirmButton = {
-      TextButton(
-        onClick = { session.passwordEntered(field.text.toString()) },
-        enabled = !dialog.busy,
-        modifier = Modifier.testTag(PASSWORD_CONFIRM_TAG),
-      ) {
-        Text(labels.confirm)
-      }
-    },
-  )
+  EhAlertDialog(
+    onDismissRequest = reader::passwordDismissed,
+    onConfirm = { reader.passwordEntered(field.text.toString()) },
+    confirmText = labels.confirm,
+    dismissText = null,
+    title = texts.passwordTitle,
+    confirmModifier = Modifier.testTag(PASSWORD_CONFIRM_TAG),
+    confirmEnabled = !dialog.busy,
+    expressive = false,
+  ) {
+    OutlinedTextField(
+      state = field,
+      modifier = Modifier.testTag(PASSWORD_FIELD_TAG),
+      label = { Text(texts.passwordHint) },
+      isError = dialog.error != null,
+      trailingIcon = dialog.error?.let { { Icon(Icons.Filled.Info, contentDescription = null) } },
+      supportingText = dialog.error?.let { { Text(it) } },
+      lineLimits = TextFieldLineLimits.SingleLine,
+    )
+  }
 }
 
 /** The sheet of the actions of page [index]; each action closes it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PageSheet(session: ReaderSession, index: Int, texts: ReaderTexts) {
+internal fun PageSheet(reader: ReaderInterface, index: Int, texts: ReaderTexts) {
   val state = rememberModalBottomSheetState()
   val scope = rememberCoroutineScope()
+  val page = index.toUInt()
   fun act(run: () -> Unit) {
     run()
     scope.launch {
       state.hide()
-      session.dismissDialog()
+      reader.dismissDialog()
     }
   }
   ModalBottomSheet(
-    onDismissRequest = session::dismissDialog,
+    onDismissRequest = reader::dismissDialog,
     modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     sheetState = state,
     contentWindowInsets = { WindowInsets() },
   ) {
     Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
       PageAction(Icons.Default.Refresh, texts.actionRefresh, "refresh") {
-        act { session.retry(index, false) }
+        act { reader.retry(page, false) }
       }
-      PageAction(
-        moe.tarsin.ehviewer.rust.ui.component.EhIcons.Visibility,
-        texts.actionViewOriginal,
-        "original",
-      ) {
-        act { session.retry(index, true) }
+      PageAction(EhIcons.Visibility, texts.actionViewOriginal, "original") {
+        act { reader.retry(page, true) }
       }
-      PageAction(Icons.Default.Share, texts.actionShare, "share") { act { session.share(index) } }
-      PageAction(ReaderIcons.FileCopy, texts.actionCopy, "copy") { act { session.copy(index) } }
-      PageAction(ReaderIcons.Save, texts.actionSave, "save") { act { session.save(index) } }
-      PageAction(ReaderIcons.Save, texts.actionSaveTo, "save-to") { act { session.saveTo(index) } }
+      PageAction(Icons.Default.Share, texts.actionShare, "share") { act { reader.share(page) } }
+      PageAction(ReaderIcons.FileCopy, texts.actionCopy, "copy") { act { reader.copy(page) } }
+      PageAction(ReaderIcons.Save, texts.actionSave, "save") { act { reader.save(page) } }
+      PageAction(ReaderIcons.Save, texts.actionSaveTo, "save-to") { act { reader.saveTo(page) } }
     }
   }
 }
@@ -161,7 +156,7 @@ private fun PageAction(icon: ImageVector, text: String, name: String, onClick: (
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsSheet(
-  session: ReaderSession,
+  reader: ReaderInterface,
   page: ReaderSettingsPage,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
@@ -170,7 +165,7 @@ internal fun SettingsSheet(
   val pagerState = rememberPagerState(page.ordinal) { SETTINGS_PAGES.size }
   val scope = rememberCoroutineScope()
   LaunchedEffect(pagerState) {
-    snapshotFlow { pagerState.currentPage }.collect { session.settingsPage(SETTINGS_PAGES[it]) }
+    snapshotFlow { pagerState.currentPage }.collect { reader.settingsPage(SETTINGS_PAGES[it]) }
   }
   val scrim by
     animateColorAsState(
@@ -180,7 +175,7 @@ internal fun SettingsSheet(
       label = "ScrimColor",
     )
   ModalBottomSheet(
-    onDismissRequest = session::dismissDialog,
+    onDismissRequest = reader::dismissDialog,
     modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     scrimColor = scrim,
     dragHandle = null,
@@ -205,9 +200,9 @@ internal fun SettingsSheet(
       HorizontalPager(state = pagerState, verticalAlignment = Alignment.Top) { index ->
         ProvideTextStyle(value = MaterialTheme.typography.labelLarge) {
           when (index) {
-            0 -> ReaderModeSettings(session, settings, texts, webtoon)
-            1 -> ReaderGeneralSettings(session, settings, texts)
-            else -> ReaderColorSettings(session, settings, texts)
+            0 -> ReaderModeSettings(reader, settings, texts, webtoon)
+            1 -> ReaderGeneralSettings(reader, settings, texts)
+            else -> ReaderColorSettings(reader, settings, texts)
           }
         }
       }

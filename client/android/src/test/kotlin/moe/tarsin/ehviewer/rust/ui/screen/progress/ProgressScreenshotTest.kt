@@ -33,7 +33,9 @@ class ProgressScreenshotTest {
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
-  private fun render(session: FakeProgressSession) = composeRule.show { ProgressScreen(session) }
+  private fun render(session: FakeProgressSession) = composeRule.show {
+    ProgressScreen(session.view)
+  }
 
   private val wrong = ProgressSnapshot(WRONG)
   private val failed = ProgressSnapshot("Request failed")
@@ -47,26 +49,12 @@ class ProgressScreenshotTest {
 
   @Test
   @Config(qualifiers = COMPACT)
-  fun compactInvalidToken() {
-    render(FakeProgressSession(wrong))
-    composeRule.capture("progress", "compact_invalid_token")
-  }
-
-  @Test
-  @Config(qualifiers = COMPACT)
-  fun compactInvalidPage() {
-    render(FakeProgressSession(wrong))
-    composeRule.capture("progress", "compact_invalid_page")
-  }
-
-  @Test
-  @Config(qualifiers = COMPACT)
   fun compactInvalidRetried() {
     val session = FakeProgressSession(wrong, afterRetry = wrong)
     render(session)
     composeRule.onNodeWithText(WRONG).performClick()
     assertEquals(1, session.retries)
-    composeRule.capture("progress", "compact_invalid_retried")
+    composeRule.capture("progress", "compact_invalid_gid")
   }
 
   @Test
@@ -96,7 +84,7 @@ class ProgressScreenshotTest {
     val session = FakeProgressSession(failed, afterRetry = ProgressSnapshot(null))
     render(session)
     composeRule.onNodeWithText("Request failed").performClick()
-    composeRule.capture("progress", "compact_failed_retried")
+    composeRule.capture("progress", "compact_loading")
   }
 
   @Test

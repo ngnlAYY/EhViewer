@@ -7,8 +7,8 @@ use crate::config::{Services, Source};
 use crate::error::Error;
 use crate::event::Mode;
 use crate::gallery::Gallery;
-use crate::locks::Locked;
 use crate::queen::Queen;
+use ehviewer_locks::Locked;
 
 /// The queens of the galleries in use.
 pub struct Registry {

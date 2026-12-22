@@ -9,10 +9,8 @@ use jni::strings::JNIStr;
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::Android;
+use crate::framework::permission_granted;
 use crate::runtime::{Error, Runtime};
-
-/// `PackageManager.PERMISSION_GRANTED`.
-const PERMISSION_GRANTED: i32 = 0;
 
 /// What a picker asks.
 pub(super) enum Contract {
@@ -112,19 +110,7 @@ pub(super) fn granted(android: &Android, permission: Permission) -> bool {
     android
         .runtime
         .with_env(|env, context| {
-            let class = android
-                .runtime
-                .load_class(env, jni_str!("androidx.core.content.ContextCompat"))?;
-            let name = env.new_string(permission.name())?;
-            let state = env
-                .call_static_method(
-                    &class,
-                    jni_str!("checkSelfPermission"),
-                    jni_sig!((context: android.content.Context, permission: JString) -> jint),
-                    &[JValue::Object(context), JValue::Object(&name)],
-                )?
-                .i()?;
-            Ok::<_, Error>(state == PERMISSION_GRANTED)
+            permission_granted(env, android.runtime, context, permission.name())
         })
         .unwrap_or_else(|error| {
             log::warn!("check permission: {error}");
@@ -146,11 +132,11 @@ fn new_contract<'local>(
             let mime = env.new_string(mime)?;
             env.new_object(
                 &class,
-                jni_sig!("(Ljava/lang/String;)V"),
+                jni_sig!((text: JString) -> void),
                 &[JValue::Object(&mime)],
             )?
         }
-        None => env.new_object(&class, jni_sig!("()V"), &[])?,
+        None => env.new_object(&class, jni_sig!(() -> void), &[])?,
     })
 }
 
@@ -169,25 +155,25 @@ fn image_request<'local>(
         .get_static_field(
             &only,
             jni_str!("INSTANCE"),
-            jni_sig!("Landroidx/activity/result/contract/ActivityResultContracts$PickVisualMedia$ImageOnly;"),
+            jni_sig!(androidx.activity.result.contract.ActivityResultContracts::PickVisualMedia::ImageOnly),
         )?
         .l()?;
     let builder_class = runtime.load_class(
         env,
         jni_str!("androidx.activity.result.PickVisualMediaRequest$Builder"),
     )?;
-    let builder = env.new_object(&builder_class, jni_sig!("()V"), &[])?;
+    let builder = env.new_object(&builder_class, jni_sig!(() -> void), &[])?;
     env.call_method(
         &builder,
         jni_str!("setMediaType"),
-        jni_sig!("(Landroidx/activity/result/contract/ActivityResultContracts$PickVisualMedia$VisualMediaType;)Landroidx/activity/result/PickVisualMediaRequest$Builder;"),
+        jni_sig!((visual_media_type: androidx.activity.result.contract.ActivityResultContracts::PickVisualMedia::VisualMediaType) -> androidx.activity.result.PickVisualMediaRequest::Builder),
         &[JValue::Object(&image)],
     )?;
     Ok(env
         .call_method(
             &builder,
             jni_str!("build"),
-            jni_sig!("()Landroidx/activity/result/PickVisualMediaRequest;"),
+            jni_sig!(() -> androidx.activity.result.PickVisualMediaRequest),
             &[],
         )?
         .l()?)
@@ -207,7 +193,7 @@ fn launch(
         .call_method(
             activity,
             jni_str!("getActivityResultRegistry"),
-            jni_sig!("()Landroidx/activity/result/ActivityResultRegistry;"),
+            jni_sig!(() -> androidx.activity.result.ActivityResultRegistry),
             &[],
         )?
         .l()?;
@@ -224,7 +210,7 @@ fn launch(
         .call_method(
             &registry,
             jni_str!("register"),
-            jni_sig!("(Ljava/lang/String;Landroidx/activity/result/contract/ActivityResultContract;Landroidx/activity/result/ActivityResultCallback;)Landroidx/activity/result/ActivityResultLauncher;"),
+            jni_sig!((text: JString, activity_result_contract: androidx.activity.result.contract.ActivityResultContract, activity_result_callback: androidx.activity.result.ActivityResultCallback) -> androidx.activity.result.ActivityResultLauncher),
             &[
                 JValue::Object(&key),
                 JValue::Object(contract),
@@ -235,13 +221,13 @@ fn launch(
     env.call_method(
         &callback,
         jni_str!("bind"),
-        jni_sig!("(Landroidx/activity/result/ActivityResultLauncher;)V"),
+        jni_sig!((activity_result_launcher: androidx.activity.result.ActivityResultLauncher) -> void),
         &[JValue::Object(&launcher)],
     )?;
     env.call_method(
         &launcher,
         jni_str!("launch"),
-        jni_sig!("(Ljava/lang/Object;)V"),
+        jni_sig!((object: java.lang.Object) -> void),
         &[JValue::Object(input)],
     )?;
     Ok(())

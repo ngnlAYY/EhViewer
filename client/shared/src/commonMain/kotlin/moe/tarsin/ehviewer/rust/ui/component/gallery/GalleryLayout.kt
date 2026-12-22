@@ -24,8 +24,8 @@ val GridInterval = 4.dp
 val WideColumn = 480.dp
 val NarrowColumn = 320.dp
 val FailureWidth = 228.dp
-val MinimumItemHeight = 120.dp
-const val ITEM_HEIGHT_FACTOR = 9
+private val MinimumItemHeight = 120.dp
+private const val ITEM_HEIGHT_FACTOR = 9
 const val RATIO_MIN = 0.5f
 const val RATIO_MAX = 1.5f
 

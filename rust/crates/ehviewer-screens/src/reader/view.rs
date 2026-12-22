@@ -1,53 +1,9 @@
 //! What the reader screen shows.
 
 use ehviewer_domain::reader_navigation::{Mode, Region, Side};
-use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::Size;
 
 use super::ReaderSettings;
 use crate::env::Failure;
-
-/// One page and what it is doing.
-#[derive(Clone, Debug)]
-pub struct PageView {
-    /// The zero-based position of the page.
-    pub index: usize,
-    /// The page's state, with its decoded image once it has one.
-    pub status: PageStatus,
-    /// The size the page takes while it has no image: see
-    /// [`stand_in_sizes`].
-    pub size: Option<Size>,
-}
-
-/// The size each page takes on the screen while it has no image, from the
-/// sizes of the images as last decoded (`None` for a page never decoded):
-/// its own, or that of the nearest page that has one, the earlier of two as
-/// near. The pages of a gallery mostly share their proportions, so a page
-/// keeps its place when its first image comes. `None` while no page was
-/// decoded.
-#[must_use]
-pub fn stand_in_sizes(decoded: &[Option<Size>]) -> Vec<Option<Size>> {
-    let mut sizes = decoded.to_vec();
-    let mut distances = vec![usize::MAX; decoded.len()];
-    let mut nearest = None;
-    for (index, size) in decoded.iter().enumerate() {
-        nearest = size.map(|size| (index, size)).or(nearest);
-        if let Some((from, size)) = nearest {
-            sizes[index] = Some(size);
-            distances[index] = index - from;
-        }
-    }
-    nearest = None;
-    for (index, size) in decoded.iter().enumerate().rev() {
-        nearest = size.map(|size| (index, size)).or(nearest);
-        if let Some((from, size)) = nearest
-            && from - index < distances[index]
-        {
-            sizes[index] = Some(size);
-        }
-    }
-    sizes
-}
 
 /// How the color overlay blends with the page.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -101,8 +57,6 @@ pub struct Reading {
     pub title: String,
     /// The reading mode.
     pub mode: Mode,
-    /// Every page, in order.
-    pub pages: Vec<PageView>,
     /// The slider's value, from one.
     pub slider: usize,
     /// How many moves the viewer was asked for since the reader opened. It

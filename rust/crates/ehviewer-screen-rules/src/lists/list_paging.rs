@@ -47,7 +47,7 @@ pub enum Effect {
 /// Plans one load; `numbered` says whether the list is paged by number, as a
 /// toplist is.
 #[must_use]
-pub fn plan(load: Load, numbered: bool) -> Vec<Effect> {
+pub fn update(load: Load, numbered: bool) -> Vec<Effect> {
     use Effect::{GoToPage, IndexAfter, IndexBefore, LoadLinkedPage, LoadNumberedPage};
     match (numbered, load) {
         (true, Load::Refresh { keyed: false }) => vec![LoadNumberedPage],

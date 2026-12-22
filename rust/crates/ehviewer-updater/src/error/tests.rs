@@ -5,7 +5,7 @@ fn every_error_has_a_fixed_text_without_values() {
     let errors = [
         Error::Http(ehviewer_http::Error::Timeout),
         Error::Status(503),
-        Error::Response(ehviewer_net::Error::Failed(
+        Error::Response(ehviewer_net::Error::Invalid(
             "Invalid update response".into(),
         )),
         Error::Policy(update_policy::Error::EmptyRelease),
@@ -57,7 +57,7 @@ fn the_sources_convert() {
         Error::Http(_)
     ));
     assert!(matches!(
-        Error::from(ehviewer_net::Error::Failed("x".into())),
+        Error::from(ehviewer_net::Error::Invalid("x".into())),
         Error::Response(_)
     ));
 }

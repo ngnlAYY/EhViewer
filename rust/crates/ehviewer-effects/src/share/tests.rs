@@ -2,12 +2,6 @@ use super::{ChooserTitle, SendIntent};
 use crate::request::Uri;
 
 #[test]
-fn titles_name_their_string_resources() {
-    assert_eq!(ChooserTitle::Share.resource(), "share");
-    assert_eq!(ChooserTitle::ShareImage.resource(), "share_image");
-}
-
-#[test]
 fn a_text_is_plain_text() {
     let intent = SendIntent::text("https://e-hentai.org/g/1/2/");
     assert_eq!(intent.mime_type, "text/plain");

@@ -1,20 +1,24 @@
 package moe.tarsin.ehviewer.rust.ui.reader
 
+import com.sun.jna.Memory
+import com.sun.jna.Pointer
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlinx.coroutines.flow.Flow
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import uniffi.ehviewer.ChoiceLabel
-import uniffi.ehviewer.DecodedImage
 import uniffi.ehviewer.NavRegion
 import uniffi.ehviewer.NavZone
 import uniffi.ehviewer.PageSize
 import uniffi.ehviewer.PageState
 import uniffi.ehviewer.PagerLayout
+import uniffi.ehviewer.PixelBuffer
+import uniffi.ehviewer.PixelSink
 import uniffi.ehviewer.ReaderBody
 import uniffi.ehviewer.ReaderChoice
 import uniffi.ehviewer.ReaderDialog
 import uniffi.ehviewer.ReaderDoubleTap
 import uniffi.ehviewer.ReaderFlag
+import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.ReaderKey
 import uniffi.ehviewer.ReaderMode
 import uniffi.ehviewer.ReaderMove
@@ -25,6 +29,7 @@ import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderSnapshot
 import uniffi.ehviewer.ReaderTexts
 import uniffi.ehviewer.ReadingSnapshot
+import uniffi.ehviewer.RowPatch
 
 /** The texts Rust gives in en-US. */
 internal val EnglishTexts =
@@ -171,12 +176,30 @@ internal val EnglishTexts =
 /** The colors of the three fake pages: red, green and blue. */
 internal val PageColors = listOf(0xFFC62828u, 0xFF2E7D32u, 0xFF1565C0u)
 
+/** The pixels of a page in the memory of the test, as Rust holds them. */
+internal class SolidImage(val width: Int, val height: Int, private val rgba: ByteArray) {
+  /** Hands the pixels to [take] in native memory that is cleared once it returns. */
+  fun <R> lend(take: (PixelBuffer) -> R): R {
+    val memory = Memory(rgba.size.toLong())
+    memory.write(0, rgba, 0, rgba.size)
+    val address = Pointer.nativeValue(memory).toULong()
+    try {
+      return take(PixelBuffer(width.toUInt(), height.toUInt(), address))
+    } finally {
+      memory.clear()
+    }
+  }
+
+  /** The pixels as a page the platform keeps. */
+  fun toPageBitmap(): PageBitmap = lend { it.toPageBitmap() }
+}
+
 /**
  * A page of [width] by [height] pixels in one opaque [color] (ARGB). The bytes are in the order the
  * Robolectric host keeps bitmaps in, blue first, so the page draws in [color]; a device takes the
  * red-first order Rust gives.
  */
-internal fun solidImage(color: UInt, width: Int = 300, height: Int = 400): DecodedImage {
+internal fun solidImage(color: UInt, width: Int = 300, height: Int = 400): SolidImage {
   val rgba = ByteArray(width * height * 4)
   val red = (color shr 16 and 0xFFu).toByte()
   val green = (color shr 8 and 0xFFu).toByte()
@@ -187,7 +210,7 @@ internal fun solidImage(color: UInt, width: Int = 300, height: Int = 400): Decod
     rgba[pixel * 4 + 2] = red
     rgba[pixel * 4 + 3] = -1
   }
-  return DecodedImage(width.toUInt(), height.toUInt(), rgba)
+  return SolidImage(width, height, rgba)
 }
 
 /** A ready page: its image identity is its index plus one. */
@@ -254,6 +277,7 @@ internal fun reading(
     title = "Reader",
     mode = mode,
     pages = pages,
+    patch = RowPatch(1uL, pages.size.toUInt(), null),
     slider = slider.toUInt(),
     reversed = mode == ReaderMode.RIGHT_TO_LEFT,
     bars = bars,
@@ -323,14 +347,14 @@ internal fun ReaderSettingsView.with(choice: ReaderChoice, value: Int) =
   }
 
 /**
- * A reader session whose screen a test sets and whose inputs it records in [calls]. It answers like
- * Rust for the inputs that change the screen: the slider, the bars, the sheets and the settings.
+ * A reader whose screen a test sets and whose inputs it records in [calls]. It answers like Rust
+ * for the inputs that change the screen: the slider, the bars, the sheets and the settings.
  */
-internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : ReaderSession {
+internal class FakeReader(initial: ReaderSnapshot? = readerSnapshot()) : ReaderInterface {
   val state = MutableStateFlow(initial)
   val calls: MutableList<String> = CopyOnWriteArrayList()
   private val moves = ArrayDeque<ReaderMove>()
-  val images = mutableMapOf<Int, DecodedImage>()
+  val images = mutableMapOf<Int, SolidImage>()
 
   /** The pages the platform keeps, by the identity of their image. */
   val uploaded = mutableMapOf<ULong, PageBitmap>()
@@ -341,12 +365,12 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
   var frameNullAfter: Int? = null
   private var frameCalls = 0
 
-  override val snapshots: Flow<ReaderSnapshot?>
-    get() = state
+  /** The screen's view of this reader, which reads where its notices are collected. */
+  val view = readerView(this, state, uploaded::get, EmptyCoroutineContext)
 
-  override fun read(): ReaderSnapshot? = state.value
+  override fun snapshot(held: ULong): ReaderSnapshot? = state.value
 
-  override val texts: ReaderTexts = EnglishTexts
+  override fun texts(): ReaderTexts = EnglishTexts
 
   override fun pagerLayout(rtl: Boolean, systemRtl: Boolean, vertical: Boolean) =
     PagerLayout(rtl = !vertical && rtl, reverseLayout = !vertical && rtl != systemRtl)
@@ -368,47 +392,48 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
     state.value = state.value?.let(change)
   }
 
-  override fun pageVisible(index: Int) {
+  override fun pageVisible(index: UInt) {
     calls += "visible $index"
   }
 
-  override fun uploadedPage(image: ULong): PageBitmap? = uploaded[image]
-
-  override fun pinImage(index: Int, image: ULong): Boolean {
+  override fun pinImage(index: UInt, image: ULong): Boolean {
     calls += "pin $index $image"
     return true
   }
 
-  override fun pagePixels(index: Int, image: ULong): DecodedImage? {
+  override fun pagePixels(index: UInt, image: ULong, sink: PixelSink): Boolean {
     calls += "image $index"
-    return images[index] ?: solidImage(PageColors[index % PageColors.size])
+    val at = index.toInt()
+    (images[at] ?: solidImage(PageColors[at % PageColors.size])).lend(sink::pixels)
+    return true
   }
 
-  override fun pageFrame(index: Int, image: ULong, frame: Int): DecodedImage? {
+  override fun pageFrame(index: UInt, image: ULong, frame: UInt, sink: PixelSink): Boolean {
     calls += "frame $index $image $frame"
     frameCalls++
     val limit = frameNullAfter
-    if (limit != null && frameCalls > limit) return null
-    return solidImage(PageColors[(index + frame) % PageColors.size])
+    if (limit != null && frameCalls > limit) return false
+    solidImage(PageColors[(index + frame).toInt() % PageColors.size]).lend(sink::pixels)
+    return true
   }
 
-  override fun imageReleased(index: Int, image: ULong) {
+  override fun imageReleased(index: UInt, image: ULong) {
     calls += "image-released $index $image"
   }
 
-  override fun pageReleased(index: Int) {
+  override fun pageReleased(index: UInt) {
     calls += "released $index"
   }
 
-  override fun pageShown(index: Int) {
+  override fun pageShown(index: UInt) {
     calls += "shown $index"
-    update { if (it.slider.toInt() == index + 1) it else it.copy(slider = (index + 1).toUInt()) }
+    update { if (it.slider == index + 1u) it else it.copy(slider = index + 1u) }
   }
 
-  override fun sliderTo(value: Int) {
+  override fun sliderTo(value: UInt) {
     calls += "slider $value"
-    moves += ReaderMove.To((value - 1).toUInt())
-    update { it.copy(slider = value.toUInt(), moves = it.moves + 1uL) }
+    moves += ReaderMove.To(value - 1u)
+    update { it.copy(slider = value, moves = it.moves + 1uL) }
   }
 
   override fun touchReleased() {
@@ -444,7 +469,7 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
     update { it.copy(bars = !it.bars) }
   }
 
-  override fun retry(index: Int, original: Boolean) {
+  override fun retry(index: UInt, original: Boolean) {
     calls += "retry $index $original"
   }
 
@@ -484,33 +509,29 @@ internal class FakeReaderSession(initial: ReaderSnapshot? = readerSnapshot()) : 
     screen { it.copy(dialog = null) }
   }
 
-  override fun pagePressed(index: Int) {
+  override fun pagePressed(index: UInt) {
     calls += "press $index"
-    screen { it.copy(dialog = ReaderDialog.Page(index.toUInt())) }
+    screen { it.copy(dialog = ReaderDialog.Page(index)) }
   }
 
-  override fun share(index: Int) {
+  override fun share(index: UInt) {
     calls += "share $index"
   }
 
-  override fun copy(index: Int) {
+  override fun copy(index: UInt) {
     calls += "copy $index"
   }
 
-  override fun save(index: Int) {
+  override fun save(index: UInt) {
     calls += "save $index"
   }
 
-  override fun saveTo(index: Int) {
+  override fun saveTo(index: UInt) {
     calls += "save-to $index"
   }
 
   override fun dismissNotice() {
     calls += "dismiss-notice"
     screen { it.copy(notice = null) }
-  }
-
-  override fun back() {
-    calls += "back"
   }
 }

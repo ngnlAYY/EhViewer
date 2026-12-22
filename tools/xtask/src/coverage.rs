@@ -1,4 +1,4 @@
-//! Owner coverage gate (1:1 port of `check_coverage.py` with O(N) report indexing).
+//! Owner coverage gate.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
@@ -12,6 +12,9 @@ use crate::support::{relative_posix, run_checked, walk_files};
 pub const REPORT_REL: &str = "build/coverage/coverage.json";
 pub const MINIMUM: f64 = 95.0;
 
+/// What the tests share; only tests depend on it.
+const TEST_CRATE: &str = "rust/crates/ehviewer-testing";
+
 pub const EXEMPT: &[(&str, &str)] = &[
     (
         "rust/apps/ehviewer/src/daily_check_worker/mod.rs",
@@ -19,7 +22,7 @@ pub const EXEMPT: &[(&str, &str)] = &[
     ),
     (
         "rust/apps/ehviewer/src/entry/mod.rs",
-        "the native methods of the NativeHost class over JNI and the logcat logger, device only",
+        "the native methods of the NativeHost and DownloadService classes over JNI and the logcat logger, device only",
     ),
     (
         "rust/apps/ehviewer/src/ffi/launch.rs",
@@ -36,6 +39,10 @@ pub const EXEMPT: &[(&str, &str)] = &[
     (
         "rust/crates/ehviewer-android/src/daily/work.rs",
         "WorkManager and time zone calls, device only",
+    ),
+    (
+        "rust/crates/ehviewer-android/src/framework/mod.rs",
+        "platform calls the adapters share over JNI, device only",
     ),
     (
         "rust/crates/ehviewer-android/src/install/mod.rs",
@@ -152,10 +159,6 @@ pub const EXEMPT: &[(&str, &str)] = &[
     (
         "rust/crates/ehviewer-android/src/service/native.rs",
         "native methods of the DownloadService class, device only",
-    ),
-    (
-        "rust/crates/ehviewer-android/src/service/resources.rs",
-        "string and plural resource reads, device only",
     ),
     (
         "rust/crates/ehviewer-android/src/service/system.rs",
@@ -323,7 +326,7 @@ pub fn sources(root: &Path) -> Result<Vec<String>, String> {
             .map_err(|e| format!("cannot read {}: {e}", base.display()))?
             .filter_map(Result::ok)
             .map(|e| e.path())
-            .filter(|p| p.is_dir())
+            .filter(|p| p.is_dir() && !p.ends_with(TEST_CRATE))
             .collect();
         dirs.sort();
         for pkg in dirs {

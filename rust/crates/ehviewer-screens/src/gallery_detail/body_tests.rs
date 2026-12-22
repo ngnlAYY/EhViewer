@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use ehviewer_domain::contracts::{GalleryRating, GalleryVersionSummary};
 use ehviewer_domain::download::DownloadState;
 
@@ -34,7 +36,8 @@ async fn read_opens_the_reader_where_reading_stopped_once_the_page_loaded() {
     assert_eq!(waiting.pump(), [] as [_; 0]);
 
     let mut model = loaded(&host).await;
-    *host.details.read.lock().unwrap() = 7;
+    host.details.store_read(5, 7);
+    pumped(&mut model).await;
     assert_eq!(content(&model).read_page, 7);
     model.read();
     assert_eq!(model.pump(), [open_reader(&gallery(5), 7)]);
@@ -71,11 +74,9 @@ async fn an_event_of_the_download_manager_redraws_the_download_button() {
         dirname: None,
         pages: 10,
     });
-    host.downloads.emit(&DownloadEvent::Finished(download_item(
-        5,
-        DownloadState::Finished,
-        None,
-    )));
+    host.downloads.emit(&DownloadEvent::Finished(
+        download_item(5, DownloadState::Finished, None).into(),
+    ));
     pumped(&mut model).await;
     assert!(context.changes.revision() > before);
     assert_eq!(content(&model).download, Some(DownloadState::Finished));
@@ -94,7 +95,7 @@ async fn only_a_change_of_the_gallerys_own_download_redraws_the_screen() {
 
     let before = revision();
     host.downloads
-        .emit(&DownloadEvent::Started(running.clone()));
+        .emit(&DownloadEvent::Started(running.clone().into()));
     pumped(&mut model).await;
     assert!(revision() > before);
 
@@ -102,10 +103,10 @@ async fn only_a_change_of_the_gallerys_own_download_redraws_the_screen() {
     let mut counted = running.clone();
     counted.finished = 3;
     for event in [
-        DownloadEvent::Progress(counted.clone()),
-        DownloadEvent::Changed(counted),
-        DownloadEvent::Changed(download_item(6, DownloadState::Finished, None)),
-        DownloadEvent::Removed(download_item(6, DownloadState::Finished, None)),
+        DownloadEvent::Progress(counted.clone().into()),
+        DownloadEvent::Changed(counted.into()),
+        DownloadEvent::Changed(download_item(6, DownloadState::Finished, None).into()),
+        DownloadEvent::Removed(download_item(6, DownloadState::Finished, None).into()),
         DownloadEvent::Fatal(ehviewer_spider::Fatal::IpBanned("banned".to_owned())),
     ] {
         host.downloads.emit(&event);
@@ -113,16 +114,14 @@ async fn only_a_change_of_the_gallerys_own_download_redraws_the_screen() {
     }
     assert_eq!(revision(), before);
 
-    host.downloads.emit(&DownloadEvent::Cancelled(download_item(
-        5,
-        DownloadState::None,
-        None,
-    )));
+    host.downloads.emit(&DownloadEvent::Cancelled(
+        download_item(5, DownloadState::None, None).into(),
+    ));
     pumped(&mut model).await;
     assert!(revision() > before);
 
     let before = revision();
-    host.downloads.emit(&DownloadEvent::Removed(running));
+    host.downloads.emit(&DownloadEvent::Removed(running.into()));
     pumped(&mut model).await;
     assert!(revision() > before);
 }
@@ -145,14 +144,14 @@ async fn download_asks_the_label_of_the_loaded_gallery_and_reports_a_failure() {
             labels: vec!["a".to_owned()]
         })
     );
-    model.actions_mut().pick_download_label(1, false);
+    model.actions.pick_download_label(1, false);
     pumped(&mut model).await;
     assert_eq!(model.view().actions.notice, Some(ActionsNotice::Added));
 
     *host.downloads.failure.lock().unwrap() = Some(Failure::new("full"));
-    model.actions_mut().dismiss_notice();
+    model.actions.dismiss_notice();
     model.download();
-    model.actions_mut().pick_download_label(0, false);
+    model.actions.pick_download_label(0, false);
     pumped(&mut model).await;
     assert_eq!(
         model.view().actions.notice,
@@ -175,8 +174,8 @@ async fn download_asks_the_label_of_the_loaded_gallery_and_reports_a_failure() {
     });
     model.download();
     assert!(matches!(
-        model.view().dialog,
-        Some(Dialog::ConfirmRemoveDownload { .. })
+        model.view().actions.sheet,
+        Some(Sheet::ConfirmRemove { .. })
     ));
 }
 
@@ -284,8 +283,9 @@ async fn private_and_disowned_galleries_list_nothing() {
     model.category();
     model.uploader();
     let mut page = fetched();
-    page.page.detail.gallery_info.category = CATEGORY_PRIVATE;
-    page.page.detail.gallery_info.uploader = Some("(Disowned)".to_owned());
+    let detail = &mut Arc::make_mut(&mut page.page).detail;
+    detail.gallery_info.category = CATEGORY_PRIVATE;
+    detail.gallery_info.uploader = Some("(Disowned)".to_owned());
     answer.send(Ok(page)).unwrap();
     pumped(&mut model).await;
     model.category();
@@ -342,7 +342,7 @@ async fn rating_asks_a_guest_to_sign_in_and_sends_the_rating_of_anyone_else() {
     model.rate();
     assert_eq!(model.view().dialog, None);
     let mut guest = fetched();
-    guest.page.detail.api_uid = -1;
+    Arc::make_mut(&mut guest.page).detail.api_uid = -1;
     answer.send(Ok(guest)).unwrap();
     pumped(&mut model).await;
     model.rate();
@@ -396,7 +396,10 @@ async fn a_newer_version_opens_its_own_screen() {
         posted: "2026".to_owned(),
     }];
     answer
-        .send(Ok(super::Fetched { page, notice: None }))
+        .send(Ok(super::Fetched {
+            page: Arc::new(page),
+            notice: None,
+        }))
         .unwrap();
     pumped(&mut model).await;
     model.newer_version(3);

@@ -18,7 +18,6 @@ pub mod archive;
 pub mod decode;
 pub mod eh;
 pub mod loader;
-mod locks;
 pub mod memory;
 pub mod page;
 pub mod picture;

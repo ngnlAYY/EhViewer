@@ -3,8 +3,8 @@ use ehviewer_domain::download::DownloadState;
 use super::tests::{host, ids, model, pumped};
 use super::{Dialog, Group, LABEL_PREFIX, Rejection, Title};
 use crate::env::{DefaultLabel, FilterMode};
-use crate::navigator::Command;
-use crate::search_bar::{Suggestion, SuggestionKind};
+use crate::navigator::{Command, Model};
+use crate::search_bar::{Searching as _, Suggestion, SuggestionKind};
 use crate::testing::{DownloadCall as Call, download_item as item};
 
 fn group(name: &str, count: usize, selected: bool) -> Group {
@@ -94,6 +94,7 @@ async fn artists_group_the_list_and_translate() {
     assert_eq!(ids(&model), [3]);
     assert_eq!(model.view().title, Title::Ungrouped(FilterMode::Artist));
     *host.lists.translation.lock().unwrap() = None;
+    model.on_translations();
     assert_eq!(model.view().sheet.groups[0].shown, "alice");
 }
 
@@ -295,13 +296,13 @@ async fn the_search_bar_suggests_labels_and_filters_by_keyword() {
     assert!(!model.view().drawer_swipe);
     assert!(model.view().fab.hidden);
     assert!(!model.view().selecting);
-    model.search_text("plain");
+    model.search_text_changed("plain");
     pumped(&mut model).await;
     assert_eq!(model.view().search.bar.suggestions, [] as [_; 0]);
-    model.search_text(LABEL_PREFIX);
+    model.search_text_changed(LABEL_PREFIX);
     pumped(&mut model).await;
     assert_eq!(model.view().search.bar.suggestions, [] as [_; 0]);
-    model.search_text("label:CTIO");
+    model.search_text_changed("label:CTIO");
     pumped(&mut model).await;
     let label = |name: &str| Suggestion {
         kind: SuggestionKind::Label,
@@ -312,12 +313,12 @@ async fn the_search_bar_suggests_labels_and_filters_by_keyword() {
         model.view().search.bar.suggestions,
         [label("Action"), label("Fiction")]
     );
-    model.submit_search("gallery 3");
+    model.search_submitted("gallery 3");
     assert_eq!(ids(&model), [3]);
     assert!(!model.view().search.bar.expanded);
     assert!(!model.view().fab.hidden);
     model.set_search_expanded(true);
-    model.search_text("label:CTIO");
+    model.search_text_changed("label:CTIO");
     pumped(&mut model).await;
     model.suggestion_tapped(0);
     assert!(!model.view().search.bar.expanded);

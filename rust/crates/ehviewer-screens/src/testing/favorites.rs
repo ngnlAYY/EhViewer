@@ -5,9 +5,10 @@ use std::sync::Mutex;
 
 use ehviewer_domain::contracts::{GalleryFavoritesPage, GalleryItemSummary};
 use ehviewer_domain::favorite_batch::Plan;
+use ehviewer_locks::Locked;
 
-use super::{Queue, gallery, lock, page};
-use crate::env::{CloudQuery, Failure, Favorites, LOCAL_PAGE_SIZE, LocalPage, Work};
+use super::{Queue, gallery, page};
+use crate::env::{CloudQuery, Failure, Favorites, LocalPage, Work};
 
 /// What the screen asked of the host, in order.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +50,8 @@ pub(crate) struct ScriptedFavorites {
     pub cloud_count: Mutex<i32>,
     pub local: Mutex<Vec<GalleryItemSummary>>,
     pub local_failure: Mutex<Option<Failure>>,
+    /// The page sizes the local list asked for, in order.
+    pub limits: Mutex<Vec<usize>>,
     pub random: Mutex<Option<GalleryItemSummary>>,
     pub cloud: Queue<Result<GalleryFavoritesPage, Failure>>,
     pub batches: Queue<Result<(), Failure>>,
@@ -65,6 +68,7 @@ impl Default for ScriptedFavorites {
             cloud_count: Mutex::new(550),
             local: Mutex::default(),
             local_failure: Mutex::default(),
+            limits: Mutex::default(),
             random: Mutex::default(),
             cloud: Queue::default(),
             batches: Queue::default(),
@@ -75,61 +79,71 @@ impl Default for ScriptedFavorites {
 impl ScriptedFavorites {
     /// The calls so far, in order.
     pub(crate) fn calls(&self) -> Vec<Call> {
-        lock(&self.calls).clone()
+        self.calls.locked().clone()
     }
 
     /// The category the screen opens with now.
     pub(crate) fn recent_now(&self) -> i32 {
-        *lock(&self.recent)
+        *self.recent.locked()
     }
 
     /// The category the screen opens with.
     pub(crate) fn remember_category(&self, category: i32) {
-        *lock(&self.recent) = category;
+        *self.recent.locked() = category;
     }
 
     /// The local favorites are the galleries `gids`.
     pub(crate) fn fill_local(&self, gids: Range<i64>) {
-        *lock(&self.local) = gids.map(gallery).collect();
+        *self.local.locked() = gids.map(gallery).collect();
     }
 }
 
 impl Favorites for ScriptedFavorites {
     fn signed_in(&self) -> bool {
-        *lock(&self.signed_in)
+        *self.signed_in.locked()
     }
 
     fn recent_category(&self) -> i32 {
-        *lock(&self.recent)
+        *self.recent.locked()
     }
 
     fn set_recent_category(&self, category: i32) {
-        lock(&self.calls).push(Call::Recent(category));
-        *lock(&self.recent) = category;
+        self.calls.locked().push(Call::Recent(category));
+        *self.recent.locked() = category;
     }
 
     fn names(&self) -> Vec<String> {
-        lock(&self.names).clone()
+        self.names.locked().clone()
     }
 
     fn counts(&self) -> Vec<i32> {
-        lock(&self.counts).clone()
+        self.counts.locked().clone()
     }
 
     fn cloud_count(&self) -> i32 {
-        *lock(&self.cloud_count)
+        *self.cloud_count.locked()
     }
 
     fn local_count(&self) -> usize {
-        lock(&self.local).len()
+        self.local.locked().len()
     }
 
-    fn local(&self, keyword: Option<String>, offset: usize) -> Work<Result<LocalPage, Failure>> {
-        lock(&self.calls).push(Call::Local(keyword.clone(), offset));
-        let result = if let Some(failure) = lock(&self.local_failure).clone() {
+    fn local(
+        &self,
+        keyword: Option<String>,
+        offset: usize,
+        limit: usize,
+    ) -> Work<Result<LocalPage, Failure>> {
+        self.calls
+            .locked()
+            .push(Call::Local(keyword.clone(), offset));
+        self.limits.locked().push(limit);
+        let result = if let Some(failure) = self.local_failure.locked().clone() {
             Err(failure)
         } else {
-            let matching: Vec<GalleryItemSummary> = lock(&self.local)
+            let matching: Vec<GalleryItemSummary> = self
+                .local
+                .locked()
                 .iter()
                 .filter(|gallery| {
                     keyword
@@ -138,7 +152,7 @@ impl Favorites for ScriptedFavorites {
                 })
                 .cloned()
                 .collect();
-            let end = (offset + LOCAL_PAGE_SIZE).min(matching.len());
+            let end = (offset + limit).min(matching.len());
             Ok(LocalPage {
                 galleries: matching[offset.min(end)..end].to_vec(),
                 next: (end < matching.len()).then_some(end),
@@ -148,17 +162,19 @@ impl Favorites for ScriptedFavorites {
     }
 
     fn random_local(&self) -> Option<GalleryItemSummary> {
-        lock(&self.random).clone()
+        self.random.locked().clone()
     }
 
     fn cloud(&self, query: CloudQuery) -> Work<Result<GalleryFavoritesPage, Failure>> {
-        lock(&self.calls).push(Call::Cloud(query));
+        self.calls.locked().push(Call::Cloud(query));
         let answer = self.cloud.next();
         Box::pin(async move { answer.await.expect("an answer") })
     }
 
     fn remember(&self, page: &GalleryFavoritesPage) {
-        lock(&self.calls).push(Call::Remember(page.counts.clone()));
+        self.calls
+            .locked()
+            .push(Call::Remember(page.counts.clone()));
     }
 
     fn run_batch(
@@ -168,7 +184,7 @@ impl Favorites for ScriptedFavorites {
         source: i32,
         destination: Option<i32>,
     ) -> Work<Result<(), Failure>> {
-        lock(&self.calls).push(Call::Batch {
+        self.calls.locked().push(Call::Batch {
             plan,
             gids: galleries.iter().map(|gallery| gallery.gallery_id).collect(),
             source,

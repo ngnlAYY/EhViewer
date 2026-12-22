@@ -1,6 +1,6 @@
 //! Backup import on synthetic copies: merge rules, failures and cleanup.
 
-use super::support::{platform, query, scratch, write_copy};
+use super::support::{platform, query, write_copy};
 use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     backup::{self, ImportError, Imported},
@@ -8,15 +8,12 @@ use ehviewer_storage::{
     query::Error,
     writer::{self, JournalMode, OpenError, Writer},
 };
+use ehviewer_testing::scratch;
 use rusqlite::Connection;
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
-
-fn directory() -> PathBuf {
-    scratch("import")
-}
 
 /// A file `name` in `directory` holding `database` at `version` (its DDL
 /// and identity), then `rows`.
@@ -104,7 +101,7 @@ fn sidecars(scratch: &Path) -> Vec<bool> {
 
 #[test]
 fn backups_merge_step_by_step() {
-    let directory = directory();
+    let directory = scratch();
     let live = current(&directory);
     let source = backup(&directory, "");
     let before = fs::read(&source).unwrap();
@@ -182,7 +179,7 @@ fn backups_merge_step_by_step() {
 
 #[test]
 fn older_and_empty_backups_open_through_the_writer() {
-    let directory = directory();
+    let directory = scratch();
     let live = current(&directory);
     let older = copy(
         &directory,
@@ -221,7 +218,7 @@ impl io::Read for Failing {
 
 #[test]
 fn nothing_is_copied_for_a_wrong_store_or_scratch_path() {
-    let directory = directory();
+    let directory = scratch();
     let live = current(&directory);
     let source = backup(&directory, "");
     let mut writer = open(&live);
@@ -266,7 +263,7 @@ fn nothing_is_copied_for_a_wrong_store_or_scratch_path() {
 
 #[test]
 fn failures_keep_earlier_steps_and_delete_the_copy() {
-    let directory = directory();
+    let directory = scratch();
     let live = current(&directory);
     let scratch = directory.join("tmp.db");
     let mut writer = open(&live);
@@ -319,7 +316,7 @@ fn failures_keep_earlier_steps_and_delete_the_copy() {
 
     // A download whose label the backup lacks fails its upsert last; earlier
     // downloads stay, later steps never run.
-    let directory = self::directory();
+    let directory = self::scratch();
     let source = backup(
         &directory,
         &format!(
@@ -378,7 +375,7 @@ fn rows(path: &Path) -> Vec<(String, Vec<String>)> {
 
 #[test]
 fn an_exported_backup_imports_back_into_an_empty_database() {
-    let directory = directory();
+    let directory = scratch();
     let source = backup(
         &directory,
         &format!(

@@ -5,19 +5,14 @@ use jni::objects::{JObject, JObjectArray};
 use jni::strings::JNIStr;
 use jni::{Env, JValue, jni_sig, jni_str};
 
-use super::{Package, text};
+use super::Package;
+use crate::framework::{java_string, package_name};
 
 /// The application's package: its name from the context, its version from the
 /// package manager.
 pub(super) fn package(env: &mut Env<'_>, context: &JObject<'_>) -> Result<Package, JniError> {
-    let name = env
-        .call_method(
-            context,
-            jni_str!("getPackageName"),
-            jni_sig!(() -> JString),
-            &[],
-        )?
-        .l()?;
+    let name = package_name(env, context)?;
+    let java_name = env.new_string(name)?;
     let manager = env
         .call_method(
             context,
@@ -31,7 +26,7 @@ pub(super) fn package(env: &mut Env<'_>, context: &JObject<'_>) -> Result<Packag
             &manager,
             jni_str!("getPackageInfo"),
             jni_sig!((package: JString, flags: jint) -> android.content.pm.PackageInfo),
-            &[JValue::Object(&name), JValue::Int(0)],
+            &[JValue::Object(&java_name), JValue::Int(0)],
         )?
         .l()?;
     let version_name = env
@@ -41,11 +36,11 @@ pub(super) fn package(env: &mut Env<'_>, context: &JObject<'_>) -> Result<Packag
         .get_field(&info, jni_str!("versionCode"), jni_sig!(jint))?
         .i()?;
     Ok(Package {
-        name: text(env, name)?,
+        name: name.to_owned(),
         version_name: if version_name.is_null() {
             String::new()
         } else {
-            text(env, version_name)?
+            java_string(env, version_name)?
         },
         version_code,
     })
@@ -85,7 +80,7 @@ fn static_fields(env: &mut Env<'_>, class: &JNIStr) -> Result<String, JniError> 
                 &[JValue::Object(&JObject::null())],
             )?
             .l()?;
-        let name = text(env, name)?;
+        let name = java_string(env, name)?;
         lines.push(format!("{name}={}", value_text(env, &value)?));
     }
     Ok(lines.join("\n"))
@@ -104,7 +99,7 @@ fn value_text(env: &mut Env<'_>, value: &JObject<'_>) -> Result<String, JniError
                 &[JValue::Object(value)],
             )?
             .l()?;
-        let joined = text(env, joined)?;
+        let joined = java_string(env, joined)?;
         joined
             .strip_prefix('[')
             .and_then(|joined| joined.strip_suffix(']'))
@@ -114,7 +109,7 @@ fn value_text(env: &mut Env<'_>, value: &JObject<'_>) -> Result<String, JniError
         let string = env
             .call_method(value, jni_str!("toString"), jni_sig!(() -> JString), &[])?
             .l()?;
-        text(env, string)?
+        java_string(env, string)?
     };
     Ok(rendered)
 }

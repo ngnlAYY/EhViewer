@@ -1,10 +1,11 @@
 //! The rules that turn service steps into platform calls.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use ehviewer_download::notification::{CHANNEL, Channel, Notification, Operation, Slot};
 use ehviewer_download::service::{Keep, Step};
+use ehviewer_locks::Locked;
 use tokio::sync::Notify;
 
 use super::intent::Request;
@@ -26,12 +27,8 @@ pub trait Platform: Send + Sync + 'static {
     fn cancel(&self, slot: Slot);
     /// Whether the user allows this application's notifications.
     fn notifications_allowed(&self) -> bool;
-    /// The SDK level of the device.
-    fn sdk_level(&self) -> u32;
     /// Starts the service in the foreground with `request`.
     fn start_service(&self, request: Request);
-    /// Stops the service from outside.
-    fn stop_service(&self);
     /// Stops the service from inside, after it ran.
     fn stop_self(&self);
 }
@@ -70,7 +67,7 @@ impl<P: Platform> Adapter<P> {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.locked()
     }
 
     /// Creates the notification channel.

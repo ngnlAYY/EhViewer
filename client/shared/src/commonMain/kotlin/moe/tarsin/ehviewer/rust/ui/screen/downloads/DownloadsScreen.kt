@@ -31,8 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,12 +41,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.component.CheckedItem
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
@@ -60,9 +59,8 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryCardData
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GridInterval
-import moe.tarsin.ehviewer.rust.ui.component.gallery.ITEM_HEIGHT_FACTOR
 import moe.tarsin.ehviewer.rust.ui.component.gallery.MarginVertical
-import moe.tarsin.ehviewer.rust.ui.component.gallery.MinimumItemHeight
+import moe.tarsin.ehviewer.rust.ui.component.gallery.listItemHeight
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listMarginHorizontal
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.rememberFabHideConnection
@@ -70,13 +68,16 @@ import moe.tarsin.ehviewer.rust.ui.component.search.FollowSearchText
 import moe.tarsin.ehviewer.rust.ui.component.search.SearchBarScreen
 import moe.tarsin.ehviewer.rust.ui.component.search.rememberSearchBarOffset
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
-import moe.tarsin.ehviewer.rust.ui.screen.list.shown
+import moe.tarsin.ehviewer.rust.ui.screen.list.toSuggestions
+import moe.tarsin.ehviewer.rust.ui.shown
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.DownloadsBody
+import uniffi.ehviewer.DownloadsButton
 import uniffi.ehviewer.DownloadsCard
 import uniffi.ehviewer.DownloadsFabAction
+import uniffi.ehviewer.DownloadsScreenInterface
 import uniffi.ehviewer.DownloadsSnapshot
-import uniffi.ehviewer.ListLayout
+import uniffi.ehviewer.EntrySearchInterface
 import uniffi.ehviewer.ThumbnailKey
 
 /** The test tag of the list of cards or of covers. */
@@ -121,27 +122,28 @@ private fun DownloadsCard.grid() =
 
 /**
  * The downloads of an entry: the search bar over the cards or the grid of covers with the action
- * buttons, the side sheet of the labels and the dialogs. The state is the [surface]'s snapshot;
- * [onMenu] opens the drawer.
+ * buttons, the side sheet of the labels and the dialogs. The state is the snapshot of [view]; the
+ * search bar's inputs go to [bar]. [onMenu] opens the drawer.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DownloadsScreen(
-  surface: DownloadsSurface,
+  view: EntryView<DownloadsScreenInterface, DownloadsSnapshot>,
+  bar: EntrySearchInterface,
   labels: DialogLabels,
   onMenu: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val snapshot by surface.snapshot.collectAsState(null)
-  val state = snapshot ?: return
+  val state = view.shown() ?: return
+  val downloads = view.handle
   val navigation = WindowInsets.navigationBars.asPaddingValues()
   val direction = LocalLayoutDirection.current
   var sheetOpen by remember { mutableStateOf(false) }
-  val hide = rememberFabHideConnection(state.fab.hidden, surface::setFabHidden)
+  val hide = rememberFabHideConnection(state.fab.hidden, downloads::setFabHidden)
   val hideFab = delayedFabHidden(state.fab.hidden, state.selecting)
   val margin = listMarginHorizontal()
   val field = rememberTextFieldState()
-  FollowSearchText(field, state.bar.text, surface::searchText)
+  FollowSearchText(field, state.bar.text, bar::setText)
   val offset = rememberSearchBarOffset()
   Box(modifier.fillMaxSize().nestedScroll(hide)) {
     Box(Modifier.fillMaxSize().animatedBlur(sheetOpen)) {
@@ -150,20 +152,20 @@ fun DownloadsScreen(
         title = state.title,
         hint = state.searchHint,
         expanded = state.bar.expanded,
-        onExpandedChange = surface::setSearchExpanded,
-        onSearch = surface::submitSearch,
+        onExpandedChange = bar::setExpanded,
+        onSearch = bar::submit,
         onMenu = onMenu,
-        suggestions = state.bar.suggestions.shown(),
-        onSuggestion = surface::tapSuggestion,
-        onDeleteSuggestion = surface::deleteSuggestion,
-        onImageSearch = surface::openImageSearch,
+        suggestions = state.bar.suggestions.toSuggestions(),
+        onSuggestion = { bar.tapSuggestion(it.toUInt()) },
+        onDeleteSuggestion = { bar.deleteSuggestion(it.toUInt()) },
+        onImageSearch = bar::openImageSearch,
         modifier = Modifier.fillMaxSize(),
         offset = offset,
-        trailing = { BarActions(state, surface) { sheetOpen = true } },
+        trailing = { BarActions(state, downloads) { sheetOpen = true } },
       ) { barPadding ->
         Cards(
           state,
-          surface,
+          downloads,
           PaddingValues(
             start = margin + navigation.calculateStartPadding(direction),
             top = barPadding.calculateTopPadding() + MarginVertical,
@@ -172,28 +174,33 @@ fun DownloadsScreen(
           ),
         )
       }
+      val actions = state.fab.actions
       FabLayout(
-        icons = state.fab.actions.map { it.icon() },
+        icons = remember(actions) { actions.map { it.icon() } },
         expanded = state.fab.expanded,
         hidden = hideFab,
-        onExpandedChange = surface::setFabExpanded,
-        onClick = { surface.fab(state.fab.actions[it]) },
+        onExpandedChange = downloads::setFabExpanded,
+        onClick = { downloads.fab(actions[it]) },
         modifier = Modifier.align(Alignment.BottomEnd).padding(navigation).snackbarPadding(),
         closesOnTapOutside = !state.selecting,
       )
     }
-    GroupSheet(state.sheet, sheetOpen, { sheetOpen = false }, surface)
-    NoticeEffect(state.notice, surface::dismissNotice)
+    GroupSheet(state.sheet, sheetOpen, { sheetOpen = false }, downloads)
+    NoticeEffect(state.notice, downloads::dismissNotice)
   }
-  state.dialog?.let { DownloadsDialogs(it, surface, labels) }
+  state.dialog?.let { DownloadsDialogs(it, downloads, bar, labels) }
 }
 
 /** The buttons that end the collapsed search bar: the grid switch and the menu. */
 @Composable
-private fun BarActions(state: DownloadsSnapshot, surface: DownloadsSurface, openSheet: () -> Unit) {
+private fun BarActions(
+  state: DownloadsSnapshot,
+  downloads: DownloadsScreenInterface,
+  openSheet: () -> Unit,
+) {
   var menu by remember { mutableStateOf(false) }
   IconButton(
-    onClick = surface::toggleGrid,
+    onClick = downloads::toggleGrid,
     modifier = Modifier.testTag(DOWNLOADS_GRID_TAG),
     shapes = IconButtonDefaults.shapes(),
   ) {
@@ -214,14 +221,14 @@ private fun BarActions(state: DownloadsSnapshot, surface: DownloadsSurface, open
       val items =
         listOf<Pair<String, () -> Unit>>(
           state.menu.labels to openSheet,
-          state.menu.startAll to surface::startAll,
-          state.menu.stopAll to surface::stopAll,
-          state.menu.resetProgress to surface::resetProgress,
-          state.menu.startAllReversed to surface::startAllReversed,
+          state.menu.startAll to downloads::startAll,
+          state.menu.stopAll to downloads::stopAll,
+          state.menu.resetProgress to downloads::resetProgress,
+          state.menu.startAllReversed to downloads::startAllReversed,
         )
       items.forEachIndexed { index, (text, action) ->
         DropdownMenuItem(
-          text = { androidx.compose.material3.Text(text) },
+          text = { Text(text) },
           onClick = {
             menu = false
             action()
@@ -236,12 +243,16 @@ private fun BarActions(state: DownloadsSnapshot, surface: DownloadsSurface, open
 /** The body: the cards or the covers, the spinner while the list is prepared or the empty tip. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Cards(state: DownloadsSnapshot, surface: DownloadsSurface, padding: PaddingValues) {
+private fun Cards(
+  state: DownloadsSnapshot,
+  downloads: DownloadsScreenInterface,
+  padding: PaddingValues,
+) {
   Crossfade(targetState = state.layout.grid, label = "Downloads") { grid ->
     if (grid) {
-      CoverGrid(state, surface, padding)
+      CoverGrid(state, downloads, padding)
     } else {
-      CardColumn(state, surface, padding)
+      CardColumn(state, downloads, padding)
     }
   }
   when (val body = state.body) {
@@ -258,20 +269,13 @@ private fun Cards(state: DownloadsSnapshot, surface: DownloadsSurface, padding: 
   }
 }
 
-/** The height of a card: nine times the thumbnail size setting, at least 120 dp. */
-@Composable
-private fun cardHeight(layout: ListLayout): Dp =
-  with(LocalDensity.current) {
-    (layout.thumbSize.toInt().toDp() * ITEM_HEIGHT_FACTOR).coerceAtLeast(MinimumItemHeight)
-  }
-
 @Composable
 private fun CardColumn(
   state: DownloadsSnapshot,
-  surface: DownloadsSurface,
+  downloads: DownloadsScreenInterface,
   padding: PaddingValues,
 ) {
-  val height = cardHeight(state.layout)
+  val height = listItemHeight(state.layout.thumbSize)
   FastScrollLazyColumn(
     modifier = Modifier.fillMaxSize(),
     listModifier = Modifier.testTag(DOWNLOADS_LIST_TAG),
@@ -288,12 +292,12 @@ private fun CardColumn(
           card = card,
           selecting = state.selecting,
           interactionSource = source,
-          onClick = { surface.tap(card.gid) },
-          onLongClick = { surface.longPress(card.gid) },
-          onCover = { surface.openDetail(card.gid) },
+          onClick = { downloads.tap(card.gid) },
+          onLongClick = { downloads.longPress(card.gid) },
+          onCover = { downloads.openDetail(card.gid) },
           onButton = {
-            if (card.button == uniffi.ehviewer.DownloadsButton.STOP) surface.stop(card.gid)
-            else if (card.button == uniffi.ehviewer.DownloadsButton.START) surface.start(card.gid)
+            if (card.button == DownloadsButton.STOP) downloads.stop(card.gid)
+            else if (card.button == DownloadsButton.START) downloads.start(card.gid)
           },
           modifier = Modifier.height(height).testTag(downloadTag(card.gid)),
         ) { cover ->
@@ -306,7 +310,11 @@ private fun CardColumn(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CoverGrid(state: DownloadsSnapshot, surface: DownloadsSurface, padding: PaddingValues) {
+private fun CoverGrid(
+  state: DownloadsSnapshot,
+  downloads: DownloadsScreenInterface,
+  padding: PaddingValues,
+) {
   val shapes = remember { HashMap<ThumbnailKey, Float>() }
   FastScrollLazyVerticalStaggeredGrid(
     columns = StaggeredGridCells.Fixed(state.layout.thumbColumns.toInt()),
@@ -319,8 +327,8 @@ private fun CoverGrid(state: DownloadsSnapshot, surface: DownloadsSurface, paddi
     items(state.cards, key = { it.gid }, contentType = { "cover" }) { card ->
       GalleryGridItem(
         data = card.grid(),
-        onClick = { surface.tap(card.gid) },
-        onLongClick = { surface.openDetail(card.gid) },
+        onClick = { downloads.tap(card.gid) },
+        onLongClick = { downloads.openDetail(card.gid) },
         modifier = itemAnimation().testTag(downloadTag(card.gid)),
       ) {
         GalleryGridThumbnail(card.thumbnail, ratio = 0f, shapes)

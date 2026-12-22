@@ -21,10 +21,7 @@ pub(super) struct Discussion {
 
 impl Discussion {
     fn site(&self) -> GallerySite {
-        self.data
-            .settings()
-            .gallery_site()
-            .unwrap_or(GallerySite::Public)
+        self.data.settings().gallery_site_or_default()
     }
 
     fn url(&self, gallery_id: i64, token: &str, all_comments: bool) -> String {
@@ -81,7 +78,7 @@ impl Comments for Discussion {
 
     fn vote(
         &self,
-        page: GalleryDetailPage,
+        page: Arc<GalleryDetailPage>,
         comment_id: i64,
         up: bool,
     ) -> Work<Result<GalleryCommentVote, Failure>> {

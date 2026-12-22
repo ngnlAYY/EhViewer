@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::Path;
 
+use ehviewer_preferences::preferences::Value;
 use ehviewer_storage::downloads::{Download as Row, DownloadInfo};
 use ehviewer_storage::library::Gallery;
-use ehviewer_thumbnail::loader::Origin;
 use ehviewer_thumbnail::request::Download;
 
 use super::Galleries;
@@ -66,7 +66,7 @@ fn a_cover_of_a_gallery_without_a_download_has_none() {
     let request = services.images.cover("ab/cd/page.png", 7, false);
     assert_eq!(request.download, None);
     assert_eq!(request.url, "https://ehgt.org/ab/cd/page.png");
-    assert_eq!(request.memory_key.as_deref(), Some("ab/cd/page.png"));
+    assert_eq!(request.disk_key.as_deref(), Some("ab/cd/page.png"));
 }
 
 #[test]
@@ -134,7 +134,8 @@ fn the_download_directories_are_those_of_the_library() {
 fn a_cover_is_loaded_over_the_site_and_kept_in_the_download_directory() {
     let root = tempfile::tempdir().unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let server = runtime.block_on(Server::start(|target| {
+    let server = runtime.block_on(Server::start(|request| {
+        let target = request.target.as_str();
         if target == "/t/ab/cd/page.png" {
             Reply::ok(PAGE)
         } else {
@@ -151,8 +152,7 @@ fn a_cover_is_loaded_over_the_site_and_kept_in_the_download_directory() {
         .handle()
         .block_on(services.images.loader().load(&request))
         .unwrap();
-    assert_eq!(loaded.origin, Origin::Network);
-    let image = loaded.image.unwrap();
+    let image = loaded.unwrap();
     assert_eq!((image.width(), image.height()), (32, 48));
     assert_eq!(fs::read(directory.join("thumb.png")).unwrap(), PAGE);
     assert_eq!(
@@ -166,4 +166,46 @@ fn a_cover_is_loaded_over_the_site_and_kept_in_the_download_directory() {
             .as_deref(),
         Some("ab/cd/page.png")
     );
+}
+
+#[test]
+fn an_avatar_that_is_gone_refreshes_the_profile() {
+    const PROFILE: &str =
+        include_str!("../../../../../../crates/ehviewer-net/test_data/auth/profile.html");
+    const PROFILE_URL: &str = include_str!("../../../../../../test_data/profile_url.html");
+    const OLD: &str = "https://forums.e-hentai.org/old-avatar.png";
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(Server::start(|request| match request.target.as_str() {
+        "/" => Reply::ok(PROFILE_URL),
+        "/index.php?showuser=6" => Reply::ok(PROFILE),
+        _ => Reply::status(404, ""),
+    }));
+    let root = tempfile::tempdir().unwrap();
+    let desktop = Desktop::new(root.path()).with_routes(routes(&server.origin()));
+    let services = Services::start(&desktop).unwrap();
+    services.wait_for_background();
+    services
+        .settings
+        .change(|preferences| {
+            preferences.set("has_signed_in".to_owned(), Value::Boolean(true));
+            preferences.set("avatar".to_owned(), Value::String(OLD.to_owned()));
+        })
+        .unwrap();
+    let profiles = || server.hits("/index.php");
+
+    let elsewhere = "https://forums.e-hentai.org/other.png".to_owned();
+    assert!(
+        services
+            .handle()
+            .block_on(services.picture(elsewhere))
+            .is_err()
+    );
+    assert_eq!(profiles(), 0);
+
+    let gone = services.handle().block_on(services.picture(OLD.to_owned()));
+
+    assert!(gone.is_err());
+    assert_eq!(profiles(), 1);
+    let stored = services.settings.with(Clone::clone).unwrap();
+    assert_ne!(stored.get("avatar"), Some(&Value::String(OLD.to_owned())));
 }

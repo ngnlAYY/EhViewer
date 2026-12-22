@@ -3,6 +3,7 @@ use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::port::Error;
 use ehviewer_effects::request::{Permission, Request, Uri};
 
+use super::StoredRows;
 use super::download::{Dialog, DownloadModel, Notice};
 use super::rows::{Id, Kind, Summary};
 use super::support::{context, find, ids, picked};
@@ -160,6 +161,8 @@ async fn the_warning_resets_to_the_default_directory_away_from_it() {
             ConfigCall::UseDefaultDirectory
         ]
     );
+    crate::testing::settle().await;
+    assert_eq!(model.pump(), [] as [_; 0]);
     model.tap(Id::DownloadLocation);
     model.dismiss();
     assert_eq!(model.view().dialog, None);

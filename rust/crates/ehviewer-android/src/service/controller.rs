@@ -2,11 +2,12 @@
 
 use std::collections::VecDeque;
 use std::future::Future;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ehviewer_download::service::{Command, Keep, Step};
 use ehviewer_download::{Error, Event};
+use ehviewer_locks::Locked;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::JoinHandle;
@@ -14,7 +15,6 @@ use tokio::time::Instant;
 
 use super::adapter::{Adapter, Platform};
 use super::intent::Request;
-use super::permission::{self, Requirement};
 
 /// What the controller needs of the download service.
 pub trait Downloads: Send + Sync + 'static {
@@ -52,10 +52,6 @@ pub struct Controller<P, D> {
     run: Mutex<Option<Run<P>>>,
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 impl<P: Platform, D: Downloads> Controller<P, D> {
     /// A controller whose tasks run on `runtime`.
     #[must_use]
@@ -73,7 +69,7 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
     /// Queues `command` and starts the service in the foreground; the
     /// service runs the queued commands in order.
     pub fn start(&self, command: Command) {
-        locked(&self.queue).push_back(command);
+        self.queue.locked().push_back(command);
         self.platform.start_service(Request::Queued);
     }
 
@@ -94,20 +90,6 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
         &self.platform
     }
 
-    /// Stops the service.
-    pub fn stop(&self) {
-        self.platform.stop_service();
-    }
-
-    /// What the screen layer does about the notification permission.
-    #[must_use]
-    pub fn notification_permission(&self) -> Requirement {
-        permission::requirement(
-            self.platform.sdk_level(),
-            self.platform.notifications_allowed(),
-        )
-    }
-
     fn now(&self) -> Duration {
         self.origin.elapsed()
     }
@@ -125,7 +107,7 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
             self.runtime
                 .spawn(Self::post_waiting(Arc::clone(self), Arc::clone(&adapter))),
         ];
-        let previous = locked(&self.run).replace(Run { adapter, tasks });
+        let previous = self.run.locked().replace(Run { adapter, tasks });
         if let Some(previous) = previous {
             Self::end(&previous);
         }
@@ -158,14 +140,16 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
     /// run in the background; afterwards the service stops when the downloads
     /// are idle.
     pub fn on_command(self: &Arc<Self>, request: Option<Request>) {
-        let Some(adapter) = locked(&self.run)
+        let Some(adapter) = self
+            .run
+            .locked()
             .as_ref()
             .map(|run| Arc::clone(&run.adapter))
         else {
             return;
         };
         let commands = request.map_or_else(Vec::new, |request| {
-            request.commands(&mut locked(&self.queue))
+            request.commands(&mut self.queue.locked())
         });
         let controller = Arc::clone(self);
         self.runtime.spawn(async move {
@@ -180,7 +164,7 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
 
     /// The service was destroyed: stops following and posts what waits.
     pub fn on_destroy(&self) {
-        let run = locked(&self.run).take();
+        let run = self.run.locked().take();
         if let Some(run) = run {
             Self::end(&run);
         }

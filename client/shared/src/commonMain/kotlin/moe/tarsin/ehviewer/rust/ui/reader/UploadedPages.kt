@@ -2,7 +2,8 @@ package moe.tarsin.ehviewer.rust.ui.reader
 
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
-import moe.tarsin.ehviewer.rust.ui.image.uploadedTiles
+import moe.tarsin.ehviewer.rust.ui.image.keepsPages
+import moe.tarsin.ehviewer.rust.ui.image.pixelTiles
 import uniffi.ehviewer.PageRenderer
 
 /**
@@ -26,8 +27,9 @@ class UploadedPages(private val rows: Int = TILE_ROWS) : PageRenderer {
   ): Boolean {
     val w = width.toInt()
     val h = height.toInt()
-    val tiles = runCatching { uploadedTiles(address, w, h, hardware, rows) }.getOrNull()
-    if (tiles == null) return false
+    if (!keepsPages) return false
+    val tiles =
+      runCatching { pixelTiles(address, w, h, hardware, rows) }.getOrNull() ?: return false
     synchronized(lock) { pages[image] = PageBitmap(w, h, tiles) }
     return true
   }

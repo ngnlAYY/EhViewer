@@ -1,24 +1,11 @@
 //! Download records over synthetic current copies.
 
-use super::support::{
-    copy_with as eh_copy_with, current_ro as current, forged_eh_ro as forged, open_ro as open,
-};
+use super::support::{current_unchecked as current, forged_eh as forged, search_store};
 use ehviewer_storage::{
-    downloads::{self, Dirname, Download, DownloadInfo, GroupCount},
+    downloads::{self, Dirname, Download, DownloadInfo},
     library::Gallery,
     query::Error,
 };
-use std::path::PathBuf;
-
-/// DDL of `version` plus caller rows, foreign keys not enforced.
-fn copy_with(version: u32, rows: &str) -> PathBuf {
-    eh_copy_with(
-        ehviewer_database::schema::Database::Eh,
-        version,
-        rows,
-        false,
-    )
-}
 
 fn galleries(gids: &[i64]) -> String {
     let values: Vec<_> = gids
@@ -56,13 +43,6 @@ fn download(gid: i64, state: i32, time: i64, label: Option<&str>) -> Download {
         legacy: 0,
         time,
         label: label.map(str::to_owned),
-    }
-}
-
-fn count(key: Option<&str>, count: i32) -> GroupCount {
-    GroupCount {
-        key: key.map(str::to_owned),
-        count,
     }
 }
 
@@ -106,7 +86,7 @@ fn join_list_loads_relations() {
                 &["amy"],
                 download(3, 1, 200, Some("art"))
             ),
-            // The relation query reads the (GID, ARTIST) key index.
+            // Artists follow the (GID, ARTIST) key order.
             info(
                 1,
                 Some("1-first"),
@@ -123,7 +103,7 @@ fn join_list_loads_relations() {
 }
 
 #[test]
-fn join_list_batches_relations_by_999_sorted_keys() {
+fn join_list_loads_long_lists_with_their_relations() {
     let total = 2_100;
     let copy = current(&format!(
         "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < {total})
@@ -157,41 +137,6 @@ fn a_download_without_its_gallery_is_corrupt() {
 }
 
 #[test]
-fn counts_follow_the_group_queries() {
-    let copy = current(SAMPLE);
-    // GROUP BY order: NULL first, then labels; unknown labels still count.
-    assert_eq!(
-        downloads::count_by_label(&copy).unwrap(),
-        [
-            count(None, 1),
-            count(Some("art"), 2),
-            count(Some("gone"), 1)
-        ]
-    );
-    // COUNT DESC, then ARTIST; downloads without artists form the NULL group.
-    assert_eq!(
-        downloads::count_by_artist(&copy).unwrap(),
-        [count(None, 2), count(Some("amy"), 2), count(Some("zed"), 1)]
-    );
-    let empty = current("");
-    assert_eq!(downloads::count_by_label(&empty).unwrap(), [] as [_; 0]);
-    assert_eq!(downloads::count_by_artist(&empty).unwrap(), [] as [_; 0]);
-}
-
-#[test]
-fn untyped_label_groups_fail_closed_instead_of_merging() {
-    // Without TEXT affinity GROUP BY keeps 1 and '1' apart; reading both as text
-    // would merge them. Integer keys are corrupt here, so no merged list is
-    // produced.
-    let copy = forged(
-        "CREATE TABLE DOWNLOADS (GID INTEGER PRIMARY KEY, LABEL);
-         CREATE TABLE DOWNLOAD_LABELS (LABEL);
-         INSERT INTO DOWNLOADS VALUES (1, 1), (2, '1');",
-    );
-    assert_eq!(downloads::count_by_label(&copy), Err(Error::Corrupt));
-}
-
-#[test]
 fn dirnames_follow_the_table() {
     let copy = current(SAMPLE);
     let dirname = |gid, dirname: &str| Dirname {
@@ -215,21 +160,13 @@ fn dirnames_follow_the_table() {
 
 #[test]
 fn queries_run_only_on_the_current_eh_schema() {
-    let previous = open(&copy_with(24, ""));
+    let previous = search_store();
     assert_eq!(
         downloads::downloads(&previous),
         Err(Error::UnsupportedSchema)
     );
     assert_eq!(
         downloads::download_infos(&previous),
-        Err(Error::UnsupportedSchema)
-    );
-    assert_eq!(
-        downloads::count_by_label(&previous),
-        Err(Error::UnsupportedSchema)
-    );
-    assert_eq!(
-        downloads::count_by_artist(&previous),
         Err(Error::UnsupportedSchema)
     );
     assert_eq!(
@@ -259,7 +196,6 @@ fn storage_classes_the_application_never_writes_fail_closed() {
         galleries(&[1])
     ));
     assert_eq!(downloads::download_infos(&artist), Err(Error::Corrupt));
-    assert_eq!(downloads::count_by_artist(&artist), Err(Error::Corrupt));
     let gallery = current(
         "INSERT INTO GALLERIES (GID,TOKEN,CATEGORY,RATING,FAVORITE_SLOT) VALUES (1,'t',0,'bad',0);
          INSERT INTO DOWNLOADS (GID,STATE,LEGACY,TIME) VALUES (1,0,0,0);",
@@ -268,11 +204,6 @@ fn storage_classes_the_application_never_writes_fail_closed() {
     let dirname = current("INSERT INTO DOWNLOAD_DIRNAME (GID,DIRNAME) VALUES (1,X'61');");
     assert_eq!(downloads::dirname(&dirname, 1), Err(Error::Corrupt));
     assert_eq!(downloads::dirnames(&dirname), Err(Error::Corrupt));
-    let label = current(
-        "INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION) VALUES (CAST(X'ff' AS TEXT),0);
-         INSERT INTO DOWNLOADS (GID,STATE,LEGACY,TIME,LABEL) VALUES (1,0,0,0,CAST(X'ff' AS TEXT));",
-    );
-    assert_eq!(downloads::count_by_label(&label), Err(Error::Corrupt));
 }
 
 #[test]
@@ -280,7 +211,6 @@ fn forged_tables_under_a_valid_identity_fail_closed() {
     let missing = forged("CREATE TABLE other (x INTEGER);");
     assert_eq!(downloads::downloads(&missing), Err(Error::Unreadable));
     assert_eq!(downloads::download_infos(&missing), Err(Error::Unreadable));
-    assert_eq!(downloads::count_by_label(&missing), Err(Error::Unreadable));
     assert_eq!(downloads::dirname(&missing, 1), Err(Error::Unreadable));
     // Relation tables missing: the relation query fails at prepare.
     let no_relations = forged(
@@ -303,12 +233,10 @@ fn records_are_redacted() {
         galleries(&[1])
     ));
     let debug = format!(
-        "{:?} {:?} {:?} {:?} {:?}",
+        "{:?} {:?} {:?}",
         downloads::downloads(&copy).unwrap(),
         downloads::download_infos(&copy).unwrap(),
-        downloads::dirnames(&copy).unwrap(),
-        downloads::count_by_label(&copy).unwrap(),
-        downloads::count_by_artist(&copy).unwrap()
+        downloads::dirnames(&copy).unwrap()
     );
     assert!(!debug.contains("private-marker"));
 }

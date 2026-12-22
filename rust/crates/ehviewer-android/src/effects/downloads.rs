@@ -4,6 +4,7 @@ use ehviewer_effects::port::Error as EffectError;
 use jni::{JValue, jni_sig, jni_str};
 
 use super::Android;
+use crate::framework::system_service;
 use crate::saf::parse;
 
 /// `Environment.DIRECTORY_DOWNLOADS`.
@@ -19,7 +20,7 @@ pub(super) fn queue(android: &Android, url: &str, path: &str) -> Result<(), Effe
         let uri = parse(env, url)?;
         let request = env.new_object(
             jni_str!("android/app/DownloadManager$Request"),
-            jni_sig!("(Landroid/net/Uri;)V"),
+            jni_sig!((uri: android.net.Uri) -> void),
             &[JValue::Object(&uri)],
         )?;
         let directory = env.new_string(DOWNLOADS)?;
@@ -27,28 +28,20 @@ pub(super) fn queue(android: &Android, url: &str, path: &str) -> Result<(), Effe
         env.call_method(
             &request,
             jni_str!("setDestinationInExternalPublicDir"),
-            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/app/DownloadManager$Request;"),
+            jni_sig!((text: JString, text2: JString) -> android.app.DownloadManager::Request),
             &[JValue::Object(&directory), JValue::Object(&path)],
         )?;
         env.call_method(
             &request,
             jni_str!("setNotificationVisibility"),
-            jni_sig!("(I)Landroid/app/DownloadManager$Request;"),
+            jni_sig!((value: jint) -> android.app.DownloadManager::Request),
             &[JValue::Int(NOTIFY_COMPLETED)],
         )?;
-        let service = env.new_string("download")?;
-        let manager = env
-            .call_method(
-                activity,
-                jni_str!("getSystemService"),
-                jni_sig!((name: JString) -> java.lang.Object),
-                &[JValue::Object(&service)],
-            )?
-            .l()?;
+        let manager = system_service(env, activity, "download")?;
         env.call_method(
             &manager,
             jni_str!("enqueue"),
-            jni_sig!("(Landroid/app/DownloadManager$Request;)J"),
+            jni_sig!((request: android.app.DownloadManager::Request) -> jlong),
             &[JValue::Object(&request)],
         )?;
         Ok(())

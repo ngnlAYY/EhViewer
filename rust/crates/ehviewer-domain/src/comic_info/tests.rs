@@ -1,4 +1,5 @@
 use super::*;
+use crate::contracts::{GalleryTag, GalleryTagVote};
 
 fn gallery() -> GalleryInfo {
     GalleryInfo {
@@ -10,36 +11,37 @@ fn gallery() -> GalleryInfo {
         simple_language: Some("EN".to_owned()),
         simple_tags: None,
         tag_groups: Some(vec![
-            ComicInfoTagGroup {
+            GalleryTagGroup {
                 namespace: "group".to_owned(),
                 tags: vec![
-                    tag("group one", ComicInfoTagPower::Solid),
-                    tag("group, two", ComicInfoTagPower::Active),
+                    tag("group one", GalleryTagPower::Solid),
+                    tag("group, two", GalleryTagPower::Active),
                 ],
             },
-            ComicInfoTagGroup {
+            GalleryTagGroup {
                 namespace: "female".to_owned(),
-                tags: vec![tag("tag", ComicInfoTagPower::Solid)],
+                tags: vec![tag("tag", GalleryTagPower::Solid)],
             },
-            ComicInfoTagGroup {
+            GalleryTagGroup {
                 namespace: "parody".to_owned(),
                 tags: vec![
-                    tag("original", ComicInfoTagPower::Solid),
-                    tag("parody", ComicInfoTagPower::Active),
+                    tag("original", GalleryTagPower::Solid),
+                    tag("parody", GalleryTagPower::Active),
                 ],
             },
-            ComicInfoTagGroup {
+            GalleryTagGroup {
                 namespace: "artist".to_owned(),
-                tags: vec![tag("weak artist", ComicInfoTagPower::Weak)],
+                tags: vec![tag("weak artist", GalleryTagPower::Weak)],
             },
         ]),
     }
 }
 
-fn tag(text: &str, power: ComicInfoTagPower) -> ComicInfoTag {
-    ComicInfoTag {
+fn tag(text: &str, power: GalleryTagPower) -> GalleryTag {
+    GalleryTag {
         text: text.to_owned(),
         power,
+        vote: GalleryTagVote::None,
     }
 }
 
@@ -292,10 +294,10 @@ fn decoder_rejects_structural_reference_and_utf8_errors() {
     }
 }
 
-fn group(namespace: &str, text: &str) -> ComicInfoTagGroup {
-    ComicInfoTagGroup {
+fn group(namespace: &str, text: &str) -> GalleryTagGroup {
+    GalleryTagGroup {
         namespace: namespace.to_owned(),
-        tags: vec![tag(text, ComicInfoTagPower::Solid)],
+        tags: vec![tag(text, GalleryTagPower::Solid)],
     }
 }
 

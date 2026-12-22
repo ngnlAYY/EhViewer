@@ -12,6 +12,7 @@ use super::{
     ReaderChoice, ReaderDialog, ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode, ReaderMove,
     ReaderSettingsPage, ReaderSnapshot, ReadingSnapshot,
 };
+use crate::ffi::images::{PixelBuffer, PixelSink};
 use crate::ffi::launch;
 use crate::ffi::tests::{FACTS, Notice, signed_in, started, until};
 use crate::ffi::{Destination, Phase, Shell, ShellIntent};
@@ -89,7 +90,7 @@ impl Rig {
     /// Waits for the reader's snapshot to satisfy `done`.
     fn shown(&self, reader: &Reader, done: impl Fn(&ReaderSnapshot) -> bool) -> ReaderSnapshot {
         loop {
-            if let Some(snapshot) = reader.snapshot()
+            if let Some(snapshot) = reader.snapshot(0)
                 && done(&snapshot)
             {
                 return snapshot;
@@ -107,6 +108,35 @@ impl Rig {
         };
         reading
     }
+}
+
+/// What a sink was lent.
+#[derive(Clone, Default)]
+struct Lent(Arc<Mutex<Option<PixelBuffer>>>);
+
+impl PixelSink for Lent {
+    fn pixels(&self, pixels: PixelBuffer) {
+        assert_ne!(pixels.address, 0);
+        *self.0.lock().unwrap() = Some(pixels);
+    }
+}
+
+/// What [`Reader::page_pixels`] lends.
+fn page_pixels(reader: &Reader, index: u32, image: u64) -> Option<PixelBuffer> {
+    let lent = Lent::default();
+    let answered = reader.page_pixels(index, image, Box::new(lent.clone()));
+    let pixels = *lent.0.lock().unwrap();
+    assert_eq!(answered, pixels.is_some());
+    pixels
+}
+
+/// What [`Reader::page_frame`] lends.
+fn page_frame(reader: &Reader, index: u32, image: u64, frame: u32) -> Option<PixelBuffer> {
+    let lent = Lent::default();
+    let answered = reader.page_frame(index, image, frame, Box::new(lent.clone()));
+    let pixels = *lent.0.lock().unwrap();
+    assert_eq!(answered, pixels.is_some());
+    pixels
 }
 
 fn opened(rig: &Rig, pages: usize) -> Arc<Reader> {
@@ -135,6 +165,38 @@ fn an_archive_opens_with_its_pages_and_the_slider_on_the_first() {
 }
 
 #[test]
+fn a_snapshot_carries_only_the_pages_that_changed_since_the_held_ones() {
+    let rig = rig();
+    let reader = opened(&rig, 3);
+    let first = rig.reading(&reader);
+    assert_eq!(first.patch.at, None);
+    assert_eq!((first.patch.total, first.pages.len()), (3, 3));
+    let mut pages = first.pages;
+    let mut revision = first.patch.revision;
+    reader.page_visible(1);
+    loop {
+        let ReaderBody::Reading { reading } = reader.snapshot(revision).unwrap().body else {
+            panic!("the pages show");
+        };
+        revision = reading.patch.revision;
+        let at = reading.patch.at.expect("the list stays the same list");
+        assert_eq!(at.len(), reading.pages.len());
+        for (index, page) in at.into_iter().zip(reading.pages) {
+            assert_eq!(page.index, index);
+            pages[index as usize] = page;
+        }
+        if pages == rig.reading(&reader).pages
+            && pages
+                .iter()
+                .any(|page| matches!(page.state, PageState::Ready { .. }))
+        {
+            break;
+        }
+        rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
+    }
+}
+
+#[test]
 fn a_change_of_the_pages_leaves_the_shell_snapshot_as_it_was() {
     let rig = rig();
     let reader = opened(&rig, 3);
@@ -154,7 +216,7 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
         let state = rig.reading(&reader).pages.swap_remove(1).state;
         if let PageState::Ready { image, .. } = &state
             && reader.pin_image(1, *image)
-            && let Some(pixels) = reader.page_pixels(1, *image)
+            && let Some(pixels) = page_pixels(&reader, 1, *image)
         {
             break pixels;
         }
@@ -165,10 +227,6 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
         rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
     };
     assert!(pixels.width > 0 && pixels.height > 0);
-    assert_eq!(
-        pixels.rgba.len(),
-        (pixels.width * pixels.height * 4) as usize
-    );
     let reading = rig.reading(&reader);
     let PageState::Ready { image, .. } = reading.pages[1].state else {
         panic!("the page is ready: {:?}", reading.pages[1].state);
@@ -180,11 +238,11 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
     assert_eq!(reading.pages[1].size, size);
     assert_eq!(reading.pages[2].size, size, "a page never decoded");
     assert!(!reader.pin_image(1, image + 1));
-    assert!(reader.page_pixels(1, image).is_some());
-    assert!(reader.page_pixels(1, image + 1).is_none());
+    assert!(page_pixels(&reader, 1, image).is_some());
+    assert!(page_pixels(&reader, 1, image + 1).is_none());
     assert!(reader.pin_image(1, image));
     assert!(!reader.pin_image(99, image));
-    assert!(reader.page_pixels(99, image).is_none());
+    assert!(page_pixels(&reader, 99, image).is_none());
     reader.image_released(1, image);
     reader.image_released(99, image);
     reader.page_released(1);
@@ -240,8 +298,8 @@ fn the_platform_keeps_the_pixels_of_the_pages_it_takes_while_the_reader_has_them
     );
     // The platform has the pixels, so Rust hands none over.
     assert!(reader.pin_image(0, image));
-    assert!(reader.page_pixels(0, image).is_none());
-    assert!(reader.page_frame(0, image, 0).is_none());
+    assert!(page_pixels(&reader, 0, image).is_none());
+    assert!(page_frame(&reader, 0, image, 0).is_none());
 
     // The reader leaves: every image is discarded.
     rig.shell.back();
@@ -328,7 +386,7 @@ fn settings_are_stored_and_shown_and_the_sheet_follows_its_pages() {
     reader.set_choice(ReaderChoice::BrightnessValue, -40);
     reader.set_choice(ReaderChoice::ColorFilterValue, i32::MIN);
     reader.set_flag(ReaderFlag::ColorFilter, true);
-    let snapshot = reader.snapshot().unwrap();
+    let snapshot = reader.snapshot(0).unwrap();
     assert!(snapshot.settings.gray_scale);
     assert_eq!(snapshot.settings.brightness_value, -40);
     let ReaderBody::Reading { reading } = snapshot.body else {
@@ -337,13 +395,13 @@ fn settings_are_stored_and_shown_and_the_sheet_follows_its_pages() {
     assert_eq!(reading.dimming, Some(-40));
     assert_eq!(reading.color.unwrap().argb, 0x8000_0000);
     reader.set_choice(ReaderChoice::ReadingMode, 2);
-    let ReaderBody::Reading { reading } = reader.snapshot().unwrap().body else {
+    let ReaderBody::Reading { reading } = reader.snapshot(0).unwrap().body else {
         panic!("the pages show");
     };
     assert_eq!(reading.mode, ReaderMode::RightToLeft);
     assert!(reading.reversed);
     reader.dismiss_dialog();
-    assert_eq!(reader.snapshot().unwrap().dialog, None);
+    assert_eq!(reader.snapshot(0).unwrap().dialog, None);
 }
 
 #[test]
@@ -352,7 +410,7 @@ fn a_long_press_opens_the_page_sheet_and_its_actions_answer() {
     let reader = opened(&rig, 2);
     reader.page_pressed(1);
     assert_eq!(
-        reader.snapshot().unwrap().dialog,
+        reader.snapshot(0).unwrap().dialog,
         Some(ReaderDialog::Page { index: 1 })
     );
     reader.retry(1, false);
@@ -411,7 +469,7 @@ fn a_locked_archive_asks_for_its_password_until_one_is_right() {
     ));
     reader.password_entered("secret");
     rig.reading(&reader);
-    assert_eq!(reader.snapshot().unwrap().dialog, None);
+    assert_eq!(reader.snapshot(0).unwrap().dialog, None);
 }
 
 #[test]
@@ -428,7 +486,7 @@ fn dismissing_the_password_dialog_leaves_the_reader() {
             .any(|entry| matches!(entry.destination, Destination::ReaderArchive { .. }))
     });
     assert_eq!(snapshot.stack.len(), 1);
-    assert!(reader.snapshot().is_none());
+    assert!(reader.snapshot(0).is_none());
 }
 
 #[test]
@@ -452,9 +510,9 @@ fn a_handle_of_another_entry_has_nothing_to_show_or_do() {
     let reader = opened(&rig, 1);
     let top = rig.shell.snapshot().stack.last().unwrap().id;
     let other = Reader::open(&rig.shell, top + 100);
-    assert!(other.snapshot().is_none());
+    assert!(other.snapshot(0).is_none());
     assert!(!other.pin_image(0, 1));
-    assert!(other.page_pixels(0, 1).is_none());
+    assert!(page_pixels(&other, 0, 1).is_none());
     assert_eq!(other.take_moves(), [] as [_; 0]);
     assert!(!other.key(ReaderKey::Down, true));
     assert_eq!(other.double_tap(None), ReaderDoubleTap::Ignore);
@@ -500,8 +558,8 @@ fn page_frame_taps_and_wheel_drive_the_reader_surface() {
         }
         rig.notices.recv_timeout(Duration::from_secs(10)).unwrap();
     };
-    assert!(reader.page_frame(0, image, 0).is_some());
-    assert!(reader.page_frame(0, image + 1, 0).is_none());
+    assert!(page_frame(&reader, 0, image, 0).is_some());
+    assert!(page_frame(&reader, 0, image + 1, 0).is_none());
     reader.tap(0.1, 0.5, Some(1.0), Some(1.0));
     reader.tap(0.9, 0.5, Some(1.0), Some(1.0));
     reader.tap(0.5, 0.5, None, None);

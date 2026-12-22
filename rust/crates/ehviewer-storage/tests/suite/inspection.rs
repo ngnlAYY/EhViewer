@@ -1,159 +1,71 @@
-//! Read-only inspection against synthetic copies built from supported DDL.
+//! Identification at open of current copies built from supported DDL.
 
-use super::support::{scratch, write_copy};
+use super::support::{copy_with, platform, query};
 use ehviewer_database::schema::{Database, schema, schemas};
-use ehviewer_storage::inspection::{Error, inspect};
+use ehviewer_storage::{
+    inspection::Error,
+    writer::{self, JournalMode, OpenError},
+};
+use ehviewer_testing::scratch;
 use rusqlite::Connection;
 use std::{
     fs,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
-/// Database file with the exact DDL of `ddl_version`, labelled `version`.
-fn copy(database: Database, ddl_version: u32, version: i64) -> PathBuf {
-    let path = scratch("copy").join("copy.db");
-    write_copy(&path, database, ddl_version, version, "", true);
-    path
+fn open(path: &Path, database: Database) -> Result<(), OpenError> {
+    writer::open(path, database, &platform(JournalMode::Truncate)).map(drop)
 }
 
-fn rejected(path: &Path, database: Database) -> Error {
-    inspect(path, database).unwrap_err()
+fn rejected(path: &Path) -> OpenError {
+    open(path, Database::Eh).unwrap_err()
 }
 
-fn empty_room(version: i64, master: &str, row: Option<&str>) -> PathBuf {
-    let path = scratch("room").join("room.db");
+/// A database holding only the statements `master` and `row`, at version 25.
+fn empty_room(master: &str, row: Option<&str>) -> PathBuf {
+    let path = scratch().join("room.db");
     let connection = Connection::open(&path).unwrap();
     connection.execute_batch(master).unwrap();
     if let Some(row) = row {
         connection.execute_batch(row).unwrap();
     }
-    connection
-        .pragma_update(None, "user_version", version)
-        .unwrap();
+    connection.pragma_update(None, "user_version", 25).unwrap();
     path
 }
 
-fn sidecars(path: &Path) -> Vec<String> {
-    let name = path.file_name().unwrap().to_str().unwrap().to_owned();
-    let mut found: Vec<_> = fs::read_dir(path.parent().unwrap())
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter(|entry| *entry != name)
-        .collect();
-    found.sort();
-    found
-}
-
 #[test]
-fn every_supported_version_is_identified_exactly() {
+fn every_current_copy_is_identified_without_new_tables() {
     for database in [Database::Eh, Database::Search] {
-        for expected in schemas(database) {
-            let path = copy(database, expected.version, i64::from(expected.version));
-            let actual = inspect(&path, database).unwrap();
-            assert!(std::ptr::eq(actual, expected));
-        }
+        let current = schemas(database).last().unwrap();
+        let path = copy_with(database, current.version, "", true);
+        let tables = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name";
+        let mut before = query::<String>(&path, tables);
+        open(&path, database).unwrap();
+        before.push(vec!["android_metadata".to_owned()]);
+        before.sort();
+        let mut after = query::<String>(&path, tables);
+        after.sort();
+        assert_eq!(after, before);
     }
-}
-
-#[test]
-fn inspection_never_modifies_or_creates_files() {
-    let path = copy(Database::Eh, 25, 25);
-    let before = fs::read(&path).unwrap();
-    let modified = fs::metadata(&path).unwrap().modified().unwrap();
-    assert_eq!(inspect(&path, Database::Eh).unwrap().version, 25);
-    assert_eq!(fs::read(&path).unwrap(), before);
-    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
-    assert_eq!(sidecars(&path), Vec::<String>::new());
-
-    let missing = scratch("missing").join("absent.db");
-    assert_eq!(rejected(&missing, Database::Eh), Error::Open);
-    assert!(!missing.exists());
-    // No URI interpretation: a file-URI-shaped name is a literal missing path.
-    let uri = PathBuf::from("file:absent.db?mode=rwc");
-    assert_eq!(rejected(&uri, Database::Eh), Error::Open);
-    assert!(!uri.exists());
-}
-
-#[test]
-fn committed_wal_frames_are_read_without_checkpointing() {
-    let path = scratch("wal").join("wal.db");
-    let writer = Connection::open(&path).unwrap();
-    writer.pragma_update(None, "journal_mode", "WAL").unwrap();
-    writer.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
-    writer.execute_batch("BEGIN").unwrap();
-    for statement in schema(Database::Eh, 25).unwrap().ddl {
-        writer.execute_batch(statement).unwrap();
-    }
-    writer.execute_batch("COMMIT").unwrap();
-    writer.pragma_update(None, "user_version", 25).unwrap();
-    let main = fs::read(&path).unwrap();
-    assert_eq!(inspect(&path, Database::Eh).unwrap().version, 25);
-    assert_eq!(fs::read(&path).unwrap(), main);
-    drop(writer);
-    assert_eq!(sidecars(&path), Vec::<String>::new());
-    // A closed WAL copy without sidecars is still readable and stays untouched.
-    let closed = fs::read(&path).unwrap();
-    assert_eq!(inspect(&path, Database::Eh).unwrap().version, 25);
-    assert_eq!(fs::read(&path).unwrap(), closed);
-    assert_eq!(sidecars(&path), Vec::<String>::new());
-}
-
-#[test]
-fn literal_paths_are_escaped_and_non_utf8_paths_reject() {
-    let directory = scratch("names");
-    let special = directory.join("a?b#c%d e:f=g.db");
-    fs::rename(copy(Database::Eh, 25, 25), &special).unwrap();
-    assert_eq!(inspect(&special, Database::Eh).unwrap().version, 25);
-    assert_eq!(sidecars(&special), Vec::<String>::new());
-    let doubled = PathBuf::from(format!("/{}", special.display()));
-    assert_eq!(inspect(&doubled, Database::Eh).unwrap().version, 25);
-    let cwd = std::env::current_dir().unwrap();
-    let common = cwd.ancestors().find(|a| special.starts_with(a)).unwrap();
-    let mut relative = PathBuf::new();
-    for _ in cwd.strip_prefix(common).unwrap().components() {
-        relative.push("..");
-    }
-    relative.push(special.strip_prefix(common).unwrap());
-    assert!(relative.is_relative());
-    assert_eq!(inspect(&relative, Database::Eh).unwrap().version, 25);
-    let invalid = directory.join(std::ffi::OsStr::from_bytes(b"\xff.db"));
-    fs::write(&invalid, b"").unwrap();
-    assert_eq!(rejected(&invalid, Database::Eh), Error::Open);
 }
 
 #[test]
 fn version_selects_the_identity() {
     // Version 24 DDL labelled 25: identity of 24 is not the identity of 25.
+    let relabelled = |from| {
+        let path = copy_with(Database::Eh, from, "", true);
+        Connection::open(&path)
+            .unwrap()
+            .pragma_update(None, "user_version", 25)
+            .unwrap();
+        path
+    };
     assert_eq!(
-        rejected(&copy(Database::Eh, 24, 25), Database::Eh),
-        Error::IdentityMismatch
+        rejected(&relabelled(24)),
+        OpenError::Inspection(Error::IdentityMismatch)
     );
     // Versions 23 and 25 share one identity; the label decides.
-    let relabelled = inspect(&copy(Database::Eh, 23, 25), Database::Eh).unwrap();
-    assert_eq!(relabelled.version, 25);
-    // Namespaces never substitute for each other.
-    assert_eq!(
-        rejected(&copy(Database::Search, 2, 2), Database::Eh),
-        Error::UnsupportedVersion
-    );
-    assert_eq!(
-        rejected(&copy(Database::Eh, 25, 25), Database::Search),
-        Error::UnsupportedVersion
-    );
-}
-
-#[test]
-fn unsupported_versions_reject_before_identity() {
-    for version in [0, 3, 26, -1, i64::from(i32::MAX)] {
-        assert_eq!(
-            rejected(&copy(Database::Eh, 25, version), Database::Eh),
-            Error::UnsupportedVersion
-        );
-    }
-    let empty = scratch("empty").join("empty.db");
-    fs::write(&empty, b"").unwrap();
-    assert_eq!(rejected(&empty, Database::Eh), Error::UnsupportedVersion);
+    open(&relabelled(23), Database::Eh).unwrap();
 }
 
 #[test]
@@ -161,13 +73,6 @@ fn missing_or_malformed_identity_fails_closed() {
     const MASTER: &str =
         "CREATE TABLE room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)";
     let identity = schema(Database::Eh, 25).unwrap().identity_hash;
-    assert_eq!(
-        rejected(
-            &empty_room(25, "CREATE TABLE other (id INTEGER)", None),
-            Database::Eh
-        ),
-        Error::MissingIdentity
-    );
     for row in [
         None,
         Some(format!(
@@ -176,8 +81,8 @@ fn missing_or_malformed_identity_fails_closed() {
         Some("INSERT INTO room_master_table VALUES (42, NULL)".to_owned()),
     ] {
         assert_eq!(
-            rejected(&empty_room(25, MASTER, row.as_deref()), Database::Eh),
-            Error::MissingIdentity
+            rejected(&empty_room(MASTER, row.as_deref())),
+            OpenError::Inspection(Error::MissingIdentity)
         );
     }
     let upper = format!(
@@ -200,8 +105,8 @@ fn missing_or_malformed_identity_fails_closed() {
         ),
     ] {
         assert_eq!(
-            rejected(&empty_room(25, master, Some(row)), Database::Eh),
-            Error::IdentityMismatch
+            rejected(&empty_room(master, Some(row))),
+            OpenError::Inspection(Error::IdentityMismatch)
         );
     }
     // The value is read as text, so exact identity bytes match as TEXT or BLOB,
@@ -212,34 +117,25 @@ fn missing_or_malformed_identity_fails_closed() {
         format!("INSERT INTO room_master_table VALUES (42, CAST('{identity}' AS BLOB))"),
         format!("INSERT INTO room_master_table VALUES (42, '{legacy}')"),
     ] {
-        assert_eq!(
-            inspect(&empty_room(25, MASTER, Some(&row)), Database::Eh)
-                .unwrap()
-                .version,
-            25
-        );
+        open(&empty_room(MASTER, Some(&row)), Database::Eh).unwrap();
     }
     assert_eq!(
-        rejected(
-            &empty_room(25, "CREATE TABLE room_master_table (id INTEGER)", None),
-            Database::Eh
-        ),
-        Error::Unreadable
+        rejected(&empty_room(
+            "CREATE TABLE room_master_table (id INTEGER)",
+            None
+        )),
+        OpenError::Inspection(Error::Unreadable)
     );
 }
 
 #[test]
-fn unreadable_inputs_are_redacted() {
-    let garbage = scratch("garbage").join("private-marker.db");
+fn errors_are_redacted() {
+    let garbage = scratch().join("private-marker.db");
     fs::write(&garbage, [0x5a_u8; 4096]).unwrap();
-    assert_eq!(rejected(&garbage, Database::Eh), Error::Unreadable);
-    let directory = scratch("directory");
-    assert!(inspect(&directory, Database::Eh).is_err());
+    assert_eq!(rejected(&garbage), OpenError::Inspection(Error::Unreadable));
 
     let all = [
-        Error::Open,
         Error::Unreadable,
-        Error::UnsupportedVersion,
         Error::MissingIdentity,
         Error::IdentityMismatch,
         Error::Engine,

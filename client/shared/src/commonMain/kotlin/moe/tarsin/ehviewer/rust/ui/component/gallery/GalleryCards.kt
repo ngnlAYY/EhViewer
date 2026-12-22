@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -76,11 +77,40 @@ data class GalleryCardData(
 /** The color of the favourite icon on a thumbnail. */
 val FavoriteIconColor = Color(0xffff3040)
 
+/** How much of its opacity the name of a disowned uploader keeps. */
+private const val DISOWNED_ALPHA = 0.5f
+
+/** The color of an uploader's name on a card: faint for a disowned one. */
+@Composable
+@ReadOnlyComposable
+internal fun uploaderColor(disowned: Boolean): Color =
+  if (disowned) LocalContentColor.current.let { it.copy(alpha = it.alpha * DISOWNED_ALPHA) }
+  else Color.Unspecified
+
+/** A card's tap and its long press, which the device answers with haptics. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.cardClick(
+  interactionSource: MutableInteractionSource,
+  onClick: () -> Unit,
+  onLongClick: () -> Unit,
+): Modifier {
+  val haptics = LocalHapticFeedback.current
+  return combinedClickable(
+    interactionSource = interactionSource,
+    indication = LocalIndication.current,
+    onClick = onClick,
+    onLongClick = {
+      haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+      onLongClick()
+    },
+  )
+}
+
 /**
  * The card of the list's detail mode: the thumbnail on a card of its own, then title, uploader,
  * rating and badges.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GalleryListItem(
   data: GalleryCardData,
@@ -90,23 +120,11 @@ fun GalleryListItem(
   interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
   thumbnail: @Composable (Modifier) -> Unit,
 ) {
-  val haptics = LocalHapticFeedback.current
   OutlinedCard(
     modifier = modifier,
     border = transparentCardBorder(),
   ) {
-    Row(
-      modifier =
-        Modifier.combinedClickable(
-          interactionSource = interactionSource,
-          indication = LocalIndication.current,
-          onClick = onClick,
-          onLongClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onLongClick()
-          },
-        )
-    ) {
+    Row(modifier = Modifier.cardClick(interactionSource, onClick, onLongClick)) {
       Card(Modifier.aspectRatio(DEFAULT_THUMB_RATIO)) { thumbnail(Modifier.fillMaxSize()) }
       Column(modifier = Modifier.padding(start = 8.dp, top = 2.dp, end = 4.dp, bottom = 4.dp)) {
         Text(
@@ -121,10 +139,7 @@ fun GalleryListItem(
             Text(
               text = data.uploader,
               modifier = Modifier.alignByBaseline(),
-              color =
-                if (data.uploaderDisowned)
-                  LocalContentColor.current.let { it.copy(alpha = it.alpha * 0.5f) }
-                else Color.Unspecified,
+              color = uploaderColor(data.uploaderDisowned),
             )
             Spacer(modifier = Modifier.weight(1f))
             if (data.favorite) {
@@ -204,7 +219,6 @@ private fun ImageBitmap.gridRatio(): Float =
   (width.toFloat() / height).coerceIn(RATIO_MIN, RATIO_MAX)
 
 /** The card of the list's thumbnail mode: the thumbnail with the badge and the favourite mark. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GalleryGridItem(
   data: GalleryCardData,
@@ -214,20 +228,8 @@ fun GalleryGridItem(
   interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
   thumbnail: @Composable () -> Unit,
 ) {
-  val haptics = LocalHapticFeedback.current
   ElevatedCard(modifier = modifier) {
-    Box(
-      modifier =
-        Modifier.combinedClickable(
-          interactionSource = interactionSource,
-          indication = LocalIndication.current,
-          onClick = onClick,
-          onLongClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onLongClick()
-          },
-        )
-    ) {
+    Box(modifier = Modifier.cardClick(interactionSource, onClick, onLongClick)) {
       thumbnail()
       val color = categoryColor(data.badge)
       Badge(

@@ -1,8 +1,8 @@
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::session::Failure;
 use ehviewer_net::gallery::{detail, favorites, list, metadata, preview};
+use ehviewer_testing::Reply;
 
-use crate::server::Reply;
 use crate::support::{EX, PUBLIC, answering, failure, fixture, serving, serving_without_timeouts};
 
 const SHELL: &str = "<!doctype html><html><body>BODY</body></html>";
@@ -223,7 +223,7 @@ async fn the_metadata_fill_of_an_empty_list_sends_nothing() {
         .fill_gallery_list(PUBLIC, &mut [], None, |_| String::new())
         .await
         .unwrap();
-    assert!(server.requests().is_empty());
+    assert_eq!(server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]

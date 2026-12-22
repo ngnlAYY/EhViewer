@@ -1,9 +1,8 @@
 use ehviewer_domain::session::Failure;
 use ehviewer_net::gallery::archive::parse_list;
 use ehviewer_net::{home, torrent};
+use ehviewer_testing::{Reply, Server};
 
-use crate::server::Reply;
-use crate::server::Server;
 use crate::support::{
     EX, PUBLIC, answering, answering_without_timeouts, engine_for, failure, fixture, serving,
     serving_without_timeouts, shared_fixture,
@@ -33,7 +32,7 @@ async fn the_torrent_list_is_the_parsers_page() {
 async fn the_torrent_key_needs_a_signed_in_user() {
     let (engine, server) = serving("Your current key is: <b>abc</b>").await;
     assert_eq!(engine.torrent_key().await.unwrap(), None);
-    assert!(server.requests().is_empty());
+    assert_eq!(server.requests(), [] as [_; 0]);
 }
 
 #[tokio::test]
@@ -83,7 +82,7 @@ async fn the_archive_list_of_the_public_site_carries_the_pages_funds() {
 }
 
 #[tokio::test]
-async fn the_archive_list_of_exhentai_reads_the_funds_page_first() {
+async fn the_archive_list_of_exhentai_reads_the_funds_page_too() {
     let (engine, server) = answering(|request| match request.path() {
         "/exchange.php" => Reply::ok(FUNDS),
         _ => Reply::ok(shared_fixture("archives_with_funds.html")),
@@ -93,7 +92,9 @@ async fn the_archive_list_of_exhentai_reads_the_funds_page_first() {
     let expected = parse_list(&shared_fixture("archives_with_funds.html"), false).unwrap();
     assert_eq!(page.options, expected.options);
     assert_eq!(page.funds, Some(home::parse_funds(FUNDS).unwrap()));
-    assert_eq!(server.paths(), ["/exchange.php", "/archiver.php"]);
+    let mut paths = server.paths();
+    paths.sort_unstable();
+    assert_eq!(paths, ["/archiver.php", "/exchange.php"]);
 }
 
 #[tokio::test]

@@ -1,13 +1,15 @@
 package moe.tarsin.ehviewer.rust.ui.login
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.tarsin.ehviewer.rust.ui.viewOf
 import uniffi.ehviewer.PageArea
 import uniffi.ehviewer.PageLoading
 import uniffi.ehviewer.PasswordIcon
 import uniffi.ehviewer.SignInDialog
+import uniffi.ehviewer.SignInScreenInterface
 import uniffi.ehviewer.SignInSnapshot
 import uniffi.ehviewer.SignInTexts
+import uniffi.ehviewer.WebViewSignInScreenInterface
 import uniffi.ehviewer.WebViewSignInSnapshot
 
 /** The texts Rust gives the screen in the base locale. */
@@ -39,6 +41,7 @@ internal fun signInSnapshot(
   busy: Boolean = false,
   dialog: SignInDialog? = null,
   focusClears: ULong = 0uL,
+  notice: String? = null,
 ) =
   SignInSnapshot(
     texts = texts,
@@ -50,6 +53,7 @@ internal fun signInSnapshot(
     busy = busy,
     dialog = dialog,
     focusClears = focusClears,
+    notice = notice,
   )
 
 /** The dialog Rust shows for a failed sign-in. */
@@ -61,14 +65,13 @@ internal val FailureDialog =
   )
 
 /** A sign-in session whose snapshot a test sets and whose inputs it records in order. */
-internal class FakeSignInSession(initial: SignInSnapshot? = signInSnapshot()) : SignInSession {
+internal class FakeSignInSession(initial: SignInSnapshot? = signInSnapshot()) :
+  SignInScreenInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()
+  val view = viewOf<SignInScreenInterface, SignInSnapshot>(this, state)
 
-  override val snapshots: Flow<SignInSnapshot?>
-    get() = state
-
-  override fun read(): SignInSnapshot? = state.value
+  override fun snapshot() = state.value
 
   override fun setUsername(text: String) {
     calls += "username:$text"
@@ -98,6 +101,10 @@ internal class FakeSignInSession(initial: SignInSnapshot? = signInSnapshot()) : 
     calls += "web-view"
   }
 
+  override fun dismissNotice() {
+    calls += "dismiss-notice"
+  }
+
   override fun dismissFailure() {
     calls += "dismiss"
   }
@@ -119,14 +126,12 @@ internal fun webViewSnapshot(
 
 /** A WebView sign-in session whose snapshot a test sets and whose areas it records. */
 internal class FakeWebViewSession(initial: WebViewSignInSnapshot? = webViewSnapshot()) :
-  WebViewSignInSession {
+  WebViewSignInScreenInterface {
   val state = MutableStateFlow(initial)
   val areas = mutableListOf<PageArea>()
+  val view = viewOf<WebViewSignInScreenInterface, WebViewSignInSnapshot>(this, state)
 
-  override val snapshots: Flow<WebViewSignInSnapshot?>
-    get() = state
-
-  override fun read(): WebViewSignInSnapshot? = state.value
+  override fun snapshot() = state.value
 
   override fun place(area: PageArea) {
     areas += area

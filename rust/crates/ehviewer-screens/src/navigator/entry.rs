@@ -1,7 +1,7 @@
 //! One screen on the back stack.
 
+use ehviewer_domain::destination::Destination;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
-use ehviewer_screen_rules::shell::destination::Destination;
 
 use super::model::Model;
 use crate::view::Changes;

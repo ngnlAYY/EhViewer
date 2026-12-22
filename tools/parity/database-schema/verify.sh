@@ -14,7 +14,7 @@ trap 'rm -rf "$RUN"' EXIT
 # An isolated library named like the crate, built from the schema module alone.
 printf '%s\n' '//! Isolated schema descriptor library.' \
     "#[path = \"$ROOT/rust/crates/ehviewer-database/src/schema/mod.rs\"]" 'pub mod schema;' >"$RUN/harness.rs"
-rustc --edition=2024 --crate-name ehviewer_database --crate-type rlib "$RUN/harness.rs" \
+rustc --edition=2024 --crate-name ehviewer_database --crate-type rlib --cfg 'feature="history"' "$RUN/harness.rs" \
     -o "$RUN/libehviewer_database.rlib"
 rustc --edition=2024 --crate-type bin tools/parity/database-schema/rust_replay.rs \
     --extern "ehviewer_database=$RUN/libehviewer_database.rlib" -o "$RUN/rust-replay"

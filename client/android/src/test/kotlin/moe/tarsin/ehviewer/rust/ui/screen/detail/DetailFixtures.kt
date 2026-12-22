@@ -1,5 +1,6 @@
 package moe.tarsin.ehviewer.rust.ui.screen.detail
 
+import moe.tarsin.ehviewer.rust.ui.wholeList
 import uniffi.ehviewer.ActionSheet
 import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.ArchiveItem
@@ -86,6 +87,7 @@ internal fun loadedPage(
     noTagsText = "No tags",
     comments = comments,
     previews = previews,
+    patch = wholeList(previews.size),
     previewsState = state,
   )
 
@@ -204,6 +206,7 @@ internal fun commentsSnapshot(
 ) =
   uniffi.ehviewer.CommentsSnapshot(
     comments,
+    wholeList(comments.size),
     false,
     "Click to load more comments",
     true,

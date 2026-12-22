@@ -2,9 +2,9 @@
 //!
 //! A [`Transport`] sends a [`Plan`](ehviewer_net::exchange::Plan) with the
 //! application's client behaviour and returns a typed [`Response`]:
-//! - Every request gets the default header edits of
-//!   [`ehviewer_net::http_defaults`] in order, after the plan's `Referer` and
-//!   `Origin`, and the client timeouts.
+//! - Every request gets the default headers of
+//!   [`ehviewer_net::http_defaults`] after the plan's own, and the client
+//!   timeouts.
 //! - The cookie store supplies the `Cookie` header of each request URL and
 //!   receives every `Set-Cookie` of every response, redirects included.
 //! - A plan that follows redirects follows up to 20 `GET` redirects and never
@@ -14,7 +14,8 @@
 //!   original-image `Location` rule to an [`Error`].
 //! - A caller that needs only the status and headers asks for a [`Head`], and
 //!   the body is not read.
-//! - Large transfers are a [`Download`], a byte stream without a timeout.
+//! - Large transfers are a [`Download`], a byte stream without a timeout;
+//!   [`pace`] reads one with a connect clock and a minimum speed.
 //! - JSON API requests are an [`ApiRequest`], signed with an [`ApiKey`].
 //! - A [`Route`] sends one host's requests to another origin, such as a
 //!   loopback server, without changing what the request carries.
@@ -28,6 +29,7 @@ pub mod credentials;
 pub mod error;
 pub mod headers;
 pub mod jar;
+pub mod pace;
 pub mod response;
 pub mod transport;
 

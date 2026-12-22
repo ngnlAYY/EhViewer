@@ -10,11 +10,11 @@ use ehviewer_download::archive::{self, Context};
 use ehviewer_download::{HostLocation, Location};
 use ehviewer_preferences::preferences::Value;
 use ehviewer_spider::Gallery;
+use ehviewer_testing::Reply;
+use ehviewer_testing::site::{GID, Site, image_bytes, preview_html};
 use zip::ZipArchive;
 
 use crate::rig::{Rig, ended, gallery};
-use crate::server::Reply;
-use crate::site::{GID, Site, image_bytes, preview_html};
 
 fn archiving() -> [(&'static str, Value); 1] {
     [("save_as_cbz", Value::Boolean(true))]
@@ -335,7 +335,7 @@ async fn a_download_exports_as_cbz_with_and_without_an_archive() {
         tag_groups: None,
     };
     let mut out = Vec::new();
-    archive::export_as_cbz(context, directory.as_ref(), &mut subject, &mut out)
+    archive::export_as_cbz(context, &directory, &mut subject, &mut out)
         .await
         .expect("export");
     let listed: Vec<String> = entries(out).into_iter().map(|(name, _)| name).collect();

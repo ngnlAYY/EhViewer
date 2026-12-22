@@ -2,10 +2,12 @@ package moe.tarsin.ehviewer.rust.ui.screen.detail
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import moe.tarsin.ehviewer.rust.ui.COMPACT
@@ -26,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.ActionSheet
+import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.DetailBody
 import uniffi.ehviewer.DetailDialog
 import uniffi.ehviewer.DetailSnapshot
@@ -49,11 +52,16 @@ class GalleryDetailScreenshotTest {
   private fun render(
     snapshot: DetailSnapshot,
     images: FakeImages = FakeImages(),
-  ): FakeGalleryDetailSession {
-    val session = FakeGalleryDetailSession(snapshot)
+  ): FakeDetailScreen {
+    val session = FakeDetailScreen(snapshot)
     composeRule.show {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
-        GalleryDetailScreen(session, DialogLabels("OK", "Cancel"), onBack = {})
+        GalleryDetailScreen(
+          session.view,
+          session.actions,
+          DialogLabels("OK", "Cancel"),
+          onBack = {},
+        )
       }
     }
     return session
@@ -61,6 +69,13 @@ class GalleryDetailScreenshotTest {
 
   private fun shot(name: String, directory: String = "gallery_detail") =
     composeRule.capture(directory, name)
+
+  /** Captures the screen while the tip [text] shows, which is gone once the screen settled. */
+  private fun shotOfTip(text: String, name: String) {
+    render(detail(loaded(), notice = text))
+    composeRule.onNodeWithText(text).assertIsDisplayed()
+    composeRule.capture("gallery_detail_body", name, settle = false)
+  }
 
   private fun loaded(page: uniffi.ehviewer.DetailPage = loadedPage(previewCells(6, clip = true))) =
     DetailBody.Content(content(DetailState.Loaded(page)))
@@ -83,7 +98,7 @@ class GalleryDetailScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactPreviews() {
     render(detail(loaded(loadedPage(previewCells(30, clip = true), PreviewState.Loading))))
-    composeRule.onNodeWithTag(DETAIL_READ_TAG).performClick()
+    composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(previewTag(29)))
     shot("compact_previews")
   }
 
@@ -231,14 +246,14 @@ class GalleryDetailScreenshotTest {
         "Delete the files too",
         true,
       )
-    render(detail(loaded(), dialog = DetailDialog.Sheet(sheet)))
+    render(detail(loaded(), actions = ActionsSnapshot(sheet, null)))
     shot("compact_remove_download", "gallery_detail_body")
   }
 
   @Test
   @Config(qualifiers = COMPACT)
   fun compactFavoriteSlots() {
-    render(detail(loaded(), dialog = DetailDialog.Sheet(favoriteSheet())))
+    render(detail(loaded(), actions = ActionsSnapshot(favoriteSheet(), null)))
     shot("compact_favorite_slots")
   }
 
@@ -258,15 +273,9 @@ class GalleryDetailScreenshotTest {
 
   @Test
   @Config(qualifiers = COMPACT)
-  fun compactReadProgress() {
-    render(detail(loaded(), notice = "Reading from page 3"))
-    shot("compact_read_progress", "gallery_detail_body")
-  }
+  fun compactReadProgress() = shotOfTip("Reading from page 3", "compact_read_progress")
 
   @Test
   @Config(qualifiers = COMPACT)
-  fun compactRated() {
-    render(detail(loaded(), notice = "Rated: 4.5 stars"))
-    shot("compact_rated", "gallery_detail_body")
-  }
+  fun compactRated() = shotOfTip("Rated: 4.5 stars", "compact_rated")
 }

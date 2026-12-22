@@ -27,9 +27,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,12 +36,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.NoticeEffect
+import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.RollingNumber
 import moe.tarsin.ehviewer.rust.ui.image.rememberPicture
 import uniffi.ehviewer.AccountDialog
 import uniffi.ehviewer.AccountSnapshot
+import uniffi.ehviewer.EntryAccountInterface
 import uniffi.ehviewer.LimitsBody
 import uniffi.ehviewer.LimitsSummary
 
@@ -81,7 +81,7 @@ fun AccountButton(account: AccountSnapshot, onClick: () -> Unit, modifier: Modif
     if (!account.signedIn) {
       Icon(EhIcons.NoAccounts, contentDescription = null)
     } else {
-      val picture = account.avatar?.let { rememberPicture(it).value }
+      val picture = account.avatar?.let { rememberPicture(it) }
       AnimatedContent(targetState = picture) { loaded ->
         if (loaded == null) {
           Icon(Icons.Default.Person, contentDescription = null)
@@ -98,52 +98,34 @@ fun AccountButton(account: AccountSnapshot, onClick: () -> Unit, modifier: Modif
   }
 }
 
-/** The inputs of the account button's dialogs. */
-internal class AccountActions(
-  val dismissDialog: () -> Unit,
-  val resetLimits: () -> Unit,
-  val signInConfirmed: () -> Unit,
-  val dismissNotice: () -> Unit,
-)
-
 /** The dialog the account button opened and the message of its last failure. */
 @Composable
 internal fun AccountDialogs(
   account: AccountSnapshot,
-  actions: AccountActions,
-  labels: DialogLabels,
-  tip: (String) -> Unit,
+  inputs: EntryAccountInterface,
 ) {
   when (val dialog = account.dialog) {
     null -> Unit
     is AccountDialog.Limits ->
       AlertDialog(
-        onDismissRequest = actions.dismissDialog,
+        onDismissRequest = inputs::dismissDialog,
         confirmButton = {},
         title = { Text(dialog.title) },
-        text = { LimitsContent(dialog.body, actions.resetLimits) },
+        text = { LimitsContent(dialog.body, inputs::resetLimits) },
       )
     is AccountDialog.SignIn ->
-      AlertDialog(
-        onDismissRequest = actions.dismissDialog,
-        confirmButton = {
-          TextButton(
-            onClick = actions.signInConfirmed,
-            modifier = Modifier.testTag(SIGN_IN_BUTTON_TAG),
-          ) {
-            Text(dialog.confirm)
-          }
-        },
-        text = { Text(dialog.message) },
-      )
+      EhAlertDialog(
+        onDismissRequest = inputs::dismissDialog,
+        onConfirm = inputs::signInConfirmed,
+        confirmText = dialog.confirm,
+        dismissText = null,
+        confirmModifier = Modifier.testTag(SIGN_IN_BUTTON_TAG),
+        expressive = false,
+      ) {
+        Text(dialog.message)
+      }
   }
-  val notice = account.notice
-  LaunchedEffect(notice) {
-    if (notice != null) {
-      tip(notice)
-      actions.dismissNotice()
-    }
-  }
+  NoticeEffect(account.notice, inputs::dismissNotice)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

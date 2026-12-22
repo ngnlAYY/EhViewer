@@ -1,15 +1,13 @@
 # ehviewer-signin
 
-Sign-in interaction, layout and the `WebView` sign-in page. No UI toolkit, no
-platform and no I/O; it depends on `ehviewer-domain` (the `WebView` sign-in reducer) and
-`ehviewer-net` (the `User-Agent`).
+Sign-in interaction and the `WebView` sign-in page. No UI toolkit, no platform
+and no I/O; it depends on `ehviewer-screen-rules` (the `WebView` sign-in reducer),
+`ehviewer-net` (the `User-Agent`) and `serde`.
 
 ## Modules
 
 - `state`: SignIn interaction reducer. Owns no credentials, HTTP,
   cookies or session authority. Regressions: `tests/state.rs`.
-- `layout`: screen-anchored logical-dp placement, measured-widget boundary and
-  the shared expanded scroll. Regressions: `tests/layout.rs`.
 - `web_page`: the site's sign-in page in a platform `WebView`. `Area` is the
   rectangle in pixels the UI gives (below the app bar, inside the insets),
   `Settings` the `WebView` configuration (scripts, pinch zoom without buttons,
@@ -26,11 +24,8 @@ platform and no I/O; it depends on `ehviewer-domain` (the `WebView` sign-in redu
 
 ## Checks
 
-- Owner coverage ≥95% lines and functions for `src/state/mod.rs`,
-  `src/layout/mod.rs`, `src/web_page/page.rs` and `src/web_page/screen.rs`.
-- `src/layout/mod.rs` is a recorded layout-baseline exception (821 production
-  lines). Split it by section when the Compose sign-in screen lands; never grow it.
+`cargo xtask coverage --run` requires 95% line and function coverage of every
+source.
 
 `LoginState::parts`, `from_parts` and `restored` let a host keep the state
-between actions and rebuild a recreated screen. `layout` is not connected to the
-Compose UI.
+between actions and rebuild a recreated screen.

@@ -7,7 +7,14 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[dependencies]
+[features]
+# The descriptors of every supported schema version: test fixtures and the
+# schema parity lane read them; the application identifies databases through
+# `delegate` and links none of them.
+history = []
+
+[dev-dependencies]
+ehviewer-database = { path = ".", features = ["history"] }
 
 [lints]
 workspace = true

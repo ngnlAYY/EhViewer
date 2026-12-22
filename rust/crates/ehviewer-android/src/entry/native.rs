@@ -3,12 +3,12 @@
 
 use std::sync::OnceLock;
 
-use jni::objects::{JClass, JObject};
-use jni::refs::LoaderContext;
+use jni::objects::JObject;
 use jni::{Env, NativeMethod, jni_str, native_method};
 
 use super::read::received;
 use super::{Entries, Entry};
+use crate::framework::register_natives;
 use crate::runtime::{Error, Runtime};
 use crate::service;
 
@@ -65,22 +65,9 @@ fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
             SHORTCUT_RECEIVED,
         ),
     ] {
-        let class = LoaderContext::Loader(runtime.class_loader()).load_class(env, name, true)?;
-        register_class(env, &class, method)?;
+        let class = runtime.load_class(env, name)?;
+        register_natives(env, &class, &[method])?;
     }
-    Ok(())
-}
-
-#[allow(unsafe_code, reason = "registers native methods with the JVM")]
-fn register_class(
-    env: &mut Env<'_>,
-    class: &JClass<'_>,
-    method: NativeMethod<'static>,
-) -> Result<(), Error> {
-    // SAFETY: MAIN_RECEIVED and SHORTCUT_RECEIVED come from native_method!,
-    // which checks each Rust function against the signature declared in its
-    // class: `received(Intent)`, returning boolean.
-    unsafe { env.register_native_methods(class, &[method])? };
     Ok(())
 }
 

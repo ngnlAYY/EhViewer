@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use ehviewer_engine::Engine;
 use ehviewer_http::Credentials;
-use ehviewer_net::exchange::{Method, Plan};
+use ehviewer_net::exchange::Plan;
 use ehviewer_net::http_defaults::CLIENT_TIMEOUTS;
 use ehviewer_net::updater::MAX_JSON;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
@@ -84,14 +84,8 @@ impl fmt::Debug for Endpoint {
 /// A `GET` plan of `url` that follows redirects.
 pub(crate) fn get(url: &str, accept: Option<&str>) -> Plan {
     Plan {
-        method: Method::Get,
-        url: url.to_owned(),
-        referer: None,
-        origin: None,
-        form: Vec::new(),
-        follow_redirects: true,
-        attempts: 1,
         accept: accept.map(str::to_owned),
+        ..Plan::get(url, None)
     }
 }
 
@@ -115,14 +109,15 @@ impl Server<'_> {
             if !(200..300).contains(&download.status) {
                 return Err(Error::Status(download.status));
             }
-            let mut body = Vec::new();
-            while let Some(chunk) = download.chunk().await? {
-                if body.len() + chunk.len() > MAX_JSON {
-                    return Err(Error::TooLarge);
-                }
-                body.extend_from_slice(&chunk);
-            }
-            Ok(String::from_utf8_lossy(&body).into_owned())
+            let body = download
+                .collect(MAX_JSON)
+                .await
+                .map_err(|error| match error {
+                    ehviewer_http::Error::BodyTooLarge { .. } => Error::TooLarge,
+                    other => other.into(),
+                })?;
+            Ok(String::from_utf8(body)
+                .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned()))
         };
         match CLIENT_TIMEOUTS.request_millis {
             Some(millis) => tokio::time::timeout(Duration::from_millis(millis), read)

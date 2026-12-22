@@ -46,8 +46,8 @@ import moe.tarsin.ehviewer.rust.ui.drawerEntryTag
 import moe.tarsin.ehviewer.rust.ui.labels
 import moe.tarsin.ehviewer.rust.ui.login.USERNAME_TAG
 import moe.tarsin.ehviewer.rust.ui.reader.READER_TAG
-import moe.tarsin.ehviewer.rust.ui.screen.comments.FakeCommentsSession
-import moe.tarsin.ehviewer.rust.ui.screen.detail.FakeGalleryDetailSession
+import moe.tarsin.ehviewer.rust.ui.screen.comments.FakeCommentsScreen
+import moe.tarsin.ehviewer.rust.ui.screen.detail.FakeDetailScreen
 import moe.tarsin.ehviewer.rust.ui.screen.detail.commentsSnapshot
 import moe.tarsin.ehviewer.rust.ui.screen.detail.detail
 import moe.tarsin.ehviewer.rust.ui.screen.downloads.downloadTag
@@ -232,8 +232,8 @@ class EhNavHostTest {
           )
         )
       )
-    session.details[1uL] = FakeGalleryDetailSession(detail())
-    session.commentSessions[2uL] = FakeCommentsSession(commentsSnapshot())
+    session.details[1uL] = FakeDetailScreen(detail())
+    session.commentScreens[2uL] = FakeCommentsScreen(commentsSnapshot())
     host(session)
     rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
     rule.onNodeWithTag(PROGRESS_TAG).assertIsDisplayed()
@@ -254,7 +254,7 @@ class EhNavHostTest {
     rule.onNodeWithTag(TITLE_TAG).assertDoesNotExist()
     assertEquals(
       setOf(1uL, 2uL, 3uL),
-      (session.details.keys + session.commentSessions.keys + session.progresses.keys),
+      (session.details.keys + session.commentScreens.keys + session.progresses.keys),
     )
   }
 

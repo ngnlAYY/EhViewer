@@ -1,4 +1,4 @@
-//! Naming and module-path gate (1:1 port of `check_names.py`).
+//! Naming and module-path gate.
 
 use std::fs;
 use std::path::Path;

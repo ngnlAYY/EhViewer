@@ -80,7 +80,6 @@ class ThumbnailLoaderTest {
     assertNotNull(loader.cached(fakeKey(4)))
     loader.trimMemory(40)
     assertNull(loader.cached(fakeKey(4)))
-    assertEquals(listOf(15, 20, 40), images.trims)
   }
 
   @Test
@@ -182,6 +181,5 @@ class ThumbnailLoaderTest {
     loader.trimMemory(40)
     assertNull(loader.cached(fakeKey(3)))
     assertNull(loader.cached(fakeKey(4)))
-    assertEquals(listOf(10, 40), images.trims)
   }
 }

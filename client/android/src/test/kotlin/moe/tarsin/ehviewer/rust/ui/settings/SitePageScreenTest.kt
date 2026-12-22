@@ -32,7 +32,9 @@ class SitePageScreenTest {
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
   private fun show(session: FakeSitePageSession, title: String = MY_TAGS) {
-    composeRule.setContent { EhTheme { WithTips { SitePageScreen(session, title) } } }
+    composeRule.setContent {
+      EhTheme { WithTips { SitePageScreen(session.view, title, onBack = session::back) } }
+    }
     composeRule.waitForIdle()
   }
 

@@ -50,6 +50,7 @@ import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.LabeledCheckbox
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
 import uniffi.ehviewer.ActionSheet
+import uniffi.ehviewer.EntryActionsInterface
 import uniffi.ehviewer.GalleryAction
 
 /** The test tag of the row of [action] in the action menu. */
@@ -89,27 +90,51 @@ private fun GalleryAction.icon(): ImageVector =
     GalleryAction.MOVE -> EhIcons.DriveFileMove
   }
 
-/** The question or the menu of the long-pressed gallery; the answers go to [surface]. */
+/** The question or the menu of the long-pressed gallery; the answers go to [actions]. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ActionSheetDialog(
   sheet: ActionSheet,
-  surface: GalleryActionsSurface,
+  actions: EntryActionsInterface,
   labels: DialogLabels,
 ) {
   when (sheet) {
-    is ActionSheet.Menu -> ActionMenu(sheet, surface)
-    is ActionSheet.DownloadLabel -> DownloadLabelDialog(sheet, surface)
+    is ActionSheet.Menu -> ActionMenu(sheet, actions)
+    is ActionSheet.DownloadLabel -> DownloadLabelDialog(sheet, actions)
     is ActionSheet.MoveLabel ->
       SelectItemDialog(
         rows = sheet.rows,
-        onDismissRequest = surface::dismissSheet,
-        onPick = surface::pickMoveLabel,
+        onDismissRequest = actions::dismiss,
+        onPick = { actions.pickMoveLabel(it.toUInt()) },
         rowTag = ::choiceTag,
         title = sheet.title,
       )
-    is ActionSheet.FavoriteSlot ->
-      FavoriteSlotDialog(sheet, surface::pickFavoriteSlot, surface::dismissSheet)
+    is ActionSheet.FavoriteSlot,
+    is ActionSheet.ConfirmRemove ->
+      SlotSheetDialog(
+        sheet,
+        labels,
+        onPickSlot = { row, note -> actions.pickFavoriteSlot(row.toUInt(), note) },
+        onConfirmRemove = actions::confirmRemove,
+        onDismiss = actions::dismiss,
+      )
+  }
+}
+
+/**
+ * The favorite question or the removal question of one gallery, for the lists and its details;
+ * [sheet] of another kind shows nothing.
+ */
+@Composable
+internal fun SlotSheetDialog(
+  sheet: ActionSheet,
+  labels: DialogLabels,
+  onPickSlot: (Int, String) -> Unit,
+  onConfirmRemove: (Boolean) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  when (sheet) {
+    is ActionSheet.FavoriteSlot -> FavoriteSlotDialog(sheet, onPickSlot, onDismiss)
     is ActionSheet.ConfirmRemove ->
       ConfirmRemoveDialog(
         key = sheet,
@@ -118,22 +143,26 @@ internal fun ActionSheetDialog(
         filesText = sheet.filesText,
         initialFiles = sheet.files,
         labels = labels,
-        onConfirm = surface::confirmRemove,
-        onDismiss = surface::dismissSheet,
+        onConfirm = onConfirmRemove,
+        onDismiss = onDismiss,
         confirmTag = REMOVE_CONFIRM_TAG,
         filesTag = FILES_TAG,
       )
+    else -> Unit
   }
 }
 
 /** The question of the label of new downloads, with the box that keeps the pick as the default. */
 @Composable
-internal fun DownloadLabelDialog(sheet: ActionSheet.DownloadLabel, surface: DownloadLabelSurface) {
+internal fun DownloadLabelDialog(
+  sheet: ActionSheet.DownloadLabel,
+  actions: EntryActionsInterface,
+) {
   var remembered by remember(sheet) { mutableStateOf(false) }
   SelectItemDialog(
     rows = sheet.rows,
-    onDismissRequest = surface::dismissSheet,
-    onPick = { surface.pickDownloadLabel(it, remembered) },
+    onDismissRequest = actions::dismiss,
+    onPick = { actions.pickDownloadLabel(it.toUInt(), remembered) },
     rowTag = ::choiceTag,
     title = sheet.title,
   ) {
@@ -148,8 +177,8 @@ internal fun DownloadLabelDialog(sheet: ActionSheet.DownloadLabel, surface: Down
 
 /** The menu of the actions of a gallery: its title over a row for each action. */
 @Composable
-private fun ActionMenu(sheet: ActionSheet.Menu, surface: GalleryActionsSurface) {
-  EhDialogFrame(onDismissRequest = surface::dismissSheet) {
+private fun ActionMenu(sheet: ActionSheet.Menu, actions: EntryActionsInterface) {
+  EhDialogFrame(onDismissRequest = actions::dismiss) {
     LazyColumn {
       stickyHeader {
         Text(
@@ -158,11 +187,11 @@ private fun ActionMenu(sheet: ActionSheet.Menu, surface: GalleryActionsSurface) 
           style = MaterialTheme.typography.titleMedium,
         )
       }
-      itemsIndexed(sheet.rows) { _, row ->
+      itemsIndexed(sheet.rows, contentType = { _, _ -> "action" }) { _, row ->
         ListItem(
           headlineContent = { Text(row.label, style = MaterialTheme.typography.titleMedium) },
           modifier =
-            Modifier.clickable { surface.pickAction(row.action) }
+            Modifier.clickable { actions.pick(row.action) }
               .padding(horizontal = 8.dp)
               .testTag(actionTag(row.action)),
           leadingContent = {

@@ -1,38 +1,25 @@
-//! Header lists: the request's ordered list and the response's view.
+//! A response's headers.
 
-pub(crate) mod request;
+use std::borrow::Cow;
 
-/// A response's headers, in the order received.
+use reqwest::header::HeaderMap;
+
+/// A response's headers.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Headers(Vec<(String, String)>);
+pub struct Headers(HeaderMap);
 
 impl Headers {
-    pub(crate) fn from_pairs(pairs: Vec<(String, String)>) -> Self {
-        Self(pairs)
+    pub(crate) fn new(map: HeaderMap) -> Self {
+        Self(map)
     }
 
-    /// The first value of `name`, compared without regard to case.
+    /// The first value of `name`, compared without regard to case; malformed
+    /// UTF-8 becomes U+FFFD.
     #[must_use]
-    pub fn get(&self, name: &str) -> Option<&str> {
+    pub fn get(&self, name: &str) -> Option<Cow<'_, str>> {
         self.0
-            .iter()
-            .find(|(known, _)| known.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
-
-    /// Every value of `name`, in order, compared without regard to case.
-    pub fn get_all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
-        self.0
-            .iter()
-            .filter(move |(known, _)| known.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
-
-    /// Every name and value, in the order received.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.0
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .get(name)
+            .map(|value| String::from_utf8_lossy(value.as_bytes()))
     }
 }
 

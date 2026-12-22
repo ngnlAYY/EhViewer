@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::{Event, Ticket, Tickets, channel};
 use crate::request::Uri;
 
@@ -45,6 +47,23 @@ fn events_arrive_in_order() {
     sink.clone().send(second.clone());
     assert_eq!(events.try_recv(), Some(first));
     assert_eq!(events.try_recv(), Some(second));
+}
+
+#[test]
+fn a_registered_wake_is_called_for_every_later_event() {
+    static WOKEN: AtomicUsize = AtomicUsize::new(0);
+    let (sink, mut events) = channel();
+    let event = Event::Unavailable {
+        ticket: Ticket::new(1),
+    };
+    sink.send(event.clone());
+    events.on_send(|| {
+        WOKEN.fetch_add(1, Ordering::SeqCst);
+    });
+    sink.send(event.clone());
+    sink.clone().send(event);
+    assert_eq!(WOKEN.load(Ordering::SeqCst), 2);
+    assert!(events.try_recv().is_some());
 }
 
 #[test]

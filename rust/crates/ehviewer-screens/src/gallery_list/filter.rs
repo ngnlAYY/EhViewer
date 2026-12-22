@@ -94,7 +94,7 @@ impl GalleryListModel {
             to: advanced.page_to,
             error: page_range_error(advanced.page_from, advanced.page_to),
         });
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// The page range dialog's numbers changed; they are held to the limits
@@ -109,7 +109,7 @@ impl GalleryListModel {
             *shown = minimum_pages(from);
             *shown_to = maximum_pages(to);
             *error = page_range_error(*shown, *shown_to);
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -132,6 +132,6 @@ impl GalleryListModel {
 
     fn options_changed(&mut self) {
         self.lists.set_search_options(self.search.options);
-        self.changes.bump();
+        self.base.bump();
     }
 }

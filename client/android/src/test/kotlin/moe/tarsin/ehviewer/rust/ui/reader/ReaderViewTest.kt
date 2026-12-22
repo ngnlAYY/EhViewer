@@ -2,60 +2,75 @@ package moe.tarsin.ehviewer.rust.ui.reader
 
 import androidx.compose.runtime.snapshots.Snapshot
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlin.test.assertSame
 import org.junit.Test
 import uniffi.ehviewer.PageState
 import uniffi.ehviewer.ReaderBody
 import uniffi.ehviewer.ReaderPage
+import uniffi.ehviewer.RowPatch
 
 /** The reader's snapshot as the screen composes it: the screen, and a state for each page. */
 class ReaderViewTest {
   private val pages = List(3) { ReaderPage(it.toUInt(), PageState.Wait, null) }
 
-  private fun ReaderView.reading() = (screen?.body as ReaderBody.Reading).reading
+  private fun ReaderView.reading() = (screen.body as ReaderBody.Reading).reading
+
+  private fun patched(revision: ULong, total: Int, at: List<UInt>?, sent: List<ReaderPage>) =
+    readerSnapshot(reading(sent).copy(patch = RowPatch(revision, total.toUInt(), at)))
+
+  private fun ReaderPages.all() = List(size) { this[it] }
 
   @Test
   fun theScreenLeavesThePagesOfAnOpenReaderToTheirStates() {
-    val view = ReaderView(readerSnapshot(reading(pages, slider = 2)))
+    val held = ReaderPages()
+    val view = held.show(readerSnapshot(reading(pages, slider = 2)))
+    assertSame(held, view.pages)
     assertEquals(emptyList(), view.reading().pages)
     assertEquals(2u, view.reading().slider)
-    assertEquals(3, view.pages.size)
-    assertEquals(pages, List(3) { view.pages[it] })
+    assertEquals(pages, held.all())
+    assertEquals(1uL, held.revision)
   }
 
   @Test
-  fun aPageThatChangesIsTheOnlyStateThatChanges() {
-    val view = ReaderView(readerSnapshot(reading(pages)))
+  fun aPatchWritesTheStatesOfThePagesItSendsAndNoOther() {
+    val held = ReaderPages()
+    val first = held.show(patched(1uL, 3, null, pages))
     Snapshot.sendApplyNotifications()
     val changed = mutableSetOf<Any>()
     val observer = Snapshot.registerApplyObserver { states, _ -> changed.addAll(states) }
     val loading = pages[1].copy(state = PageState.Loading(0.5f))
-    view.show(readerSnapshot(reading(listOf(pages[0], loading, pages[2]))))
+    val second = held.show(patched(2uL, 3, listOf(1u), listOf(loading)))
     Snapshot.sendApplyNotifications()
     observer.dispose()
     assertEquals(1, changed.size)
-    assertEquals(loading, view.pages[1])
-    assertEquals(pages[0], view.pages[0])
+    assertEquals(listOf(pages[0], loading, pages[2]), held.all())
+    assertEquals(2uL, held.revision)
+    assertEquals(first, second)
   }
 
   @Test
-  fun anotherNumberOfPagesReplacesThePages() {
-    val view = ReaderView(readerSnapshot(reading(pages)))
+  fun aPatchOfAListThatGrewAppendsItsNewPages() {
+    val held = ReaderPages()
+    held.show(patched(1uL, 1, null, pages.take(1)))
+    held.show(patched(2uL, 3, listOf(1u, 2u), pages.drop(1)))
+    assertEquals(pages, held.all())
+  }
+
+  @Test
+  fun aWholeListOfAnotherLengthReplacesThePages() {
+    val held = ReaderPages()
+    held.show(patched(1uL, 3, null, pages))
     val ready = ReaderPage(0u, PageState.Ready(7u, listOf(0u), 1u), null)
-    view.show(readerSnapshot(reading(listOf(ready))))
-    assertEquals(1, view.pages.size)
-    assertEquals(ready, view.pages[0])
+    held.show(patched(2uL, 1, null, listOf(ready)))
+    assertEquals(listOf(ready), held.all())
   }
 
   @Test
   fun aScreenWithoutAnOpenReaderIsShownAsItIs() {
-    val view = ReaderView(null)
-    assertNull(view.screen)
-    assertEquals(0, view.pages.size)
+    val held = ReaderPages()
     val failed = readerSnapshot(ReaderBody.Failed("/a/b.cbz (No such file)"))
-    view.show(failed)
-    assertEquals(failed, view.screen)
-    view.show(null)
-    assertNull(view.screen)
+    assertEquals(failed, held.show(failed).screen)
+    assertEquals(0, held.size)
+    assertEquals(0uL, held.revision)
   }
 }

@@ -8,7 +8,7 @@ use ehviewer_storage::writer::Platform;
 
 use super::Library;
 use crate::error::Error;
-use crate::locks::Locked;
+use ehviewer_locks::Locked;
 
 impl Library {
     /// Writes a copy of the library database to `sink`, after the write-ahead

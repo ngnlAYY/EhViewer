@@ -1,18 +1,22 @@
 use ehviewer_domain::contracts::{ArchiveFunds, TorrentEntry};
 use ehviewer_i18n::{Catalog, Locale};
 use ehviewer_screens::env::Failure;
-use ehviewer_screens::gallery_detail::{ArchiveLabel, ArchiveRow, CostLabel, Dialog, Notice};
+use ehviewer_screens::gallery_detail::{
+    ArchiveLabel, ArchiveRow, CostLabel, Dialog, GalleryDetailModel, Notice,
+};
 
-use super::super::gallery_list::ActionSheet;
-use super::dialogs::{dialog, grouped, notice, rating_text};
+use super::DetailBody;
+use super::dialogs::{dialog, grouped, info_rows, notice, rating_text};
 use super::records::{DetailDialog, InfoAction, InfoRow};
+use super::tests::rig;
+use crate::services::testing::Reply;
 
 fn english() -> Catalog {
     Catalog::new(Locale::resolve::<&str>(&[]))
 }
 
 fn asked(dialog_: &Dialog) -> Option<DetailDialog> {
-    dialog(english(), 1, Vec::new, dialog_).0
+    dialog(english(), Vec::new, dialog_).0
 }
 
 #[test]
@@ -66,7 +70,7 @@ fn convert_covers_empty_info_rows() {
 
 #[test]
 fn the_offer_to_read_is_not_a_dialog() {
-    let (dialog_, offer) = dialog(english(), 1, Vec::new, &Dialog::ReadFrom { page: 7 });
+    let (dialog_, offer) = dialog(english(), Vec::new, &Dialog::ReadFrom { page: 7 });
     assert_eq!(dialog_, None);
     let offer = offer.unwrap();
     assert_eq!(
@@ -82,7 +86,7 @@ fn the_information_sheet_takes_the_rows_it_is_given() {
         value: "v".to_owned(),
         action: InfoAction::Copy,
     };
-    let (shown, _) = dialog(english(), 1, || vec![row.clone()], &Dialog::Info);
+    let (shown, _) = dialog(english(), || vec![row.clone()], &Dialog::Info);
     assert_eq!(
         shown,
         Some(DetailDialog::Info {
@@ -90,31 +94,6 @@ fn the_information_sheet_takes_the_rows_it_is_given() {
             rows: vec![row]
         })
     );
-}
-
-#[test]
-fn the_download_and_favorite_questions_reuse_the_list_sheets() {
-    assert!(matches!(
-        asked(&Dialog::ConfirmRemoveDownload {
-            title: "t".to_owned(),
-            remove_files: true
-        }),
-        Some(DetailDialog::Sheet {
-            sheet: ActionSheet::ConfirmRemove { files: true, .. }
-        })
-    ));
-    let Some(DetailDialog::Sheet {
-        sheet: ActionSheet::FavoriteSlot { rows, note, .. },
-    }) = asked(&Dialog::FavoriteSlot {
-        names: vec!["a".to_owned(), "b".to_owned()],
-        remove_row: true,
-        note: "n".to_owned(),
-    })
-    else {
-        panic!("no sheet");
-    };
-    assert_eq!(note, "n");
-    assert_eq!(rows.len(), 4);
 }
 
 #[test]
@@ -203,16 +182,12 @@ fn every_notice_has_a_text() {
         Notice::FilterAdded,
         Notice::Rated,
         Notice::RateFailed,
-        Notice::RemoveFailed(failure()),
         Notice::NoTorrents,
         Notice::NoArchives,
         Notice::ArchiveStarted,
         Notice::ArchiveDownloadFailed,
         Notice::TransferFailed(failure()),
-        Notice::Favorited,
-        Notice::FavoriteFailed,
-        Notice::Unfavorited,
-        Notice::UnfavoriteFailed,
+        Notice::NoBrowser,
     ];
     let texts: Vec<String> = notices
         .iter()
@@ -222,5 +197,22 @@ fn every_notice_has_a_text() {
     assert_eq!(texts[3], "because");
     assert!(texts.iter().all(|text| !text.is_empty()));
     let unique: std::collections::HashSet<_> = texts.iter().collect();
-    assert_eq!(unique.len(), 18);
+    assert_eq!(unique.len(), 15);
+}
+
+#[test]
+fn the_information_sheet_of_a_page_that_did_not_load_has_no_rows() {
+    let (rig, screen) = rig(|| Reply::status(500, ""));
+    while !screen
+        .snapshot(0)
+        .is_some_and(|snapshot| matches!(snapshot.body, DetailBody::Failed { .. }))
+    {
+        rig.notices
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+    }
+    let rows = screen
+        .access
+        .snapshot_with(|model: &GalleryDetailModel, catalog, _| info_rows(catalog, model, "cover"));
+    assert_eq!(rows, Some(Vec::new()));
 }

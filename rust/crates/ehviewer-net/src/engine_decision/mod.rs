@@ -4,7 +4,9 @@
 //! - whether the torrent key needs `home.php`, and its prefix;
 //! - whether the archive list needs the GP funds;
 //! - whether a favorites category is valid;
-//! - the pause between favorites added one by one.
+//! - the pause between favorites added one by one;
+//! - how the gallery metadata of a list is batched;
+//! - when an archive download is asked for again.
 //!
 //! The caller passes the facts it read from the response, such as a URL's
 //! first path segment, and acts on the outcome.
@@ -18,6 +20,14 @@ pub const LOGIN_BOUNCE: &str = "bounce_login.php";
 /// The pause between the starts of two favorites added one by one
 /// (FooIbar/EhViewer#1190: items added faster duplicate when sorted by time).
 pub const FAVORITE_ADD_INTERVAL_MILLIS: i64 = 1000;
+/// The most galleries one `gdata` metadata request names.
+pub const METADATA_ITEMS_PER_REQUEST: usize = 25;
+/// The most metadata requests in flight at once, one wave.
+pub const METADATA_REQUESTS_PER_WAVE: usize = 5;
+/// The pause before every metadata wave after the first.
+pub const METADATA_WAVE_DELAY_MILLIS: u64 = 5_000;
+/// The pause before an archive the site has not prepared is asked for again.
+pub const ARCHIVE_RETRY_DELAY_MILLIS: u64 = 1_000;
 
 /// What to do with a response about to be parsed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

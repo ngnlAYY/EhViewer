@@ -1,4 +1,4 @@
-use ehviewer_screen_rules::shell::destination::Destination;
+use ehviewer_domain::destination::Destination;
 use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screen_rules::shell::{Config, Platform};
 

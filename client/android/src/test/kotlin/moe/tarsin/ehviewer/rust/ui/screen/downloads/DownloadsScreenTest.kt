@@ -72,7 +72,7 @@ class DownloadsScreenTest {
     val surface = FakeDownloadsSurface(snapshot)
     composeRule.show {
       CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(images)) {
-        DownloadsScreen(surface, labels, onMenu = { menus++ })
+        DownloadsScreen(surface.view, surface.bar, labels, onMenu = { menus++ })
       }
     }
     return surface

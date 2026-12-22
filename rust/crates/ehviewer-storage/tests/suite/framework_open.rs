@@ -7,10 +7,6 @@ use ehviewer_storage::writer::{self, JournalMode, OpenError, Platform};
 use rusqlite::Connection;
 use std::{fs, path::Path};
 
-fn scratch() -> std::path::PathBuf {
-    database_path("framework")
-}
-
 /// A current copy of `EhDatabase`, then `extra`.
 fn current(extra: &str) -> std::path::PathBuf {
     let version = schemas(Database::Eh).last().unwrap().version;
@@ -51,7 +47,7 @@ fn layout(path: &Path) -> (i64, i64) {
 #[test]
 fn new_files_take_the_device_page_size_and_full_auto_vacuum() {
     for journal in [JournalMode::WriteAheadLogging, JournalMode::Truncate] {
-        let path = scratch();
+        let path = database_path();
         fs::File::create(&path).unwrap();
         open(&path, &platform(journal, 8192, "zh_CN_#Hans")).unwrap();
         assert_eq!(layout(&path), (8192, 1));

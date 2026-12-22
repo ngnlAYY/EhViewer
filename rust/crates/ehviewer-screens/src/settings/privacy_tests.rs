@@ -1,5 +1,6 @@
 use ehviewer_domain::settings::catalog;
 
+use super::StoredRows;
 use super::privacy::{Dialog, Notice, PrivacyModel};
 use super::rows::{Id, Kind, Summary};
 use super::support::{context, find, ids};

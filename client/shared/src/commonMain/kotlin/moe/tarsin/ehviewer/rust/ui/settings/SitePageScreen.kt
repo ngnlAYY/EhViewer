@@ -10,14 +10,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.component.EhTopAppBar
 import moe.tarsin.ehviewer.rust.ui.login.WebViewArea
+import moe.tarsin.ehviewer.rust.ui.shown
+import uniffi.ehviewer.SitePageScreenInterface
+import uniffi.ehviewer.SitePageSnapshot
 
 /** The test tag of the top bar's apply action. */
 const val APPLY_TAG = "site-page-apply"
@@ -31,20 +32,25 @@ const val APPLY_TAG = "site-page-apply"
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SitePageScreen(session: SitePageSession, title: String, modifier: Modifier = Modifier) {
-  val snapshot by session.snapshots.collectAsState(remember(session) { session.read() })
-  val current = snapshot ?: return
-  NoticeEffect(current.notice, session::dismissNotice)
+fun SitePageScreen(
+  view: EntryView<SitePageScreenInterface, SitePageSnapshot>,
+  title: String,
+  onBack: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val current = view.shown() ?: return
+  val page = view.handle
+  NoticeEffect(current.notice, page::dismissNotice)
   Scaffold(
     modifier = modifier,
     topBar = {
       EhTopAppBar(
         title = title,
-        onBack = session::back,
+        onBack = onBack,
         actions = {
           if (current.canApply) {
             IconButton(
-              onClick = session::apply,
+              onClick = page::apply,
               modifier = Modifier.testTag(APPLY_TAG),
               shapes = IconButtonDefaults.shapes(),
             ) {
@@ -55,6 +61,6 @@ fun SitePageScreen(session: SitePageSession, title: String, modifier: Modifier =
       )
     },
   ) { padding ->
-    if (current.available) WebViewArea(session::place, Modifier.padding(padding).fillMaxSize())
+    if (current.available) WebViewArea(page::place, Modifier.padding(padding).fillMaxSize())
   }
 }

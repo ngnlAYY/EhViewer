@@ -3,7 +3,7 @@
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::library::database_search_query;
-use ehviewer_storage::library::{self, Gallery};
+use ehviewer_storage::library;
 use ehviewer_storage::paging::{self, GalleryList, Load};
 
 use crate::data::Data;
@@ -16,31 +16,6 @@ pub struct LocalFavoritesPage {
     pub galleries: Vec<GalleryItemSummary>,
     /// The offset of the page after this one, when there is one.
     pub next: Option<usize>,
-}
-
-/// The listed form of a stored gallery.
-pub(crate) fn summary(gallery: &Gallery) -> GalleryItemSummary {
-    GalleryItemSummary {
-        gallery_id: gallery.gid,
-        title: gallery.title.clone().unwrap_or_default(),
-        token: gallery.token.clone(),
-        title_japanese: gallery.title_jpn.clone(),
-        thumbnail_key: gallery.thumb_key.clone().unwrap_or_default(),
-        category: gallery.category,
-        posted: gallery.posted.clone().unwrap_or_default(),
-        uploader: gallery.uploader.clone(),
-        disowned: false,
-        rating: gallery.rating,
-        rated: false,
-        tags: gallery.simple_tags.clone().unwrap_or_default(),
-        page_count: gallery.pages,
-        thumbnail_width: 0,
-        thumbnail_height: 0,
-        language: gallery.simple_language.clone(),
-        favorite_slot: gallery.favorite_slot,
-        favorite_name: None,
-        favorite_note: None,
-    }
 }
 
 impl Data {
@@ -82,7 +57,7 @@ impl Data {
             paging::Error::NegativeItemsBefore => Error::InvalidInput,
         })?;
         Ok(LocalFavoritesPage {
-            galleries: page.data.iter().map(summary).collect(),
+            galleries: page.data.into_iter().map(Into::into).collect(),
             next: page.next_key.and_then(|next| usize::try_from(next).ok()),
         })
     }
@@ -102,6 +77,6 @@ impl Data {
     /// The error of the database read.
     pub fn random_local_favorite(&self) -> Result<Option<GalleryItemSummary>, Error> {
         let gallery = library::random_local_favorite(&self.database())?;
-        Ok(gallery.as_ref().map(summary))
+        Ok(gallery.map(Into::into))
     }
 }

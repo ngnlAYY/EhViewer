@@ -1,7 +1,8 @@
 //! The sign-in page's `WebView` and cookie store on Android.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
+use ehviewer_locks::Locked;
 use ehviewer_signin::web_page::{Area, Cookies, Settings, Surface};
 
 use super::Sink;
@@ -65,23 +66,19 @@ impl Drop for AndroidSurface {
     }
 }
 
-fn locked(view: &Mutex<Option<WebView>>) -> MutexGuard<'_, Option<WebView>> {
-    view.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 impl Surface for AndroidSurface {
     fn show(&mut self, area: Area, settings: &Settings, url: &str) {
         let (settings, url, token) = (settings.clone(), url.to_owned(), self.token);
         self.queue("show", move |runtime, view, env| {
             let created = calls::show(env, runtime, token, area, &settings, &url)?;
-            *locked(view) = created;
+            *view.locked() = created;
             Ok(())
         });
     }
 
     fn place(&mut self, area: Area) {
         self.queue("place", move |_, view, env| {
-            locked(view)
+            view.locked()
                 .as_ref()
                 .map_or(Ok(()), |view| calls::place(env, view, area))
         });
@@ -89,7 +86,7 @@ impl Surface for AndroidSurface {
 
     fn go_back(&mut self) {
         self.queue("go back", |_, view, env| {
-            locked(view)
+            view.locked()
                 .as_ref()
                 .map_or(Ok(()), |view| calls::go_back(env, view))
         });
@@ -98,7 +95,7 @@ impl Surface for AndroidSurface {
     fn load_url(&mut self, url: &str) {
         let url = url.to_owned();
         self.queue("load url", move |_, view, env| {
-            locked(view)
+            view.locked()
                 .as_ref()
                 .map_or(Ok(()), |view| calls::load_url(env, view, &url))
         });
@@ -107,7 +104,7 @@ impl Surface for AndroidSurface {
     fn remove(&mut self) {
         listeners().remove(self.token);
         self.queue("remove", |_, view, env| {
-            let removed = locked(view).take();
+            let removed = view.locked().take();
             removed
                 .as_ref()
                 .map_or(Ok(()), |view| calls::remove(env, view))

@@ -14,8 +14,8 @@ use ehviewer_domain::thumbnail_flow::{
 use ehviewer_net::cache_keys::thumb_key;
 use ehviewer_spider::Directory;
 
-use super::produce::Source;
-use super::{Loaded, Shared, blocking};
+use super::produce::{Loaded, Source};
+use super::{Shared, blocking};
 use crate::downloaded::{OLD_NAME, file_name};
 use crate::error::Error;
 use crate::request::{Download, Request};
@@ -86,24 +86,16 @@ impl Shared {
                 return result;
             }
         }
-        let (result, remote_bytes) = match self.produce_with_bytes(request, Source::Remote).await {
-            Ok((loaded, bytes)) => (Ok(loaded), bytes),
-            Err(error) => (Err(error), None),
-        };
-        if let (Action::CacheWrite, Some(directory)) = (
-            after_remote(result.is_ok(), directory.is_some()),
-            &directory,
-        ) && result
-            .as_ref()
-            .is_ok_and(|loaded| loaded.disk_key.is_some())
+        let (loaded, bytes) = self.produce_with_bytes(request).await?;
+        if let (Action::CacheWrite, Some(directory)) =
+            (after_remote(true, directory.is_some()), &directory)
         {
-            self.copy_cached(request, directory, &name, remote_bytes)
-                .await?;
+            copy_fetched(directory, name, bytes).await?;
             if after_cache_write(different_old_path).delete_old {
                 self.delete_old(directory).await?;
             }
         }
-        result
+        Ok(loaded)
     }
 
     /// The download directory called `dirname`; `None` when it does not exist
@@ -119,28 +111,18 @@ impl Shared {
             Err(_) => None,
         }
     }
+}
 
-    /// Overwrites the thumbnail file with the loaded bytes or a disk-cache lookup;
-    /// a miss writes nothing.
-    async fn copy_cached(
-        &self,
-        request: &Request,
-        directory: &Arc<dyn Directory>,
-        name: &str,
-        remote_bytes: Option<Arc<Vec<u8>>>,
-    ) -> Result<(), Error> {
-        let (disk, key) = (self.disk.clone(), request.disk_cache_key().to_owned());
-        let (directory, name) = (Arc::clone(directory), name.to_owned());
-        blocking(move || match remote_bytes {
-            Some(data) => directory.write_file(&name, &data),
-            None => match disk.read_data(&key)? {
-                Some(data) => directory.write_file(&name, &data),
-                None => Ok(()),
-            },
-        })
+/// Overwrites the thumbnail file `name` with the loaded bytes.
+async fn copy_fetched(
+    directory: &Arc<dyn Directory>,
+    name: String,
+    data: Arc<Vec<u8>>,
+) -> Result<(), Error> {
+    let directory = Arc::clone(directory);
+    blocking(move || directory.write_file(&name, &data))
         .await?
         .map_err(Error::Storage)
-    }
 }
 
 /// The first stored page file in `directory`, when it has one.

@@ -13,28 +13,21 @@ use ehviewer_database::schema::Database;
 use rusqlite::Connection;
 
 const GALLERY_INSERT_OR_IGNORE: &str = "INSERT OR IGNORE INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)";
-const GALLERY_DELETE: &str = "DELETE FROM `GALLERIES` WHERE `GID` = ?";
-const GALLERY_UPDATE: &str = "UPDATE OR ABORT `GALLERIES` SET `GID` = ?,`TOKEN` = ?,`TITLE` = ?,`TITLE_JPN` = ?,`THUMB` = ?,`CATEGORY` = ?,`POSTED` = ?,`UPLOADER` = ?,`RATING` = ?,`SIMPLE_TAGS` = ?,`PAGES` = ?,`SIMPLE_LANGUAGE` = ?,`FAVORITE_SLOT` = ? WHERE `GID` = ?";
-const GALLERY_UPSERT_INSERT: &str = "INSERT INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)";
-const GALLERY_UPSERT_UPDATE: &str = "UPDATE `GALLERIES` SET `GID` = ?,`TOKEN` = ?,`TITLE` = ?,`TITLE_JPN` = ?,`THUMB` = ?,`CATEGORY` = ?,`POSTED` = ?,`UPLOADER` = ?,`RATING` = ?,`SIMPLE_TAGS` = ?,`PAGES` = ?,`SIMPLE_LANGUAGE` = ?,`FAVORITE_SLOT` = ? WHERE `GID` = ?";
-const GALLERY_DELETE_BY_KEY: &str = "DELETE FROM GALLERIES WHERE GID = ?";
+const GALLERY_UPDATE: &str = "UPDATE OR ABORT `GALLERIES` SET `TOKEN` = ?2,`TITLE` = ?3,`TITLE_JPN` = ?4,`THUMB` = ?5,`CATEGORY` = ?6,`POSTED` = ?7,`UPLOADER` = ?8,`RATING` = ?9,`SIMPLE_TAGS` = ?10,`PAGES` = ?11,`SIMPLE_LANGUAGE` = ?12,`FAVORITE_SLOT` = ?13 WHERE `GID` = ?1";
+const GALLERY_UPSERT: &str = "INSERT INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(`GID`) DO UPDATE SET `TOKEN` = excluded.`TOKEN`,`TITLE` = excluded.`TITLE`,`TITLE_JPN` = excluded.`TITLE_JPN`,`THUMB` = excluded.`THUMB`,`CATEGORY` = excluded.`CATEGORY`,`POSTED` = excluded.`POSTED`,`UPLOADER` = excluded.`UPLOADER`,`RATING` = excluded.`RATING`,`SIMPLE_TAGS` = excluded.`SIMPLE_TAGS`,`PAGES` = excluded.`PAGES`,`SIMPLE_LANGUAGE` = excluded.`SIMPLE_LANGUAGE`,`FAVORITE_SLOT` = excluded.`FAVORITE_SLOT`";
+const GALLERY_DELETE: &str = "DELETE FROM GALLERIES WHERE GID = ?";
 const HISTORY_INSERT_OR_IGNORE: &str =
     "INSERT OR IGNORE INTO `HISTORY` (`GID`,`TIME`) VALUES (?,?)";
-const HISTORY_UPSERT_INSERT: &str = "INSERT INTO `HISTORY` (`GID`,`TIME`) VALUES (?,?)";
-const HISTORY_UPSERT_UPDATE: &str = "UPDATE `HISTORY` SET `GID` = ?,`TIME` = ? WHERE `GID` = ?";
+const HISTORY_UPSERT: &str = "INSERT INTO `HISTORY` (`GID`,`TIME`) VALUES (?,?) ON CONFLICT(`GID`) DO UPDATE SET `TIME` = excluded.`TIME`";
 const HISTORY_DELETE_BY_KEY: &str = "DELETE FROM HISTORY WHERE GID = ?";
 const HISTORY_DELETE_ALL: &str = "DELETE FROM HISTORY";
 const LOCAL_FAVORITE_INSERT_OR_IGNORE: &str =
     "INSERT OR IGNORE INTO `LOCAL_FAVORITES` (`GID`,`TIME`) VALUES (?,?)";
-const LOCAL_FAVORITE_UPSERT_INSERT: &str =
-    "INSERT INTO `LOCAL_FAVORITES` (`GID`,`TIME`) VALUES (?,?)";
-const LOCAL_FAVORITE_UPSERT_UPDATE: &str =
-    "UPDATE `LOCAL_FAVORITES` SET `GID` = ?,`TIME` = ? WHERE `GID` = ?";
+const LOCAL_FAVORITE_UPSERT: &str = "INSERT INTO `LOCAL_FAVORITES` (`GID`,`TIME`) VALUES (?,?) ON CONFLICT(`GID`) DO UPDATE SET `TIME` = excluded.`TIME`";
 const LOCAL_FAVORITE_DELETE_BY_KEY: &str = "DELETE FROM LOCAL_FAVORITES WHERE GID = ?";
 const PROGRESS_INSERT_OR_IGNORE: &str =
     "INSERT OR IGNORE INTO `PROGRESS` (`GID`,`PAGE`) VALUES (?,?)";
-const PROGRESS_UPSERT_INSERT: &str = "INSERT INTO `PROGRESS` (`GID`,`PAGE`) VALUES (?,?)";
-const PROGRESS_UPSERT_UPDATE: &str = "UPDATE `PROGRESS` SET `GID` = ?,`PAGE` = ? WHERE `GID` = ?";
+const PROGRESS_UPSERT: &str = "INSERT INTO `PROGRESS` (`GID`,`PAGE`) VALUES (?,?) ON CONFLICT(`GID`) DO UPDATE SET `PAGE` = excluded.`PAGE`";
 const PROGRESS_DELETE_ALL: &str = "DELETE FROM PROGRESS";
 
 /// The thirteen `GALLERIES` columns in binding order.
@@ -51,24 +44,6 @@ type GalleryValues<'a> = (
     Option<String>,
     i64,
     Option<&'a str>,
-    i64,
-);
-
-/// The insert binding followed by `GID` again for `WHERE`.
-type GalleryUpdate<'a> = (
-    i64,
-    &'a str,
-    Option<&'a str>,
-    Option<&'a str>,
-    Option<&'a str>,
-    i64,
-    Option<&'a str>,
-    Option<&'a str>,
-    f64,
-    Option<String>,
-    i64,
-    Option<&'a str>,
-    i64,
     i64,
 );
 
@@ -94,54 +69,12 @@ fn gallery_values(gallery: &Gallery) -> GalleryValues<'_> {
     )
 }
 
-fn gallery_update(gallery: &Gallery) -> GalleryUpdate<'_> {
-    let (
-        gid,
-        token,
-        title,
-        title_jpn,
-        thumb,
-        category,
-        posted,
-        uploader,
-        rating,
-        tags,
-        pages,
-        language,
-        slot,
-    ) = gallery_values(gallery);
-    (
-        gid,
-        token,
-        title,
-        title_jpn,
-        thumb,
-        category,
-        posted,
-        uploader,
-        rating,
-        tags,
-        pages,
-        language,
-        slot,
-        gallery.gid,
-    )
-}
-
 fn time_values(record: &TimeRecord) -> (i64, i64) {
     (record.gid, record.time)
 }
 
-fn time_update(record: &TimeRecord) -> (i64, i64, i64) {
-    (record.gid, record.time, record.gid)
-}
-
 fn progress_values(progress: &Progress) -> (i64, i64) {
     (progress.gid, i64::from(progress.page))
-}
-
-fn progress_update(progress: &Progress) -> (i64, i64, i64) {
-    (progress.gid, i64::from(progress.page), progress.gid)
 }
 
 fn eh<T>(
@@ -186,7 +119,7 @@ pub fn update_galleries(writer: &mut Writer, galleries: &[Gallery]) -> Result<()
         room_writes::each(
             connection,
             GALLERY_UPDATE,
-            galleries.iter().map(gallery_update),
+            galleries.iter().map(gallery_values),
         )
     })
 }
@@ -198,43 +131,8 @@ pub fn update_galleries(writer: &mut Writer, galleries: &[Gallery]) -> Result<()
 /// A redacted [`Error`]; nothing is written on error.
 pub fn put_gallery(writer: &mut Writer, gallery: &Gallery) -> Result<(), Error> {
     eh(writer, |connection| {
-        room_writes::upsert(
-            connection,
-            (GALLERY_UPSERT_INSERT, gallery_values(gallery)),
-            (GALLERY_UPSERT_UPDATE, gallery_update(gallery)),
-        )
+        room_writes::one(connection, GALLERY_UPSERT, gallery_values(gallery))
     })
-}
-
-/// Deletes a gallery by `GID`.
-///
-/// # Errors
-///
-/// [`Error::Constraint`] while history, a local favorite or a download still
-/// references the gallery; nothing is written on error.
-pub fn delete_gallery(writer: &mut Writer, gallery: &Gallery) -> Result<(), Error> {
-    eh(writer, |connection| {
-        room_writes::one(connection, GALLERY_DELETE, [gallery.gid])
-    })
-}
-
-/// Deletes the gallery with `gid`.
-///
-/// # Errors
-///
-/// As [`delete_gallery`].
-pub fn delete_gallery_by_key(writer: &mut Writer, gid: i64) -> Result<(), Error> {
-    eh(writer, |connection| {
-        room_writes::one(connection, GALLERY_DELETE_BY_KEY, [gid])
-    })
-}
-
-/// Deletes a gallery and ignores any failure, so a gallery another
-/// table still references is silently kept.
-pub(crate) fn try_delete_gallery(writer: &mut Writer, gid: i64) {
-    let _kept = eh(writer, |connection| {
-        room_writes::one(connection, GALLERY_DELETE, [gid])
-    });
 }
 
 /// Deletes each gallery in `gids` inside one transaction, ignoring per-row
@@ -246,7 +144,7 @@ pub(crate) fn try_delete_galleries(writer: &mut Writer, gids: impl IntoIterator<
     }
     let _kept = eh(writer, |connection| {
         let mut statement = connection
-            .prepare(GALLERY_DELETE_BY_KEY)
+            .prepare(GALLERY_DELETE)
             .map_err(room_writes::failure)?;
         for gid in gids {
             let _ = statement.execute([gid]);
@@ -297,11 +195,7 @@ pub fn insert_or_ignore_history(writer: &mut Writer, records: &[TimeRecord]) -> 
 /// As [`insert_or_ignore_history`].
 pub fn upsert_history(writer: &mut Writer, record: &TimeRecord) -> Result<(), Error> {
     eh(writer, |connection| {
-        room_writes::upsert(
-            connection,
-            (HISTORY_UPSERT_INSERT, time_values(record)),
-            (HISTORY_UPSERT_UPDATE, time_update(record)),
-        )
+        room_writes::one(connection, HISTORY_UPSERT, time_values(record))
     })
 }
 
@@ -350,7 +244,7 @@ pub fn put_history(writer: &mut Writer, gallery: &Gallery, time: i64) -> Result<
 /// A redacted [`Error`] from the history delete only.
 pub fn delete_history(writer: &mut Writer, gid: i64) -> Result<(), Error> {
     delete_history_by_key(writer, gid)?;
-    try_delete_gallery(writer, gid);
+    try_delete_galleries(writer, [gid]);
     Ok(())
 }
 
@@ -392,22 +286,7 @@ pub fn insert_or_ignore_local_favorites(
 /// As [`insert_or_ignore_history`].
 pub fn upsert_local_favorite(writer: &mut Writer, record: &TimeRecord) -> Result<(), Error> {
     eh(writer, |connection| {
-        room_writes::upsert(
-            connection,
-            (LOCAL_FAVORITE_UPSERT_INSERT, time_values(record)),
-            (LOCAL_FAVORITE_UPSERT_UPDATE, time_update(record)),
-        )
-    })
-}
-
-/// Deletes the local favorite of `gid`.
-///
-/// # Errors
-///
-/// A redacted [`Error`]; nothing is written on error.
-pub fn delete_local_favorite_by_key(writer: &mut Writer, gid: i64) -> Result<(), Error> {
-    eh(writer, |connection| {
-        room_writes::one(connection, LOCAL_FAVORITE_DELETE_BY_KEY, [gid])
+        room_writes::one(connection, LOCAL_FAVORITE_UPSERT, time_values(record))
     })
 }
 
@@ -442,23 +321,12 @@ pub fn put_local_favorites(
         .try_for_each(|gallery| put_local_favorite(writer, gallery, now()))
 }
 
-/// Deletes the local favorite of `gid`, then its gallery (a gallery that is still
-/// referenced stays).
+/// Deletes the local favorites of `gids` in one transaction, then their
+/// galleries (a gallery that is still referenced stays).
 ///
 /// # Errors
 ///
-/// A redacted [`Error`] from the favorite delete only.
-pub fn remove_local_favorite(writer: &mut Writer, gid: i64) -> Result<(), Error> {
-    delete_local_favorite_by_key(writer, gid)?;
-    try_delete_gallery(writer, gid);
-    Ok(())
-}
-
-/// One [`remove_local_favorite`] per gid.
-///
-/// # Errors
-///
-/// The first failure; earlier galleries stay removed.
+/// A redacted [`Error`] from the favorite deletes only.
 pub fn remove_local_favorites(writer: &mut Writer, gids: &[i64]) -> Result<(), Error> {
     if gids.is_empty() {
         return Ok(());
@@ -496,11 +364,7 @@ pub fn insert_or_ignore_progress(writer: &mut Writer, progress: &[Progress]) -> 
 /// As [`insert_or_ignore_history`].
 pub fn put_read_progress(writer: &mut Writer, progress: &Progress) -> Result<(), Error> {
     eh(writer, |connection| {
-        room_writes::upsert(
-            connection,
-            (PROGRESS_UPSERT_INSERT, progress_values(progress)),
-            (PROGRESS_UPSERT_UPDATE, progress_update(progress)),
-        )
+        room_writes::one(connection, PROGRESS_UPSERT, progress_values(progress))
     })
 }
 

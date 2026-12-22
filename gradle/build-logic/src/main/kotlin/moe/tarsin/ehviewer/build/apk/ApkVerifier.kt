@@ -25,7 +25,10 @@ internal object ProcessRunner {
   fun checkText(command: List<String>): String = String(checkOutput(command), Charsets.UTF_8)
 }
 
-/** Verifies the built debug APK concurrently using JDK 25 virtual threads and publishes it. */
+/**
+ * Verifies the built APKs. The debug APK's checks run concurrently on JDK 25 virtual threads before
+ * it is published.
+ */
 internal object ApkVerifier {
   fun verify(
     workspaceRoot: Path,
@@ -150,6 +153,33 @@ internal object ApkVerifier {
     Files.copy(resolvedApk, unpublished, StandardCopyOption.REPLACE_EXISTING)
     Files.move(unpublished, destination, StandardCopyOption.REPLACE_EXISTING)
     return destination
+  }
+
+  /**
+   * Verifies what shrinking can break in the release APK: the native payload and its exports, and
+   * that every class [rustSources] or the TLS verifier reaches by name survived.
+   */
+  fun verifyRelease(
+    apk: Path,
+    sdk: Path,
+    ndk: Path,
+    abis: List<String>,
+    rustSources: Iterable<String>,
+  ) {
+    ApkPayloadVerifier.verifyPayload(apk, abis)
+    ApkPayloadVerifier.verifyNativeExports(
+      ndk.resolve("toolchains/llvm/prebuilt/linux-x86_64/bin"),
+      apk,
+    )
+    val named = RustClassNames.extract(rustSources)
+    if (named.isEmpty()) {
+      throw IllegalArgumentException("The Rust sources name no class to verify")
+    }
+    ApkPayloadVerifier.verifyKeptClasses(
+      apk,
+      sdk.resolve("build-tools").resolve(ApkContract.BUILD_TOOLS_VERSION),
+      named + ApkContract.VERIFIER_CLASSES + "Luniffi/ehviewer/Shell;",
+    )
   }
 
   private fun dumpXmltree(aapt2: String, apk: Path, member: String): String =

@@ -2,9 +2,10 @@
 //! the screens' handles.
 
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use ehviewer_locks::Locked;
 use ehviewer_screens::env::{Cookies, Event, Settings, Sink, Surface, WebPage, WebPages};
 use ehviewer_signin::web_page::Area;
 
@@ -33,10 +34,7 @@ struct State {
 
 impl State {
     fn record(&self, call: Call) {
-        self.calls
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(call);
+        self.calls.locked().push(call);
     }
 }
 
@@ -47,22 +45,12 @@ pub(super) struct Pages(Arc<State>);
 
 impl Pages {
     pub(super) fn calls(&self) -> Vec<Call> {
-        self.0
-            .calls
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.0.calls.locked().clone()
     }
 
     /// The page reports `event`.
     pub(super) fn report(&self, event: Event) {
-        let sink = self
-            .0
-            .sink
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-            .expect("the page was opened");
+        let sink = self.0.sink.locked().clone().expect("the page was opened");
         sink(event);
     }
 }
@@ -107,7 +95,7 @@ impl Cookies for Jar {
 
 impl WebPages for Pages {
     fn open(&self, events: Sink) -> Option<WebPage> {
-        *self.0.sink.lock().unwrap_or_else(PoisonError::into_inner) = Some(events);
+        *self.0.sink.locked() = Some(events);
         Some(WebPage {
             surface: Box::new(Recording(Arc::clone(&self.0))),
             cookies: Box::new(Jar),

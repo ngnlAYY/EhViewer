@@ -13,7 +13,8 @@
 //!   `Body::Restoring`; the list is read once it is. The manager's events
 //!   keep the cards current: a download whose place in the list stays the same
 //!   changes its card in place, any other event (the written artists of a
-//!   download included) reads the list again. Only an event that changes what
+//!   download included) reads the list again. The events that wait are taken
+//!   together and read the list at most once. Only an event that changes what
 //!   the screen shows moves the revision.
 //! - **Selection.** A long press selects, a tap selects or deselects while
 //!   anything is selected and otherwise opens the reader. The action button
@@ -25,7 +26,8 @@
 //!   files when the box says so, remembered for the next removal) together.
 //! - **Groups.** The side sheet lists the labels (or the artists) with their
 //!   counts. Labels are added, renamed, deleted and reordered; the default
-//!   label of new downloads is chosen there. A label name is checked by
+//!   label of new downloads is chosen there. The sheet and the settings are
+//!   read with the list and when the screen resumes. A label name is checked by
 //!   `ehviewer_domain::label_rules` against the default group's name, which
 //!   the renderer gives with [`DownloadsModel::set_reserved_label`]: it is the
 //!   text of the catalog string `default_download_label_name` in the language
@@ -58,16 +60,17 @@ pub use view::{
     Status, Title, View,
 };
 
+use crate::base::Base;
 use crate::env::{
-    Details, DownloadEvent, DownloadFeed, DownloadItem, Downloads, Failure, FilterMode,
-    ListDisplay, Lists,
+    Details, DownloadEvent, DownloadFeed, DownloadItem, DownloadOptions, Downloads, Failure,
+    FilterMode, ListDisplay, Lists,
 };
-use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
-use crate::scope::{Scope, Slot};
-use crate::search_bar::{Bar, Loaded};
-use crate::view::Changes;
+use crate::gallery_actions::feed_next;
+use crate::navigator::{Command, Context, Model, Saved};
+use crate::scope::Slot;
+use crate::search_bar::{Answered, BarHost, Searching};
+use crate::view::RowChanges;
 use bar::Label;
-use deliver::feed_next;
 
 /// The prefix that makes the search field ask for a label.
 pub const LABEL_PREFIX: &str = "label:";
@@ -100,16 +103,13 @@ enum Message {
     Ready,
     Event(Box<dyn DownloadFeed>, Option<Box<DownloadEvent>>),
     Done(Result<(), Failure>),
-    Suggestions(Loaded<Label>),
-    Written,
+    Bar(Answered<Label>),
 }
 
 #[derive(Default)]
 struct Slots {
     ready: Slot,
     events: Slot,
-    suggestions: Slot,
-    writes: Slot,
 }
 
 /// The model of the downloads screen.
@@ -117,22 +117,24 @@ pub struct DownloadsModel {
     downloads: Arc<dyn Downloads>,
     details: Arc<dyn Details>,
     lists: Arc<dyn Lists>,
-    scope: Scope<Message>,
+    base: Base<Message>,
     slots: Slots,
-    changes: Changes,
-    commands: Vec<Command>,
+    /// The settings, as last read.
+    options: DownloadOptions,
     filter: FilterState,
     items: Vec<DownloadItem>,
     shown: Vec<i64>,
     reads: HashMap<i64, i32>,
     cards: Vec<Card>,
+    changes: RowChanges,
+    /// The side sheet of the list as last read.
+    sheet: Sheet,
     restoring: bool,
     selected: Vec<i64>,
     /// The downloads a dialog acts on, taken from the selection.
     pending: Vec<i64>,
     fab: FabState,
-    bar: Bar<Label>,
-    search_text: String,
+    bar: BarHost<Label>,
     dialog: Option<Dialog>,
     notice: Option<Notice>,
     reserved: String,
@@ -144,48 +146,50 @@ impl DownloadsModel {
     #[must_use]
     pub fn new(context: &Context, saved: Option<&Saved>) -> Self {
         let downloads = context.env.downloads();
+        let options = downloads.options();
         let filter = if let Some(Saved::Downloads(filter)) = saved {
             filter.clone()
         } else {
-            let options = downloads.options();
             FilterState {
                 mode: options.grouping,
-                label: options.recent_label,
+                label: options.recent_label.clone(),
                 state: None,
                 keyword: String::new(),
             }
         };
+        let bar = bar::bar(context.env.searches(), Arc::clone(&downloads));
         let mut model = Self {
             details: context.env.details(),
             lists: context.env.lists(),
-            scope: Scope::new(context.env.handle()),
+            base: Base::new(context),
             slots: Slots::default(),
-            changes: context.changes.clone(),
-            commands: Vec::new(),
-            search_text: filter.keyword.clone(),
+            options,
+            bar: BarHost::new(bar, filter.keyword.clone()),
             filter,
             items: Vec::new(),
             shown: Vec::new(),
             reads: HashMap::new(),
             cards: Vec::new(),
+            changes: RowChanges::default(),
+            sheet: Sheet::default(),
             restoring: false,
             selected: Vec::new(),
             pending: Vec::new(),
             fab: FabState::default(),
-            bar: bar::bar(context.env.searches(), Arc::clone(&downloads)),
             dialog: None,
             notice: None,
             reserved: String::new(),
             downloads,
         };
         let feed = model.downloads.events();
-        model.scope.spawn(&model.slots.events, feed_next(feed));
+        model.follow(feed);
         if model.downloads.initialized() {
             model.reload();
         } else {
             model.restoring = true;
+            model.rebuild_sheet();
             let downloads = Arc::clone(&model.downloads);
-            model.scope.spawn(&model.slots.ready, async move {
+            model.base.spawn(&model.slots.ready, async move {
                 downloads.ready().await;
                 Message::Ready
             });
@@ -198,31 +202,21 @@ impl DownloadsModel {
         name.clone_into(&mut self.reserved);
     }
 
-    /// What the screen shows.
-    #[must_use]
-    pub fn view(&self) -> View {
-        self.build_view(true)
-    }
-
-    /// Screen metadata without cloning `cards` (callers read [`Self::cards`]).
-    #[must_use]
-    pub fn meta_view(&self) -> View {
-        self.build_view(false)
-    }
-
     /// The visible download cards.
     #[must_use]
     pub fn cards(&self) -> &[Card] {
         &self.cards
     }
 
-    fn build_view(&self, include_cards: bool) -> View {
-        let options = self.downloads.options();
-        let cards = if include_cards {
-            self.cards.clone()
-        } else {
-            Vec::new()
-        };
+    /// Which cards changed.
+    #[must_use]
+    pub const fn row_changes(&self) -> &RowChanges {
+        &self.changes
+    }
+
+    /// What the screen shows, apart from the cards.
+    #[must_use]
+    pub fn view(&self) -> View {
         let body = if self.restoring {
             Body::Restoring
         } else if self.cards.is_empty() {
@@ -236,8 +230,8 @@ impl DownloadsModel {
             expanded: self.fab.expanded,
             actions: Vec::new(),
         };
-        let mut drawer_swipe = !self.bar.expanded();
-        for effect in selection::plan(selection::Action::SelectionShown { selecting }) {
+        let mut drawer_swipe = !self.bar.bar.expanded();
+        for effect in selection::update(selection::Action::SelectionShown { selecting }) {
             match effect {
                 selection::Effect::PinMenu => fab.expanded = true,
                 selection::Effect::OfferSelectionActions => {
@@ -258,21 +252,20 @@ impl DownloadsModel {
         }
         View {
             title: self.title(),
-            layout: if options.grid {
+            layout: if self.options.grid {
                 Layout::Grid
             } else {
                 Layout::List
             },
             body,
-            cards,
             selecting,
             fab,
             drawer_swipe,
             search: Search {
-                bar: self.bar.view(&self.search_text),
-                text: self.search_text.clone(),
+                bar: self.bar.bar.view(&self.bar.text),
+                text: self.bar.text.clone(),
             },
-            sheet: self.sheet(),
+            sheet: self.sheet.clone(),
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
         }
@@ -280,8 +273,8 @@ impl DownloadsModel {
 
     /// Whether the list shows a grid.
     #[must_use]
-    pub fn grid(&self) -> bool {
-        self.downloads.options().grid
+    pub const fn grid(&self) -> bool {
+        self.options.grid
     }
 
     /// The stored display settings of the lists: the grid's columns and the
@@ -294,14 +287,15 @@ impl DownloadsModel {
     /// Switches between the list and the grid.
     pub fn toggle_grid(&mut self) {
         self.downloads.set_grid(!self.grid());
-        self.changes.bump();
+        self.options = self.downloads.options();
+        self.base.bump();
     }
 
     /// The renderer hides or shows the action button as the list scrolls.
     pub fn set_fab_hidden(&mut self, hidden: bool) {
         if self.fab.hidden != hidden {
             self.fab.hidden = hidden;
-            self.changes.bump();
+            self.base.bump();
         }
     }
 
@@ -309,13 +303,13 @@ impl DownloadsModel {
     pub fn dismiss(&mut self) {
         self.dialog = None;
         self.pending.clear();
-        self.changes.bump();
+        self.base.bump();
     }
 
     /// Forgets the message shown.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;
-        self.changes.bump();
+        self.base.bump();
     }
 
     fn title(&self) -> Title {
@@ -344,6 +338,7 @@ impl DownloadsModel {
     /// far they were read.
     fn reload(&mut self) {
         self.restoring = false;
+        self.options = self.downloads.options();
         self.items = self.downloads.items();
         self.shown = self.downloads.visible(
             self.filter.mode,
@@ -355,11 +350,16 @@ impl DownloadsModel {
         self.selected.retain(|gid| shown.contains(gid));
         self.refresh_reads();
         self.rebuild_cards();
+        self.rebuild_sheet();
+    }
+
+    fn rebuild_sheet(&mut self) {
+        self.sheet = self.read_sheet();
     }
 
     fn refresh_reads(&mut self) {
         self.reads.clear();
-        if self.downloads.options().show_progress {
+        if self.options.show_progress {
             let shown: HashSet<i64> = self.shown.iter().copied().collect();
             let gids: Vec<i64> = self
                 .items
@@ -374,31 +374,61 @@ impl DownloadsModel {
     }
 
     pub(super) fn rebuild_cards(&mut self) {
-        let options = self.downloads.options();
         let ex_hentai = self.lists.ex_hentai();
         let by_gid: HashMap<i64, &DownloadItem> =
             self.items.iter().map(|item| (item.gid(), item)).collect();
         let selected: HashSet<i64> = self.selected.iter().copied().collect();
-        self.cards = self
+        let cards: Vec<Card> = self
             .shown
             .iter()
             .filter_map(|gid| by_gid.get(gid).copied())
             .map(|item| {
                 cards::card(
                     item,
-                    options.japanese_title,
+                    self.options.japanese_title,
                     ex_hentai,
                     selected.contains(&item.gid()),
                     &self.reads,
                 )
             })
             .collect();
+        self.set_cards(cards);
+    }
+
+    /// Takes `cards` as the list and marks what reads differently.
+    fn set_cards(&mut self, cards: Vec<Card>) {
+        let appended = self.cards.len() <= cards.len()
+            && self
+                .cards
+                .iter()
+                .zip(&cards)
+                .all(|(old, new)| old.gallery.gallery_id == new.gallery.gallery_id);
+        if appended {
+            for (index, (old, new)) in self.cards.iter().zip(&cards).enumerate() {
+                if old != new {
+                    self.changes.changed(index);
+                }
+            }
+            if cards.len() > self.cards.len() {
+                self.changes.grown(cards.len());
+            }
+        } else {
+            self.changes.replaced(cards.len());
+        }
+        self.cards = cards;
+    }
+
+    /// Waits for the next event of `feed`.
+    fn follow(&mut self, feed: Box<dyn DownloadFeed>) {
+        let next = feed_next(feed, |feed, event: Option<DownloadEvent>| {
+            Message::Event(feed, event.map(Box::new))
+        });
+        self.base.spawn(&self.slots.events, next);
     }
 
     /// Runs `work`; a failure becomes the notice.
     fn run(&mut self, work: crate::env::Work<Result<(), Failure>>) {
-        self.scope
-            .spawn(&Slot::default(), async move { Message::Done(work.await) });
+        self.base.detach(async move { Message::Done(work.await) });
     }
 }
 
@@ -408,25 +438,33 @@ impl Model for DownloadsModel {
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(message) = self.scope.try_next() {
+        while let Some(message) = self.base.message() {
             if self.deliver(message) {
-                self.changes.bump();
+                self.base.bump();
             }
         }
-        std::mem::take(&mut self.commands)
+        self.base.take_commands()
     }
 
-    fn answered(&mut self, _tag: Tag, _answer: Answer) {}
+    fn search(&mut self) -> Option<&mut dyn Searching> {
+        Some(self)
+    }
 
     fn drawer_wanted(&self) -> bool {
-        !self.bar.expanded() && self.selected.is_empty()
+        !self.bar.bar.expanded() && self.selected.is_empty()
     }
 
     fn on_resume(&mut self) {
+        self.options = self.downloads.options();
         if !self.restoring {
             self.refresh_reads();
             self.rebuild_cards();
         }
+        self.rebuild_sheet();
+    }
+
+    fn on_translations(&mut self) {
+        self.rebuild_sheet();
     }
 }
 

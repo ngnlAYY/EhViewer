@@ -33,9 +33,9 @@ class ZoomGesturesTest {
 
   @Test
   fun twoFingerPinchFollowedBySingleFingerLiftPreservesZoomAndPans() {
-    val session = FakeReaderSession()
+    val session = FakeReader()
     session.doubleTapAnswer = ReaderDoubleTap.RESET_ZOOM
-    composeRule.show { ReaderScreen(session, DialogLabels("OK", "Cancel")) }
+    composeRule.show { ReaderScreen(session.view, DialogLabels("OK", "Cancel"), onBack = {}) }
     composeRule.waitUntil(5_000) {
       composeRule.mainClock.advanceTimeBy(50)
       composeRule.onAllNodesWithTag(pageTag(0)).fetchSemanticsNodes().isNotEmpty()
