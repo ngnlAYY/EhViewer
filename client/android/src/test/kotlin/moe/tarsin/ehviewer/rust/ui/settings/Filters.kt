@@ -23,7 +23,7 @@ internal object FilterFixtures {
       FilterModeEntry(FilterMode.COMMENT, "Comment Regex"),
     )
 
-  fun filters(animate: Boolean = true) =
+  fun filters() =
     FilterSnapshot(
       loaded = true,
       groups =
@@ -42,7 +42,6 @@ internal object FilterFixtures {
           ),
         ),
       showTip = false,
-      animateItems = animate,
       add = null,
       confirm = null,
       help = null,

@@ -34,7 +34,6 @@ impl Default for ScriptedHistories {
             options: Mutex::new(HistoryOptions {
                 show_pages: true,
                 show_progress: false,
-                animate_items: true,
             }),
             generation: Mutex::default(),
             failure: Mutex::default(),

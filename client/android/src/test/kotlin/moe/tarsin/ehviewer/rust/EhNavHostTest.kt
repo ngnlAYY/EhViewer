@@ -5,6 +5,7 @@ import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.StateRestorationTester
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,6 +28,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.DRAWER_HEADER_TAG
+import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
 import moe.tarsin.ehviewer.rust.ui.EhApp
 import moe.tarsin.ehviewer.rust.ui.EhNavHost
 import moe.tarsin.ehviewer.rust.ui.EhTheme
@@ -53,6 +55,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.detail.detail
 import moe.tarsin.ehviewer.rust.ui.screen.downloads.downloadTag
 import moe.tarsin.ehviewer.rust.ui.screen.favorites.favoriteTag
 import moe.tarsin.ehviewer.rust.ui.screen.history.historyTag
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeSurface
 import moe.tarsin.ehviewer.rust.ui.screen.list.MENU_BUTTON_TAG
 import moe.tarsin.ehviewer.rust.ui.screen.list.fakeList
 import moe.tarsin.ehviewer.rust.ui.screen.list.galleryTag
@@ -67,6 +70,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import uniffi.ehviewer.ActionsSnapshot
+import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.ListQuery
@@ -512,4 +516,110 @@ class EhNavHostTest {
       StackSaver.decode(listOf(1L, listOf(listOf(listOf("History"), 5)))),
     )
   }
+
+  @Test
+  fun aListKeepsItsPlaceWhileAnotherEntryCoversIt() {
+    val session = FakeSession(snapshot(listOf(Destination.HomePage)))
+    val surface = FakeSurface(fakeList(count = 80))
+    session.surfaces[0uL] = surface
+    host(session)
+    rule.onNodeWithTag(LIST_TAG).performScrollToIndex(60)
+    rule.onNodeWithTag(galleryTag(60)).assertIsDisplayed()
+    session.snapshot.value = snapshot(listOf(Destination.HomePage, Destination.ImageSearch))
+    rule.waitForIdle()
+    session.snapshot.value = snapshot(listOf(Destination.HomePage))
+    rule.waitForIdle()
+    rule.onNodeWithTag(galleryTag(60)).assertIsDisplayed()
+    // A new list starts at the top, also when it was reset while covered.
+    session.snapshot.value = snapshot(listOf(Destination.HomePage, Destination.ImageSearch))
+    rule.waitForIdle()
+    surface.state.value = surface.state.value!!.copy(scrollResets = 7uL)
+    session.snapshot.value = snapshot(listOf(Destination.HomePage))
+    rule.waitForIdle()
+    rule.onNodeWithTag(galleryTag(0)).assertIsDisplayed()
+  }
+
+  @Test
+  fun anEntryPushedWhereOneLeftStartsAtTheTop() {
+    val query = Destination.HomePage
+    val session = FakeSession(snapshot(listOf(Destination.ImageSearch, query)))
+    session.surfaces[1uL] = FakeSurface(fakeList(count = 80))
+    host(session)
+    rule.onNodeWithTag(LIST_TAG).performScrollToIndex(60)
+    session.snapshot.value = snapshot(listOf(Destination.ImageSearch))
+    rule.waitForIdle()
+    session.snapshot.value = snapshot(listOf(Destination.ImageSearch, query))
+    rule.waitForIdle()
+    rule.onNodeWithTag(galleryTag(0)).assertIsDisplayed()
+  }
+
+  @Test
+  fun theNightModeFollowsTheThemeOnceTheServicesRun() {
+    val session = FakeSession(snapshot(phase = Phase.Starting))
+    val platform = FakePlatform()
+    rule.setContent { EhApp(start = { session }, labels = dialogLabels, platform = platform) }
+    rule.waitForIdle()
+    assertEquals(emptyList(), platform.darkModes)
+    session.theme.value = DefaultThemeSnapshot.copy(darkMode = DarkMode.DARK)
+    session.snapshot.value = snapshot()
+    rule.waitForIdle()
+    assertEquals(listOf(DarkMode.DARK), platform.darkModes)
+    session.theme.value = session.theme.value.copy(animateItems = false)
+    rule.waitForIdle()
+    session.theme.value = session.theme.value.copy(darkMode = DarkMode.LIGHT)
+    rule.waitForIdle()
+    assertEquals(listOf(DarkMode.DARK, DarkMode.LIGHT), platform.darkModes)
+  }
+
+  @Test
+  fun aPauseAndResumeWithinOneFrameReachRust() {
+    val session = FakeSession(snapshot())
+    val platform = FakePlatform()
+    rule.setContent {
+      EhTheme {
+        val current by session.snapshot.collectAsState()
+        EhNavHost(current, session, dialogLabels, platform)
+      }
+    }
+    rule.waitForIdle()
+    // Nothing is sent for a window that was never resumed.
+    assertEquals(emptyList(), session.lifecycle)
+    platform.resumed.value = true
+    rule.waitForIdle()
+    assertEquals(listOf("resumed"), session.lifecycle)
+    rule.mainClock.autoAdvance = false
+    rule.runOnUiThread { platform.resumed.value = false }
+    rule.mainClock.scheduler.runCurrent()
+    rule.runOnUiThread { platform.resumed.value = true }
+    rule.mainClock.scheduler.runCurrent()
+    rule.mainClock.autoAdvance = true
+    rule.waitForIdle()
+    assertEquals(listOf("resumed", "paused", "resumed"), session.lifecycle)
+  }
+
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun aListKeepsItsPlaceAcrossARecreationButNotAcrossANewProcess() =
+    runAndroidComposeUiTest<ComponentActivity> {
+      fun session(instance: Long) =
+        FakeSession(snapshot(listOf(Destination.HomePage)), instance).apply {
+          surfaces[0uL] = FakeSurface(fakeList(count = 80))
+        }
+      var current = session(1L)
+      val tester = StateRestorationTester(this)
+      tester.setContent {
+        EhTheme {
+          val session = remember { current }
+          val shown by session.snapshot.collectAsState()
+          EhNavHost(shown, session, dialogLabels, FakePlatform())
+        }
+      }
+      onNodeWithTag(LIST_TAG).performScrollToIndex(60)
+      tester.emulateSaveAndRestore()
+      onNodeWithTag(galleryTag(60)).assertIsDisplayed()
+      // A new process numbers its entries anew, so the first one here may be another entry.
+      current = session(2L)
+      tester.emulateSaveAndRestore()
+      onNodeWithTag(galleryTag(0)).assertIsDisplayed()
+    }
 }

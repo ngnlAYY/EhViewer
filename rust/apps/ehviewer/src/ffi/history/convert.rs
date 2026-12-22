@@ -74,7 +74,6 @@ pub(super) fn snapshot(model: &HistoryModel, catalog: Catalog, held: Held) -> Hi
             thumb_columns: 1,
             ..layout(display)
         },
-        animate_items: view.animate_items,
         bar: bar_snapshot(catalog, view.search_bar, view.search_text),
         dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
         notice: view.notice.as_ref().map(|shown| match shown {

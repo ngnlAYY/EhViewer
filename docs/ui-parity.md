@@ -76,8 +76,8 @@ setting is on animate the same way here (`itemAnimation`): the search bar's
 suggestions, the search filter's category chips, the favorites' and the
 downloads' cards, the comments and the label rows of the downloads' side sheet
 and the quick search sheet, which a drag moves itself and which therefore only
-fade in and out. The setting reaches the UI with the theme's settings; the
-history's rows and the filter settings read it from their own snapshots. As in the original, the suggestions and the category chips
+fade in and out. The setting reaches the UI with the theme's settings, for
+the history's rows and the filter settings too. As in the original, the suggestions and the category chips
 start with an empty item, which keeps them at their start while rows are added
 before the first one; the chips now begin 16 dp from the edge, in line with the
 filter's second row (`expanded_filter`, `expanded_recent` re-recorded).

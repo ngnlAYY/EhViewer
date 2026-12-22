@@ -7,6 +7,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import uniffi.ehviewer.Phase
 import uniffi.ehviewer.SavedStack
 
 /** The key the back stack has in the platform's saved state. */
@@ -39,6 +42,12 @@ fun EhApp(
   val snapshot by session.snapshot.collectAsState()
   val theme by session.theme.collectAsState()
   // The settings file is readable once the services run.
-  LaunchedEffect(session, snapshot.phase) { session.reloadTheme() }
+  LaunchedEffect(session, platform, snapshot.phase) {
+    session.reloadTheme()
+    // The theme before that is the default, which would replace the mode the platform has kept.
+    if (snapshot.phase is Phase.Ready) {
+      session.theme.map { it.darkMode }.distinctUntilChanged().collect(platform::applyDarkMode)
+    }
+  }
   EhTheme(settings = theme) { EhNavHost(snapshot, session, labels, platform) }
 }

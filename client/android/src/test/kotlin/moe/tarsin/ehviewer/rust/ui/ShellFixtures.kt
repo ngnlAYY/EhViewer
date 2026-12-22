@@ -23,6 +23,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.progress.FakeProgressSession
 import moe.tarsin.ehviewer.rust.ui.settings.FakeSitePageSession
 import uniffi.ehviewer.CommentsScreenInterface
 import uniffi.ehviewer.CommentsSnapshot
+import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DetailSnapshot
 import uniffi.ehviewer.DownloadsScreenInterface
@@ -74,7 +75,8 @@ import uniffi.ehviewer.WebViewSignInScreenInterface
 import uniffi.ehviewer.WebViewSignInSnapshot
 
 /** A session whose snapshot a test sets and whose inputs it records. */
-internal class FakeSession(initial: ShellSnapshot) : ShellSession {
+internal class FakeSession(initial: ShellSnapshot, override val instance: Long = 1L) :
+  ShellSession {
   override val snapshot: MutableStateFlow<ShellSnapshot> = MutableStateFlow(initial)
   val selected = mutableListOf<DrawerDestination>()
   val settled = mutableListOf<Boolean>()
@@ -331,6 +333,12 @@ internal val dialogLabels = DialogLabels("OK", "Cancel")
 internal class FakePlatform : RootPlatform {
   val toasts = mutableListOf<String>()
   var assistUrl: String? = null
+  val darkModes = mutableListOf<DarkMode>()
+
+  override fun applyDarkMode(mode: DarkMode) {
+    darkModes += mode
+  }
+
   override val resumed = MutableStateFlow(false)
 
   override fun showToast(text: String) {

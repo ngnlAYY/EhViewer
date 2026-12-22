@@ -113,7 +113,8 @@ private fun measures(): Measures {
 /**
  * The sign-in screen: the logo, the two fields, the notice and the four buttons, in a column on a
  * compact or medium window and in a caption beside a form on an expanded one. The form's flags,
- * texts and dialog are the snapshot of [view]; the fields' text is sent to Rust as it changes.
+ * texts and dialog are the snapshot of [view]; the fields' text is sent to Rust when it is
+ * submitted.
  */
 @Composable
 fun SignInScreen(

@@ -120,11 +120,12 @@ private fun GroupRows(
   onDismiss: () -> Unit,
   downloads: DownloadsScreenInterface,
 ) {
-  val drag = rememberRowDrag()
+  val list = rememberLazyListState()
+  val drag = rememberRowDrag(list, leading = HEADERS)
   val named = sheet.rows.drop(HEADERS)
   LazyColumn(
     modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
-    state = rememberLazyListState(),
+    state = list,
     contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues(),
   ) {
     itemsIndexed(

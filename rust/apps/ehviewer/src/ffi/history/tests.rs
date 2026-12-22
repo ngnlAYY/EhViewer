@@ -181,7 +181,6 @@ impl ehviewer_screens::env::Histories for FailingHistories {
         ehviewer_screens::env::HistoryOptions {
             show_pages: false,
             show_progress: false,
-            animate_items: false,
         }
     }
     fn first(

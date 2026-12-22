@@ -1,4 +1,3 @@
-use ehviewer_domain::settings::catalog;
 use ehviewer_locks::Locked;
 use ehviewer_screen_rules::filter::{AddError, Mode};
 
@@ -42,7 +41,6 @@ async fn the_filters_load_grouped_by_mode_and_an_empty_store_shows_the_tip() {
     model.pump();
     let view = model.view();
     assert!(view.loaded && view.show_tip && view.groups.is_empty());
-    assert!(view.animate_items);
     assert_eq!(model.saved(), Saved::Blank);
     model.answered(0, Answer::Done);
 
@@ -50,7 +48,6 @@ async fn the_filters_load_grouped_by_mode_and_an_empty_store_shows_the_tip() {
     host.filters.put(1, Mode::Tag, "female:x", true);
     host.filters.put(2, Mode::Title, "one", false);
     host.filters.put(3, Mode::Title, "two", true);
-    host.configuration.put_flag(catalog::ANIMATE_ITEMS, false);
     let model = opened(&host).await;
     assert_eq!(
         texts(&model),
@@ -59,7 +56,6 @@ async fn the_filters_load_grouped_by_mode_and_an_empty_store_shows_the_tip() {
             (Mode::Tag, vec!["female:x".to_owned()]),
         ]
     );
-    assert!(!model.view().animate_items);
     assert_eq!(host.filters.calls(), [FilterCall::Load]);
 }
 

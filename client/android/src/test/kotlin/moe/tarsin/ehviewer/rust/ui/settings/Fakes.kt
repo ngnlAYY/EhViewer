@@ -192,6 +192,8 @@ internal fun stackEntry(
 
 /** A session over fake handles that records the shell's inputs. */
 internal class FakeShell(destination: Destination = Destination.Settings) : ShellSession {
+  override val instance = 1L
+
   var settings: FakeSettingsPage = FakeSettingsPage(null)
   var filter: FakeFilterPage = FakeFilterPage(null)
   var licenses: FakeLicensesPage = FakeLicensesPage(null)

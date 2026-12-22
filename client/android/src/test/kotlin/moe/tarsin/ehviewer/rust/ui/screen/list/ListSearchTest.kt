@@ -368,4 +368,63 @@ class ListSearchTest {
     composeRule.onNodeWithTag(ACCOUNT_BUTTON_TAG).assertDoesNotExist()
     composeRule.onNodeWithTag(QUICK_BUTTON_TAG).assertIsDisplayed()
   }
+
+  @Test
+  fun clearingATextRustEchoedIsSentToIt() {
+    val search = FakeSearchSurface(fakeSearch(expanded = true))
+    show(search)
+    composeRule.onNode(hasSetTextAction()).performTextInput("abc")
+    composeRule.waitForIdle()
+    search.state.value = fakeSearch(expanded = true, text = "abc")
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(SEARCH_CLEAR_TAG).performClick()
+    composeRule.waitForIdle()
+    assertEquals("text:", search.calls.last())
+  }
+
+  @Test
+  fun aRowHeldAtTheEdgeOfALongSheetScrollsItAndDropsFurtherDown() {
+    val many = List(60) { QuickChoice(it.toLong() + 1, "Search $it") }
+    val search = FakeSearchSurface(fakeSearch(quick = many))
+    show(search)
+    composeRule.onNodeWithTag(QUICK_BUTTON_TAG).performClick()
+    composeRule.waitForIdle()
+    val handle = composeRule.onNodeWithTag(quickHandleTag(0), useUnmergedTree = true)
+    val bottom = composeRule.onNodeWithTag(SIDE_SHEET_TAG).getUnclippedBoundsInRoot().bottom
+    val distance =
+      with(composeRule.density) {
+        (bottom - handle.getUnclippedBoundsInRoot().bottom).toPx()
+      }
+    handle.performTouchInput {
+      down(center)
+      moveBy(Offset(0f, 30f))
+      moveBy(Offset(0f, distance))
+    }
+    composeRule.mainClock.advanceTimeBy(10_000)
+    composeRule.waitForIdle()
+    // The row stays under the finger, although its place in the list scrolled out of view.
+    handle.assertIsDisplayed()
+    val under = handle.getUnclippedBoundsInRoot().bottom
+    assertTrue(under > bottom - 56.dp && under < bottom + 56.dp, "row at $under of $bottom")
+    // The handle is the node the gesture started on; it stays while its row is dragged.
+    handle.performTouchInput { up() }
+    composeRule.waitForIdle()
+    assertEquals("quick-moved:0:59", search.calls.last())
+  }
+
+  @Test
+  fun aDraggedRowIsDrawnOverTheRowsItPasses() {
+    val search = FakeSearchSurface(fakeSearch(quick = quick))
+    show(search)
+    composeRule.onNodeWithTag(QUICK_BUTTON_TAG).performClick()
+    composeRule.waitForIdle()
+    val handle = composeRule.onNodeWithTag(quickHandleTag(0), useUnmergedTree = true)
+    handle.performTouchInput {
+      down(center)
+      moveBy(Offset(0f, 30f))
+      moveBy(Offset(0f, 60f))
+    }
+    composeRule.capture("search_bar", "quick_dragged")
+    handle.performTouchInput { up() }
+  }
 }

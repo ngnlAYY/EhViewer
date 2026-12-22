@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.NewLabel
 import androidx.compose.material.icons.filled.NoAccounts
 import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.SentimentDissatisfied
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Visibility
@@ -88,14 +87,6 @@ class IconsTest {
   @Test
   fun visibilityOff() =
     assertSame("visibility_off", EhIcons.VisibilityOff, Icons.Default.VisibilityOff)
-
-  @Test
-  fun sentimentDissatisfied() =
-    assertSame(
-      "sentiment_dissatisfied",
-      EhIcons.SentimentDissatisfied,
-      Icons.Default.SentimentDissatisfied,
-    )
 
   @Test fun shuffle() = assertSame("shuffle", EhIcons.Shuffle, Icons.Default.Shuffle)
 

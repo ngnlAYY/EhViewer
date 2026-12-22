@@ -55,6 +55,7 @@ import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.component.ConfirmDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
+import moe.tarsin.ehviewer.rust.ui.component.LocalAnimateItems
 import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
 import moe.tarsin.ehviewer.rust.ui.shown
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
@@ -129,9 +130,7 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
           item(key = group.mode, contentType = "group") {
             Text(
               text = group.title,
-              modifier =
-                Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                  .animated(snapshot.animateItems, this),
+              modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).animated(this),
               color = MaterialTheme.colorScheme.tertiary,
               style = MaterialTheme.typography.titleMedium,
             )
@@ -140,7 +139,7 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
             Row(
               modifier =
                 Modifier.fillMaxWidth()
-                  .animated(snapshot.animateItems, this)
+                  .animated(this)
                   .clickable { page.toggle(filter.id) }
                   .testTag(filterRowTag(filter.id)),
               verticalAlignment = Alignment.CenterVertically,
@@ -201,12 +200,10 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
   }
 }
 
-/** The modifier that animates the placement of a list item when the page animates items. */
-private fun Modifier.animated(
-  animate: Boolean,
-  scope: androidx.compose.foundation.lazy.LazyItemScope,
-): Modifier =
-  if (animate)
+/** The modifier that animates the placement of a list item while the setting animates rows. */
+@Composable
+private fun Modifier.animated(scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier =
+  if (LocalAnimateItems.current)
     with(scope) {
       animateItem(fadeInSpec = tween(), placementSpec = tween(), fadeOutSpec = tween())
     }

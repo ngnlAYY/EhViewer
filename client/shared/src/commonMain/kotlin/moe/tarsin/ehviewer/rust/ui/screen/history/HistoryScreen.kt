@@ -54,6 +54,7 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.card
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listItemHeight
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listMarginHorizontal
+import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.search.FollowSearchText
 import moe.tarsin.ehviewer.rust.ui.component.search.SearchBarScreen
 import moe.tarsin.ehviewer.rust.ui.component.search.rememberSearchBarOffset
@@ -174,7 +175,7 @@ private fun HistoryContent(
       SwipeToDismissBox(
         state = dismiss,
         backgroundContent = {},
-        modifier = if (state.animateItems) Modifier.animateItem() else Modifier,
+        modifier = itemAnimation(),
         enableDismissFromStartToEnd = false,
         onDismiss = { value ->
           if (value == SwipeToDismissBoxValue.EndToStart) history.dismissItem(item.gid)

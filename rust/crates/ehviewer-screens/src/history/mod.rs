@@ -165,7 +165,6 @@ impl HistoryModel {
             search_bar: self.bar_view(),
             drawer_swipe: !self.bar.bar.expanded(),
             search_text: self.bar.text.clone(),
-            animate_items: self.histories.options().animate_items,
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
             actions: self.actions.view(),

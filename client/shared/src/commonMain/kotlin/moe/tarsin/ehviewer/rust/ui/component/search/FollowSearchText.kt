@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import moe.tarsin.ehviewer.rust.ui.component.SentTexts
 
 /**
  * Keeps the search field and Rust's search text in step: the text the user types goes to [onTyped];
@@ -16,20 +17,15 @@ import androidx.compose.runtime.snapshotFlow
 @Composable
 fun FollowSearchText(field: TextFieldState, text: String, onTyped: (String) -> Unit) {
   val typed by rememberUpdatedState(onTyped)
-  val sent = remember { ArrayDeque<String>() }
-  LaunchedEffect(text) {
-    if (text in sent) {
-      while (sent.removeFirst() != text) {}
-    } else {
-      sent.clear()
-      field.setTextAndPlaceCursorAtEnd(text)
-    }
-  }
+  val shown by rememberUpdatedState(text)
+  val sent = remember { SentTexts() }
+  LaunchedEffect(text) { if (!sent.echoes(text)) field.setTextAndPlaceCursorAtEnd(text) }
   LaunchedEffect(field) {
     snapshotFlow { field.text.toString() }
       .collect {
-        if (sent.lastOrNull() != it && (sent.isNotEmpty() || it != text)) {
-          sent.addLast(it)
+        // Without a text on its way, Rust has what the screen shows.
+        if (it != (sent.latest ?: shown)) {
+          sent.add(it)
           typed(it)
         }
       }

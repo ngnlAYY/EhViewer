@@ -40,8 +40,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.LocalSideSheetSettled
@@ -95,11 +97,13 @@ fun SideSheet(
     val density = LocalDensity.current
     val widthPx = with(density) { width.toPx() }
     val closingSpeed = with(density) { CLOSING_SPEED.dp.toPx() }
+    // Toward the end of the window in pixels, which is to the left in a right-to-left layout.
+    val toEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val scope = rememberCoroutineScope()
     val dragged = remember { Animatable(0f) }
     LaunchedEffect(visible) { if (visible) dragged.snapTo(0f) }
     val drag = rememberDraggableState { delta ->
-      scope.launch { dragged.snapTo((dragged.value + delta).coerceIn(0f, widthPx)) }
+      scope.launch { dragged.snapTo((dragged.value + delta * toEnd).coerceIn(0f, widthPx)) }
     }
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
       androidx.compose.foundation.layout.Box(
@@ -119,20 +123,22 @@ fun SideSheet(
     AnimatedVisibility(
       visible = visible,
       modifier = Modifier.align(Alignment.CenterEnd),
-      enter = slideInHorizontally { it },
-      exit = slideOutHorizontally { it },
+      enter = slideInHorizontally { it * toEnd },
+      exit = slideOutHorizontally { it * toEnd },
     ) {
       Surface(
         modifier =
           Modifier.fillMaxHeight()
             .width(width)
-            .graphicsLayer { translationX = dragged.value + back.value * widthPx * BACK_SHIFT }
+            .graphicsLayer {
+              translationX = (dragged.value + back.value * widthPx * BACK_SHIFT) * toEnd
+            }
             .draggable(
               drag,
               Orientation.Horizontal,
               onDragStopped = { velocity ->
-                if (dragged.value > widthPx / 2 || velocity > closingSpeed) onDismissRequest()
-                else dragged.animateTo(0f)
+                val closes = dragged.value > widthPx / 2 || velocity * toEnd > closingSpeed
+                if (closes) onDismissRequest() else dragged.animateTo(0f)
               },
             )
             .testTag(SIDE_SHEET_TAG),

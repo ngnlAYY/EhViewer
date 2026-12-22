@@ -54,7 +54,6 @@ fn the_settings_are_read_where_they_are_used() {
     let options = rig.visits.options();
     assert!(options.show_pages);
     assert!(!options.show_progress);
-    assert!(options.animate_items);
     rig.services
         .settings
         .change(|preferences| {
@@ -62,12 +61,10 @@ fn the_settings_are_read_where_they_are_used() {
                 catalog::SHOW_READING_PROGRESS.key.to_owned(),
                 Value::Boolean(true),
             );
-            preferences.set(catalog::ANIMATE_ITEMS.key.to_owned(), Value::Boolean(false));
         })
         .unwrap();
     let options = rig.visits.options();
     assert!(options.show_progress);
-    assert!(!options.animate_items);
 }
 
 #[test]

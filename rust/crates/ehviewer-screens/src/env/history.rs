@@ -12,8 +12,6 @@ pub struct Options {
     pub show_pages: bool,
     /// Whether a row shows how far the gallery was read.
     pub show_progress: bool,
-    /// Whether rows animate when the list changes.
-    pub animate_items: bool,
 }
 
 /// One page of the history, newest visit first.

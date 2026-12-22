@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EhTheme
@@ -199,15 +200,18 @@ private fun ReadingContent(
     snapshotFlow { currentReading.value.moves }
       .collect {
         for (move in reader.takeMoves()) {
-          perform(
-            move,
-            pages.size,
-            currentSettings.value.pageTransitions,
-            currentWebtoon.value,
-            pagerState,
-            listState,
-            zooms,
-          )
+          // A touch or a later move cancels a scroll, which must not end the collection.
+          launch {
+            perform(
+              move,
+              pages.size,
+              currentSettings.value.pageTransitions,
+              currentWebtoon.value,
+              pagerState,
+              listState,
+              zooms,
+            )
+          }
         }
       }
   }

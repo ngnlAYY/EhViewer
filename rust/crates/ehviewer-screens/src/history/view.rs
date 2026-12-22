@@ -76,8 +76,6 @@ pub struct View {
     pub drawer_swipe: bool,
     /// The text of the search field.
     pub search_text: String,
-    /// Whether rows animate when the list changes.
-    pub animate_items: bool,
     /// The dialog.
     pub dialog: Option<Dialog>,
     /// The message being shown.

@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use ehviewer_domain::settings::catalog;
 use ehviewer_screen_rules::filter::{Action, AddError, Effect, Group, Mode, State, StoredFilter};
 
 use super::page::{Notices as _, PageBase};
@@ -60,8 +59,6 @@ pub struct View {
     pub groups: Vec<Group>,
     /// The list loaded empty, so it shows the tip.
     pub show_tip: bool,
-    /// Whether rows animate when the list changes.
-    pub animate_items: bool,
     /// The add dialog.
     pub add: Option<AddDialog>,
     /// The deletion to confirm.
@@ -133,7 +130,6 @@ impl FilterModel {
             loaded: shown.loaded,
             show_tip: shown.show_tip,
             groups: shown.groups,
-            animate_items: self.page.config.flag(catalog::ANIMATE_ITEMS),
             add: self.adding.then_some(AddDialog {
                 error: shown.add_error,
             }),

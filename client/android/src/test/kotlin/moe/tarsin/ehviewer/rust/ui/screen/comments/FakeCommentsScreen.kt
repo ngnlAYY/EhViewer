@@ -16,6 +16,9 @@ internal class FakeCommentsScreen(initial: CommentsSnapshot? = null) : CommentsS
   val calls = mutableListOf<String>()
   var scroll: UInt? = null
 
+  /** Whether the snapshot shows a draft as soon as it is set; a test sets it late otherwise. */
+  var echoes = true
+
   /** The screen's view of this entry, which reads where its notices are collected. */
   val view: EntryView<CommentsScreenInterface, CommentsSnapshot> = viewOf(this, state)
 
@@ -29,7 +32,7 @@ internal class FakeCommentsScreen(initial: CommentsSnapshot? = null) : CommentsS
 
   override fun setDraft(text: String): List<DraftSpan> {
     call("setDraft:$text")
-    state.value = state.value?.copy(draft = text)
+    if (echoes) state.value = state.value?.copy(draft = text)
     return state.value?.draftSpans.orEmpty()
   }
 

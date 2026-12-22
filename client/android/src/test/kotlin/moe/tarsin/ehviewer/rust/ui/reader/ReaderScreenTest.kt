@@ -854,4 +854,23 @@ class ReaderScreenTest {
   private companion object {
     const val TIMEOUT = 10_000L
   }
+
+  @Test
+  fun aTouchThatInterruptsAMoveLeavesLaterMovesWorking() {
+    val session = show(FakeReader(readerSnapshot(reading(List(8) { readyPage(it) }))))
+    drawn(0)
+    composeRule.mainClock.autoAdvance = false
+    composeRule.runOnUiThread { session.move(ReaderMove.To(3u)) }
+    repeat(4) { composeRule.mainClock.advanceTimeByFrame() }
+    tag(READER_TAG).performTouchInput {
+      down(center)
+      moveBy(Offset(width * 0.2f, 0f))
+      moveBy(Offset(width * 0.2f, 0f))
+      up()
+    }
+    composeRule.mainClock.autoAdvance = true
+    composeRule.waitForIdle()
+    composeRule.runOnUiThread { session.move(ReaderMove.To(6u)) }
+    session.has("shown 6")
+  }
 }

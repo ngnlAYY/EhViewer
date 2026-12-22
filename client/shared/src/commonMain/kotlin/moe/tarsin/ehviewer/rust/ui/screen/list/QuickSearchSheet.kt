@@ -119,10 +119,11 @@ private fun QuickRows(
   onSwipe: (Int) -> Unit,
   onMove: (Int, Int) -> Unit,
 ) {
-  val drag = rememberRowDrag()
+  val list = rememberLazyListState()
+  val drag = rememberRowDrag(list)
   LazyColumn(
     modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
-    state = rememberLazyListState(),
+    state = list,
     contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues(),
   ) {
     itemsIndexed(

@@ -38,7 +38,6 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -60,6 +59,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
@@ -142,12 +143,16 @@ fun EhNavHost(
   val snackbars = remember { SnackbarHostState() }
   SnackbarEffect(application.snackbar, snackbars, session)
   ToastEffect(application.toast, platform, session)
-  val resumed by platform.resumed.collectAsState(false)
-  LaunchedEffect(ready, resumed) {
+  // Collected rather than composed: the frames stop with the activity, the pause must still arrive.
+  LaunchedEffect(ready, platform, session) {
     if (ready) {
-      if (resumed) session.resumed() else session.paused()
+      platform.resumed
+        .distinctUntilChanged()
+        .dropWhile { !it }
+        .collect { if (it) session.resumed() else session.paused() }
     }
   }
+  val entries = rememberEntryStates(snapshot.stack, session)
   val fabPadding = animateDpAsState(application.snackbarPadding.dp, label = "SnackbarFabPadding")
   val drawer = application.drawer
   val drawerState = rememberDrawerState(if (drawer.open) DrawerValue.Open else DrawerValue.Closed)
@@ -282,7 +287,9 @@ fun EhNavHost(
               is Phase.Ready ->
                 top?.let { entry ->
                   CompositionLocalProvider(LocalThumbnailLoader provides session.thumbnails) {
-                    EntryScreen(entry, session, labels, openDrawer)
+                    entries.SaveableStateProvider(entryStateKey(session, entry)) {
+                      EntryScreen(entry, session, labels, openDrawer)
+                    }
                   }
                 }
             }

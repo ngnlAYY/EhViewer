@@ -60,8 +60,6 @@ pub struct HistorySnapshot {
     pub loading_more: bool,
     /// How the rows are laid out.
     pub layout: ListLayout,
-    /// Whether rows animate when the list changes.
-    pub animate_items: bool,
     /// The search bar.
     pub bar: BarSnapshot,
     /// The dialog being asked.

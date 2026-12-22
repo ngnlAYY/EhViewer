@@ -92,7 +92,7 @@ class HistoryScreenTest {
     composeRule.onNodeWithText("No history").assertIsDisplayed()
 
     composeRule.mainClock.autoAdvance = false
-    surface.state.value = fakeHistorySnapshot(count = 3, loadingMore = true, animateItems = false)
+    surface.state.value = fakeHistorySnapshot(count = 3, loadingMore = true)
     composeRule.mainClock.advanceTimeBy(100)
     composeRule.onNodeWithTag(HISTORY_FOOTER_TAG).assertIsDisplayed()
   }

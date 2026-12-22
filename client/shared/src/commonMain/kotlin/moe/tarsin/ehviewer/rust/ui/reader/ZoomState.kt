@@ -165,17 +165,35 @@ class ZoomState(private val maxScale: Float) {
 /**
  * Pinch, pan and double-tap-free zoom gestures for [state]. A single finger pans while the content
  * overflows; a drag along [axis] that the content cannot take is left to the pager.
+ *
+ * With [claimsPinch] the content is a child that scrolls by itself: two fingers are taken before it
+ * sees them, also while a first finger already scrolls it.
  */
-internal suspend fun PointerInputScope.detectZoomGestures(state: ZoomState, axis: PagerAxis) {
+internal suspend fun PointerInputScope.detectZoomGestures(
+  state: ZoomState,
+  axis: PagerAxis,
+  claimsPinch: Boolean = false,
+) {
   awaitEachGesture {
     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
     var slop = false
     var zoom = 1f
     var pan = Offset.Zero
+    // Whether another detector took the gesture.
+    var yielded = false
     do {
-      val event = awaitPointerEvent(PointerEventPass.Main)
+      val claimed =
+        if (claimsPinch) {
+          awaitPointerEvent(PointerEventPass.Initial).takeIf { first ->
+            first.changes.count { it.pressed } > 1
+          }
+        } else {
+          null
+        }
+      val event = claimed ?: awaitPointerEvent(PointerEventPass.Main)
       val canceled = event.changes.any { it.isConsumed }
-      if (!canceled) {
+      yielded = canceled || (yielded && claimed == null)
+      if (!yielded) {
         val zoomChange = event.calculateZoom()
         val panChange = event.calculatePan()
         if (!slop) {
@@ -212,7 +230,11 @@ internal suspend fun PointerInputScope.detectZoomGestures(state: ZoomState, axis
               }
           if (usable) event.changes.forEach { if (it.positionChanged()) it.consume() }
         }
+        // Before the slop too: the child would take the gesture at its own.
+        if (claimed != null) {
+          event.changes.forEach { if (it.positionChanged()) it.consume() }
+        }
       }
-    } while (!canceled && event.changes.any { it.pressed })
+    } while ((claimsPinch || !yielded) && event.changes.any { it.pressed })
   }
 }

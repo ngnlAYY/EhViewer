@@ -296,8 +296,6 @@ pub struct FilterSnapshot {
     pub groups: Vec<FilterGroup>,
     /// The list loaded empty, so it shows the tip.
     pub show_tip: bool,
-    /// Whether rows animate when the list changes.
-    pub animate_items: bool,
     /// The add dialog.
     pub add: Option<AddFilterDialog>,
     /// The deletion to confirm.

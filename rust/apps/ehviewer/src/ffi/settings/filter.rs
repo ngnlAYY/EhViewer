@@ -84,7 +84,6 @@ fn snapshot(catalog: Catalog, model: &FilterModel) -> FilterSnapshot {
             })
             .collect(),
         show_tip: view.show_tip,
-        animate_items: view.animate_items,
         add: view.add.map(|add| AddFilterDialog {
             title: plain(catalog, Str::AddFilter),
             mode_label: plain(catalog, Str::FilterLabel),

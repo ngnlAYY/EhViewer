@@ -280,8 +280,17 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
             .height(ThumbLength)
             .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(ThumbThickness / 2))
             .pointerInput(metrics, thumbPx) {
+              // The thumb's position during a drag. The layout's own is rounded to whole items,
+              // which would lose the movement of a slow drag.
+              var fraction = 0f
               detectVerticalDragGestures(
-                onDragStart = { dragging = true },
+                onDragStart = {
+                  dragging = true
+                  val range = metrics.total - metrics.visible
+                  fraction =
+                    if (range > 0) ((metrics.first + metrics.partial) / range).coerceIn(0f, 1f)
+                    else 0f
+                },
                 onDragEnd = { dragging = false },
                 onDragCancel = { dragging = false },
               ) { change, amount ->
@@ -289,9 +298,9 @@ private fun androidx.compose.foundation.layout.BoxScope.FastScroller(
                 val travel = (trackHeight - thumbPx).coerceAtLeast(0f)
                 val range = metrics.total - metrics.visible
                 if (travel > 0f && range > 0) {
-                  val current = ((metrics.first + metrics.partial) / range).coerceIn(0f, 1f)
-                  val target = (current + amount / travel).coerceIn(0f, 1f)
-                  scope.launch { metrics.scrollTo((target * range).roundToInt()) }
+                  fraction = (fraction + amount / travel).coerceIn(0f, 1f)
+                  val index = (fraction * range).roundToInt()
+                  scope.launch { metrics.scrollTo(index) }
                 }
               }
             }

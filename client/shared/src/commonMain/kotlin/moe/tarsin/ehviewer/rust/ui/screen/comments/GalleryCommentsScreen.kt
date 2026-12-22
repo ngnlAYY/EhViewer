@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -81,6 +83,7 @@ import moe.tarsin.ehviewer.rust.ui.component.ConfirmDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.EhTopAppBar
+import moe.tarsin.ehviewer.rust.ui.component.SentTexts
 import moe.tarsin.ehviewer.rust.ui.component.gallery.CommentCardView
 import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 import moe.tarsin.ehviewer.rust.ui.component.textMenuItem
@@ -174,7 +177,8 @@ fun GalleryCommentsScreen(
         CommentsPadding.MINIMUM -> ReplyPadding
         CommentsPadding.NONE -> 0.dp
       }
-    Box(Modifier.fillMaxSize()) {
+    // The activity is edge to edge, so the keyboard covers the window unless the content avoids it.
+    Box(Modifier.fillMaxSize().imePadding()) {
       PullToRefreshBox(
         isRefreshing = state.refreshing,
         onRefresh = screen::pull,
@@ -285,23 +289,31 @@ private fun Composer(
   var value by remember {
     mutableStateOf(TextFieldValue(styled(draft, state.draftSpans), TextRange(draft.length)))
   }
+  val sent = remember { SentTexts() }
   LaunchedEffect(draft, state.draftSpans) {
-    value =
-      if (draft == value.text) value.copy(annotatedString = styled(draft, state.draftSpans))
-      else TextFieldValue(styled(draft, state.draftSpans), TextRange(draft.length))
+    val echo = sent.echoes(draft)
+    if (draft == value.text) {
+      value = value.copy(annotatedString = styled(draft, state.draftSpans))
+    } else if (!echo) {
+      value = TextFieldValue(styled(draft, state.draftSpans), TextRange(draft.length))
+    }
   }
   Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer) {
     Row(
       Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
-        .padding(WindowInsets.navigationBars.asPaddingValues()),
+        .windowInsetsPadding(WindowInsets.navigationBars),
       verticalAlignment = Alignment.Bottom,
     ) {
       BasicTextField(
         value = value,
         onValueChange = { next ->
           value =
-            if (next.text == value.text) next.copy(annotatedString = value.annotatedString)
-            else next.copy(annotatedString = styled(next.text, screen.setDraft(next.text)))
+            if (next.text == value.text) {
+              next.copy(annotatedString = value.annotatedString)
+            } else {
+              sent.add(next.text)
+              next.copy(annotatedString = styled(next.text, screen.setDraft(next.text)))
+            }
         },
         modifier =
           Modifier.weight(1f)

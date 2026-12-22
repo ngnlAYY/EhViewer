@@ -225,7 +225,8 @@ fun SelectItemDialog(
           style = MaterialTheme.typography.headlineSmall,
         )
       }
-      FastScrollLazyColumn {
+      // Measured after the title and the footer, so a long list leaves them their room.
+      FastScrollLazyColumn(Modifier.weight(1f, fill = false)) {
         itemsIndexed(rows, contentType = { _, _ -> "choice" }) { index, row ->
           CheckableItem(
             text = row,

@@ -15,16 +15,20 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
@@ -163,5 +167,53 @@ class ComponentBehaviourTest {
       up()
     }
     composeRule.waitForIdle()
+  }
+
+  @Test
+  fun manySmallDragsOfTheThumbAddUp() {
+    val state = LazyListState()
+    composeRule.show {
+      FastScrollLazyColumn(modifier = Modifier.fillMaxSize(), state = state) {
+        items(40) { index -> ListItem(headlineContent = { Text("Item $index") }) }
+      }
+    }
+    composeRule.runOnIdle {}
+    composeRule.onNodeWithTag(FAST_SCROLL_THUMB_TAG).performTouchInput { down(center) }
+    repeat(150) {
+      composeRule.onNodeWithTag(FAST_SCROLL_THUMB_TAG).performTouchInput {
+        moveBy(Offset(0f, 2f))
+      }
+      composeRule.waitForIdle()
+    }
+    composeRule.onNodeWithTag(FAST_SCROLL_THUMB_TAG).performTouchInput { up() }
+    assertTrue(state.firstVisibleItemIndex > 0, "moved to ${state.firstVisibleItemIndex}")
+  }
+
+  @Test
+  fun aLongChoiceListLeavesRoomForItsFooter() {
+    composeRule.show {
+      SelectItemDialog(
+        rows = List(100) { "Row $it" },
+        onDismissRequest = {},
+        onPick = {},
+        rowTag = { "row-$it" },
+        title = "Pick",
+        footer = { Text("Footer") },
+      )
+    }
+    composeRule.onNodeWithText("Footer").assertIsDisplayed()
+  }
+
+  @Test
+  fun aSheetOfARightToLeftLayoutClosesWithADragToTheLeft() {
+    var dismissed = 0
+    composeRule.show {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        SideSheet(visible = true, onDismissRequest = { dismissed++ }) { Text("Sheet") }
+      }
+    }
+    composeRule.onNodeWithTag(SIDE_SHEET_TAG).performTouchInput { swipeLeft() }
+    composeRule.waitForIdle()
+    assertEquals(1, dismissed)
   }
 }

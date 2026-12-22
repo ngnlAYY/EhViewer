@@ -291,7 +291,7 @@ internal fun WebtoonViewer(
         zoom.resize(it.toSize())
         zoom.place(it.toSize(), 0f, 0f)
       }
-      .pointerInput(zoom) { detectZoomGestures(zoom, PagerAxis.Vertical) }
+      .pointerInput(zoom) { detectZoomGestures(zoom, PagerAxis.Vertical, claimsPinch = true) }
       .pointerInput(zoom) {
         detectTapGestures(
           onTap = { position ->

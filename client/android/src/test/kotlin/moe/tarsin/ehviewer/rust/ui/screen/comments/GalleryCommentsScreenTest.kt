@@ -11,17 +11,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -410,5 +415,49 @@ class GalleryCommentsScreenTest {
           ),
         ),
       )
+  }
+
+  @Test
+  fun theComposerStaysAboveTheKeyboard() {
+    show(
+      FakeCommentsScreen(
+        snapshot(offerReply = false, commenting = true, padding = CommentsPadding.COMPOSER)
+      )
+    )
+    val keyboard = 800
+    composeRule.runOnUiThread {
+      val insets =
+        WindowInsetsCompat.Builder()
+          .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+          .setVisible(WindowInsetsCompat.Type.ime(), true)
+          .build()
+      ViewCompat.dispatchApplyWindowInsets(composeRule.activity.window.decorView, insets)
+    }
+    composeRule.waitForIdle()
+    val top = composeRule.onRoot().getUnclippedBoundsInRoot().bottom
+    val limit = top - with(composeRule.density) { keyboard.toDp() }
+    val composer = composeRule.onNodeWithTag(COMPOSER_TAG).getUnclippedBoundsInRoot().bottom
+    assertTrue(composer <= limit, "composer ends at $composer, the keyboard starts at $limit")
+  }
+
+  @Test
+  fun anOlderEchoOfTheTypedDraftLeavesTheFieldAlone() {
+    val session =
+      FakeCommentsScreen(
+        snapshot(offerReply = false, commenting = true, padding = CommentsPadding.COMPOSER)
+      )
+    session.echoes = false
+    show(session)
+    composeRule.onNodeWithTag(COMPOSER_TAG).performTextInput("a")
+    composeRule.onNodeWithTag(COMPOSER_TAG).performTextInput("b")
+    composeRule.waitForIdle()
+    session.state.value = session.state.value!!.copy(draft = "a")
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("ab").assertIsDisplayed()
+    session.state.value = session.state.value!!.copy(draft = "ab")
+    composeRule.waitForIdle()
+    session.state.value = session.state.value!!.copy(draft = "a reply")
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("a reply").assertIsDisplayed()
   }
 }

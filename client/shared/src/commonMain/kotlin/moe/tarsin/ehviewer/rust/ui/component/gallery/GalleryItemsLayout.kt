@@ -14,8 +14,12 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -61,7 +65,7 @@ fun GalleryItemsLayout(
   val itemHeight = listItemHeight(layout.thumbSize)
   val shapes = remember { HashMap<ThumbnailKey, Float>() }
   if (!layout.grid) {
-    LaunchedEffect(scrollResets) { grid.scrollToItem(0) }
+    ResetEffect(scrollResets) { grid.scrollToItem(0) }
     ShownEffect(grid, owner, currentCount, onShown, prefetch) {
       grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
     }
@@ -82,7 +86,7 @@ fun GalleryItemsLayout(
       }
     }
   } else {
-    LaunchedEffect(scrollResets) { staggered.scrollToItem(0) }
+    ResetEffect(scrollResets) { staggered.scrollToItem(0) }
     ShownEffect(staggered, owner, currentCount, onShown, prefetch) {
       staggered.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
     }
@@ -101,6 +105,21 @@ fun GalleryItemsLayout(
           Footer(footer, onRetry)
         }
       }
+    }
+  }
+}
+
+/**
+ * Runs [reset] for each new value of [resets]. The value last seen is saved, so a list that comes
+ * back with its saved scroll position keeps it while the value is the same.
+ */
+@Composable
+private fun ResetEffect(resets: Any, reset: suspend () -> Unit) {
+  var seen by rememberSaveable { mutableStateOf<String?>(null) }
+  LaunchedEffect(resets) {
+    if (seen != resets.toString()) {
+      reset()
+      seen = resets.toString()
     }
   }
 }

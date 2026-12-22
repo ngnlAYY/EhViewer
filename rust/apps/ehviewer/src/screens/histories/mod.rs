@@ -33,7 +33,6 @@ impl Histories for Visits {
         settings_read::read(&self.settings, |preferences| HistoryOptions {
             show_pages: preferences.flag(catalog::SHOW_GALLERY_PAGES),
             show_progress: preferences.flag(catalog::SHOW_READING_PROGRESS),
-            animate_items: preferences.flag(catalog::ANIMATE_ITEMS),
         })
     }
 

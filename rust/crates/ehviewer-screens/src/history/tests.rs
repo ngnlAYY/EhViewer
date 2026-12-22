@@ -56,7 +56,6 @@ async fn the_first_page_shows_the_rows_newest_first() {
     assert_eq!(ids(&model), [1, 2, 3]);
     assert_eq!(view.keyword, None);
     assert!(!view.loading_more);
-    assert!(view.animate_items);
     assert_eq!(
         model.rows()[0].thumbnail,
         Request::gallery("key1", false, None)
@@ -176,12 +175,9 @@ async fn a_row_shows_the_settings_and_the_favorite_category() {
 
     *host.details.read.lock().unwrap() = 0;
     host.history.options.lock().unwrap().show_pages = false;
-    host.history.options.lock().unwrap().animate_items = false;
     model.retry();
     pumped(&mut model).await;
-    let view = model.view();
     assert_eq!(model.rows()[0].pages, None);
-    assert!(!view.animate_items);
     host.history.options.lock().unwrap().show_pages = true;
     model.retry();
     pumped(&mut model).await;
@@ -410,7 +406,6 @@ async fn the_rows_follow_the_downloads_and_the_reading_positions() {
     *host.history.options.lock().unwrap() = crate::env::HistoryOptions {
         show_pages: true,
         show_progress: true,
-        animate_items: false,
     };
     *host.details.read.lock().unwrap() = 6;
     *host.details.download.lock().unwrap() = Some(Download {
@@ -430,14 +425,12 @@ async fn the_rows_follow_the_downloads_and_the_reading_positions() {
     *host.history.options.lock().unwrap() = crate::env::HistoryOptions {
         show_pages: true,
         show_progress: false,
-        animate_items: false,
     };
     model.on_resume();
     assert_eq!(model.rows()[0].pages.as_ref().and_then(|p| p.read), None);
     *host.history.options.lock().unwrap() = crate::env::HistoryOptions {
         show_pages: true,
         show_progress: true,
-        animate_items: false,
     };
     *host.details.read.lock().unwrap() = 8;
     model.on_resume();
