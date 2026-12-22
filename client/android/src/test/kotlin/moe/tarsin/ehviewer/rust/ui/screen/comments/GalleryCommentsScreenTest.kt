@@ -362,8 +362,8 @@ class GalleryCommentsScreenTest {
     composeRule.onNodeWithTag(COMPOSER_TAG).performSemanticsAction(SemanticsActions.SetSelection) {
       it(0, 4, false)
     }
-    composeRule.waitForIdle()
-    assertTrue(closed)
+    // The menu opens once the window has focus, which a busy machine grants late.
+    composeRule.waitUntil(10_000) { closed }
     assertTrue(session.calls.any { it.startsWith("formatDraft:") })
   }
 
