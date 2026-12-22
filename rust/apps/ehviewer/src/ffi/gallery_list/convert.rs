@@ -2,7 +2,7 @@
 
 use ehviewer_domain::catalog_state::seek_days;
 use ehviewer_domain::contracts::GalleryItemSummary;
-use ehviewer_domain::entry_actions::{LOCAL_FAVORITED, NOT_FAVORITED};
+use ehviewer_domain::entry_actions::NOT_FAVORITED;
 use ehviewer_domain::gallery_rules::{category_name, suitable_title};
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::env::{ListDisplay, LoadError};
@@ -83,6 +83,7 @@ pub(in crate::ffi) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
             names,
             remove_row,
             current,
+            local,
             note,
         } => {
             let mut rows = Vec::new();
@@ -94,7 +95,7 @@ pub(in crate::ffi) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
             }
             rows.push(ChoiceRow {
                 label: text(catalog, Str::LocalFavorites),
-                selected: *current == LOCAL_FAVORITED,
+                selected: *local,
             });
             rows.extend(names.iter().enumerate().map(|(index, name)| ChoiceRow {
                 label: name.clone(),

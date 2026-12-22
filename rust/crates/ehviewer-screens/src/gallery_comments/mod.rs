@@ -23,7 +23,9 @@
 //!   any other opens the screen of the application for it, else the browser.
 //!
 //! While a request or a dialog waits for an answer, the actions that start
-//! another flow are ignored.
+//! another flow are ignored. The reply button, closing the composer and
+//! tapping an author or a link are done at once and leave the waiting flow to
+//! go on.
 
 mod run;
 mod text;
@@ -228,15 +230,14 @@ impl GalleryCommentsModel {
 
     /// The reply button.
     pub fn reply(&mut self) {
-        self.act(Action::ReplyTapped {
-            editing: self.draft.editing.is_some(),
-        });
+        let editing = self.draft.editing.is_some();
+        self.aside(Flow::default(), Action::ReplyTapped { editing });
     }
 
     /// Back was pressed: closes the open composer.
     pub fn composer_dismissed(&mut self) {
         if self.commenting {
-            self.act(Action::ComposerDismissed);
+            self.aside(Flow::default(), Action::ComposerDismissed);
         }
     }
 
@@ -322,12 +323,12 @@ impl GalleryCommentsModel {
 
     /// The author of the comment at `index` was tapped: lists their uploads.
     pub fn author_tapped(&mut self, index: usize) {
-        self.flow = Flow {
+        let flow = Flow {
             comment: self.comments().get(index).cloned(),
             ..Flow::default()
         };
-        if self.flow.comment.is_some() {
-            self.act(Action::AuthorTapped);
+        if flow.comment.is_some() {
+            self.aside(flow, Action::AuthorTapped);
         }
     }
 
@@ -346,8 +347,7 @@ impl GalleryCommentsModel {
                 Link::Anchor { found: true }
             }
         };
-        self.flow = flow;
-        self.act(Action::LinkTapped(link));
+        self.aside(flow, Action::LinkTapped(link));
     }
 
     /// Starts the flow of `action` on `comment` unless one waits.
@@ -360,6 +360,16 @@ impl GalleryCommentsModel {
             ..Flow::default()
         };
         self.act(action);
+    }
+
+    /// Runs `action`, whose effects never wait, beside the flow that may be
+    /// waiting: its queued effects and what they act on stay.
+    fn aside(&mut self, flow: Flow, action: Action) {
+        let queue = std::mem::take(&mut self.queue);
+        let held = std::mem::replace(&mut self.flow, flow);
+        self.act(action);
+        self.queue = queue;
+        self.flow = held;
     }
 
     fn act(&mut self, action: Action) {

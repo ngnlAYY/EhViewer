@@ -1,6 +1,6 @@
 //! A comment's body HTML as styled text runs.
 
-use ehviewer_domain::comment_display::{display_size, links};
+use ehviewer_domain::comment_display::{display_size, entity, links};
 
 use super::BodyRun;
 
@@ -172,29 +172,6 @@ fn decode(text: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-/// The character an entity at the start of `text` names and its length.
-fn entity(text: &str) -> Option<(char, usize)> {
-    let end = text.get(..10.min(text.len()))?.find(';')?;
-    let name = &text[1..end];
-    let decoded = match name {
-        "amp" => '&',
-        "lt" => '<',
-        "gt" => '>',
-        "quot" => '"',
-        "apos" => '\'',
-        "nbsp" => ' ',
-        _ => {
-            let number = name.strip_prefix('#')?;
-            let code = match number.strip_prefix(['x', 'X']) {
-                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                None => number.parse().ok()?,
-            };
-            char::from_u32(code)?
-        }
-    };
-    Some((decoded, end + 1))
 }
 
 /// Links the addresses written out in the text. An address may run through

@@ -49,6 +49,7 @@ async fn without_a_default_slot_the_sheet_asks_where_and_takes_the_note() {
         remove_row,
         current,
         note,
+        ..
     }) = actions.view().sheet
     else {
         panic!("the slot is asked");
@@ -88,6 +89,7 @@ async fn the_note_of_a_cloud_favorite_loads_before_the_question() {
             names: (0..10).map(|slot| format!("Favorites {slot}")).collect(),
             remove_row: true,
             current: 2,
+            local: false,
             note: "kept".to_owned(),
         })
     );
@@ -124,6 +126,25 @@ async fn a_note_that_fails_to_load_says_so_and_a_dismissed_question_says_nothing
     pumped(&mut actions).await;
     assert_eq!(actions.view().sheet, None);
     assert_eq!(actions.view().notice, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cloud_favorite_that_is_also_local_is_marked_so() {
+    let host = Host::new();
+    *host.details.local_favorite.lock().unwrap() = true;
+    let mut actions = actions(&host);
+    let mut favorite = gallery(1);
+    favorite.favorite_slot = 3;
+    favorite.favorite_note = Some(String::new());
+    actions.favorite(favorite);
+    assert!(matches!(
+        actions.view().sheet,
+        Some(Sheet::FavoriteSlot {
+            current: 3,
+            local: true,
+            ..
+        })
+    ));
 }
 
 #[tokio::test(start_paused = true)]

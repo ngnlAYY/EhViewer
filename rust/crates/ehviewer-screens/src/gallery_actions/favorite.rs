@@ -70,6 +70,7 @@ impl GalleryActions {
             names: self.details.favorite_categories(),
             remove_row,
             current: gallery.favorite_slot,
+            local: self.details.is_local_favorite(gallery.gallery_id),
             note: gallery.favorite_note.clone().unwrap_or_default(),
         });
     }

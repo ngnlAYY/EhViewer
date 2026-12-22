@@ -6,14 +6,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -29,7 +27,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -39,7 +36,6 @@ import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.component.BackButton
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
-import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
 import uniffi.ehviewer.SettingsDialog
@@ -93,19 +89,6 @@ fun PageTopBar(
     actions = actions,
     scrollBehavior = scrollBehavior,
   )
-}
-
-/** The progress dialog of a step that runs, with Rust's [text]. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun BusyDialog(text: String) {
-  EhDialogFrame(onDismissRequest = {}, dismissible = false) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(18.dp)) {
-      CircularWavyProgressIndicator(Modifier.testTag(SETTINGS_BUSY_TAG))
-      Spacer(Modifier.size(18.dp))
-      Text(text)
-    }
-  }
 }
 
 /** The body of the sign-out dialog: the warning and the cookies with their copy button. */

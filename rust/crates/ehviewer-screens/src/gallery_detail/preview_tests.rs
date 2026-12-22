@@ -6,7 +6,7 @@ use ehviewer_domain::preview_paging::Load;
 use ehviewer_thumbnail::request::Decode;
 
 use super::previews::{Landed, Previews};
-use super::tests::{loaded, pumped};
+use super::tests::{fetched, loaded, pumped};
 use super::{Body, Detail, GalleryDetailModel, LoadState};
 use crate::env::Failure;
 use crate::testing::{Host, previews, settle};
@@ -145,6 +145,54 @@ async fn a_failed_load_shows_and_a_retry_reads_the_window_again() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn every_failed_window_stays_failed_until_a_retry_reads_them_all() {
+    let host = Host::new();
+    host.details.settings.lock().unwrap().threads = 1;
+    let mut model = open(&host).await;
+    let first = host.details.previews.expect();
+    model.preview_shown(5);
+    settle().await;
+    let second = host.details.previews.expect();
+    model.preview_shown(9);
+    settle().await;
+    first.send(Err(Failure::new("offline"))).unwrap();
+    pumped(&mut model).await;
+    second.send(Ok(page(8, 2))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(grid(&model).1, LoadState::Failed(Failure::new("offline")));
+
+    let again = host.details.previews.expect();
+    model.retry_previews();
+    settle().await;
+    again.send(Ok(page(4, 4))).unwrap();
+    pumped(&mut model).await;
+    let (items, state) = grid(&model);
+    assert!(items.iter().all(|loaded| *loaded));
+    assert_eq!(state, LoadState::Idle);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_load_of_the_replaced_grid_does_not_land_in_the_new_one() {
+    let host = Host::new();
+    let mut model = open(&host).await;
+    let old = host.details.previews.expect();
+    model.preview_shown(5);
+    settle().await;
+
+    let refreshed = host.details.fetches.expect();
+    model.refresh();
+    let mut next = fetched();
+    Arc::make_mut(&mut next.page).previews.previews = previews(0, 3);
+    refreshed.send(Ok(next)).unwrap();
+    pumped(&mut model).await;
+
+    old.send(Ok(page(4, 4))).unwrap();
+    pumped(&mut model).await;
+    let (items, _) = grid(&model);
+    assert_eq!(items.iter().filter(|loaded| **loaded).count(), 3);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_preview_near_the_edge_loads_the_next_page_and_pages_in_flight_are_not_read_twice() {
     let host = Host::new();
     let mut model = open(&host).await;
@@ -177,13 +225,14 @@ fn the_previews_before_a_shown_one_load_when_there_is_a_gap() {
     let mut loaded = Previews::new(&page(0, 4));
     assert!(loaded.is_of(&page(0, 4)));
     loaded.landed(Landed {
+        grid: 0,
         pages: Vec::new(),
         result: Ok(previews(8, 2)),
     });
     assert_eq!(loaded.wanted(8), [(Load::Prepend, 8)]);
     assert_eq!(loaded.wanted(5), [(Load::Refresh, 3)]);
     assert_eq!(loaded.pages_of(Load::Prepend, 8), [1]);
-    assert!(loaded.failed_load().is_none());
+    assert_eq!(loaded.failed_pages(), [] as [i32; 0]);
 }
 
 #[tokio::test(start_paused = true)]

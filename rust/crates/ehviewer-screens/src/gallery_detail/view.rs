@@ -97,17 +97,6 @@ pub struct ArchiveRow {
     pub size: String,
 }
 
-/// Which of the torrent and archive requests are running.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct Transferring {
-    /// The torrents are being read.
-    pub torrents: bool,
-    /// The archive options are being read.
-    pub archives: bool,
-    /// An archive is being requested.
-    pub request: bool,
-}
-
 /// A message the screen shows and forgets.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Notice {
@@ -199,8 +188,6 @@ pub struct Loaded {
     pub newer_versions: Vec<GalleryVersionSummary>,
     /// How many torrents the gallery has.
     pub torrents: i32,
-    /// Which torrent and archive requests are running.
-    pub transferring: Transferring,
     /// Whether previews are loading.
     pub previews_state: LoadState,
 }
@@ -251,6 +238,9 @@ pub struct View {
     pub dialog: Option<Dialog>,
     /// The message being shown.
     pub notice: Option<Notice>,
+    /// Whether a step runs that the screen waits for: reading the torrents or
+    /// the archive options, or exporting the archive.
+    pub busy: bool,
     /// The label question and the message of the gallery's download.
     pub actions: gallery_actions::View,
 }
@@ -376,7 +366,6 @@ impl GalleryDetailModel {
             },
             newer_versions: page.detail.newer_versions.clone(),
             torrents: page.detail.torrent_count,
-            transferring: self.transfer.busy,
             previews_state: self.previews.state().clone(),
         }
     }

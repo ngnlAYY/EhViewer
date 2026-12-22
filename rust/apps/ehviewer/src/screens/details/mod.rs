@@ -280,33 +280,38 @@ impl Details for Pages {
             // The archive's pages are read and written synchronously.
             let handle = tokio::runtime::Handle::current();
             offload(move || {
-                let directory = library
-                    .location()
-                    .directory(&dirname, false)
-                    .map_err(failure)?
-                    .ok_or_else(|| Failure::new("the download directory is missing"))?;
-                let mut file = effects.open_for_write(&target).map_err(failure)?;
-                let mut gallery = Gallery {
-                    summary: gallery,
-                    tag_groups: None,
+                let write = || {
+                    let directory = library
+                        .location()
+                        .directory(&dirname, false)
+                        .map_err(failure)?
+                        .ok_or_else(|| Failure::new("the download directory is missing"))?;
+                    let mut file = effects.open_for_write(&target).map_err(failure)?;
+                    let mut gallery = Gallery {
+                        summary: gallery,
+                        tag_groups: None,
+                    };
+                    let context = Context {
+                        engine: data.engine(),
+                        site,
+                        downloads: library.as_ref(),
+                    };
+                    handle
+                        .block_on(export_as_cbz(context, &directory, &mut gallery, &mut file))
+                        .map_err(failure)
                 };
-                let context = Context {
-                    engine: data.engine(),
-                    site,
-                    downloads: library.as_ref(),
-                };
-                handle
-                    .block_on(export_as_cbz(context, &directory, &mut gallery, &mut file))
-                    .map_err(failure)
+                let written = write();
+                // Here, so that no partial archive stays when the screen has
+                // gone while the export ran.
+                if written.is_err()
+                    && let Err(error) = effects.delete_document(&target)
+                {
+                    log::warn!("document not removed: {error}");
+                }
+                written
             })
             .await
         })
-    }
-
-    fn delete_document(&self, target: &Uri) {
-        if let Err(error) = self.effects.delete_document(target) {
-            log::warn!("document not removed: {error}");
-        }
     }
 
     fn signed_in(&self) -> bool {
@@ -428,6 +433,15 @@ impl Details for Pages {
             log::error!("reading batch progress: {error}");
             HashMap::new()
         })
+    }
+
+    fn is_local_favorite(&self, gallery_id: i64) -> bool {
+        self.data
+            .is_local_favorite(gallery_id)
+            .unwrap_or_else(|error| {
+                log::error!("local favorite: {error}");
+                false
+            })
     }
 
     fn favorites(&self) -> Box<dyn FavoriteFeed> {

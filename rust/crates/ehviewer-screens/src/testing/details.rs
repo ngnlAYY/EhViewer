@@ -87,7 +87,7 @@ pub(crate) struct ScriptedDetails {
     pub warmed: Mutex<Vec<Request>>,
     pub cleared: Mutex<Vec<i64>>,
     pub download: Mutex<Option<Download>>,
-    pub deleted: Mutex<Vec<Uri>>,
+    pub local_favorite: Mutex<bool>,
     pub links: Mutex<Vec<String>>,
     pub filters: Mutex<Vec<String>>,
     pub tag_filters: Mutex<Vec<String>>,
@@ -127,7 +127,7 @@ impl Default for ScriptedDetails {
             warmed: Mutex::default(),
             cleared: Mutex::default(),
             download: Mutex::default(),
-            deleted: Mutex::default(),
+            local_favorite: Mutex::default(),
             links: Mutex::default(),
             filters: Mutex::default(),
             tag_filters: Mutex::default(),
@@ -267,10 +267,6 @@ impl Details for ScriptedDetails {
         answer(&self.exports)
     }
 
-    fn delete_document(&self, target: &Uri) {
-        self.deleted.locked().push(target.clone());
-    }
-
     fn remember_link(&self, url: &str) {
         self.links.locked().push(url.to_owned());
     }
@@ -287,6 +283,10 @@ impl Details for ScriptedDetails {
 
     fn read_page(&self, _gallery_id: i64) -> i32 {
         *self.read.locked()
+    }
+
+    fn is_local_favorite(&self, _gallery_id: i64) -> bool {
+        *self.local_favorite.locked()
     }
 
     fn favorites(&self) -> Box<dyn FavoriteFeed> {

@@ -12,7 +12,7 @@ use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::request::{Navigation, navigation_url};
 use ehviewer_screen_rules::gallery_transfers::{self as steps, Action, Effect, magnet_link};
 
-use super::view::{ArchiveLabel, ArchiveRow, CostLabel, Dialog, Notice, Transferring};
+use super::view::{ArchiveLabel, ArchiveRow, CostLabel, Dialog, Notice};
 use super::{GalleryDetailModel, Message, Shown};
 use crate::env::{Failure, Torrents, Transfers};
 use crate::navigator::{Answer, Tag};
@@ -35,7 +35,10 @@ pub(super) struct Transfer {
     torrents: Option<Result<Torrents, Failure>>,
     archives: Option<Result<ArchiveListPage, Failure>>,
     opening: Vec<(Tag, Opening)>,
-    pub(super) busy: Transferring,
+    /// Whether the torrents are being read.
+    reading_torrents: bool,
+    /// Whether the archive options are being read.
+    reading_archives: bool,
 }
 
 impl Transfer {
@@ -45,8 +48,14 @@ impl Transfer {
             torrents: None,
             archives: None,
             opening: Vec::new(),
-            busy: Transferring::default(),
+            reading_torrents: false,
+            reading_archives: false,
         }
+    }
+
+    /// Whether a list is being read.
+    pub(super) const fn loading_list(&self) -> bool {
+        self.reading_torrents || self.reading_archives
     }
 
     /// Forgets the lists read for a page that was replaced.
@@ -81,7 +90,7 @@ impl GalleryDetailModel {
             }
             return;
         }
-        self.transfer.busy.torrents = true;
+        self.transfer.reading_torrents = true;
         let work = self
             .transfer
             .port
@@ -93,7 +102,7 @@ impl GalleryDetailModel {
 
     /// The torrents arrived.
     pub(super) fn torrents_read(&mut self, result: Result<Torrents, Failure>) {
-        self.transfer.busy.torrents = false;
+        self.transfer.reading_torrents = false;
         self.transfer.torrents = Some(result.clone());
         match result {
             Ok(_) => self.torrents_listed(),
@@ -175,7 +184,7 @@ impl GalleryDetailModel {
             }
             return;
         }
-        self.transfer.busy.archives = true;
+        self.transfer.reading_archives = true;
         let work = self
             .transfer
             .port
@@ -187,7 +196,7 @@ impl GalleryDetailModel {
 
     /// The archive options arrived.
     pub(super) fn archives_read(&mut self, result: Result<ArchiveListPage, Failure>) {
-        self.transfer.busy.archives = false;
+        self.transfer.reading_archives = false;
         self.transfer.archives = Some(result.clone());
         match result {
             Ok(_) => self.archives_listed(),
@@ -232,19 +241,17 @@ impl GalleryDetailModel {
     }
 
     fn request_archive(&mut self, option: ArchiveOption) {
-        self.transfer.busy.request = true;
         let work = self
             .transfer
             .port
             .request_archive(self.gallery_id, self.token.clone(), option);
-        self.base.spawn(&self.slots.requests, async move {
-            Message::ArchiveRequested(work.await)
-        });
+        // Each choice has reached the site, so each answer is delivered.
+        self.base
+            .detach(async move { Message::ArchiveRequested(work.await) });
     }
 
     /// The site answered the archive request.
     pub(super) fn archive_requested(&mut self, result: Result<Option<String>, Failure>) {
-        self.transfer.busy.request = false;
         let address = match result {
             Ok(address) => address,
             Err(failure) => return self.transfer_failed(failure),

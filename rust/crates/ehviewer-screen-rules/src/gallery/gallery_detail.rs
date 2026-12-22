@@ -180,8 +180,6 @@ pub enum Effect {
     ExportArchive,
     /// Say the archive was exported.
     SayExported,
-    /// Remove the document.
-    DeleteDocument,
     /// Say the export failed.
     SayExportFailed,
     /// Offer to read from the linked page; report [`Action::ReadFromAnswered`].
@@ -194,11 +192,11 @@ pub enum Effect {
 #[must_use]
 pub fn update(action: Action) -> Vec<Effect> {
     use Effect::{
-        AskDocument, AskTags, CacheDetail, ClearCache, ClearError, ConfirmClear, DeleteDocument,
-        ExportArchive, ForgetCached, OfferReadFrom, OpenBrowser, OpenReader, PreloadPreviews,
-        RecordHistory, RecordListed, RememberLink, SayCleared, SayDownloadFirst, SayExportFailed,
-        SayExported, SaySignInFirst, SayVoteFailed, SayVoted, ShareLink, ShowDetail, ShowError,
-        ShowListed, VoteTags,
+        AskDocument, AskTags, CacheDetail, ClearCache, ClearError, ConfirmClear, ExportArchive,
+        ForgetCached, OfferReadFrom, OpenBrowser, OpenReader, PreloadPreviews, RecordHistory,
+        RecordListed, RememberLink, SayCleared, SayDownloadFirst, SayExportFailed, SayExported,
+        SaySignInFirst, SayVoteFailed, SayVoted, ShareLink, ShowDetail, ShowError, ShowListed,
+        VoteTags,
     };
     match action {
         Action::LoadAsked {
@@ -227,7 +225,7 @@ pub fn update(action: Action) -> Vec<Effect> {
             chosen: true,
             dirname: true,
         } => vec![ExportArchive],
-        Action::ExportFinished { failed: true } => vec![DeleteDocument, SayExportFailed],
+        Action::ExportFinished { failed: true } => vec![SayExportFailed],
         Action::ExportFinished { failed: false } => vec![SayExported],
         Action::ContentShown { linked: true } => vec![OfferReadFrom],
         Action::ReadFromAnswered { read: true } => vec![OpenReader],

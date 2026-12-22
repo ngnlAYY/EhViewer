@@ -18,7 +18,7 @@ impl GalleryDetailModel {
             Message::Voted(result) => self.voted(result),
             Message::Rated(result) => self.rated(result),
             Message::Cleared => self.notice = Some(Notice::CacheCleared),
-            Message::Exported { target, result } => self.exported(&target, result.is_err()),
+            Message::Exported(result) => self.exported(result.is_err()),
             Message::Previews(landed) => self.previews_landed(landed),
             Message::Read(feed, read) => changed = self.read_feed(feed, read),
             Message::Favorite(feed, change) => self.favorite_feed(feed, change),

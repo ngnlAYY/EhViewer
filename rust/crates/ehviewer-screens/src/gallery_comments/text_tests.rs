@@ -33,4 +33,6 @@ fn entities_decode_and_a_stray_ampersand_stays() {
     assert_eq!(plain("tail <b"), "tail ");
     assert_eq!(plain("&#x1F600;"), "\u{1f600}");
     assert_eq!(plain("é&amp;é"), "é&é");
+    assert_eq!(plain("&amp;中中"), "&中中");
+    assert_eq!(plain("&quot;中文"), "\"中文");
 }

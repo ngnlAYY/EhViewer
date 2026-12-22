@@ -1,4 +1,4 @@
-//! The comment link and image URL grammar.
+//! The comment link, image URL and HTML entity grammar.
 //!
 //! A comment shows the `http` and `https` URLs written in its text as links
 //! ([`links`]), and an image URL carries its source and target size in its
@@ -21,6 +21,35 @@ const DIGIT_ZEROS: [u32; 77] = [
     0x11da0, 0x11de0, 0x11f50, 0x16130, 0x16a60, 0x16ac0, 0x16b50, 0x16d70, 0x1ccf0, 0x1d7ce,
     0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0,
 ];
+
+/// The character the HTML entity at the start of `text` names and the entity's
+/// length in bytes: `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&nbsp;` or a
+/// numeric one, closed by a `;` within the first ten bytes.
+#[must_use]
+pub fn entity(text: &str) -> Option<(char, usize)> {
+    let rest = text.strip_prefix('&')?;
+    // ';' is ASCII, so its position is a character boundary whatever
+    // surrounds it.
+    let end = rest.bytes().take(9).position(|byte| byte == b';')?;
+    let name = &rest[..end];
+    let decoded = match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => ' ',
+        _ => {
+            let number = name.strip_prefix('#')?;
+            let code = match number.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => number.parse().ok()?,
+            };
+            char::from_u32(code)?
+        }
+    };
+    Some((decoded, end + 2))
+}
 
 /// The value of a Unicode decimal digit, `None` for any other character.
 #[must_use]

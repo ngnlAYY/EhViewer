@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryDetailPage;
+use ehviewer_domain::gallery_rules::suitable_title;
 use ehviewer_effects::request::{Request as Platform, Uri};
 use ehviewer_screen_rules::gallery_detail::{self as steps, Action, Effect, Fetch};
 use ehviewer_thumbnail::request::Request;
@@ -10,7 +11,7 @@ use ehviewer_thumbnail::request::Request;
 use super::view::open_reader;
 use super::view::{Dialog, Notice};
 use super::{GalleryDetailModel, Message, Shown};
-use crate::env::{Failure, Fetched};
+use crate::env::{Details, Failure, Fetched};
 
 /// The media type of the exported comic book archive.
 const EXPORT_CBZ_MIME: &str = "application/vnd.comicbook+zip";
@@ -62,9 +63,12 @@ impl GalleryDetailModel {
             }
             (Effect::SayDownloadFirst, ..) => self.dialog = Some(Dialog::DownloadFirst),
             (Effect::AskDocument, ..) => {
-                let title = self
-                    .summary()
-                    .map_or_default(|gallery| gallery.title.clone());
+                let shown = self.summary();
+                let title = suitable_title(
+                    shown.map(|gallery| gallery.title.as_str()),
+                    shown.and_then(|gallery| gallery.title_japanese.as_deref()),
+                    self.japanese_title(),
+                );
                 let tag = self.base.ask(Platform::CreateDocument {
                     name: format!("{title}.cbz"),
                     mime: EXPORT_CBZ_MIME.to_owned(),
@@ -157,7 +161,11 @@ impl GalleryDetailModel {
     pub(super) fn voted(&mut self, result: Result<Arc<GalleryDetailPage>, Failure>) {
         let failed = result.is_err();
         match result {
-            Ok(page) => self.staged = Some(page),
+            // The vote started from a page whose comments may be older now.
+            Ok(mut page) => {
+                take_cached_comments(self.details.as_ref(), &mut page);
+                self.staged = Some(page);
+            }
             Err(failure) => self.notice = Some(Notice::VoteFailed(failure)),
         }
         for effect in steps::update(Action::TagsVoted { failed }) {
@@ -179,28 +187,35 @@ impl GalleryDetailModel {
             && steps::update(action).contains(&Effect::ExportArchive)
             && let Some(gallery) = self.summary().cloned()
         {
-            let work = self
-                .details
-                .export_archive(gallery, dirname, target.clone());
-            self.base.spawn(&self.slots.exports, async move {
-                Message::Exported {
-                    target,
-                    result: work.await,
-                }
-            });
+            let work = self.details.export_archive(gallery, dirname, target);
+            self.exporting = true;
+            self.base.spawn(
+                &self.slots.exports,
+                async move { Message::Exported(work.await) },
+            );
         }
         self.base.bump();
     }
 
     /// The export ended.
-    pub(super) fn exported(&mut self, target: &Uri, failed: bool) {
+    pub(super) fn exported(&mut self, failed: bool) {
+        self.exporting = false;
         for effect in steps::update(Action::ExportFinished { failed }) {
             match effect {
                 Effect::SayExported => self.notice = Some(Notice::Exported),
-                Effect::DeleteDocument => self.details.delete_document(target),
                 Effect::SayExportFailed => self.notice = Some(Notice::ExportFailed),
                 _ => {}
             }
         }
+    }
+}
+
+/// Gives `page` the comments of the cached page of its gallery, which the
+/// comments screen writes; the rest of `page` is as it was.
+pub(super) fn take_cached_comments(details: &dyn Details, page: &mut Arc<GalleryDetailPage>) {
+    if let Some(cached) = details.cached(page.detail.gallery_info.gallery_id)
+        && cached.comments != page.comments
+    {
+        Arc::make_mut(page).comments = cached.comments.clone();
     }
 }

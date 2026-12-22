@@ -327,17 +327,18 @@ async fn an_export_asks_for_a_document_and_writes_it() {
 
     host.details.exports.expect().send(Ok(())).unwrap();
     model.answered(0, picked(Some("content://doc/1")));
+    assert!(model.view().busy, "the export runs");
     pumped(&mut model).await;
+    assert!(!model.view().busy);
     assert_eq!(
         *host.details.exported.lock().unwrap(),
         [(5, "5-title".to_owned(), Uri::new("content://doc/1"))]
     );
     assert_eq!(model.view().notice, Some(Notice::Exported));
-    assert!(host.details.deleted.lock().unwrap().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_failed_export_removes_the_document() {
+async fn a_failed_export_says_so() {
     let host = Host::new();
     let mut model = loaded(&host).await;
     *host.details.download.lock().unwrap() = Some(finished(Some("5-title")));
@@ -347,10 +348,7 @@ async fn a_failed_export_removes_the_document() {
     model.answered(0, picked(Some("content://doc/1")));
     pumped(&mut model).await;
     assert_eq!(model.view().notice, Some(Notice::ExportFailed));
-    assert_eq!(
-        *host.details.deleted.lock().unwrap(),
-        [Uri::new("content://doc/1")]
-    );
+    assert!(!model.view().busy);
 }
 
 #[tokio::test(start_paused = true)]
@@ -396,6 +394,62 @@ async fn declining_the_offer_opens_nothing() {
     assert_eq!(model.view().dialog, Some(Dialog::ReadFrom { page: 2 }));
     model.read_from_answered(false);
     assert_eq!(model.pump(), [] as [_; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_comments_written_on_the_screen_above_are_previewed_and_stay_cached() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    let mut newer = (*fetched().page).clone();
+    newer.comments.comments = vec![crate::testing::comment(9, "z")];
+    host.details.cache(Arc::new(newer));
+    model.on_resume();
+    let shown = model.comments_preview().expect("a preview");
+    assert_eq!(shown.comments.len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_vote_that_started_before_new_comments_keeps_them() {
+    let host = Host::new();
+    let mut model = loaded(&host).await;
+    let answer = host.details.votes.expect();
+    model.vote_tag("artist:a", 1);
+    let mut newer = (*fetched().page).clone();
+    newer.comments.comments = vec![crate::testing::comment(9, "z")];
+    host.details.cache(Arc::new(newer));
+    answer.send(Ok(fetched().page)).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(
+        host.details.cached(5).unwrap().comments.comments.len(),
+        1,
+        "the vote writes the comments it started with over the newer ones"
+    );
+    assert_eq!(
+        model.comments_preview().expect("a preview").comments.len(),
+        1
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_export_proposes_the_title_the_screen_shows() {
+    let host = Host::new();
+    host.lists.display.lock().unwrap().japanese_title = true;
+    let answer = host.details.fetches.expect();
+    let mut page = fetched();
+    Arc::make_mut(&mut page.page)
+        .detail
+        .gallery_info
+        .title_japanese = Some("nihongo".to_owned());
+    answer.send(Ok(page)).unwrap();
+    let mut model = model(&host);
+    pumped(&mut model).await;
+    *host.details.download.lock().unwrap() = Some(finished(Some("5-title")));
+    model.export();
+    assert!(matches!(
+        &model.pump()[..],
+        [Command::Platform { request: Platform::CreateDocument { name, .. }, .. }]
+            if name == "nihongo.cbz"
+    ));
 }
 
 #[tokio::test(start_paused = true)]

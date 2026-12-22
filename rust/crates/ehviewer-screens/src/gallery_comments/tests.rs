@@ -418,6 +418,47 @@ async fn the_more_button_and_a_pull_load_every_comment_while_their_indicator_sho
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_reply_button_and_a_link_leave_a_waiting_load_to_end() {
+    let host = host(true);
+    let mut model = model(&host);
+    let answer = host.comments.loads.expect();
+    model.more();
+    model.reply();
+    model.link_tapped("#c2");
+    model.composer_dismissed();
+    model.author_tapped(1);
+    answer.send(Ok(page_of(&[1, 2, 3, 4]))).unwrap();
+    pumped(&mut model).await;
+    assert!(!model.view().loading_more);
+    assert_eq!(ids(&model), [1, 2, 3, 4]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_tapped_author_keeps_the_direction_of_a_waiting_vote() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.comment_tapped(0);
+    let vote = host.comments.votes.expect();
+    model.action_picked(CommentAction::VoteUp);
+    model.author_tapped(1);
+    model.link_tapped("#c2");
+    vote.send(Ok(GalleryCommentVote {
+        id: 1,
+        score: 1,
+        vote: 1,
+    }))
+    .unwrap();
+    let reload = host.comments.loads.expect();
+    pumped(&mut model).await;
+    reload.send(Ok(page_of(&[1]))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(
+        model.view().notice,
+        Some(Notice::Voted(VoteFeedback::VotedUp))
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_author_lists_their_uploads() {
     let host = host(false);
     let mut model = model(&host);

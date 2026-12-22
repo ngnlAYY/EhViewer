@@ -48,6 +48,12 @@ fn plain_text_breaks_and_entities_become_one_run() {
 }
 
 #[test]
+fn an_entity_before_wide_characters_is_decoded() {
+    assert_eq!(runs("&#039;中文"), [text("'中文")]);
+    assert_eq!(runs("&quot;中文"), [text("\"中文")]);
+}
+
+#[test]
 fn the_format_tags_style_what_they_wrap() {
     assert_eq!(
         runs(

@@ -150,16 +150,14 @@ pub trait Details: Send + Sync {
     }
 
     /// Writes the gallery's downloaded pages in `dirname` as an archive to the
-    /// document `target`.
+    /// document `target`. A failed export removes the document, also when
+    /// nothing waits for the result any more.
     fn export_archive(
         &self,
         gallery: GalleryItemSummary,
         dirname: String,
         target: Uri,
     ) -> Work<Result<(), Failure>>;
-
-    /// Removes the document `target`, which a failed export left behind.
-    fn delete_document(&self, target: &Uri);
 
     /// Remembers a link the application shared, so the clipboard check does
     /// not offer it back.
@@ -191,6 +189,10 @@ pub trait Details: Send + Sync {
             })
             .collect()
     }
+
+    /// Whether the gallery is among the local favorites, which it can be
+    /// beside a cloud slot.
+    fn is_local_favorite(&self, gallery_id: i64) -> bool;
 
     /// The favorite changes from now on.
     fn favorites(&self) -> Box<dyn FavoriteFeed>;

@@ -2,11 +2,11 @@ use super::{Action, Effect, Fetch, Viewer, update};
 
 use Action::{BrowserPicked, ClearConfirmed, RefreshPicked, RetryTapped, SharePicked};
 use Effect::{
-    AskDocument, AskTags, CacheDetail, ClearCache, ClearError, ConfirmClear, DeleteDocument,
-    ExportArchive, FetchDetail, ForgetCached, OfferReadFrom, OpenBrowser, OpenReader,
-    PreloadPreviews, RecordHistory, RecordListed, RememberLink, SayCleared, SayDownloadFirst,
-    SayExportFailed, SayExported, SaySignInFirst, SayVoteFailed, SayVoted, ShareLink, ShowDetail,
-    ShowError, ShowListed, VoteTags,
+    AskDocument, AskTags, CacheDetail, ClearCache, ClearError, ConfirmClear, ExportArchive,
+    FetchDetail, ForgetCached, OfferReadFrom, OpenBrowser, OpenReader, PreloadPreviews,
+    RecordHistory, RecordListed, RememberLink, SayCleared, SayDownloadFirst, SayExportFailed,
+    SayExported, SaySignInFirst, SayVoteFailed, SayVoted, ShareLink, ShowDetail, ShowError,
+    ShowListed, VoteTags,
 };
 
 const fn load(shown: bool, failed: bool, cached: bool) -> Action {
@@ -141,7 +141,7 @@ fn an_export_needs_a_finished_download_and_a_document() {
     );
     assert_eq!(
         update(Action::ExportFinished { failed: true }),
-        vec![DeleteDocument, SayExportFailed]
+        vec![SayExportFailed]
     );
 }
 

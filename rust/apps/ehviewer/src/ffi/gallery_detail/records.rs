@@ -373,6 +373,9 @@ pub struct DetailSnapshot {
     pub body: DetailBody,
     /// The dialog.
     pub dialog: Option<DetailDialog>,
+    /// The text of the progress dialog while a step runs that the screen
+    /// waits for.
+    pub busy: Option<String>,
     /// The offer to read from a linked page.
     pub read_offer: Option<ReadOffer>,
     /// The message being shown.

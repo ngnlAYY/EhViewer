@@ -112,12 +112,14 @@ internal fun detail(
   notice: String? = null,
   readOffer: uniffi.ehviewer.ReadOffer? = null,
   actions: ActionsSnapshot = ActionsSnapshot(null, null),
+  busy: String? = null,
 ) =
   DetailSnapshot(
     "Commented gallery",
     DetailLabelTexts,
     body,
     dialog,
+    busy,
     readOffer,
     notice,
     actions,

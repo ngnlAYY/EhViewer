@@ -338,6 +338,7 @@ pub(super) fn snapshot(
         },
         body,
         dialog,
+        busy: view.busy.then(|| text(catalog, Str::PleaseWait)),
         read_offer,
         notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),
         actions: actions_snapshot(catalog, &view.actions),

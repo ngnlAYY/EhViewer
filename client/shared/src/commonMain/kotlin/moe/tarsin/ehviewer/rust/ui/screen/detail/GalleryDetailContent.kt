@@ -56,7 +56,9 @@ internal fun GalleryDetailContent(
   val currentPreviews by
     rememberUpdatedState((content.state as? DetailState.Loaded)?.page?.previews.orEmpty())
   LaunchedEffect(grid, screen, loader) {
-    val shown = HashSet<Int>()
+    // What was visible last: a preview is reported each time it comes into view, also after the
+    // grid emptied and filled again. Rust reads each page once.
+    var reported = emptySet<Int>()
     snapshotFlow {
       grid.layoutInfo.visibleItemsInfo
         .asSequence()
@@ -67,9 +69,11 @@ internal fun GalleryDetailContent(
       .distinctUntilChanged()
       .collect { visiblePositions ->
         val previews = currentPreviews
+        val before = reported
+        reported = if (previews.isEmpty()) emptySet() else visiblePositions.toSet()
         if (visiblePositions.isEmpty() || previews.isEmpty()) return@collect
         for (pos in visiblePositions) {
-          if (shown.add(pos)) screen.previewShown(pos)
+          if (pos !in before) screen.previewShown(pos)
         }
         val lastPos = visiblePositions.last()
         val lastIndex = previews.indexOfFirst { it.position == lastPos }

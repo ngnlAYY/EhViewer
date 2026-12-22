@@ -78,6 +78,19 @@ fn summary() -> GalleryItemSummary {
     page().detail.gallery_info
 }
 
+fn pages(rig: &Rig, effects: Arc<Recorder>) -> super::Pages {
+    super::Pages {
+        data: Arc::clone(&rig.services.data),
+        settings: rig.services.settings.clone(),
+        thumbnails: rig.services.images.loader().clone(),
+        registry: Arc::clone(&rig.services.registry),
+        downloads: Arc::clone(&rig.services.downloads),
+        effects,
+        session: Arc::clone(&rig.services.session),
+        visits: rig.services.visits.clone(),
+    }
+}
+
 #[test]
 fn the_link_names_the_stored_site() {
     let rig = rig();
@@ -269,16 +282,7 @@ fn a_started_download_is_in_the_list_and_exports_its_archive() {
     let rig = rig();
     let (sink, _events) = ehviewer_effects::event::channel();
     let recorder = Arc::new(Recorder::new(sink));
-    let details = super::Pages {
-        data: Arc::clone(&rig.services.data),
-        settings: rig.services.settings.clone(),
-        thumbnails: rig.services.images.loader().clone(),
-        registry: Arc::clone(&rig.services.registry),
-        downloads: Arc::clone(&rig.services.downloads),
-        effects: recorder.clone(),
-        session: Arc::clone(&rig.services.session),
-        visits: rig.services.visits.clone(),
-    };
+    let details = pages(&rig, recorder.clone());
     let info = summary();
     assert!(details.download(info.gallery_id).is_none());
     rig.runtime
@@ -314,12 +318,32 @@ fn a_started_download_is_in_the_list_and_exports_its_archive() {
         .runtime
         .block_on(details.export_archive(info, dirname, nowhere.clone()));
     assert!(refused.is_err());
+}
 
+#[test]
+fn a_failed_export_removes_the_document_itself() {
+    let rig = rig();
+    let (sink, _events) = ehviewer_effects::event::channel();
+    let recorder = Arc::new(Recorder::new(sink));
+    let details = pages(&rig, recorder.clone());
+    let info = summary();
+    rig.runtime
+        .block_on(rig.services.downloads.start_download(&info, None))
+        .unwrap();
+    let dirname = details.download(info.gallery_id).unwrap().dirname.unwrap();
+    // The directory holds no page of the gallery, so the export fails after
+    // it opened the document.
+    let location = rig.services.downloads.library().location();
+    location.directory(&dirname, true).unwrap().unwrap();
+    let target = rig.root.path().join("export.cbz");
     recorder.set_document_file(Some(target.clone()));
-    details.delete_document(&uri);
+    let uri = Uri::new(target.to_string_lossy());
+    // Nothing consumes the result beyond this test: the screen may be gone.
+    let failed = rig
+        .runtime
+        .block_on(details.export_archive(info, dirname, uri));
+    assert!(failed.is_err());
     assert!(!target.exists());
-    recorder.set_document_file(None);
-    details.delete_document(&nowhere);
 }
 
 #[test]
@@ -444,6 +468,5 @@ fn the_services_are_the_detail_hosts_env() {
     details.filter_uploader("bad_uploader").unwrap();
     details.filter_tag("male:bad_tag").unwrap();
     details.remember_link("https://e-hentai.org/g/42/0123456789/");
-    details.delete_document(&Uri::new("content://missing"));
     let _ = Env::details(rig.services.as_ref());
 }

@@ -97,6 +97,7 @@ async fn without_a_default_the_slot_is_asked_with_its_note() {
         remove_row,
         current,
         note,
+        ..
     }) = sheet(&model)
     else {
         panic!("a slot question: {:?}", sheet(&model));

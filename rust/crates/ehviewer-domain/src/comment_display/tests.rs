@@ -153,3 +153,21 @@ fn an_image_shows_at_its_source_size_fitted_into_its_target_size() {
     assert_eq!(display_size("https://e.org/other.jpg"), shown(200, 300));
     assert_eq!(display_size("a-b-2147483648-1-c_200"), shown(200, 300));
 }
+
+#[test]
+fn an_entity_is_decoded_whatever_follows_it() {
+    assert_eq!(entity("&amp;中中"), Some(('&', 5)));
+    assert_eq!(entity("&quot;中文"), Some(('"', 6)));
+    assert_eq!(entity("&#039;中"), Some(('\'', 6)));
+    assert_eq!(entity("&#x1F600;"), Some(('\u{1f600}', 9)));
+    assert_eq!(entity("&lt;"), Some(('<', 4)));
+    assert_eq!(entity("&gt;"), Some(('>', 4)));
+    assert_eq!(entity("&apos;"), Some(('\'', 6)));
+    assert_eq!(entity("&nbsp;"), Some((' ', 6)));
+    assert_eq!(entity("&unknown;"), None);
+    assert_eq!(entity("&#xZZ;"), None);
+    assert_eq!(entity("&#1114112;"), None);
+    assert_eq!(entity("&#00000065;"), None);
+    assert_eq!(entity("& b"), None);
+    assert_eq!(entity("amp;"), None);
+}

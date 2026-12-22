@@ -48,6 +48,8 @@ pub enum Sheet {
         /// The slot the gallery is a favorite in now: `-2` none, `-1`
         /// local, `0..=9` a cloud category.
         current: i32,
+        /// Whether the gallery is among the local favorites.
+        local: bool,
         /// The note of the cloud favorite the field starts with.
         note: String,
     },

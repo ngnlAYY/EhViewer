@@ -3,10 +3,7 @@ use ehviewer_effects::port::Error as PortError;
 use ehviewer_effects::request::Request as Platform;
 
 use super::tests::{fetched, loaded, model, pumped};
-use super::{
-    ArchiveLabel, ArchiveRow, Body, CostLabel, Detail, Dialog, GalleryDetailModel, Notice,
-    Transferring,
-};
+use super::{ArchiveLabel, ArchiveRow, CostLabel, Dialog, GalleryDetailModel, Notice};
 use crate::env::{Failure, Torrents};
 use crate::navigator::{Answer, Command, Model as _};
 use crate::testing::{Host, archive, archives, settle, torrent};
@@ -17,16 +14,6 @@ fn torrents() -> Torrents {
     Torrents {
         torrents: vec![torrent("Name One", "abc123"), torrent("Name Two", "def456")],
         key: Some("7xkey".to_owned()),
-    }
-}
-
-fn working(model: &GalleryDetailModel) -> Transferring {
-    match model.view().body {
-        Body::Content(content) => match content.detail {
-            Detail::Loaded(loaded) => loaded.transferring,
-            other => panic!("not loaded: {other:?}"),
-        },
-        other => panic!("no content: {other:?}"),
     }
 }
 
@@ -46,10 +33,10 @@ async fn the_torrent_list_shows_once_and_a_pick_opens_its_magnet_link() {
     let mut model = loaded(&host).await;
     let answer = host.transfers.torrents.expect();
     model.torrents_tapped();
-    assert!(working(&model).torrents);
+    assert!(model.view().busy);
     answer.send(Ok(torrents())).unwrap();
     pumped(&mut model).await;
-    assert_eq!(working(&model), Transferring::default());
+    assert!(!model.view().busy);
     assert!(matches!(
         model.view().dialog,
         Some(Dialog::Torrents { ref torrents }) if torrents.len() == 2
@@ -172,7 +159,7 @@ async fn the_archive_list_names_the_options_and_shows_the_funds() {
     let mut model = loaded(&host).await;
     let answer = host.transfers.archives.expect();
     model.archives_tapped();
-    assert!(working(&model).archives);
+    assert!(model.view().busy);
     answer
         .send(Ok(archives(vec![
             archive("org", "", "Free!", false),
@@ -182,7 +169,7 @@ async fn the_archive_list_names_the_options_and_shows_the_funds() {
         ])))
         .unwrap();
     pumped(&mut model).await;
-    assert!(!working(&model).archives);
+    assert!(!model.view().busy);
     let row = |source, name, cost: CostLabel, size: &str| ArchiveRow {
         source,
         name,
@@ -269,12 +256,10 @@ async fn an_archive_address_opens_as_a_zip_and_its_name_is_copied() {
     let answer = host.transfers.requests.expect();
     model.archive_chosen(0);
     assert_eq!(model.view().dialog, None);
-    assert!(working(&model).request);
     answer
         .send(Ok(Some("https://archive.example/zip".to_owned())))
         .unwrap();
     let commands = pumped(&mut model).await;
-    assert!(!working(&model).request);
     assert_eq!(model.view().notice, Some(Notice::ArchiveStarted));
     assert_eq!(*host.transfers.requested.lock().unwrap(), ["org"]);
     let opened = platform(&commands);
@@ -433,6 +418,34 @@ async fn an_archive_without_an_address_just_starts_and_a_failure_says_why() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_second_archive_choice_does_not_drop_the_first() {
+    let host = Host::new();
+    let mut model = archive_dialog(&host).await;
+    let first = host.transfers.requests.expect();
+    model.archive_chosen(0);
+    model.archives_tapped();
+    let second = host.transfers.requests.expect();
+    model.archive_chosen(0);
+    first
+        .send(Ok(Some("https://archive.example/one".to_owned())))
+        .unwrap();
+    second
+        .send(Ok(Some("https://archive.example/two".to_owned())))
+        .unwrap();
+    let opened: Vec<String> = platform(&pumped(&mut model).await)
+        .into_iter()
+        .filter_map(|(request, _)| match request {
+            Platform::OpenWith { url, .. } => Some(url),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        opened,
+        ["https://archive.example/one", "https://archive.example/two"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_failed_list_read_answers_every_later_tap_of_the_page() {
     let host = Host::new();
     let mut model = loaded(&host).await;
@@ -447,7 +460,7 @@ async fn a_failed_list_read_answers_every_later_tap_of_the_page() {
 
     model.dismiss_notice();
     model.torrents_tapped();
-    assert_eq!(working(&model), Transferring::default());
+    assert!(!model.view().busy);
     assert_eq!(
         model.view().notice,
         Some(Notice::TransferFailed(Failure::new("offline")))

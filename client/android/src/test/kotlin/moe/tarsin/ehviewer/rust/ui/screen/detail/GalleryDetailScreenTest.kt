@@ -313,6 +313,36 @@ class GalleryDetailScreenTest {
   }
 
   @Test
+  fun thePreviewsAreReportedAgainAfterThePageLoadedAnew() {
+    val loaded =
+      detail(DetailBody.Content(content(DetailState.Loaded(loadedPage(previewCells(4))))))
+    val session = session(loaded)
+    show(session)
+    scrollTo(previewTag(3))
+    composeRule.waitForIdle()
+    val reports = { session.calls.count { it == "previewShown:3" } }
+    val first = reports()
+    assertTrue(first > 0)
+    session.state.value = detail(DetailBody.Content(content(DetailState.Loading)))
+    composeRule.waitForIdle()
+    session.state.value = loaded
+    composeRule.waitForIdle()
+    scrollTo(previewTag(3))
+    composeRule.waitForIdle()
+    assertTrue(reports() > first, session.calls.toString())
+  }
+
+  @Test
+  fun aStepThePageWaitsForShowsTheProgressDialog() {
+    val session = session(detail(busy = "Please wait"))
+    show(session)
+    composeRule.onNodeWithTag(DETAIL_BUSY_TAG).assertIsDisplayed()
+    session.state.value = detail()
+    composeRule.waitForIdle()
+    composeRule.onAllNodesWithTag(DETAIL_BUSY_TAG).assertCountEquals(0)
+  }
+
+  @Test
   fun aFailureOfThePreviewsIsAskedAgainByATap() {
     val failed = loadedPage(previewCells(1), PreviewState.Failed("Offline"))
     val session = session(detail(DetailBody.Content(content(DetailState.Loaded(failed)))))

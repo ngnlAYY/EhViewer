@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.ShellSession
+import moe.tarsin.ehviewer.rust.ui.component.BusyDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.RowControl
@@ -79,7 +80,7 @@ fun SettingsScreen(
     }
   }
   snapshot?.dialog?.let { SettingsDialogs(it, page, labels) }
-  snapshot?.busy?.let { BusyDialog(it) }
+  snapshot?.busy?.let { BusyDialog(it, SETTINGS_BUSY_TAG) }
 }
 
 @Composable

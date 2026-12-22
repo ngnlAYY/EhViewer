@@ -42,13 +42,18 @@ fn stack() -> SavedStack {
 pub(in crate::ffi) fn rig(
     page: impl Fn() -> Reply + Send + Sync + 'static,
 ) -> (Rig, Arc<GalleryDetailScreen>) {
-    let rig = rig_site(Some(stack()), move |target| {
+    open(move |target| {
         if target.starts_with("/g/") {
             page()
         } else {
             page_ok()
         }
-    });
+    })
+}
+
+/// A shell on the detail of gallery 42 whose site is `site`.
+fn open(site: impl Fn(&str) -> Reply + Send + Sync + 'static) -> (Rig, Arc<GalleryDetailScreen>) {
+    let rig = rig_site(Some(stack()), site);
     let entry = until(&rig.shell, &rig.notices, ready)
         .stack
         .last()
@@ -285,6 +290,31 @@ fn the_torrents_and_archives_ask_the_site() {
     });
     screen.pick_torrent(0);
     screen.pick_archive(0);
+}
+
+#[test]
+fn the_snapshot_asks_to_wait_while_the_torrents_are_read() {
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = std::sync::Mutex::new(held);
+    let (rig, screen) = open(move |target| {
+        if target.starts_with("/g/") {
+            return Reply::ok(DETAIL);
+        }
+        if target.contains("torrent") {
+            // Held until the test saw the wait, or dropped its end.
+            let _ = held.lock().unwrap().recv();
+        }
+        page_ok()
+    });
+    assert_eq!(loaded(&rig, &screen).busy, None);
+    screen.torrents();
+    assert_eq!(
+        screen.snapshot(0).unwrap().busy.as_deref(),
+        Some("Please wait")
+    );
+    release.send(()).unwrap();
+    drop(release);
+    shown(&rig, &screen, |snapshot| snapshot.busy.is_none());
 }
 
 #[test]

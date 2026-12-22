@@ -23,7 +23,8 @@
 //! - **Reading position.** The read button shows the page the reader stopped
 //!   at, kept up to date by the stored reading positions.
 //! - **Toolbar.** Share, add tag, refresh, clear the image cache, open in the
-//!   browser and export as an archive. A platform request (the share sheet, the
+//!   browser and export as an archive; the screen waits while the archive is
+//!   written. A platform request (the share sheet, the
 //!   browser, the document picker) goes out as a `Command` and its answer comes
 //!   back by tag.
 //! - **Body.** Read and download, the category and uploader chips, the uploader
@@ -39,7 +40,7 @@
 //!   destination.
 //! - **Torrents and archives.** The torrent button lists the torrents and a
 //!   pick opens the magnet link; the archive button lists the options with the
-//!   funds and a pick requests the archive, which opens as a zip, else goes
+//!   funds and a pick requests the archive (every pick is delivered), which opens as a zip, else goes
 //!   to the download manager; with the metadata setting the gallery's metadata
 //!   file is written to its download directory once the address was delivered.
 //!
@@ -61,13 +62,13 @@ use ehviewer_domain::contracts::{
     ArchiveListPage, GalleryDetailPage, GalleryItemSummary, GalleryRating,
 };
 use ehviewer_effects::port;
-use ehviewer_effects::request::{Request as Platform, Uri};
+use ehviewer_effects::request::Request as Platform;
 use ehviewer_screen_rules::gallery_detail::{self as steps, Action, Viewer};
 
 pub use previews::{Item, LoadState};
 pub use view::{
     ArchiveLabel, ArchiveRow, Body, CommentsFooter, CommentsPreview, Content, CostLabel, Detail,
-    Dialog, Favorite, Loaded, Notice, Rating, Transferring, View,
+    Dialog, Favorite, Loaded, Notice, Rating, View,
 };
 pub(crate) use view::{list, open_reader};
 
@@ -81,6 +82,7 @@ use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::Slot;
 use deliver::read_next;
 use previews::{Landed, Previews};
+use run::take_cached_comments;
 use transfers::Transfer;
 
 enum Message {
@@ -88,10 +90,7 @@ enum Message {
     Voted(Result<Arc<GalleryDetailPage>, Failure>),
     Rated(Result<GalleryRating, Failure>),
     Cleared,
-    Exported {
-        target: Uri,
-        result: Result<(), Failure>,
-    },
+    Exported(Result<(), Failure>),
     Previews(Landed),
     Read(Box<dyn ReadFeed>, Option<(i64, i32)>),
     Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
@@ -128,7 +127,6 @@ struct Slots {
     warms: Slot,
     torrents: Slot,
     archives: Slot,
-    requests: Slot,
     metadata: Slot,
 }
 
@@ -162,6 +160,8 @@ pub struct GalleryDetailModel {
     /// The tag of the link the browser was asked to open.
     browsing: Option<Tag>,
     transfer: Transfer,
+    /// Whether an archive is being exported.
+    exporting: bool,
     actions: GalleryActions,
     /// The gallery's download as the manager's events last told it.
     download: Drawn,
@@ -221,6 +221,7 @@ impl GalleryDetailModel {
             picking: None,
             browsing: None,
             transfer: Transfer::new(context.env.transfers()),
+            exporting: false,
             actions: GalleryActions::new(context),
             download,
             read_page,
@@ -258,6 +259,7 @@ impl GalleryDetailModel {
             body: self.body(),
             dialog: self.dialog.clone(),
             notice: self.notice.clone(),
+            busy: self.transfer.loading_list() || self.exporting,
             actions: self.actions.view(),
         }
     }
@@ -471,6 +473,9 @@ impl Model for GalleryDetailModel {
 
     fn on_resume(&mut self) {
         self.read_page = self.details.read_page(self.gallery_id);
+        if let Shown::Detail(page) = &mut self.shown {
+            take_cached_comments(self.details.as_ref(), page);
+        }
         // The display settings may have changed on the screen above.
         self.page_revision += 1;
         self.base.bump();

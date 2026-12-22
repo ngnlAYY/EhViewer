@@ -38,6 +38,7 @@ import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.LocalSnackbarOffer
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.ProvideAssistContent
+import moe.tarsin.ehviewer.rust.ui.component.BusyDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhCollapsingTopAppBar
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
@@ -54,6 +55,9 @@ const val DETAIL_FAILED_TAG = "detail-failed"
 /** The test tag of the more actions button of the toolbar. */
 const val DETAIL_MORE_TAG = "detail-more"
 
+/** The test tag of the indicator of the progress dialog. */
+const val DETAIL_BUSY_TAG = "detail-busy"
+
 /** The window width from which the page uses the wide layout. */
 private val ExpandedWidth = 600.dp
 
@@ -61,8 +65,8 @@ private val ExpandedWidth = 600.dp
  * The detail page of a gallery. It loads on its own: a spinner, the error a tap asks again, then
  * the header, the actions, the rating, the tags, the comments and the previews. The toolbar holds
  * the share, add tag and refresh actions and the others in its overflow menu; the dialogs and the
- * offer to continue reading come from the snapshot. The questions of the download and favorite
- * buttons are answered through [actions].
+ * offer to continue reading come from the snapshot, as does the progress dialog of a step the page
+ * waits for. The questions of the download and favorite buttons are answered through [actions].
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -169,5 +173,6 @@ fun GalleryDetailScreen(
     }
   }
   state.dialog?.let { GalleryDetailDialogs(it, screen, labels) }
+  state.busy?.let { BusyDialog(it, DETAIL_BUSY_TAG) }
   state.actions.sheet?.let { ActionSheetDialog(it, actions, labels) }
 }

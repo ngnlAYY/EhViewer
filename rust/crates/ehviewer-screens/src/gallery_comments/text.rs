@@ -1,6 +1,7 @@
 //! A comment's body as text.
 
 use ehviewer_domain::bbcode::StyledText;
+use ehviewer_domain::comment_display::entity;
 use ehviewer_domain::text_spans::TextSpan;
 
 /// The text of a comment body: tags dropped, a `<br>` as a line break,
@@ -90,27 +91,4 @@ fn push_tag(text: &mut String, tag: &str, styles: Option<&mut Styles>) {
             flags,
         });
     }
-}
-
-/// The character an entity at the start of `text` names and its length.
-fn entity(text: &str) -> Option<(char, usize)> {
-    let end = text.get(..10.min(text.len()))?.find(';')?;
-    let name = &text[1..end];
-    let decoded = match name {
-        "amp" => '&',
-        "lt" => '<',
-        "gt" => '>',
-        "quot" => '"',
-        "apos" => '\'',
-        "nbsp" => ' ',
-        _ => {
-            let number = name.strip_prefix('#')?;
-            let code = match number.strip_prefix(['x', 'X']) {
-                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                None => number.parse().ok()?,
-            };
-            char::from_u32(code)?
-        }
-    };
-    Some((decoded, end + 1))
 }

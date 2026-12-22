@@ -141,7 +141,7 @@ fn row(label: &str, selected: bool) -> ChoiceRow {
 #[test]
 fn the_favorite_question_lists_the_removal_row_the_local_row_and_the_categories() {
     let names = vec!["Favorites 0".to_owned(), "Favorites 1".to_owned()];
-    let asked = |remove_row, current| {
+    let asked = |remove_row, current, local| {
         let ActionSheet::FavoriteSlot {
             rows,
             removal,
@@ -154,6 +154,7 @@ fn the_favorite_question_lists_the_removal_row_the_local_row_and_the_categories(
                 names: names.clone(),
                 remove_row,
                 current,
+                local,
                 note: "n".to_owned(),
             },
         )
@@ -165,7 +166,7 @@ fn the_favorite_question_lists_the_removal_row_the_local_row_and_the_categories(
         rows
     };
     assert_eq!(
-        asked(true, 1),
+        asked(true, 1, false),
         [
             row("Remove from favourites", false),
             row("Local Favorites", false),
@@ -174,14 +175,20 @@ fn the_favorite_question_lists_the_removal_row_the_local_row_and_the_categories(
         ]
     );
     assert_eq!(
-        asked(false, -1),
+        asked(false, -1, true),
         [
             row("Local Favorites", true),
             row("Favorites 0", false),
             row("Favorites 1", false)
         ]
     );
-    assert_eq!(asked(false, -2)[0], row("Local Favorites", false));
+    assert_eq!(asked(false, -2, false)[0], row("Local Favorites", false));
+    // A cloud favorite that is local too marks both.
+    let both = asked(false, 1, true);
+    assert_eq!(
+        (&both[0], &both[2]),
+        (&row("Local Favorites", true), &row("Favorites 1", true))
+    );
 }
 
 #[test]
