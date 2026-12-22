@@ -1,6 +1,8 @@
 package moe.tarsin.ehviewer.rust.ui.reader
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +37,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.core.view.WindowCompat
 import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
@@ -555,6 +558,56 @@ class ReaderScreenTest {
     assertTrue(
       WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars
     )
+  }
+
+  private fun lightStatusBars(): Boolean {
+    val window = composeRule.activity.window
+    return WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars
+  }
+
+  /** Changes the configuration as the system does for an activity that is not recreated. */
+  @Suppress("DEPRECATION")
+  private fun configure(change: Configuration.() -> Unit) {
+    composeRule.runOnUiThread {
+      val resources = composeRule.activity.resources
+      val changed = Configuration(resources.configuration).apply(change)
+      resources.updateConfiguration(changed, resources.displayMetrics)
+      composeRule.activity.window.decorView.dispatchConfigurationChanged(changed)
+    }
+    composeRule.waitForIdle()
+  }
+
+  private fun night(mode: Int) = configure {
+    uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or mode
+  }
+
+  @Test
+  fun theStatusBarIconsStayOverTheBackgroundAcrossAConfigurationChange() {
+    // Edge to edge sets the theme's icons again at every configuration change.
+    composeRule.runOnUiThread { composeRule.activity.enableEdgeToEdge() }
+    show(FakeReader(readerSnapshot(ReaderBody.Failed("x"))))
+    assertFalse(lightStatusBars())
+    configure { orientation = Configuration.ORIENTATION_LANDSCAPE }
+    assertFalse(lightStatusBars())
+  }
+
+  @Test
+  fun leavingTheReaderGivesTheIconsOfTheThemeOfThatMoment() {
+    composeRule.runOnUiThread { composeRule.activity.enableEdgeToEdge() }
+    var reading by mutableStateOf(true)
+    val session = FakeReader(readerSnapshot(ReaderBody.Failed("x")))
+    composeRule.show { if (reading) ReaderScreen(session.view, labels, onBack = {}) }
+    assertFalse(lightStatusBars())
+    night(Configuration.UI_MODE_NIGHT_YES)
+    reading = false
+    composeRule.waitForIdle()
+    assertFalse(lightStatusBars())
+    night(Configuration.UI_MODE_NIGHT_NO)
+    reading = true
+    composeRule.waitForIdle()
+    reading = false
+    composeRule.waitForIdle()
+    assertTrue(lightStatusBars())
   }
 
   @Test
