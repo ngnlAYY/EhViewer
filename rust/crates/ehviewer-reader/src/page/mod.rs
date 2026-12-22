@@ -88,12 +88,18 @@ impl Page {
     }
 
     /// Changes the status as `change` says and counts the change it reports.
+    ///
+    /// The change is counted before the status is let go, so whoever sees the
+    /// new status finds the page among the changed ones, and whoever the count
+    /// wakes waits for the new status.
     fn publish(&self, change: impl FnOnce(&mut PageStatus) -> bool) -> bool {
-        let changed = self.status.send_if_modified(change);
-        if changed {
-            self.count();
-        }
-        changed
+        self.status.send_if_modified(|status| {
+            let changed = change(status);
+            if changed {
+                self.count();
+            }
+            changed
+        })
     }
 
     fn count(&self) {
