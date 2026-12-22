@@ -30,8 +30,9 @@ pub struct TextEdit {
 /// Serializes `text` into `BBCode` using the observed style `spans`.
 ///
 /// Spans carry bold/italic/underline/strikethrough bits (1/2/4/8) and the
-/// first set bit selects the tag. Empty and unrecognized spans still take part
-/// in the tag stack.
+/// first set bit selects the tag; a span with no bit writes none, and neither
+/// does an empty one. Tags always nest: where a span ends inside one that
+/// opened after it, the later ones close and open again around the end.
 ///
 /// # Errors
 /// Returns [`InvalidInput`] for a reversed or out-of-text span, a span bound
@@ -49,11 +50,17 @@ pub fn export_bbcode(text: &str, spans: &[TextSpan]) -> Result<String, InvalidIn
         .map(|(offset, ch)| (offset, Some(ch)))
         .chain(std::iter::once((text.len(), None)));
     for (position, ch) in boundaries {
-        while let Some(&index) = stack.last()
-            && spans[index].end == position
-        {
-            stack.pop();
-            output.push_str(tag(spans[index].flags, true));
+        if let Some(first) = stack.iter().position(|&index| spans[index].end == position) {
+            let closing = stack.split_off(first);
+            for &index in closing.iter().rev() {
+                output.push_str(tag(spans[index].flags, true));
+            }
+            for index in closing {
+                if spans[index].end > position {
+                    output.push_str(tag(spans[index].flags, false));
+                    stack.push(index);
+                }
+            }
         }
         let Some(ch) = ch else {
             break;
@@ -61,8 +68,10 @@ pub fn export_bbcode(text: &str, spans: &[TextSpan]) -> Result<String, InvalidIn
         while next < order.len() && spans[order[next]].start == position {
             let index = order[next];
             next += 1;
-            output.push_str(tag(spans[index].flags, false));
-            stack.push(index);
+            if spans[index].end > position {
+                output.push_str(tag(spans[index].flags, false));
+                stack.push(index);
+            }
         }
         output.push(ch);
     }

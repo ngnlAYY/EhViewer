@@ -38,10 +38,26 @@ fn export_preserves_all_tags_and_source_order_for_equal_bounds() {
     assert_eq!(exported(&[]), "abcd");
 }
 #[test]
-fn export_keeps_crossing_empty_and_unsupported_stack_behavior() {
-    assert_eq!(exported(&[span(0, 2, 1), span(1, 3, 2)]), "[b]a[i]bc[/i]d");
-    assert_eq!(exported(&[span(0, 4, 1), span(1, 1, 2)]), "[b]a[i]bcd");
-    assert_eq!(exported(&[span(0, 4, 1), span(1, 1, 0)]), "[b]abcd");
+fn export_closes_every_tag_of_crossing_spans() {
+    assert_eq!(
+        export_bbcode("abcdefgh", &[span(0, 5, 1), span(3, 8, 2)]).unwrap(),
+        "[b]abc[i]de[/i][/b][i]fgh[/i]"
+    );
+    assert_eq!(
+        exported(&[span(0, 2, 1), span(1, 3, 2)]),
+        "[b]a[i]b[/i][/b][i]c[/i]d"
+    );
+    // The tags above the ending one reopen in the order they were opened.
+    assert_eq!(
+        exported(&[span(0, 2, 1), span(0, 4, 2), span(1, 3, 4)]),
+        "[i][b]a[u]b[/u][/b][u]c[/u]d[/i]"
+    );
+}
+
+#[test]
+fn export_writes_no_tag_for_an_empty_span() {
+    assert_eq!(exported(&[span(0, 4, 1), span(1, 1, 2)]), "[b]abcd[/b]");
+    assert_eq!(exported(&[span(0, 4, 1), span(1, 1, 0)]), "[b]abcd[/b]");
     assert_eq!(exported(&[span(4, 4, 1)]), "abcd");
 }
 
