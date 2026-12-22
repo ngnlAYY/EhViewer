@@ -17,22 +17,11 @@ through `tools/parity/tools/original.py`; see [the UI contract](docs/ui-parity.m
 
 | Path | Contents |
 | --- | --- |
-| `rust/apps/ehviewer` | Composition root and UniFFI library `ehviewer` (`libehviewer.so`, and a static library for iOS) |
-| `rust/crates/ehviewer-{domain,screen-rules,net,http,engine,data,spider,reader,download,updater,archive,image,codec-limits}` | Rules, screen rules and logic, the site, the HTTP transport, the site engine, the data services around it, the page fetcher, the reader page loaders, the download manager, the application updater, archives, images, codec limits |
-| `rust/crates/ehviewer-{database,storage,preferences}` | Room schemas, SQLite access, DataStore files |
-| `rust/crates/ehviewer-i18n` | The string catalog: typed keys, the resources of every shipped locale, formatting, plural rules and locale resolution |
-| `rust/crates/ehviewer-effects` | The platform effects the screens request: a typed port, its events and rules, a desktop implementation |
-| `rust/crates/ehviewer-screens` | The screen models: back stack over the shell, per-screen work, platform answers by ticket, saved state, and the model of every screen (sign-in, gallery lists and search, detail, comments, progress, reader, downloads, favorites, history, settings) |
-| `rust/crates/ehviewer-{signin,text-input,android}` | Sign-in rules, secure-text policy, Android adapter |
-| `rust/vendor/` | Patched upstream crates: zip, lzma-rust2, image-webp |
-| `rust/test_data/` | Offline fixtures several crates share |
-| `client/shared/` | Kotlin Multiplatform library: the Compose UI and the generated UniFFI bindings |
-| `client/android/` | The Android application module: manifest, resources, `MainActivity`, platform classes |
-| `gradle/build-logic/` | Included Gradle build: the Cargo, bindings, formatting and coverage plugins |
-| `tools/parity/` | Evidence lanes bound to the original application |
-| `tools/xtask/` | Workspace gates and JVM/rustc parity runners (`cargo xtask`) |
-| `tools/baselines/` | Zero-entry shrink-only layout and directory-density baselines |
-| `docs/` | [Architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [progress](docs/progress.md), [decisions](docs/adr/), [testing](docs/testing.md), [style](docs/style.md) |
+| `rust/` | The application library (`apps/ehviewer`, `libehviewer.so`), its crates, patched upstream crates and test data |
+| `client/` | The Compose UI and generated bindings (`shared/`) and the Android application (`android/`) |
+| `gradle/build-logic/` | Included Gradle build: the Cargo, bindings, formatting, coverage and APK verification plugins |
+| `tools/` | Parity lanes (`parity/`) and workspace gates (`xtask/`, `cargo xtask`) |
+| `docs/` | [Architecture](docs/architecture.md) (with the package table), [roadmap](docs/roadmap.md), [decisions](docs/adr/), [testing](docs/testing.md), [style](docs/style.md) |
 
 ## Requirements
 
@@ -64,6 +53,7 @@ cargo fmt --all -- --check
 cargo fmt --manifest-path tools/xtask/Cargo.toml -- --check
 cargo xtask layout
 cargo xtask names
+cargo clippy --locked --all-targets --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask -- -D warnings
 cargo test --locked --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask
 python3 -B -m unittest discover -s tools/parity/tests
 ./gradlew --no-daemon --max-workers=2 -p gradle/build-logic test
@@ -74,8 +64,6 @@ cargo test --locked --workspace --all-features
 cargo xtask licenses --check
 ./gradlew --no-daemon --max-workers=2 spotlessCheck :android:testDebugUnitTest checkKotlinCoverage
 # Parity lanes
-python3 -B tools/parity/tools/export_signin_baseline.py --output tools/parity/fixtures/signin --check
-cargo xtask parity secure-text --coverage
 cargo xtask parity datastore-serializer
 cargo xtask parity ktor-cookies
 bash tools/parity/database-schema/verify.sh
@@ -138,9 +126,14 @@ EHVIEWER_RELEASE=1 ./gradlew :android:assembleRelease -PnativeAbis=arm64-v8a,x86
 ```
 
 `:android:assembleRelease` builds the optimized `release` variant (Rust profile
-`release`, thin LTO, stripped debug info), signs it automatically with the
-release signing config, and writes
+`release`: fat LTO, one codegen unit, stripped debug info, packed relocations in
+the Android library; R8 and resource shrinking with
+`client/android/proguard-rules.pro` and `res/raw/keep.xml`), signs it
+automatically with the release signing config, and writes
 `client/android/build/outputs/apk/release/android-release.apk`.
+`:android:verifyReleaseApk` (run by `assembleRelease`) checks the native
+libraries and exports and that the release DEX keeps every class the Rust
+sources name.
 
 Release signing reads credentials from the environment first, then Gradle
 properties, then `local.properties`: `EHVIEWER_RELEASE_STORE_FILE`,
@@ -156,17 +149,9 @@ identity and cutover remain separate steps.
 
 ## Device runs
 
-Min SDK 23 and target SDK 37 are build settings, not device evidence. Debug
-builds ran on one phone (Android 15, zh-CN; see `docs/progress.md`): the first
-screen, the device and application locales, CJK text, touch, the drawer, Back
-and the stack after recreation and process death, the gallery lists with the
-search bar, the gallery detail, a download, the reader of a network gallery,
-of a download and of an archive opened from a file, the downloads, favorites,
-history and settings screens, and the home list in landscape. The IME,
-selection and autofill, TalkBack, predictive Back, low memory, other Android
-versions, a sign-in with credentials and the screenshot comparison are unrun
-on a device.
-Credentials never go through logs; see [input gates](docs/ui-parity.md#android-input-gates).
+Min SDK 23 and target SDK 37 are build settings, not device evidence. The
+[roadmap](docs/roadmap.md) lists the open device checks. Credentials never go
+through logs; see [input gates](docs/ui-parity.md#android-input-gates).
 
 ## License
 

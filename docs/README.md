@@ -4,8 +4,7 @@ Maintainer guide for the EhViewer Rust application.
 
 - [Architecture](architecture.md): layout, packages, dependency direction and
   the source layout rules.
-- [Roadmap](roadmap.md): what is done and the ordered next steps.
-- [Progress](progress.md): one entry per commit.
+- [Roadmap](roadmap.md): the ordered next steps and the open device checks.
 - [UI contract](ui-parity.md): the fidelity requirement and the original
   sources each screen is compared with.
 - [Testing](testing.md): test layers, coverage and the gates run before a

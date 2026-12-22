@@ -7,67 +7,6 @@ closely in its look, interactions and usage, and looks good; the contract and
 the source inventory are in [ui-parity.md](ui-parity.md). The original is the read-only
 reference at commit `11c2e80c3` (`tools/parity/tools/original.py`).
 
-## Current workspace
-
-One workspace ([architecture](architecture.md)) holds:
-
-- Rules and the site: `ehviewer-domain` (core rules and contracts),
-  `ehviewer-screen-rules` (stateless screen decision rules and shell state
-  machines), `ehviewer-net` (URL shapes, requests, HTML/JSON parsing, cookies, HTTP decisions), `ehviewer-http` (the
-  transport), `ehviewer-engine` (site operations) and `ehviewer-data` (the data
-  services around the engine, the daily check and its schedule).
-- Galleries and files: `ehviewer-spider` (the page fetcher and read cache),
-  `ehviewer-reader` (page loaders), `ehviewer-download` (the download manager
-  and the service decisions), `ehviewer-archive`, `ehviewer-image` and
-  `ehviewer-codec-limits` (archives, image algorithms, allocation limits).
-- State: `ehviewer-database`, `ehviewer-storage` and `ehviewer-preferences`
-  (Room schemas, SQLite access, DataStore files).
-- Interface pieces: `ehviewer-signin` (sign-in reducer, layout and the
-  `WebView` sign-in page's rules) and `ehviewer-text-input` (secure-text
-  policy). The theme, typography and shapes are Compose Material 3 in `client/shared/`;
-  the Rust core holds only the settings the theme reads and the category badge
-  colors, through `ehviewer::ffi`.
-- `ehviewer-screens`: the screen models, the stateful layer between the
-  screen decisions of `ehviewer-domain` and the Compose UI: the back stack
-  over the shell, each screen's work and its platform answers, independent of any
-  UI toolkit.
-- `ehviewer-effects`: the platform effects the screens request (copy, share,
-  open a URL or a settings screen, pickers, permissions, authentication, the
-  window and the language) as a typed port with its events, the rules the
-  implementations share and a desktop implementation.
-- `ehviewer-android`, the platform adapters: application directories and
-  device facts, platform TLS trust, the `WebView` cookie store and the sign-in
-  page's `WebView`, document
-  storage and the download location through the Storage Access Framework, the
-  foreground download service with its notifications, the daily check as
-  `WorkManager` work with its notification, the platform image decoder, and the
-  entry points (activity intents and app shortcuts), and the Android
-  implementation of the platform effects.
-- `rust/apps/ehviewer` composes them. At startup the application builds one set of
-  services per process (the activity, the download service and the daily check
-  worker share it), restores the session, refreshes the tag dictionary,
-  prepares the download list, cleans its directories and schedules the daily
-  check. Its `ffi` module is the UniFFI surface the Compose UI binds: the
-  navigator's snapshot (the back stack with typed destinations, the drawer with
-  its labels in the device's locale, the application root and whether the
-  services started), the drawer, Back, URLs, intents, the saved stack and the
-  locale as inputs, a change callback that names the entries that moved, and a
-  handle for the screen of each entry.
-- `client/shared/` is the Kotlin Multiplatform library (the navigation host with its
-  drawer, every screen, the theme, the generated bindings) and `client/android/` the Android
-  application: the manifest, resources, `MainActivity`, the download service,
-  the daily check worker, the shortcuts activity and the `WebView` and effects
-  result classes.
-  The Gradle tasks of `gradle/build-logic` build the Rust library with Cargo and
-  generate the bindings; `./gradlew :android:assembleDebug` builds the debug APK
-  for the requested ABIs and `:android:verifyDebugApk` checks it.
-
-Every adapter is tested on the host against fakes, temporary directories and
-loopback servers. The debug build runs on one phone, where every screen, the
-network, a download and the readers of a network gallery, a download and an
-archive were checked; the device checks still open are listed per step in
-[progress](progress.md).
-
 ## Next
 
 The steps run in this order. Kotlin paths are under
@@ -75,10 +14,9 @@ The steps run in this order. Kotlin paths are under
 `client/android/`; original paths are under
 `app/src/main/kotlin/com/hippo/ehviewer/` (or name their package) at `11c2e80c3` (`git show 11c2e80c3:<path>`). Each commit is one bounded
 feature: it runs every gate of the README "Checks" twice (the coverage scripts
-only from step 7 on), keeps or adds the small Rust or Robolectric test that
-shows its fix, and adds its entry to [progress](progress.md). A screenshot
-baseline changes only for an intended UI change, after the new image was looked
-at next to the original's.
+only from step 7 on) and keeps or adds the small Rust or Robolectric test that
+shows its fix. A screenshot baseline changes only for an intended UI change,
+after the new image was looked at next to the original's.
 
 ### 1. Reader details
 
@@ -103,16 +41,6 @@ One commit.
   roll their digits with `ui/component/RollingNumber.kt`. Original:
   `eu/kanade/tachiyomi/ui/reader/PageIndicatorText.kt:38-53`,
   `ui/reader/ColorFilterSetting.kt:40-85`.
-- The page sheet slides down before its action runs: `act` in
-  `ui/reader/ReaderSheets.kt` awaits `state.hide()` first, or
-  `reader/actions.rs` keeps `Dialog::Page` until `dismiss_dialog`. Original:
-  `ui/reader/ReaderScreen.kt:263-283`,
-  `eu/kanade/tachiyomi/ui/reader/ReaderPageSheet.kt:48`.
-- The webtoon zooms about the touch point on both axes:
-  `translationY = zoom.offset.y` in the `graphicsLayer` of
-  `ui/reader/Viewers.kt`, clamped to the list's height. Original:
-  `ui/reader/WebtoonViewer.kt:56-83`.
-
 ### 2. Reader zoom motion
 
 One commit. `ui/reader/ZoomState.kt` animates a double-tap zoom and the reset
@@ -186,8 +114,6 @@ The tests catch up with the rewrite.
 
 - Run `cargo xtask coverage --run` and
   `./gradlew checkKotlinCoverage` and list every file below 95%.
-  The last full pass had 533 Rust sources and 43 Kotlin files at 95% or more;
-  the Kotlin UI has 111 files since.
 - Rust: tests per crate until every production source reaches 95% of its
   lines and functions.
 - Kotlin: Robolectric tests over the fake sessions until every file reaches
@@ -213,69 +139,43 @@ gate. Failures there are fixed like any other gate's.
 
 | Step | Delivers | Original reference | Completion evidence |
 | --- | --- | --- | --- |
-| Device checks | The checks no host test reaches: the Storage Access Framework location, the daily check, the `WebView` sign-in and its cookies (they need credentials), the updater's install, and the device checks listed per step in [progress](progress.md) | none | A device run with fresh permission, only when the owner asks for one |
+| Device checks | The checks of the list below, which no host test reaches | none | A device run with fresh permission, only when the owner asks for one |
 | Cutover | Production identity, signing, upgrade from the original's data | none | The owner's explicit permission |
 | iOS | The Kotlin/Native build on macOS (the static libraries `UniffiBindingsPlugin` builds for `aarch64-apple-ios` and `aarch64-apple-ios-sim`, and the `ehviewer` cinterop), an Xcode host application, and the iOS platform adapter for the services: directories, TLS trust, the cookie store and the sign-in `WKWebView`, document pickers, background downloads, notifications, the daily check; the `iosMain` actuals that show nothing yet (`WebViewArea`) | none | An iOS build of the shared UI; offline adapter tests; device runs with fresh permission |
 
-### N2 status
+Open device checks:
 
-| Item | State |
-| --- | --- |
-| Files and SAF | Done: `ehviewer-android::{documents, saf, location, records}` |
-| HTTP transport | Done: `ehviewer-http` with the platform TLS trust |
-| Cookies | Done: the `WebView` cookie store behind the cookie jar |
-| Notifications | Done: the download service's notifications and the daily check's notice |
-| Background work | Done: the foreground download service and the daily check job |
-| Platform effects | Done: `ehviewer-effects` and `ehviewer-android::effects`; `Services::effects` and `Services::take_events` hand them to the screens |
-| WebView sign-in page | Done: the page's rules (`ehviewer-signin::web_page`) and the activity's `WebView` over the native surface (`ehviewer-android::webview`); the Compose WebView sign-in screen gives it its window area |
-| Device runs | Partly run on one phone: the services' start, the platform TLS trust with the verifier's CRL hosts, the tag translation download, the dynamic shortcuts' registration, the HTTP transport behind the lists, the detail and the reader, the download service with a finished download in the application's own directory, and the archive view intent ([progress](progress.md)). Open: the Storage Access Framework location, the daily check, the `WebView` sign-in and its cookies (they need credentials), the updater's install; a run needs fresh permission |
-| Screen wiring | Done: the notification permission request and the navigation after a sign-in (the application root), every queued entry the navigator takes (the activity intents for site links, archives, shared text and the download notification, the daily check's link, the app shortcuts, which open no screen and start their download command as soon as the services run), each opening its screen with its arguments, the settings screens' `Services::request_news`, `Services::set_gallery_site` and `Services::set_save_crash_log` calls, through `Configuration` |
-
-### Screen models status
-
-`ehviewer-screens` holds the screen models. A slice ends by registering its
-screen in the navigator's factory.
-
-| Slice | State |
-| --- | --- |
-| Navigation core: back stack over the shell, work scopes, platform answers by ticket, saved stack, URL opening | Done |
-| Sign-in and session controller | Done |
-| Gallery list: loading, paging, query moves, pull, page and date dialogs, title, toplist sheet, saved query | Done |
-| Gallery list: search bar, search filter, quick searches, image search | Done |
-| Gallery detail: load and cache, toolbar, tag votes, archive export, read-from offer, body buttons and chips, uploader filter, rating, favorite changes, previews with paging, concurrency and aggressive preload; progress screen | Done |
-| Gallery detail: comments screen (load, show all, votes, post and edit, the preview on the body), the favorite toggle, removing a download, the page of a link, deleting the document of a failed export | Done |
-| Gallery detail: torrent list (magnet link), archive list with funds and the archive request | Done |
-| Reader: opening a gallery or an archive, the password dialog, page states, slider and viewer sync, tap zones and keys, settings with their window effects, page actions, the reading progress on leaving | Done |
-| Downloads: list and cards, filter and sort, selection, queue commands, removal and move, groups and labels, default label, search suggestions, restoring list | Done: the label drag reorders through `DownloadsModel::move_label`, and the default group's name a label is checked against is the catalog text `default_download_label_name` in the shell's locale, which `ffi` hands to `set_reserved_label` |
-| Favorites: category sheet, local and cloud paging, search, action buttons, selection, download, delete and move batches with their dialogs, saved query | Done |
-| History: paged list and its prefetch, keyword search with the search bar, clearing after a confirmation, swipe to delete, detail on tap, saved keyword | Done |
-| Gallery action sheet of a long press (gallery list and history): read, download with the notification permission and label choice, favorite with slot and note, remove and move the download | Done: read opens the reader at once on the gallery the row holds |
-| Settings: the hub, the EH, privacy, advanced, download and about pages as typed rows over the stored settings, the application lock, and their host services (log dump, database export and import, backup before an update, package install, download location changes) | Done: the package install continues on its own when the screen that allows installs closes |
-| Settings rest: the filter page (grouped list, add dialog, flips, confirmed deletion), my tags and user config in the `WebView` (the user config page's apply control and cookie flush on leaving), the licenses page over the application's own dependency list (`cargo xtask licenses`); the EH and about rows navigate to them | Done |
-| Application root: the sign-in gate and the navigation after a sign-in, the drawer's registrations, the notification permission request, the URL prompt, Back over the drawer, the screen and the stack, the drawer's header image and the screen titles from the catalog | Done: the shell's snackbars and toasts through the root host, the screens' tips, the startup checks (download location, app links, update with its install), the clipboard offer and the metered-network warning, with the settings they follow (`Effects::app_links_unverified`, `Configuration::download_location_valid`), the shared image's hash (`Effect::HashImage` through `Searches::image_hash`, then the image search's gallery list) |
-
-### Compose screens status
-
-| Screen | State |
-| --- | --- |
-| Sign-in | Done: compact, medium and expanded layouts, the error and visibility icons, the failure dialog and the spinner over `SignInScreen` of `ffi`; baselines pixel-identical to the original's |
-| WebView sign-in | Done: the window area for the activity's `WebView`, whose page events and cookies Rust's page rules decide; the iOS host shows nothing yet |
-| My tags and user config | Done: the bar with the back arrow, the title and the apply action over the window area for the activity's `WebView` (`SitePageScreen` of `ffi`), the apply tip as a snackbar; no original baselines exist for these pages |
-| Gallery list (home, subscriptions, What's hot, toplists, links): list and thumbnail modes, pull to refresh, paging, the page and date dialogs, the toplist sheet, the long-press action sheet with the favourite circle and the label, move and removal dialogs, the go-to-page dialog, system Back folding the action buttons with the predictive gesture, the thumbnail loader of `ui/image` | Done |
-| Settings: the hub, EH, privacy, advanced, download and about pages, the filter page and the licenses page (`client/shared/.../ui/settings`, with the preference widgets and the dialogs) | Done, pixel-identical to the original's settings baselines |
-| Downloads: the cards and the grid of covers with the running downloads' progress, selection with the action button's select all, start, stop, remove and move, the sort, state, grouping, removal, move and default label dialogs, the side sheet of labels (add, rename, swipe to delete, drag to reorder, the default label, the grouping) over `DownloadsScreen` of `ffi` and `ui/screen/Downloads*`; the original has no baseline of this screen | Done |
-| Favorites: the local favorites and the cloud categories in list and thumbnail modes, the category side sheet with the counts, the search bar with the avatar, paging, the date jump, the action buttons, the selection with its select-all, download, delete and move actions and the delete and move dialogs (`FavoritesScreen` of `ffi`, `client/shared/.../ui/screen/FavoritesScreen`) | Done |
-| Search bar, search filter, quick searches, image search and the avatar with the image limits: `component/SearchBarScreen` (shared by the lists; its offset follows the list's scroll), the suggestions and history, the quick search side sheet, the filter chips, `ImageSearchScreen` and `AccountButton` | Done |
-| Gallery detail, comments and page-link progress: the detail with toolbar, info card, actions, rating, tags with votes, previews with paging, favorite slots, archives and torrents, the read-from offer; the comments with composer, votes and edit; the progress screen | Done; the progress baselines are pixel-identical to the original's, the others compared by eye ([ui-parity.md](ui-parity.md)) |
-| Reader (gallery and archive): pager and webtoon/continuous viewers with zoom, pan and tap zones, the bars and slider, the settings and page sheets, the password dialog, the system bar and window effects, still pages as pixels the platform's `PageRenderer` keeps and the others as decoded pixels from `Reader::page_pixels` | Done |
-| Application root surfaces: the snackbar host over every screen with the floating buttons' padding, the download location, app links and new version dialogs, the toast, the assistant's page (`ProvideAssistContent`) and the lifecycle that drives the clipboard check (`client/shared/.../ui/RootSurfaces.kt`, `RootPlatform.kt`) | Done; the gallery detail provides its gallery's web page; the screens' notices and the read-from offer go through the root host (`LocalTip`, `LocalSnackbarOffer`) |
-| History (`ui/screen/HistoryScreen` over `HistoryScreen` of `ffi`): the shared search bar with the clear all button, the visited galleries as the list's cards (with the reading progress in the page count), swipe to delete, the clearing question, the empty state, a tap opening the detail and a long press the gallery action sheet; the list margin follows the window's width | Done |
+- Release APK: every path that reaches Java by name after shrinking (sign-in
+  `WebView`, download service and notifications, daily check, platform
+  effects, image decoder, TLS verifier).
+- Sign-in with credentials: password and `WebView` sign-in, the desktop-site
+  switch, cookie persistence and removal, sign-out, the site change, favorite
+  changes and batches, cloud favorite paging, my tags and user config.
+- TLS and transport: a user-installed CA accepted, a revoked or untrusted chain
+  rejected.
+- Storage Access Framework: tree grant across restart, reboot and revocation,
+  file operations on two providers, large and many-page writes, document export
+  and import.
+- Downloads and background work: the foreground service and its notifications
+  (and the API 35 data-sync timeout), no wake lock, the daily check's schedule
+  and notice with the process killed.
+- Entry points and effects: launchers, app links, archive and share intents,
+  shortcuts, choosers, custom tab, clipboard, pickers, permission prompts,
+  settings screens, application lock, language change, package install and
+  update.
+- Reader: scrolling and first frame, zoom, keys and slider, orientation,
+  brightness, system bars, color filter, share, copy and save, leaving while a
+  page decodes.
+- UI and input: IME, selection, autofill, the password reveal timing, TalkBack,
+  font scaling, RTL, predictive Back, low memory, dynamic and wallpaper color,
+  the screenshot comparison.
+- Platforms: Android 6 to 14 (image formats, notification and settings screens
+  that depend on the API level), x86_64 and armeabi-v7a.
 
 ## Rules
 
 - One finished, bounded feature per commit.
 - Every gate runs twice before a commit ([testing](testing.md)).
-- Failed attempts and unrun gates are recorded in [progress](progress.md).
 - Credentials never cross into Rust logs.
 - Tests make no network requests.
 - Every device run needs fresh permission.

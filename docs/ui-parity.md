@@ -15,7 +15,7 @@ the original assets, wording and component and navigation order. Original
 quirks are not fixed and no other reader shortcuts are added.
 
 The reference is the original's Roborazzi screenshot baselines, read from
-commit `11c2e80c3` through `parity/tools/original.py`, and the original's
+commit `11c2e80c3` through `tools/parity/tools/original.py`, and the original's
 behaviour on a device. Screens are compared with them over idle, pressed,
 focused, disabled, error, loading, empty, selected and modal states, motion,
 scroll position and Back; visible differences are fixed or recorded here.
@@ -25,7 +25,7 @@ autofill, hardware input and TalkBack.
 
 ## Screenshot baselines and the shared components
 
-`android/src/test/screenshots` holds the Roborazzi baselines of the Compose UI:
+`client/android/src/test/screenshots` holds the Roborazzi baselines of the Compose UI:
 `theme/` (the dynamic color scheme, light, dark and black dark, typography and
 shapes), `components/` (every shared component), `drawer/`, `icons/` and
 `original_comparison/`. They render on the original's configuration: Robolectric
@@ -84,8 +84,8 @@ filter's second row (`expanded_filter`, `expanded_recent` re-recorded).
 
 ## Sign-in
 
-- `crates/ehviewer-signin/src/state` holds the sign-in reducer; its tests are
-  `crates/ehviewer-signin/tests/state.rs`. Rules: an active job blocks
+- `rust/crates/ehviewer-signin/src/state` holds the sign-in reducer; its tests are
+  `rust/crates/ehviewer-signin/tests/state.rs`. Rules: an active job blocks
   submit; username then password are checked for exact emptiness, without
   trimming; errors stay until the next submit reaches the field and the error
   icon replaces the visibility toggle; the password reveals the last typed
@@ -95,36 +95,27 @@ filter's second row (`expanded_filter`, `expanded_recent` re-recorded).
   guest termination changes neither errors nor spinner; registration and
   WebView are not disabled by the busy state; local callback IDs never replace
   session tokens or store credentials.
-- `crates/ehviewer-signin/src/layout` computes widths and places the compact,
-  medium and expanded containers from caller-measured allocations, with the
-  original modifier order, error padding, button order, shared row scroll,
-  effective system-bar insets and an independent outer spinner.
-- `parity/fixtures/signin` binds the original presentation to source hashes:
-  inputs, 12 locales, dimensions and qualifiers, logo and license, theme
-  branches. The expanded width threshold is the window-core lower bound of
-  840dp; runtime resource resolution is not reproduced.
-
-- `crates/ehviewer-screens/src/sign_in` and `src/web_view_sign_in` are the
+- `client/shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/ui/login/SignInScreen.kt`
+  places the compact, medium and expanded containers.
+- `rust/crates/ehviewer-screens/src/sign_in` and `src/web_view_sign_in` are the
   models of the two screens. Their tests port the cases of the original's
   `SignInControllerTest`, `WebViewSignInControllerTest` and
-  `SessionControllerTest`, and `crates/ehviewer-data/tests/services/session.rs`
+  `SessionControllerTest`, and `rust/crates/ehviewer-data/tests/services/session.rs`
   those of `SignInFlowParityTest`: the sign-in job states, the failure dialog,
   guest mode, the links, the page decisions and completion outcomes, the
   generation rules of the session and the four follow-up requests with the
   `ExHentai` probe.
-- `crates/ehviewer-screens/src/gallery_list` is the model of the gallery list
+- `rust/crates/ehviewer-screens/src/gallery_list` is the model of the gallery list
   destinations. Its tests port the paging cases of `ListPagingTest` and
   `ListPullTest` (page size 25, prefetch 20, numbered and linked loads, the pull
   at the start and elsewhere) at commit `11c2e80c3`.
-- `crates/ehviewer-screens/src/reader` is the model of the reader. Its tests
+- `rust/crates/ehviewer-screens/src/reader` is the model of the reader. Its tests
   follow `ReaderScreen.kt`, `ReaderScreenState.kt`, `SliderPagerDoubleSync.kt`,
   `KeyEventHandler.kt`, `PageActionsState.kt`, `Utils.kt` and the settings
   pages at commit `11c2e80c3`: the first pages and the navigation overlay, the
   archive password dialog, the slider and pager sync, the volume keys, the
   window effects of the orientation and the brightness, the color overlay
-  modes and every page action with its messages. A gallery archive that a
-  download holds is not opened (the download directory gives no file handle),
-  and a password an archive accepted is not saved.
+  modes and every page action with its messages.
 
 Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77-379`.
 
@@ -133,7 +124,7 @@ Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:
 `SignInScreen` and `WebViewSignInScreen` (`shared/.../ui/login`) render the
 snapshots of the handles of `apps/ehviewer::ffi` (flags, texts and dialog are
 Rust's; the field text goes to Rust as typed). `SignInOriginalBaselineTest`
-compares the Rust application's baselines in `android/src/test/screenshots/signin`
+compares the Rust application's baselines in `client/android/src/test/screenshots/signin`
 and `webviewsignin` with the original's `signin/*` and `webviewsignin/*` at the
 original's configurations (Android 16, xhdpi, compact 411x891 dp and expanded
 960x600 dp, light dynamic scheme), pixel by pixel over the logo, field, notice
@@ -169,7 +160,7 @@ expressive shapes, on the configuration page the check mark `IconButton`), the
 page below the bar with the scaffold's insets, and the apply tip as a snackbar.
 The titles and the tip are Rust's (`my_tags`, `u_config`, `apply_tip`). The
 original has no Roborazzi baseline for either page, so there is nothing to
-compare pixel by pixel: the baselines in `android/src/test/screenshots/site_page`
+compare pixel by pixel: the baselines in `client/android/src/test/screenshots/site_page`
 (`compact_my_tags`, `compact_user_config`, `compact_user_config_tip`,
 `expanded_user_config`) are the Rust application's own, and the comparison with
 the original is of its source. Robolectric draws no page, so they show the bar
@@ -179,7 +170,7 @@ insets under the system bars and the IME, and the snackbar's motion on a device.
 ## Gallery list
 
 `GalleryListOriginalBaselineTest` compares the gallery list's baselines
-(`android/src/test/screenshots/gallery_list`) with the original's
+(`client/android/src/test/screenshots/gallery_list`) with the original's
 `gallery_list/compact_*.png` on the same Android level, window and density.
 The baselines hold other galleries and texts, so only regions without gallery
 content are compared pixel by pixel:
@@ -262,7 +253,7 @@ compact window and compared by eye; the original has no baseline of them.
 
 ## Settings screens
 
-`android/src/test/screenshots/{about,advanced,download,eh,filter,privacy}/`
+`client/android/src/test/screenshots/{about,advanced,download,eh,filter,privacy}/`
 hold 54 baselines named like the original's `app/src/test/screenshots` files
 of commit `11c2e80c3`, rendered on the original's configuration (the window,
 the dynamic light scheme, the preference theme, the two-second clock advance)
@@ -293,7 +284,7 @@ Not compared: a device rendering of these pages; see the input gates below.
 
 The dialogs of the long press are rendered with the fake data of the original's
 `common_operations` baselines (`compact_*.png`, compared by eye) into
-`android/src/test/screenshots/gallery_list`:
+`client/android/src/test/screenshots/gallery_list`:
 
 | Dialog | Original baseline | Result |
 | --- | --- | --- |
@@ -330,7 +321,7 @@ and were not compared image by image.
 ## Gallery detail, comments and progress
 
 `ProgressOriginalBaselineTest` compares every baseline of
-`android/src/test/screenshots/progress` with the original's `progress`
+`client/android/src/test/screenshots/progress` with the original's `progress`
 baseline of the same name: all nine are pixel-identical.
 
 The detail and comments baselines (`gallery_detail`, `gallery_detail_body`,
@@ -365,7 +356,7 @@ The interactions run as Robolectric tests of `GalleryDetailScreenTest`,
 
 ## Reader
 
-The reader's baselines (`android/src/test/screenshots/{reader,page_actions}`)
+The reader's baselines (`client/android/src/test/screenshots/{reader,page_actions}`)
 are compared by eye with the original's `reader/compact_*.png` and
 `page_actions/compact_*.png` (commit 11c2e80c3) on the same window and density:
 

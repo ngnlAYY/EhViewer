@@ -18,8 +18,9 @@ UI is Compose Multiplatform over this core
   dependencies.
 - Rules have one owner crate. In-process callers use typed Rust APIs: state
   structs, action enums, view and effect types.
-- The UI matches the original EhViewer Android application pixel for pixel.
-  The contract is [ui-parity.md](../ui-parity.md).
+- The UI follows the original EhViewer Android application closely in its look,
+  interactions and usage, and looks good; it need not be pixel-identical. The
+  contract is [ui-parity.md](../ui-parity.md).
 - A screen is accepted on a device gate for CJK fonts and IME, clipboard and
   selection, TalkBack, safe areas, touch, rotation, suspension and memory
   pressure. Compiling or showing a window is not that evidence.
@@ -37,5 +38,5 @@ UI is Compose Multiplatform over this core
 - New crates exist only for an implemented responsibility.
 - Every screen is accepted against the original's screenshots and interaction
   traces, not against a redesign.
-- Progress is tracked in the [roadmap](../roadmap.md); unrun gates and failed
-  attempts are recorded in [progress](../progress.md).
+- Open work and unrun device checks are listed in the
+  [roadmap](../roadmap.md).

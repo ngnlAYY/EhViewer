@@ -47,19 +47,23 @@ toolkit.
   one `uniffi::Object` handle per entry, found by the entry id of the stack:
   `snapshot()` returns a record built from the model's view data, each input is
   a method, and `entry_changed(entry)` tells Kotlin to read it again. The
-  handle reaches its model through `Access`. Types that hold `usize`, borrowed
-  or trait-object fields are mirrored as records and enums in `ffi`; `uniffi`
-  stays in `rust/apps/ehviewer`. The saved stack is a typed record of destinations
+  handle reaches its model through `Access`. Rust pumps the models after an
+  input and when something for them arrives (`scope::wake`), never on a timer:
+  a source of changes outside the models announces them. Types that hold
+  `usize`, borrowed or trait-object fields are mirrored as records and enums in
+  `ffi`; `uniffi` stays in `rust/apps/ehviewer`. The saved stack is a typed record of destinations
   that Kotlin keeps in the platform's saved state; a screen adds the state its
   model keeps as a typed field of the saved entry when its handle lands. A
-  screen's Kotlin side takes its handle as an interface (`SignInSession`,
-  `WebViewSignInSession`: the snapshot read and followed per change notice, the
-  inputs), which `ShellSession` returns by entry id, so the tests drive the
-  screen with a fake. Kotlin reads a screen's first snapshot where it collects
-  them and every later one on the default dispatcher, behind a `HandleGate`
-  that closes the handle after the reads that still run: the notices that come
-  during a read end in one read, and a snapshot read before a notice the main
-  thread has seen is left out for the next. A platform `WebView` is created and attached by its Rust
+  screen's Kotlin side takes an `EntryView`: the handle as its generated
+  interface and the snapshot it shows, which `ShellSession` returns by entry id,
+  so the tests drive the screen with a fake. Kotlin reads a screen's first
+  snapshot where the screen enters the composition and every later one on the
+  default dispatcher: the notices that come during a read end in one read. A
+  long list crosses as a `RowPatch`, the rows that changed since the revision
+  Kotlin holds, and `RowStore` places them. The long-press actions, the search
+  bar and the account button of a screen are handles of their own
+  (`EntryActions`, `EntrySearch`, `EntryAccount`) that every screen that has
+  them shares. A platform `WebView` is created and attached by its Rust
   adapter; the screen only gives it the window area it fills (`expect/actual`
   `WebViewArea`: the Android actual reports the area in pixels, the iOS actual
   shows nothing yet). Kotlin keeps the one session of the process (the
@@ -150,10 +154,9 @@ toolkit.
   need (star outline and half, download, history, sad face, visibility and its off state) are drawn in
   `EhIcons`, because the extended set adds thousands of classes to the debug
   APK. A test compares each with the library's icon pixel for pixel.
-- **Rust UI crates.** The sign-in screen's password field is Compose's
+- **Password field.** The sign-in screen's password field is Compose's
   `OutlinedSecureTextField` with the last typed character revealed, the control
-  the original uses, so `ehviewer-text-input::secure_text` stays with its lane
-  and no screen calls it.
+  the original uses.
   The host platform `Desktop` of `rust/apps/ehviewer` serves the tests.
 - **Images.** The drawer's header image is a Compose Multiplatform resource of
   `client/shared` (`client/shared/src/commonMain/composeResources/drawable-{mdpi,hdpi,xhdpi,xxhdpi}`,
@@ -169,10 +172,9 @@ toolkit.
   fetches, caches on disk and decodes every thumbnail (the cache, a downloaded
   gallery's own file, the codecs and their limits are the core's);
   `Shell::images()` answers a request by the thumbnail's key through a listener
-  with width, height and premultiplied RGBA, and the request has a ticket that
-  cancels it. Kotlin makes the request on the default dispatcher and takes the
-  answer there, so neither the main thread nor a thread of Rust's runtime turns
-  pixels into an image. The shared `ThumbnailLoader` (`ui/image`) keeps the decoded
+  with width, height and the address of the premultiplied RGBA, readable until
+  the call returns, and the request has a ticket that cancels it. The UI builds
+  its bitmap inside the call, so the main thread turns no pixels into an image. The shared `ThumbnailLoader` (`ui/image`) keeps the decoded
   images in an LRU memory cache whose size is the budget Rust reports (a quarter
   of the heap, 15% on a low-RAM device, the original's sizing), turns the
   pixels into an `ImageBitmap` per platform (`PixelImage`; on Android its
@@ -190,8 +192,8 @@ toolkit.
   the disk cache that Compose decodes, would need a decoder per platform for the
   formats the core already decodes, would not reach a downloaded gallery's
   stored page or an archive, and would put the core's decoding limits out of
-  its hands; thumbnails are small, so the one copy of their pixels across the
-  boundary is cheap and nothing crosses per frame.
+  its hands; the pixels are copied once, into the bitmap, and nothing crosses
+  per frame.
 - **Reader pages.** The loader of `ehviewer-reader` fetches the page (a
   gallery's site page, a downloaded file or an archive entry) and decodes it,
   shrinking it by the largest power of two that keeps both sides at or above
@@ -204,8 +206,8 @@ toolkit.
   page in the frame it finds it ready. The pixels of any other page, an
   animation or one the platform does not take, stay in Rust:
   `Reader::pin_image` pins the page's image in the page cache,
-  `Reader::page_pixels` and `Reader::page_frame` hand out its premultiplied
-  pixels, `Reader::image_released` gives the pin back when the viewer stops
+  `Reader::page_pixels` and `Reader::page_frame` lend its premultiplied
+  pixels to a sink by their address, `Reader::image_released` gives the pin back when the viewer stops
   drawing that image and `Reader::page_released(index)` when the page leaves
   the viewer, which also ends the page's request, so the cache cannot free an
   image under the viewer and a page nobody draws goes back to waiting. The
