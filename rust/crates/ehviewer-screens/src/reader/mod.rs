@@ -6,38 +6,13 @@
 //!   destination's page (`-1` continues where the reader stopped), an archive
 //!   through [`Readers::open_archive`]; a locked archive asks for its password
 //!   with the steps of `ehviewer_screen_rules::reader`, and dismissing the
-//!   dialog leaves the screen. The first pages show the navigation overlay as
-//!   those steps say.
-//! - **Pages.** [`pages`](ReaderModel::pages) holds every page with its state
-//!   and its decoded image, [`page_size`](ReaderModel::page_size) the size it
-//!   takes, and [`row_changes`](ReaderModel::row_changes) which pages changed.
-//!   A page that enters the viewer
-//!   ([`page_visible`](ReaderModel::page_visible)) is requested, and so the
-//!   preload window around it, from the loader; a page that leaves it
-//!   ([`page_released`](ReaderModel::page_released)) gives its image back.
-//!   The screen changes with the status and the size of every page, those
-//!   the loader decodes ahead of the viewer included; a change costs that page
-//!   alone.
-//! - **Slider.** [`slider_to`](ReaderModel::slider_to) moves the slider and asks
-//!   the viewer to show the page ([`take_moves`](ReaderModel::take_moves)); the
-//!   viewer's reports leave the slider alone until
-//!   [`touch_released`](ReaderModel::touch_released). The view counts the moves
-//!   asked for, so each one changes it.
+//!   dialog leaves the screen.
 //! - **Taps and keys.** [`tap`](ReaderModel::tap) and [`key`](ReaderModel::key)
 //!   follow `ehviewer_domain::reader_navigation`: a step turns the page or
 //!   scrolls a continuous reader, a tap in no zone toggles the bars.
-//! - **Settings.** [`set`](ReaderModel::set) stores a setting and applies its
-//!   effect: the orientation, the screen kept on, the brightness, the system
-//!   bars, the reading mode and the navigation overlay when the tap layout or
-//!   its inversion changes. The color overlay and the dimming are view data.
-//! - **Page actions.** A long tap opens the page's sheet; retry, share, copy,
-//!   save and save to a document follow `ehviewer_screen_rules::page_actions`
-//!   through the platform's effects; the file work of a save runs on a blocking
-//!   thread.
-//! - **Leaving.** Leaving the stack closes the loader, stores the reading
-//!   progress and gives the window back.
-//!
-//! `Saved::Reader` keeps the gallery and the page once a page showed.
+//! - **Page actions.** A long tap opens the page's sheet; share, copy, save and
+//!   save to a document follow `ehviewer_screen_rules::page_actions` through
+//!   the platform's effects.
 
 mod actions;
 mod navigate;
@@ -139,7 +114,6 @@ pub struct ReaderModel {
     dialog: Option<Dialog>,
     notices: VecDeque<Notice>,
     base: Base<Message>,
-    /// Which pages changed.
     rows: RowChanges,
     slots: Slots,
     watchers: JoinSet<()>,
@@ -229,7 +203,7 @@ impl ReaderModel {
         }
     }
 
-    /// The loaded pages of an open reader; empty before opening.
+    /// The pages of an open reader; empty before opening.
     #[must_use]
     pub fn pages(&self) -> &[Page] {
         self.reading_ref().map_or(&[], |open| open.loader.pages())

@@ -30,10 +30,9 @@ import uniffi.ehviewer.SettingsPageInterface
 import uniffi.ehviewer.SettingsRow
 import uniffi.ehviewer.StackEntry
 
-/** The test tag of the progress dialog that shows while a step runs. */
 const val SETTINGS_BUSY_TAG = "settings-busy"
 
-/** The rows whose change moves the theme. */
+/** The rows whose change reloads the theme. */
 private val THEME_ROWS =
   setOf(
     RowId.DARK_THEME,
@@ -42,11 +41,6 @@ private val THEME_ROWS =
     RowId.ANIMATE_ITEMS,
   )
 
-/**
- * A settings page: the hub or one of the pages of rows Rust shows. [entry] is the stack entry whose
- * handle the page follows and whose title the top bar shows; the page asks Rust for its snapshot
- * again whenever the entry changes and sends every input to the handle.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -155,7 +149,6 @@ private fun SettingRow(row: SettingsRow, page: SettingsPageInterface, session: S
   }
 }
 
-/** The icon the hub shows for the page [this] opens. */
 private fun RowId.icon() =
   when (this) {
     RowId.EH -> EhIcons.SadPanda

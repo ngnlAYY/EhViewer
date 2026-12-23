@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 
-/** The width of a dialog frame that keeps the platform's default width. */
 private val FrameWidth = 280.dp
 
 /**
@@ -179,7 +178,6 @@ fun ConfirmDialog(
   }
 }
 
-/** An [EhAlertDialog] that tells [message]; its one button dismisses it. */
 @Composable
 fun NoticeDialog(
   message: String,
@@ -286,14 +284,10 @@ fun ConfirmRemoveDialog(
 
 private val TransparentBrush = SolidColor(Color.Transparent)
 
-/**
- * Outlined card border with a transparent brush, matching Material outlined shape without stroke.
- */
 @Composable
 fun transparentCardBorder(): BorderStroke =
   CardDefaults.outlinedCardBorder().copy(brush = TransparentBrush)
 
-/** The blur radius applied behind an open side sheet. */
 private val SheetBlur = 10.dp
 
 /** Applies an animated blur while [blurred] is true without recomposing on each frame. */

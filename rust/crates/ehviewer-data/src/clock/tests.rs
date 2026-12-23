@@ -43,8 +43,6 @@ fn the_utc_clock_reads_the_system_time_at_offset_zero() {
     assert_eq!(UtcClock.utc_offset_seconds(0), 0);
 }
 
-/// A zone that sets the clocks forward one hour at `forward` and back at
-/// `back`, like a zone with daylight saving time.
 struct Saving {
     standard: i32,
     forward: i64,

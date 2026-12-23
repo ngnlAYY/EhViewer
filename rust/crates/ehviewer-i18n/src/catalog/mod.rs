@@ -10,8 +10,6 @@ use crate::template::{self, Arg, FormatError};
 const MISSING: &str = "";
 
 /// The strings and plurals of one locale, with the base behind it.
-///
-/// A catalog holds no state beyond its locale; copy it freely.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Catalog {
     locale: Locale,

@@ -49,19 +49,16 @@ import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 
-/** The most a page of a pager zooms, as a factor of the size it fits at. */
+/** The most a page of a pager zooms, as a factor of its size under the scale type. */
 internal const val PAGER_MAX_ZOOM = 5f
 
-/** The most a column of webtoon pages zooms. */
 internal const val WEBTOON_MAX_ZOOM = 3f
 
 /** How far a tap or key scrolls a continuous reader, as a fraction of its height. */
 internal const val SCROLL_FRACTION = 0.75f
 
-/** The zoom factor of a double tap that zooms in. */
 private const val DOUBLE_TAP_ZOOM = 2f
 
-/** The gap between the pages of the continuous vertical mode. */
 private val PAGE_GAP = 15.dp
 
 /** The factor that scales a page of [source] pixels to the viewer's [target] for the scale type. */
@@ -79,7 +76,10 @@ fun scaleFactor(type: Int, source: Size, target: Size): Float {
   }
 }
 
-/** The side a zoomed page starts at: 1 aligns left, 0 centers, -1 aligns right. */
+/**
+ * Where a zoomed page starts for the zoom start setting [value]: 1 aligns left, 0 centers, -1
+ * aligns right.
+ */
 fun zoomStartAlignment(value: Int, rtl: Boolean, vertical: Boolean): Float =
   when (value) {
     1 -> if (vertical) 0f else if (rtl) -1f else 1f
@@ -89,10 +89,8 @@ fun zoomStartAlignment(value: Int, rtl: Boolean, vertical: Boolean): Float =
   }
 
 /**
- * The pager of [pages]: one page at a time, turned by a drag, the mouse wheel or the viewer's
- * moves. Each page zooms and pans on its own, a tap goes to Rust with how far the page can still
- * pan, a long tap opens the page's actions when the settings ask for it, and a double tap zooms as
- * Rust decides.
+ * The pager of [pages]: one page at a time, turned by a drag, the mouse wheel or Rust's moves. Each
+ * page zooms and pans on its own.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -149,7 +147,6 @@ private suspend fun PointerInputScope.turnOnWheel(reader: ReaderInterface) {
   }
 }
 
-/** Does what Rust decides for a double tap at [position]. */
 private fun doubleTapped(reader: ReaderInterface, zoom: ZoomState, position: Offset) {
   when (reader.doubleTap(zoom.fraction)) {
     ReaderDoubleTap.IGNORE -> Unit
@@ -250,13 +247,9 @@ private fun PagerPage(
 /** The test tag of the drawn pixels of page [index]; it exists once the page is decoded. */
 fun pageTag(index: Int): String = "reader-page-$index"
 
-/** How long a wide page rests at its fit before it zooms to fill the height. */
 private const val LANDSCAPE_ZOOM_DELAY = 500L
 
-/**
- * The continuous column of [pages]: each page fills the width (less the side padding), the whole
- * column zooms and pans sideways, and a drag along the column scrolls it.
- */
+/** The continuous column of [pages]; it zooms as a whole, not page by page. */
 @Composable
 internal fun WebtoonViewer(
   reader: ReaderInterface,

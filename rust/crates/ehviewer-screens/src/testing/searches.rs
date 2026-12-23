@@ -1,5 +1,3 @@
-//! The search stores of the host over memory.
-
 use std::sync::Mutex;
 
 use ehviewer_domain::library::QuickSearchSnapshot;
@@ -9,7 +7,6 @@ use ehviewer_screen_rules::search_bar::LoadedTag;
 use super::Queue;
 use crate::env::{Failure, QuickSearch, Searches, Work};
 
-/// A write the search stores received.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Wrote {
     Record(String),
@@ -19,9 +16,8 @@ pub(crate) enum Wrote {
     Order(Vec<(i64, i32)>),
 }
 
-/// The search stores of the host, over memory: the history newest first, the
-/// tags the dictionary suggests and the quick searches.
 pub(crate) struct ScriptedSearches {
+    /// Newest first.
     pub history: Mutex<Vec<String>>,
     pub tags: Mutex<Vec<LoadedTag>>,
     pub quick: Mutex<Vec<QuickSearch>>,
@@ -50,23 +46,19 @@ impl Default for ScriptedSearches {
 }
 
 impl ScriptedSearches {
-    /// The writes received, in order.
     pub(crate) fn wrote(&self) -> Vec<Wrote> {
         self.wrote.locked().clone()
     }
 
-    /// The tag terms asked for, in order.
     pub(crate) fn terms(&self) -> Vec<String> {
         self.terms.locked().clone()
     }
 
-    /// The images whose fingerprint was asked for, in order.
     pub(crate) fn hashed(&self) -> Vec<String> {
         self.hashed.locked().clone()
     }
 }
 
-/// A quick search of the list `mode`.
 pub(crate) fn quick_search(id: i64, name: &str, position: i32, mode: i32) -> QuickSearch {
     QuickSearch {
         id,

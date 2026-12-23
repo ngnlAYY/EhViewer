@@ -17,7 +17,6 @@ use super::{GalleryDetailModel, Message, Shown};
 use crate::env::{Failure, Torrents, Transfers};
 use crate::navigator::{Answer, Tag};
 
-/// The media type of an archive the site offers.
 const SITE_ZIP_MIME: &str = "application/zip";
 
 /// What an opened address is, to follow up on how it went.
@@ -27,7 +26,6 @@ enum Opening {
     Download,
 }
 
-/// The state of the torrent and archive lists.
 pub(super) struct Transfer {
     port: Arc<dyn Transfers>,
     /// The first read of each list, a failure included, until the page is
@@ -35,9 +33,7 @@ pub(super) struct Transfer {
     torrents: Option<Result<Torrents, Failure>>,
     archives: Option<Result<ArchiveListPage, Failure>>,
     opening: Vec<(Tag, Opening)>,
-    /// Whether the torrents are being read.
     reading_torrents: bool,
-    /// Whether the archive options are being read.
     reading_archives: bool,
 }
 
@@ -53,12 +49,10 @@ impl Transfer {
         }
     }
 
-    /// Whether a list is being read.
     pub(super) const fn loading_list(&self) -> bool {
         self.reading_torrents || self.reading_archives
     }
 
-    /// Forgets the lists read for a page that was replaced.
     pub(super) fn forget(&mut self) {
         self.torrents = None;
         self.archives = None;
@@ -100,7 +94,6 @@ impl GalleryDetailModel {
         });
     }
 
-    /// The torrents arrived.
     pub(super) fn torrents_read(&mut self, result: Result<Torrents, Failure>) {
         self.transfer.reading_torrents = false;
         self.transfer.torrents = Some(result.clone());
@@ -194,7 +187,6 @@ impl GalleryDetailModel {
         });
     }
 
-    /// The archive options arrived.
     pub(super) fn archives_read(&mut self, result: Result<ArchiveListPage, Failure>) {
         self.transfer.reading_archives = false;
         self.transfer.archives = Some(result.clone());
@@ -251,7 +243,6 @@ impl GalleryDetailModel {
             .detach(async move { Message::ArchiveRequested(work.await) });
     }
 
-    /// The site answered the archive request.
     pub(super) fn archive_requested(&mut self, result: Result<Option<String>, Failure>) {
         let address = match result {
             Ok(address) => address,
@@ -279,7 +270,6 @@ impl GalleryDetailModel {
         }
     }
 
-    /// The name of the archive of the shown gallery.
     fn archive_file_name(&self) -> String {
         let shown = self.summary();
         let title = suitable_title(
@@ -336,7 +326,6 @@ impl GalleryDetailModel {
         }
     }
 
-    /// The gallery's metadata file was written, or not.
     pub(super) fn archive_metadata_written(&mut self, result: Result<(), Failure>) {
         if let Err(failure) = result {
             self.transfer_failed(failure);
@@ -390,7 +379,7 @@ impl GalleryDetailModel {
 }
 
 /// The archive options as the dialog lists them: the regular ones, then the
-/// H@H ones, each as the domain names them.
+/// H@H ones.
 fn archive_dialog(page: &ArchiveListPage) -> Dialog {
     let facts: Vec<ArchiveFacts<'_>> = page
         .options

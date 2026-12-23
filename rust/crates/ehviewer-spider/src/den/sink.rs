@@ -10,7 +10,6 @@ const MAX_CACHE_ENTRY_BYTES: usize = 128 * 1024 * 1024;
 /// The bytes a file sink collects before they go to the file in one write.
 pub(super) const FILE_BLOCK_BYTES: usize = 256 * 1024;
 
-/// A page being written.
 pub(crate) enum Sink {
     /// A temporary file of the download directory.
     File {
@@ -29,7 +28,6 @@ pub(crate) enum Sink {
     },
 }
 
-/// A completed page, ready to move into place.
 pub(super) enum Finished {
     File {
         directory: Arc<dyn Directory>,
@@ -78,9 +76,8 @@ impl Sink {
         }
     }
 
-    /// Appends bytes. A file sink hands them to a blocking thread only when
-    /// they complete a block; the bytes before that are collected inline, as
-    /// are those of a cache sink.
+    /// Appends bytes like [`Sink::write`], on a blocking thread when they
+    /// complete a block of a file sink.
     pub(crate) async fn write_chunk(mut self, bytes: bytes::Bytes) -> io::Result<Self> {
         let completes_block = matches!(
             &self,

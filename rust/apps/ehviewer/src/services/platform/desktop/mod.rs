@@ -17,14 +17,11 @@ use url::Url;
 use crate::services::layout::APPLICATION_ID;
 use crate::services::{Environment, Host, Identity, Package};
 
-/// The Chrome version the `User-Agent` carries on the host.
 const CHROME_VERSION: &str = "140.0.0.0";
-/// The page size of the host's database files.
 const PAGE_SIZE: i64 = 4096;
 /// The screen the platform reports, in pixels.
 const SCREEN: (u32, u32) = (480, 800);
 
-/// The account of the in-memory cookie store.
 struct JarIdentity(Arc<MemoryJar>);
 
 impl Identity for JarIdentity {
@@ -43,7 +40,6 @@ impl Identity for JarIdentity {
     fn flush(&self) {}
 }
 
-/// The time zone of the platform.
 struct Utc;
 
 impl Zone for Utc {

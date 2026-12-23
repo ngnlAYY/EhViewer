@@ -1,21 +1,16 @@
 //! The app lock's state: the lock covers the app until the user
 //! authenticates.
 //!
-//! The lock keeps three values, none of which survives recreation: `locked`,
-//! first the lock preference's value; whether an authentication is running;
-//! and when the app was last left while unlocked, first the moment the lock
-//! was created. When the app resumes with the lock enabled and longer than
-//! the delay has passed since it was left, the lock closes. When it pauses
-//! unlocked, it notes the time. While it is locked and its window gains
-//! focus, it starts an authentication unless one is running. Success opens
-//! the lock; any other result reports an error, which sends the app to the
-//! background.
+//! When the app resumes with the lock enabled and longer than the delay has
+//! passed since it was last left unlocked (at first, since the lock was
+//! created), the lock closes. While it is locked, its window gaining focus
+//! starts an authentication unless one is running. Success opens the lock;
+//! any other result reports an error, which sends the app to the background.
+//! The lock's state does not survive recreation.
 //!
 //! The module reads no clock: the platform passes its monotonic time, in
 //! nanoseconds, with each action that needs it, and the elapsed time is
-//! compared with the delay exactly. The window's focus is reported only
-//! while the lock covers the app; a report that arrives after the lock
-//! opened starts nothing.
+//! compared with the delay exactly.
 
 const NANOS_PER_MINUTE: i128 = 60_000_000_000;
 

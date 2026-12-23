@@ -20,7 +20,6 @@ import uniffi.ehviewer.PageSize
 import uniffi.ehviewer.PageState
 import uniffi.ehviewer.ReaderPage
 
-/** Animation loop tests via [ReaderScreen]: bounded play counts, frame caching, and null stop. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

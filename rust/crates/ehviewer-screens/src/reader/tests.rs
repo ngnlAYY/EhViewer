@@ -289,7 +289,7 @@ async fn every_move_asked_of_the_viewer_changes_the_view() {
     model.tap(0.1, 0.5, Some(3.0));
     model.slider_to(2);
     assert_eq!(body(&model).moves, 4);
-    // A tap that opens the bars asks for no move, nor does a key at an end.
+    // A tap that opens the bars asks for no move.
     model.tap(0.5, 0.5, None);
     assert_eq!(body(&model).moves, 4);
 }

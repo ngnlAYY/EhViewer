@@ -5,12 +5,6 @@
 //! platform adapter renders each [`Notification`] with its own resources,
 //! formats the quantities of a [`Text`], and posts at most one notification
 //! per [`POST_INTERVAL`] and slot, the latest one winning.
-//!
-//! - `downloading`: the notification of the running download, shown in the
-//!   foreground.
-//! - `summary`: the notification of the downloads that ended, which counts
-//!   finished and failed ones.
-//! - `fatal`: the notification of a failure the user must act on.
 
 mod downloading;
 mod fatal;
@@ -84,14 +78,14 @@ pub enum Text {
     DownloadsDone,
     /// The speed alone; `bytes_per_second` is not negative.
     Speed {
-        /// The transfer speed.
+        /// Bytes per second.
         bytes_per_second: i64,
     },
     /// The speed and the remaining time.
     SpeedRemaining {
-        /// The transfer speed; not negative.
+        /// Bytes per second, not negative.
         bytes_per_second: i64,
-        /// The remaining time in milliseconds; not negative.
+        /// Milliseconds, not negative.
         remaining_milliseconds: i64,
     },
     /// One download finished.
@@ -312,7 +306,6 @@ impl Notifier {
         self.summary = Summary::default();
     }
 
-    /// The downloads the notification of ended downloads counts.
     #[cfg(test)]
     pub(crate) fn summary(&self) -> &Summary {
         &self.summary

@@ -1,14 +1,5 @@
 //! Importing download directories that already exist under the download
 //! root into the list, for example after the application was reinstalled.
-//!
-//! A directory is imported only when it holds download metadata: the
-//! `.ehviewer` file or `ComicInfo.xml`. Its gallery id and token come from the
-//! metadata, falling back to the gallery URL in `ComicInfo.xml` and the
-//! `<gid>-<title>` directory name. Directories already in the list are left
-//! untouched, and so are those of downloads removed from the list with their
-//! files kept, whose stored directory names remain.
-//!
-//! A gallery row the database holds already only gains what it lacks.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -32,10 +23,13 @@ use crate::event::Event;
 use crate::item::Item;
 
 impl Library {
-    /// Imports every download directory under the download root that is not
-    /// already in the list and carries download metadata. Directories whose
-    /// gallery is already listed are skipped. Returns how many downloads were
-    /// imported.
+    /// Imports the download directories under the download root that hold
+    /// `.ehviewer`, `ComicInfo.xml` or a complete `<gid>.cbz` or `<gid>.zip`
+    /// archive. The gallery id and token come from the metadata, else from the
+    /// gallery URL in `ComicInfo.xml`; the id else from the `<gid>-<title>`
+    /// directory name. Skipped are listed galleries, listed directories and
+    /// those of downloads removed with their files kept. Returns how many
+    /// downloads were imported.
     ///
     /// # Errors
     /// [`Error::Io`] when the download root or a directory cannot be listed,
@@ -45,8 +39,7 @@ impl Library {
         self.recover_local_covers()?;
         let mut imported = Vec::new();
         let outcome = self.import_directories(&mut imported);
-        // The list is ordered once, after the last import, and only then
-        // announced.
+        // Ordered once for all imports, before any is announced.
         if !imported.is_empty() {
             let settings = self.settings()?;
             {
@@ -65,8 +58,8 @@ impl Library {
     /// and to `imported`.
     fn import_directories(&self, imported: &mut Vec<Arc<Item>>) -> Result<(), Error> {
         let names = self.location.directories()?;
-        // Every directory with a stored name is listed or was removed from the
-        // list with its files kept; neither is imported.
+        // A stored name marks a directory that is listed or was removed from
+        // the list with its files kept.
         let stored = self.write(|database| downloads::dirnames(database))?;
         let mut known: HashSet<String> = stored.into_iter().map(|row| row.dirname).collect();
         known.extend(
@@ -89,8 +82,6 @@ impl Library {
             if self.contains(gid) {
                 continue;
             }
-            // History or a local favorite may hold the gallery already, with
-            // more than a directory tells.
             if let Some(stored) = self.write(|database| library::gallery(database, gid))? {
                 item.gallery = filled(stored, item.gallery);
             }
@@ -175,8 +166,9 @@ impl Library {
     }
 }
 
-/// `stored` with each column it leaves empty taken from `found`; the favorite
-/// slot is the stored one.
+/// The row history or a local favorite keeps may hold more than a directory
+/// tells: `stored` with each column it leaves empty taken from `found`; the
+/// favorite slot is the stored one.
 fn filled(stored: Gallery, found: Gallery) -> Gallery {
     fn text(stored: Option<String>, found: Option<String>) -> Option<String> {
         match stored {

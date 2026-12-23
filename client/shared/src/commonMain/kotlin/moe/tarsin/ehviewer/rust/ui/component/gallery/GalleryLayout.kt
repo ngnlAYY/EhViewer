@@ -13,10 +13,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import uniffi.ehviewer.GalleryItem
 
-/** The test tag of the list's scrolling layout. */
 const val LIST_TAG = "gallery-list"
 
-/** The test tag of the list's failure tip. */
 const val LIST_FAILURE_TAG = "list-failure"
 
 private val CompactMargin = 12.dp
@@ -41,7 +39,6 @@ private const val ITEM_HEIGHT_FACTOR = 9
 const val RATIO_MIN = 0.5f
 const val RATIO_MAX = 1.5f
 
-/** Maps a [GalleryItem] snapshot into [GalleryCardData] for detail or thumbnail grid layout. */
 fun GalleryItem.card(grid: Boolean) =
   GalleryCardData(
     title = title,
@@ -57,15 +54,10 @@ fun GalleryItem.card(grid: Boolean) =
     posted = posted,
   )
 
-/** The size of the window. */
 @Composable
 internal fun windowSize(): DpSize =
   with(LocalDensity.current) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
 
-/**
- * The space at the sides of the galleries: it grows with the smallest width of the window, and
- * grows more on a wide window in landscape.
- */
 @Composable
 fun listMarginHorizontal(): Dp {
   val window = windowSize()
@@ -77,11 +69,6 @@ fun listMarginHorizontal(): Dp {
   }
 }
 
-/**
- * The content padding of a list of cards under a search bar: [margin] beside the [navigation] bar
- * at the sides, and the vertical margin below the bar's frame in [barPadding] and above the
- * navigation bar.
- */
 fun cardListPadding(
   barPadding: PaddingValues,
   navigation: PaddingValues,
@@ -95,7 +82,6 @@ fun cardListPadding(
     bottom = navigation.calculateBottomPadding() + MarginVertical,
   )
 
-/** The height of a gallery of the list with details, for the thumbnail size setting [thumbSize]. */
 @Composable
 fun listItemHeight(thumbSize: UInt): Dp =
   with(LocalDensity.current) {

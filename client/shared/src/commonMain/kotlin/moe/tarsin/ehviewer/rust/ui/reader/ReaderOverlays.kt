@@ -31,10 +31,8 @@ import uniffi.ehviewer.OverlayBlend
 import uniffi.ehviewer.OverlayColor
 import uniffi.ehviewer.ReaderTexts
 
-/** The test tag of the navigation overlay. */
 const val NAVIGATION_OVERLAY_TAG = "reader-navigation-overlay"
 
-/** How long the navigation overlay fades. */
 private const val OVERLAY_FADE_MILLIS = 1000
 
 private fun zoneColor(zone: NavZone): Color =
@@ -53,7 +51,6 @@ private fun zoneName(zone: NavZone, texts: ReaderTexts): String =
     NavZone.RIGHT -> texts.zoneRight
   }
 
-/** The tap zones of the layout, colored and named, laid over the pages while [visible]. */
 @Composable
 internal fun NavigationOverlay(
   visible: Boolean,
@@ -100,7 +97,6 @@ private fun OverlayBlend.toBlendMode(): BlendMode =
     OverlayBlend.DARKEN -> BlendMode.Darken
   }
 
-/** The dimming of the custom brightness and the color overlay, over everything but the bars. */
 @Composable
 internal fun ReaderContentOverlay(dimming: Int?, color: OverlayColor?) {
   if (dimming != null) {
@@ -113,7 +109,6 @@ internal fun ReaderContentOverlay(dimming: Int?, color: OverlayColor?) {
   }
 }
 
-/** The page number over the pages: [current] of [total] in light letters with a dark outline. */
 @Composable
 internal fun PageIndicatorText(current: Int, total: Int, modifier: Modifier = Modifier) {
   if (current <= 0 || total <= 0) return

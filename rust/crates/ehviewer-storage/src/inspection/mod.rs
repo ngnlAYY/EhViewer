@@ -1,14 +1,10 @@
-//! Identification of an open database at the current version.
-//!
-//! Reads the identity in `room_master_table` and accepts only the hashes of
-//! Room's delegate, without writing. Diagnostics never carry paths, SQL or stored
-//! values.
+//! Identification of an open database at the current version by the identity in
+//! `room_master_table`. Diagnostics never carry paths, SQL or stored values.
 
 use ehviewer_database::{delegate::delegate, schema::Database};
 use rusqlite::{Connection, OptionalExtension, types::ValueRef};
 use std::{fmt, sync::OnceLock};
 
-/// The query that reads the identity hash from `room_master_table`.
 const IDENTITY_QUERY: &str = "SELECT identity_hash FROM room_master_table WHERE id = 42 LIMIT 1";
 const MASTER_TABLE_QUERY: &str =
     "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'room_master_table'";
@@ -70,8 +66,7 @@ pub(crate) fn identify(connection: &Connection, database: Database) -> Result<()
     }
     let matches = connection
         .query_row(IDENTITY_QUERY, [], |row| {
-            // The value is read as text and may be the identity or the alternate hash:
-            // blob bytes compare as text, numbers never spell a supported hash, and
+            // Blob bytes compare as text, a number never spells a supported hash and
             // NULL is no identity.
             Ok(match row.get_ref(0)? {
                 ValueRef::Null => None,

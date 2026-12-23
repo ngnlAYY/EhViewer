@@ -16,11 +16,6 @@
 //! - **Guest mode.** `enter_guest` selects anonymous browsing and is busy
 //!   until the session answers. An accepted sign-in and guest mode ask the
 //!   navigator to lift the sign-in gate (`Command::SignedIn`).
-//! - **Links.** `open_registration` asks the platform to open the site's
-//!   registration page; `open_web_view` goes to the `WebView` sign-in screen.
-//!
-//! The view data of one frame is [`View`]. The model keeps the screen's flags
-//! across a restart (`Saved::SignIn`), not its job, its dialog or its fields.
 
 use std::fmt;
 use std::sync::Arc;
@@ -39,9 +34,8 @@ use crate::scope::Slot;
 /// The site's registration page.
 pub const REGISTRATION_URL: &str = "https://forums.e-hentai.org/index.php?act=Reg&CODE=00";
 
-/// The dialog that explains a failed sign-in. The renderer shows its title,
-/// the failure's text, a hint to sign in through the `WebView` and one button
-/// that calls [`SignInModel::dismiss_failure`].
+/// The dialog that explains a failed sign-in, shown until
+/// [`SignInModel::dismiss_failure`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FailureDialog {
     /// The failure, shown as its text.
@@ -99,7 +93,7 @@ impl fmt::Debug for SignInModel {
 
 impl SignInModel {
     /// The model of a screen that starts, or that restarts with `saved`: the
-    /// flags are kept, the job is dropped.
+    /// flags are kept, not the job, the dialog or the fields.
     #[must_use]
     pub fn new(context: &Context, saved: Option<&Saved>) -> Self {
         let state = match saved {

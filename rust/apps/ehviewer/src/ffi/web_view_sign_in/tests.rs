@@ -15,7 +15,7 @@ const AREA: PageArea = PageArea {
     height: 2400,
 };
 
-/// A shell on the `WebView` sign-in screen and the handle of its entry.
+/// Opens the `WebView` sign-in screen and returns the handle of its entry.
 fn opened(rig: &Rig) -> std::sync::Arc<WebViewSignInScreen> {
     let gated = until(&rig.shell, &rig.notices, ready);
     SignInScreen::open(&rig.shell, gated.stack[0].id).open_web_view();

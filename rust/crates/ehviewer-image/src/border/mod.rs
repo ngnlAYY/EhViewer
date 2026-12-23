@@ -4,7 +4,7 @@ use image::{Pixel as _, Rgba};
 
 const FILLED_RATIO_DENOMINATOR: usize = 800;
 const FILLED_RATIO_ROUNDING: usize = FILLED_RATIO_DENOMINATOR / 2;
-// The 75% threshold after its float-to-u8 conversion.
+// 75% and 25% of 255, truncated.
 const BLACK_THRESHOLD: u8 = 191;
 const WHITE_THRESHOLD: u8 = 63;
 
@@ -27,7 +27,6 @@ pub fn content_rect(rgba: &[u8], width: u32, height: u32) -> Option<[u32; 4]> {
     accepted(rect, width, height).then_some(rect)
 }
 
-/// Whether cropping to `rect` removes something and leaves enough.
 #[allow(
     clippy::cast_precision_loss,
     reason = "the threshold is computed in `f32`"

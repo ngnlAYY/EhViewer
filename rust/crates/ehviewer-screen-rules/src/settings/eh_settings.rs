@@ -6,17 +6,11 @@
 //! and, signed in, the ten cloud slots, with the stored one checked, and its
 //! summary names the stored slot. The news time row picks an hour and a
 //! minute of the stored time and stores the picked one, without seconds.
-//!
-//! The other rows are preferences that `Settings` backs. The screen keeps
-//! nothing between taps, so each answer depends only on the facts its action
-//! carries. The cookies stay with the caller; only whether `ExHentai`'s is
-//! set crosses.
 
 use ehviewer_domain::entry_actions::LOCAL_FAVORITED;
 use ehviewer_domain::settings::catalog::FAVORITE_SLOTS;
 use std::fmt;
 
-/// The cloud favourite slots.
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
@@ -161,8 +155,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Local favourites, a cloud slot (`0..9`, both ends included) or the
-/// warning.
 const fn summary(slot: i32) -> FavSlotSummary {
     match slot {
         LOCAL_FAVORITED => FavSlotSummary::Local,

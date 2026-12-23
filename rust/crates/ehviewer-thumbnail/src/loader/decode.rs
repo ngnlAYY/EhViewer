@@ -4,13 +4,14 @@ use ehviewer_reader::decode::{DecodeOptions, Device};
 
 use crate::request::Request;
 
-/// The longest side a cover decoded from a first page keeps.
+/// The box a cover is shrunk to fill when its download may take it from the
+/// first page ([`DecodeOptions::target_edge`]).
 const FIRST_PAGE_COVER_EDGE: u32 = 512;
 
-/// The options the reader's decoder gets for `request`: the original size (a
-/// first-page cover is shrunk), the first frame of an animation, no border
-/// crop, and hardware residency at any size where the device has hardware
-/// bitmaps.
+/// The options the reader's decoder gets for `request`: the original size
+/// (except under `FIRST_PAGE_COVER_EDGE`), the first frame of an animation, no
+/// border crop, and hardware residency at any size where the device has
+/// hardware bitmaps.
 pub(super) fn options(device: Device, request: &Request) -> DecodeOptions {
     let mut options = DecodeOptions::for_device(device, u32::MAX, false);
     options.target_edge = if request

@@ -1,8 +1,7 @@
 //! Discrete reader decisions: where a gallery starts, which reading mode and
 //! tap layout apply, and what a tap, a key or a double tap does.
 //!
-//! Decoding, page state and animation belong to other modules and the caller;
-//! this module only decides. Coordinates are fractions of the viewer's size.
+//! Coordinates are fractions of the viewer's size.
 
 use crate::InvalidInput;
 

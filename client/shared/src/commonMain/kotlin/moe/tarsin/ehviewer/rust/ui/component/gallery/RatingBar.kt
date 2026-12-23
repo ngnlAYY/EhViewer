@@ -23,7 +23,6 @@ import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 
 private val StarColor = Color(0xfff9a825)
 
-/** The most half stars. */
 internal const val HALF_STARS = 10
 
 private fun star(index: Int, halves: Int): ImageVector =
@@ -77,7 +76,6 @@ fun RatingBar(
   }
 }
 
-/** The rating of a list item: small stars. */
 @Composable
 fun ListRating(rating: Float, modifier: Modifier = Modifier) =
   RatingBar(
@@ -87,12 +85,10 @@ fun ListRating(rating: Float, modifier: Modifier = Modifier) =
     modifier = modifier.padding(top = 1.dp, bottom = 3.dp),
   )
 
-/** The rating a detail page shows. */
 @Composable
 fun DetailRating(rating: Float, modifier: Modifier = Modifier) =
   RatingBar(rating, starSize = 48.dp, gap = 12.dp, modifier = modifier)
 
-/** The rating the user sets. */
 @Composable
 fun RatingInput(rating: Float, onRatingChange: (Float) -> Unit, modifier: Modifier = Modifier) =
   RatingBar(

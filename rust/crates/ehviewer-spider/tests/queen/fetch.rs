@@ -59,11 +59,9 @@ async fn a_requested_page_is_fetched_into_the_read_cache_and_announced() {
         rig.server.paths(),
         ["/g/42/abcdef1234", "/s/0000000000/42-1", "/img/42/0.jpg"]
     );
-    // A stored page is announced without another request.
     queen.request(0, false, false).unwrap();
     ready(&mut events, 0).await;
     assert_eq!(rig.server.under("/img/").len(), 1);
-    // Pages that are not stored are not readable.
     assert_eq!(queen.extension(1), None);
     assert!(!queen.save(1, &mut Vec::new()));
     rig.registry().clear_cache(GID, 7);
@@ -199,7 +197,7 @@ async fn a_failed_image_is_retried_and_a_page_fails_after_three_attempts() {
         queen.page_state(0),
         ehviewer_spider::event::PageState::Failed
     );
-    // A failed page is requested again from the start; page 1 fails once first.
+    // The first fetch of page 1 is the fourth image request, which fails.
     queen.request(1, false, false).unwrap();
     ready(&mut events, 1).await;
     assert_eq!(rig.server.under("/img/").len(), 3 + 2);

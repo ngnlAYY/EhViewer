@@ -1,5 +1,3 @@
-//! The daily check and its event notice.
-
 use ehviewer_data::Error;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_testing::Reply;

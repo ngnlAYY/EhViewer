@@ -30,9 +30,8 @@ struct Shown {
 /// Each call is queued on the Java main thread, which runs them in order; a
 /// failed call is logged. The page events go to the sink given at creation
 /// until the `WebView` is removed; a removed one leaves the screen at once and
-/// is destroyed later. A placement after the activity was
-/// recreated makes the `WebView` again in the new one, on the page the old one
-/// showed.
+/// is destroyed later. A placement after the activity was recreated makes the
+/// `WebView` again in the new one, on the page the old one showed.
 #[derive(Debug)]
 pub struct AndroidSurface {
     runtime: &'static Runtime,

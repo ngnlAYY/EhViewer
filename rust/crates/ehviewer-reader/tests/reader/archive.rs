@@ -1,4 +1,4 @@
-//! Archives built in the tests: page order, names, passwords and decoding.
+//! Archive galleries: page order, names, passwords and decoding.
 
 use std::fs::File;
 use std::io::{Cursor, Write};

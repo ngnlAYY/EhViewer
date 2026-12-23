@@ -4,10 +4,10 @@
 //! [`SitePageModel`] opens the platform's page (`WebPages`) on the URL of the
 //! gallery site the setting names, read when the screen starts. The page's
 //! events say whether back navigates inside it. The
-//! configuration page also has an apply button, which runs the page's own
-//! apply control and leaves, and shows the apply tip when it opens; leaving
-//! it writes the cookies to persistent storage. Leaving the back stack removes
-//! the `WebView`. A host without a `WebView` makes the screen leave at once.
+//! configuration page also has an apply button ([`SitePageModel::apply`]) and
+//! shows the apply tip when it opens; leaving it writes the cookies to
+//! persistent storage. Leaving the back stack removes the `WebView`. A host
+//! without a `WebView` makes the screen leave at once.
 //! Once the `WebView` is gone with its renderer, the page area stays empty,
 //! there is nothing to apply and back leaves, until a page starts again in a
 //! `WebView` the platform makes anew.
@@ -25,7 +25,6 @@ use crate::env::{Configuration, Cookies, Settings, Sink, Surface, WebPage};
 use crate::navigator::{Command, Context, Model, Saved};
 use crate::scope;
 
-/// The script that presses the configuration page's apply control.
 const APPLY_SCRIPT: &str = "javascript:(function(){var apply = document.getElementById(\"apply\").children[0];apply.click();})();";
 
 /// Which page of the site the screen shows.
@@ -58,7 +57,6 @@ pub struct View {
     pub notice: Option<Notice>,
 }
 
-/// The platform's page and the URL it shows.
 struct Opened {
     surface: Box<dyn Surface + Send>,
     cookies: Box<dyn Cookies + Send>,

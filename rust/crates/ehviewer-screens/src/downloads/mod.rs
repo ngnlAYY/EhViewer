@@ -16,31 +16,14 @@
 //!   download included) reads the list again. The events that wait are taken
 //!   together and read the list at most once. Only an event that changes what
 //!   the screen shows moves the revision.
-//! - **Search bar.** A list read with another filter (group, grouping, state,
-//!   keyword or the shown group's name) counts a reset, which brings the
-//!   scrolled-away search bar back: the new list may be too short to scroll it
-//!   back. Downloads that change under the same filter count none.
-//! - **Selection.** A long press selects, a tap selects or deselects while
-//!   anything is selected and otherwise opens the reader. The action button
-//!   offers the selection's actions (select all, start, stop, remove, move)
-//!   while anything is selected, else shuffle, sort and the state filter.
-//! - **Queue.** A card's button starts or stops its download; the menu starts
-//!   every download, the unfinished ones from the end of the list, or stops
-//!   them all; the selected downloads start, stop or are removed (with their
-//!   files when the box says so, remembered for the next removal) together.
 //! - **Groups.** The side sheet lists the labels (or the artists) with their
-//!   counts. Labels are added, renamed, deleted and reordered; the default
-//!   label of new downloads is chosen there. The sheet and the settings are
-//!   read with the list and when the screen resumes. A label name is checked by
-//!   `ehviewer_domain::label_rules` against the default group's name, which
-//!   the renderer gives with [`DownloadsModel::set_reserved_label`]: it is the
-//!   text of the catalog string `default_download_label_name` in the language
-//!   the platform shows.
-//! - **Search.** The bar (`crate::search_bar`) suggests the labels that
-//!   `label:` in the field asks for, then the recorded searches that start
-//!   with the text and the tags of its last word; a tapped label shows its
-//!   group. A submitted search collapses the bar, is recorded unless it is
-//!   empty and filters the list as the keyword.
+//!   counts. The sheet and the settings are read with the list and when the
+//!   screen resumes. A label name is checked by
+//!   `ehviewer_domain::label_rules` against the default group's name (see
+//!   [`DownloadsModel::set_reserved_label`]).
+//! - **Search.** The bar (`crate::search_bar`) offers the labels that
+//!   `label:` in the field asks for; a tapped label shows its group and a
+//!   submitted search filters the list as the keyword.
 //!
 //! The model keeps the filter across a restart; the list is read again.
 
@@ -95,7 +78,6 @@ pub struct FilterState {
     pub keyword: String,
 }
 
-/// Whether the action button is out of sight and whether its menu is open.
 #[derive(Default)]
 struct FabState {
     hidden: bool,
@@ -122,7 +104,6 @@ pub struct DownloadsModel {
     lists: Arc<dyn Lists>,
     base: Base<Message>,
     slots: Slots,
-    /// The settings, as last read.
     options: DownloadOptions,
     filter: FilterState,
     /// The filter the list was last read with.
@@ -133,7 +114,6 @@ pub struct DownloadsModel {
     reads: HashMap<i64, i32>,
     cards: Vec<Card>,
     changes: RowChanges,
-    /// The side sheet of the list as last read.
     sheet: Sheet,
     restoring: bool,
     selected: Vec<i64>,
@@ -205,7 +185,9 @@ impl DownloadsModel {
         model
     }
 
-    /// The name of the default group, which no label may take.
+    /// The name of the default group, which no label may take: the catalog
+    /// string `default_download_label_name` in the language the platform
+    /// shows.
     pub fn set_reserved_label(&mut self, name: &str) {
         name.clone_into(&mut self.reserved);
     }
@@ -346,7 +328,6 @@ impl DownloadsModel {
             .unwrap_or_else(|| name.to_owned())
     }
 
-    /// Waits for the next event of `feed`.
     fn follow(&mut self, feed: Box<dyn DownloadFeed>) {
         let next = feed_next(feed, |feed, event: Option<DownloadEvent>| {
             Message::Event(feed, event.map(Box::new))

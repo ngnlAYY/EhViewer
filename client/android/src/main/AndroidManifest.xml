@@ -6,7 +6,9 @@
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
-    <!-- Network access for the HTTP transport, and the download service: foreground, data sync and notifications; storage up to API 28 only; installing the downloaded update package, with the file provider that serves it. The job scheduler's permissions come from androidx.work. -->
+    <!-- Network for HTTP; foreground data sync and notifications for the download service; package
+         installation for the downloaded update, which the file provider serves. androidx.work
+         declares the job scheduler's permissions. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

@@ -65,31 +65,22 @@ import uniffi.ehviewer.PasswordIcon
 import uniffi.ehviewer.SignInScreenInterface
 import uniffi.ehviewer.SignInSnapshot
 
-/** The test tag of the username field. */
 const val USERNAME_TAG = "sign-in-username"
 
-/** The test tag of the password field. */
 const val PASSWORD_TAG = "sign-in-password"
 
-/** The test tag of the password's visibility button. */
 const val VISIBILITY_TAG = "sign-in-visibility"
 
-/** The test tag of the spinner. */
 const val SPINNER_TAG = "sign-in-spinner"
 
-/** The test tag of the failure dialog's button. */
 const val FAILURE_CONFIRM_TAG = "sign-in-failure-confirm"
 
-/** The width of the buttons of the expanded form. */
 private val ExpandedButtonWidth = 128.dp
 
-/** The width of the expanded screen's caption frame. */
 private val CaptionWidth = 480.dp
 
-/** The widest the caption's notice grows in the expanded screen. */
 private val CaptionTextWidth = 360.dp
 
-/** The screen's measures: the margin around the content and the width of the fields. */
 private class Measures(val keyline: Dp, val fieldWidth: Dp, val expanded: Boolean)
 
 @Composable
@@ -104,10 +95,8 @@ private fun measures(): Measures {
 }
 
 /**
- * The sign-in screen: the logo, the two fields, the notice and the four buttons, in a column on a
- * compact or medium window and in a caption beside a form on an expanded one. The form's flags,
- * texts and dialog are the snapshot of [view]; the fields' text is sent to Rust when it is
- * submitted.
+ * The sign-in screen: one column, or a caption beside the form on an expanded window. The flags,
+ * texts and dialog come from [view]; the text of the fields goes to Rust when it is submitted.
  */
 @Composable
 fun SignInScreen(view: EntryView<SignInScreenInterface, SignInSnapshot>) {
@@ -272,7 +261,6 @@ private fun ExpandedForm(
   }
 }
 
-/** A text button whose label is underlined. */
 @Composable
 private fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier) {
   TextButton(onClick = onClick, modifier = modifier, shapes = ButtonDefaults.shapes()) {
@@ -284,7 +272,6 @@ private fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier) {
   }
 }
 
-/** The username and password fields, one after the other in the caller's layout. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Fields(

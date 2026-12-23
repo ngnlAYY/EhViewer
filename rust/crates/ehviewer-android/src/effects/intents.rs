@@ -1,4 +1,4 @@
-//! Intents: the chooser, a custom tab and the settings screens.
+//! Intents: the chooser, a custom tab, viewers and the settings screens.
 
 use ehviewer_effects::port::Error as EffectError;
 use ehviewer_effects::settings::Screen;
@@ -13,8 +13,6 @@ use crate::saf::parse;
 /// `Intent.FLAG_GRANT_READ_URI_PERMISSION`.
 const GRANT_READ: i32 = 1;
 
-/// Opens the chooser for `send`: a `send` action with the text, the image as
-/// the stream and the data, and the receiver's read grant.
 pub(super) fn share(android: &Android, send: &SendIntent) -> Result<(), EffectError> {
     android.activity("share", |env, activity| {
         let action = env.new_string("android.intent.action.SEND")?;
@@ -92,7 +90,6 @@ pub(super) fn share(android: &Android, send: &SendIntent) -> Result<(), EffectEr
     })
 }
 
-/// Opens `url` in a custom tab that shows the page title.
 pub(super) fn open_url(android: &Android, url: &str) -> Result<(), EffectError> {
     android.activity("open url", |env, activity| {
         let builder_class = android.runtime.load_class(
@@ -125,7 +122,6 @@ pub(super) fn open_url(android: &Android, url: &str) -> Result<(), EffectError> 
     })
 }
 
-/// Opens `url` with the application that handles it, as `mime` when given.
 pub(super) fn open_with(
     android: &Android,
     url: &str,
@@ -152,8 +148,6 @@ pub(super) fn open_with(
     })
 }
 
-/// Opens a system settings screen; a screen the API level lacks is
-/// unsupported.
 pub(super) fn open_settings(android: &Android, screen: Screen) -> Result<(), EffectError> {
     if !screen.available(android.sdk) {
         return Err(EffectError::Unsupported);

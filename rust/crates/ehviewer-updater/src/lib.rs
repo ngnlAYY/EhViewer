@@ -1,7 +1,7 @@
 //! The application updater.
 //!
-//! The server, its releases and the installed build are configuration
-//! ([`Endpoint`], [`Installed`]); nothing here contacts a fixed address.
+//! What to update from and what is installed are configuration ([`Endpoint`],
+//! [`Installed`]).
 
 mod check;
 pub mod download;

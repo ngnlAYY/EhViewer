@@ -1,4 +1,4 @@
-//! The surface of the image search screen: the handle of its entry.
+//! The surface of the image search screen.
 
 use std::sync::Arc;
 

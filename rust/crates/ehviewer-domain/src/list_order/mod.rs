@@ -1,11 +1,11 @@
-//! List movement and local position changes, independent of UI rows and SQL positions.
+//! Stored position changes when a list row is deleted or dragged.
 
 use crate::InvalidInput;
 
 /// Maximum rows in one list.
 pub const MAX_ITEMS: usize = 100_000;
 
-/// Rows whose stored position changes; callers apply it only after checking it.
+/// Rows whose stored position changes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reindex {
     /// Stable source slots to update.
@@ -14,8 +14,7 @@ pub struct Reindex {
     pub positions: Vec<i32>,
 }
 
-/// Shared suffix rule used by labels and quick searches: every row after the
-/// deleted slot moves up by one position.
+/// Every row after the deleted slot moves up by one position.
 ///
 /// # Errors
 /// Returns [`InvalidInput`] for an invalid slot or more than [`MAX_ITEMS`] rows.

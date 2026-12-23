@@ -2,18 +2,17 @@
 //!
 //! The decoder reads PNG, JPEG, GIF, WebP, BMP, ICO and WBMP. HEIC, HEIF and
 //! AVIF go to the [`PlatformDecoder`] the host sets, and fail with
-//! [`Error::PlatformRequired`] without one. Images are bounded
-//! by [`MAX_DIMENSION`], [`MAX_DECODE_BYTES`] and, for animations,
-//! [`MAX_ANIMATION_BYTES`]; larger ones fail with
-//! [`Error::TooLarge`] before any pixel buffer is allocated. A still image
-//! is turned as its Exif orientation says, shrunk by the power of two that
-//! still fills the display's target box, its uniform border is cropped when
-//! asked, and
-//! [`Residency`](crate::picture::Residency) states whether a renderer may
-//! keep it in a GPU texture. Animations keep their native size and stay in
-//! CPU memory; one over [`KEPT_ANIMATION_BYTES`] decodes its frames as they
-//! are shown. The colors of every decoded frame are multiplied by its alpha,
-//! so a renderer uploads the pixels as they are.
+//! [`Error::PlatformRequired`] without one. Images are bounded by
+//! [`MAX_DIMENSION`], [`MAX_DECODE_BYTES`] and, for animations,
+//! [`MAX_ANIMATION_BYTES`]; larger ones fail with [`Error::TooLarge`] before
+//! the decoder allocates a pixel buffer, or once the platform decoder returns
+//! its pixels. A still JPEG or WebP image is turned as its Exif orientation
+//! says. A still image is shrunk by the power of two that still fills the
+//! display's target box, its uniform border is cropped when asked, and
+//! [`Residency`](crate::picture::Residency) states whether a renderer may keep
+//! it in a GPU texture. Animations keep their native size and stay in CPU
+//! memory; see [`KEPT_ANIMATION_BYTES`]. The colors of every decoded frame are
+//! multiplied by its alpha, so a renderer uploads the pixels as they are.
 
 mod animation;
 mod error;
@@ -44,7 +43,9 @@ pub const MAX_DECODE_BYTES: u64 = 512 * 1024 * 1024;
 /// occupy.
 pub const MAX_ANIMATION_BYTES: usize = 256 * 1024 * 1024;
 
-/// The most bytes the frames of an animation take while all of them are kept.
+/// An animation whose frames take more bytes than this decodes them as they
+/// are shown, when its [`Playback`](crate::picture::Playback) fits
+/// [`MAX_ANIMATION_BYTES`].
 pub const KEPT_ANIMATION_BYTES: usize = 32 * 1024 * 1024;
 
 /// First Android release with hardware bitmaps.

@@ -9,7 +9,6 @@ use crate::env::{Advanced, Failure, LoadError, SearchOptions};
 use crate::navigator::{Command, Model, Query};
 use crate::testing::{Host, page, settle};
 
-/// A list that has loaded `gids` as its first page.
 pub(super) async fn loaded(
     host: &Arc<Host>,
     destination: &Destination<Query>,
@@ -359,7 +358,6 @@ async fn a_reload_drops_the_answer_of_the_load_it_superseded() {
     fresh.send(Ok(page(100..102, None, None))).unwrap();
     stale.send(Ok(page(30..60, None, None))).unwrap();
     pumped(&mut list).await;
-    // The superseded load's answer never lands.
     assert_eq!(list.rows().len(), 2);
 }
 

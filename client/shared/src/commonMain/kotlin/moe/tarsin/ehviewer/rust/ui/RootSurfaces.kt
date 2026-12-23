@@ -42,18 +42,15 @@ import uniffi.ehviewer.RootDialog
 import uniffi.ehviewer.SnackbarSnapshot
 import uniffi.ehviewer.ToastSnapshot
 
-/** The test tag of the dialog's confirm button. */
 const val ROOT_DIALOG_CONFIRM_TAG = "root-dialog-confirm"
 
-/** The test tag of the dialog's cancel button. */
 const val ROOT_DIALOG_CANCEL_TAG = "root-dialog-cancel"
 
-/** The test tag of the app-link dialog's box. */
 const val ROOT_DIALOG_BOX_TAG = "root-dialog-box"
 
 /**
- * Shows a tip to the user as the application root decides: a snackbar of the root's host, queued
- * behind the one showing and replacing an earlier tip, or a toast.
+ * Shows a tip to the user: a snackbar of the root's host, queued behind the one showing and
+ * replacing an earlier tip.
  */
 val LocalTip =
   staticCompositionLocalOf<(String) -> Unit> { error("CompositionLocal LocalTip not present!") }
@@ -166,7 +163,6 @@ fun SnackbarEffect(snackbar: SnackbarSnapshot?, state: SnackbarHostState, sessio
   }
 }
 
-/** Shows [notice] once via [LocalTip] and invokes [onDismiss] afterward. */
 @Composable
 fun NoticeEffect(notice: String?, onDismiss: () -> Unit) {
   val tip = LocalTip.current
@@ -179,7 +175,6 @@ fun NoticeEffect(notice: String?, onDismiss: () -> Unit) {
   }
 }
 
-/** Shows the toast Rust shows and reports it. */
 @Composable
 fun ToastEffect(toast: ToastSnapshot?, platform: RootPlatform, session: ShellSession) {
   LaunchedEffect(toast?.id) {
@@ -190,7 +185,6 @@ fun ToastEffect(toast: ToastSnapshot?, platform: RootPlatform, session: ShellSes
   }
 }
 
-/** The dialog of a startup check. */
 @Composable
 fun StartupDialog(dialog: RootDialog, session: ShellSession, labels: DialogLabels) {
   val confirm = Modifier.testTag(ROOT_DIALOG_CONFIRM_TAG)

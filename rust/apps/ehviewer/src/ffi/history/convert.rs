@@ -38,7 +38,6 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> HistoryDialog {
     }
 }
 
-/// The snapshot of `model` in the texts of `catalog`.
 pub(super) fn snapshot(model: &HistoryModel, catalog: Catalog, held: Held) -> HistorySnapshot {
     let view = model.view();
     let display = model.display();

@@ -1,10 +1,5 @@
-//! Gallery library records.
-//!
-//! Rows map by column name; `SIMPLE_TAGS` splits on `", "` and `RATING` is read
-//! as a double and narrowed to `f32`. Queries run only on the current
-//! `EhDatabase` version. Paging and full-text search queries are not here (see
-//! `paging`); writes are in `writes`. Errors and `Debug` never carry stored
-//! values.
+//! Gallery library records. Rows map by column name. Paging and full-text search
+//! queries are in [`crate::paging`].
 
 use crate::{
     query::{self, Error, Store, redacted_debug},
@@ -120,7 +115,6 @@ impl From<Gallery> for GalleryItemSummary {
     }
 }
 
-/// The stored form of a listed gallery.
 impl From<&GalleryItemSummary> for Gallery {
     fn from(gallery: &GalleryItemSummary) -> Self {
         Self {
@@ -204,7 +198,6 @@ impl GalleryColumns {
     }
 }
 
-/// Maps the one `GALLERIES` row a query gives.
 fn gallery_row(row: &Row<'_>) -> Result<Gallery, Corrupt> {
     GalleryColumns::of(row.as_ref())?.read(row)
 }

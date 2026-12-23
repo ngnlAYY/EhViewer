@@ -7,13 +7,10 @@ use crate::error::Error;
 /// How many redirects a plan follows.
 pub(super) const MAX_REDIRECTS: u32 = 20;
 
-/// Whether the status is one of the redirects the client follows: 301, 302,
-/// 303, 307 and 308.
 pub(super) fn is_redirect(status: u16) -> bool {
     matches!(status, 301 | 302 | 303 | 307 | 308)
 }
 
-/// Parses an absolute `http` or `https` URL.
 pub(super) fn parse_url(text: &str) -> Result<Url, Error> {
     Url::parse(text)
         .ok()

@@ -1,5 +1,3 @@
-//! 7z archives.
-
 use std::fs::File;
 use std::io::{self, Write};
 use std::ops::Range;
@@ -165,7 +163,6 @@ pub(super) fn extract(
     })
 }
 
-/// Whether a member name is absolute or has a parent component.
 fn climbs_out(name: &str) -> bool {
     name.starts_with(['/', '\\']) || name.split(['/', '\\']).any(|part| part == "..")
 }
@@ -199,7 +196,6 @@ fn validate_password(input: File, password: Password) -> Result<(), Error> {
     })
 }
 
-/// Whether a failure means the password is missing or wrong.
 fn password_failure(error: &Error) -> bool {
     matches!(error, Error::PasswordRequired | Error::MaybeBadPassword(_))
         || error.to_string().to_ascii_lowercase().contains("password")

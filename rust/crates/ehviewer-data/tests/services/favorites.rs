@@ -1,5 +1,3 @@
-//! Favorite changes, the status stream and batches.
-
 use std::time::Duration;
 
 use ehviewer_data::Error;

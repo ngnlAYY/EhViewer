@@ -4,7 +4,6 @@ use super::{
     plan_reader_schedule,
 };
 
-/// The pages of a test decision.
 struct Pages {
     page_states: Vec<ReaderPageState>,
     previous_index: Option<u32>,

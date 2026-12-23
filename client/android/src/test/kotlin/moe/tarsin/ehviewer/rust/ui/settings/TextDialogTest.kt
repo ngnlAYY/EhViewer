@@ -27,7 +27,6 @@ import uniffi.ehviewer.SettingsKind
 import uniffi.ehviewer.SettingsSnapshot
 import uniffi.ehviewer.StyledText
 
-/** The dialogs with text fields send their inputs to the handles. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK])

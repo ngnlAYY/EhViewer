@@ -49,13 +49,10 @@ import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.LocalSideSheetSettled
 import moe.tarsin.ehviewer.rust.ui.backProgress
 
-/** The room a side sheet leaves at the start of the window. */
 private val SheetMargin = 112.dp
 
-/** The widest a side sheet gets. */
 private val SheetMaxWidth = 360.dp
 
-/** The opacity of the scrim behind a side sheet. */
 private const val SCRIM_ALPHA = 0.32f
 
 /** How far, as a part of its width, a back gesture in progress moves the sheet toward the end. */
@@ -66,10 +63,8 @@ private const val BACK_SHIFT = 0.1f
  */
 private const val CLOSING_SPEED = 400f
 
-/** The test tag of a side sheet's scrim. */
 const val SIDE_SHEET_SCRIM_TAG = "side-sheet-scrim"
 
-/** The test tag of a side sheet. */
 const val SIDE_SHEET_TAG = "side-sheet"
 
 /**
@@ -160,7 +155,6 @@ fun SideSheet(
   }
 }
 
-/** A row of a side sheet's list on the sheet's color, or on the secondary container if selected. */
 @Composable
 fun SideSheetRow(
   text: String,

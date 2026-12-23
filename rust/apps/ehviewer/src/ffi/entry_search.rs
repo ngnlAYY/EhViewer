@@ -7,9 +7,8 @@ use ehviewer_screens::search_bar::Searching;
 use super::access::{Access, widen};
 use super::shell::Shell;
 
-/// The inputs of the search bar of one entry: the gallery lists, the
-/// favorites, the history and the downloads have one. An entry without a bar
-/// ignores them.
+/// The inputs of the search bar of one entry. An entry without a bar ignores
+/// them.
 #[derive(uniffi::Object)]
 pub struct EntrySearch {
     access: Access,

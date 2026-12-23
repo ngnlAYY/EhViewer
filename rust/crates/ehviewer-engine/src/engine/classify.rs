@@ -13,8 +13,8 @@ use crate::error::Error;
 pub(crate) enum Rejection {
     /// A parser or a check reported this business failure.
     Failure(Failure),
-    /// The body is not UTF-8 or a check rejected the parsed page, for the
-    /// stated reason; no business failure applies.
+    /// The response is no page the operation can use, for the stated reason;
+    /// no business failure applies.
     Unparsed(String),
     /// The operation fails with this error unless a higher-priority fact of
     /// the response applies.

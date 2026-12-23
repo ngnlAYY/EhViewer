@@ -22,7 +22,6 @@ use crate::account::unparsed_message;
 use crate::engine::Engine;
 use crate::error::Error;
 
-/// The message of an archive the site does not hand out.
 const ARCHIVE_UNAVAILABLE: &str = "Archive unavailable";
 
 /// The page whose cookies name the signed-in user.

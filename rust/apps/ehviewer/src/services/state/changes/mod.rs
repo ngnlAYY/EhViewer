@@ -14,7 +14,6 @@ use crate::services::{DailyScheduler, Error, Services, crash, daily};
 
 const SAVE_CRASH_LOG: &str = catalog::SAVE_CRASH_LOG.key;
 
-/// The parts of the services the changes run on.
 #[derive(Clone)]
 pub(crate) struct Changes {
     pub settings: SharedPreferences,
@@ -27,13 +26,13 @@ impl Changes {
     /// Stores whether the daily event check runs and at which local time of
     /// day (seconds after midnight), and makes the platform's job match: with
     /// `enabled` the unique periodic job is replaced and first runs at the
-    /// next `time_of_day`, without it the job is cancelled. The settings screen
-    /// calls this when either setting changes.
+    /// next `time_of_day`, without it the job is cancelled.
     ///
     /// # Errors
-    /// [`Error::Setting`] for a time outside one day, [`Error::Settings`] when
-    /// the settings file cannot be read, [`Error::Platform`] when the
-    /// scheduler refuses; the settings are stored then.
+    /// [`Error::Setting`] for a time outside one day while `enabled`,
+    /// [`Error::Settings`] when the settings file cannot be read,
+    /// [`Error::PlatformCall`] when the scheduler refuses; the settings are
+    /// stored then.
     pub fn request_news(&self, enabled: bool, time_of_day: i32) -> Result<(), Error> {
         let schedule = daily::plan(enabled, time_of_day, &*self.clock)?;
         self.settings.change(|preferences| {
@@ -55,11 +54,12 @@ impl Changes {
     /// Stores the gallery site requests go to. A change while the account is
     /// signed in then reads the new site's settings page, which stores the
     /// favorite category names; a failed read is logged and is not an error of
-    /// this call. The settings screen calls this when the setting changes.
+    /// this call.
     ///
     /// # Errors
-    /// [`Error::Data`] when the settings file cannot be read, or a stored value
-    /// has another type; the site is stored first.
+    /// [`Error::Data`] when the settings file cannot be read or a stored value
+    /// has another type; when that value is the sign-in flag, the site is
+    /// already stored.
     pub async fn set_gallery_site(&self, site: GallerySite) -> Result<(), Error> {
         let settings = self.data.settings();
         let changed = settings.gallery_site()? != site;

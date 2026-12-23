@@ -23,7 +23,6 @@ import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.ReaderDoubleTap
 import uniffi.ehviewer.ReaderMode
 
-/** Gesture tests via [ReaderScreen]: two-finger pinch and single-finger lift continuity. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

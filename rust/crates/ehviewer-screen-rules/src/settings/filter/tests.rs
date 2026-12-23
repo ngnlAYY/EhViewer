@@ -78,26 +78,22 @@ fn remembered(id: Option<i64>) -> Action {
     FilterRemembered { id }
 }
 
-/// Applies an action that cannot fail.
 fn apply(state: &mut State, action: Action) -> Vec<Effect> {
     state.update(action).expect("the store's ids are unique")
 }
 
-/// The state once the store's filters are loading.
 fn loading() -> State {
     let mut state = State::new();
     apply(&mut state, Launched);
     state
 }
 
-/// The state once the sample loaded.
 fn listed() -> State {
     let mut state = loading();
     apply(&mut state, FiltersLoaded(sample()));
     state
 }
 
-/// The state once the add dialog opened on the sample.
 fn adding_dialog() -> State {
     let mut state = listed();
     apply(&mut state, AddTapped);
@@ -136,7 +132,6 @@ fn the_add_dialog_refuses_blank_and_stored_texts_then_closes() {
     let mut state = listed();
     assert_eq!(apply(&mut state, AddTapped), vec![OpenAddDialog]);
     assert_eq!(state.view().add_error, None);
-    // The open dialog hides the button behind its scrim; another tap does nothing.
     assert_eq!(apply(&mut state, AddTapped), [] as [_; 0]);
     assert_eq!(apply(&mut state, submit(Title, "  ")), [] as [_; 0]);
     assert_eq!(state.view().add_error, Some(AddError::Empty));
@@ -145,7 +140,6 @@ fn the_add_dialog_refuses_blank_and_stored_texts_then_closes() {
         vec![RememberFilter]
     );
     assert_eq!(state.view().add_error, None);
-    // A second submission while the first is stored changes nothing.
     let in_flight = state.clone();
     assert_eq!(apply(&mut state, submit(Tag, NEW_TEXT)), [] as [_; 0]);
     assert_eq!(state, in_flight);
@@ -164,7 +158,6 @@ fn the_add_dialog_refuses_blank_and_stored_texts_then_closes() {
     let mut groups = sample_groups();
     groups[2].filters.push(shown(NEW_ID, NEW_TEXT, true));
     assert_eq!(state.view().groups, groups);
-    // The dialog closed, so the button opens a new one.
     assert_eq!(apply(&mut state, AddTapped), vec![OpenAddDialog]);
 }
 
@@ -283,7 +276,6 @@ fn a_deletion_asks_first() {
     let mut groups = sample_groups();
     groups[0].filters.remove(0);
     assert_eq!(state.view().groups, groups);
-    // Deleting the last filter shows the tip.
     let mut only_one = loading();
     apply(
         &mut only_one,

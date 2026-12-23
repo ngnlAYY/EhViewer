@@ -19,9 +19,9 @@ pub enum Format {
     Bold,
     /// Italic.
     Italic,
-    /// Underlined, in place of a strikethrough.
+    /// Underlined.
     Underline,
-    /// Struck through, in place of an underline.
+    /// Struck through.
     Strikethrough,
     /// No style.
     Plain,

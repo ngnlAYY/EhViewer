@@ -12,7 +12,6 @@ use ehviewer_reader::picture::Image;
 use super::{Flag, Move, ReaderModel, Scroll};
 
 impl ReaderModel {
-    /// Requests page `index` from the loader, with the pages it preloads.
     pub(super) fn request(&mut self, index: usize) {
         let Some(open) = self.reading_ref() else {
             return;
@@ -29,10 +28,11 @@ impl ReaderModel {
         self.request(index);
     }
 
-    /// Pins page `index`'s image `image` for the viewer, or `None` while the
-    /// page does not show that image. The image stays pinned, so the page
-    /// cache cannot free its pixels, until [`image_released`](Self::image_released)
-    /// or [`page_released`](Self::page_released).
+    /// Pins image `image_id` of page `index` for the viewer; `false` when the
+    /// page does not show that image or its pixels are gone. The image stays
+    /// pinned, so the page cache cannot free its pixels, until
+    /// [`image_released`](Self::image_released) or
+    /// [`page_released`](Self::page_released).
     pub fn pin_image(&mut self, index: usize, image_id: u64) -> bool {
         let Some(open) = self.reading_mut() else {
             return false;
@@ -138,7 +138,6 @@ impl ReaderModel {
         self.base.bump();
     }
 
-    /// Asks the viewer for `movement`.
     fn direct(&mut self, movement: Move) {
         self.moves.push(movement);
         self.moved += 1;

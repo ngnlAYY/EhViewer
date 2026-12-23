@@ -1,12 +1,8 @@
 //! Daily-check eligibility.
-//!
-//! The caller owns scheduling, sign-in state, persistence, HTTP, notifications
-//! and the clock. This module receives sanitized facts and returns the UTC day
-//! plus whether the network check should run.
 
 const SECONDS_PER_DAY: i64 = 86_400;
 
-/// The decision applied before any network effect.
+/// The outcome of [`decide`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Decision {
     /// Current UTC epoch day, by truncating division.
@@ -15,12 +11,10 @@ pub struct Decision {
     pub should_check: bool,
 }
 
-/// Decides one daily check without reading state or causing effects.
+/// Decides whether to check today.
 ///
-/// `signed_in` is whether the application currently has an authenticated
-/// session. `last_dawn_days` is the UTC day persisted after the most recent
-/// successful event response. `now_epoch_seconds` is whole Unix seconds captured
-/// once from the clock.
+/// `last_dawn_days` is the UTC epoch day stored after the last successful event response;
+/// `now_epoch_seconds` is the current Unix time.
 #[must_use]
 #[allow(
     clippy::cast_possible_truncation,

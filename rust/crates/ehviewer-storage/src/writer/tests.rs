@@ -7,7 +7,6 @@ use ehviewer_testing::scratch;
 use rusqlite::{Connection, ErrorCode};
 use std::{fs, path::PathBuf, time::Duration};
 
-/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
 fn platform(journal: JournalMode) -> Platform {
     Platform {
         journal,
@@ -16,7 +15,6 @@ fn platform(journal: JournalMode) -> Platform {
     }
 }
 
-/// A current copy of `database` in a private scratch directory.
 fn copy(database: Database) -> PathBuf {
     let path = scratch().join("copy.db");
     let version = schemas(database).last().unwrap().version;

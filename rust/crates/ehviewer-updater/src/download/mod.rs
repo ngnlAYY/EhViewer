@@ -3,11 +3,8 @@
 //! The package is staged beside its destination and published only when it
 //! is complete: the body is written to a scratch file, an update ZIP is
 //! extracted to a second one, and the APK must declare the running
-//! application's id. Every scratch file is deleted when the download ends,
-//! fails or is cancelled by dropping its future, and the destination is
-//! replaced by a rename, so it holds either the previous file or the new
-//! package. A package over its limit (at most 512 MiB), an empty body, a response slower than the
-//! configured speed and a failing status are errors.
+//! application's id. The destination is replaced by a rename, so it holds
+//! either the previous file or the new package.
 
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
@@ -56,8 +53,8 @@ pub struct Request<'a> {
 }
 
 /// Downloads the package of `request` and publishes it as `request.target`,
-/// calling `progress` after every chunk. Dropping the future cancels the
-/// download and removes what it staged.
+/// calling `progress` after every chunk. Dropping the future before the body
+/// is complete cancels the download and removes what it staged.
 ///
 /// # Errors
 /// [`Error::ConnectTimeout`], [`Error::Status`], [`Error::LowSpeed`],

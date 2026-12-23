@@ -74,7 +74,6 @@ pub enum RootDialog {
     },
 }
 
-/// The snackbar `shown` in the locale of `catalog`.
 pub(super) fn snackbar(catalog: Catalog, shown: &Shown) -> SnackbarSnapshot {
     let snackbar = &shown.snackbar;
     let (message, action) = match &snackbar.message {
@@ -113,7 +112,6 @@ pub(super) fn snackbar(catalog: Catalog, shown: &Shown) -> SnackbarSnapshot {
     }
 }
 
-/// The toast `toast`.
 pub(super) fn toast(toast: &Toast) -> ToastSnapshot {
     ToastSnapshot {
         id: toast.id,
@@ -121,7 +119,6 @@ pub(super) fn toast(toast: &Toast) -> ToastSnapshot {
     }
 }
 
-/// The dialog `dialog` in the locale of `catalog`.
 pub(super) fn dialog(catalog: Catalog, dialog: &Dialog) -> RootDialog {
     match dialog {
         Dialog::DownloadLocation => RootDialog::DownloadLocation {

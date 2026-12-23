@@ -1,14 +1,8 @@
 //! The account button of a list screen's search bar and the image limits
 //! dialog it opens.
 //!
-//! Signed in, a tap refreshes the account's image limits and funds and opens
-//! a dialog that shows them: a spinner while they load, the failure's text, or
-//! the limits with a paid reset when it costs anything. A refresh drops a
-//! failed answer first and keeps a loaded one until the new one arrives. A
-//! reset drops the answer, pays, and refreshes; a failed payment leaves the
-//! answer dropped and shows its reason. As a guest, a tap asks to sign in and
-//! then signs out, which leads to the sign-in screen. The steps are
-//! `ehviewer_screen_rules::image_limits`'s.
+//! The steps are `ehviewer_screen_rules::image_limits`'s. A failed reset
+//! leaves the answer dropped and shows its reason.
 
 use std::sync::Arc;
 

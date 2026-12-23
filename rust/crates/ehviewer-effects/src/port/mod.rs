@@ -60,7 +60,8 @@ pub trait Effects: Send + Sync {
     ///
     /// # Errors
     /// [`Error::Unsupported`] when the host cannot, [`Error::NoHandler`] when
-    /// no app takes it, [`Error::Failed`] when the platform fails.
+    /// no app takes it, [`Error::Denied`] when the user has not allowed it,
+    /// [`Error::Failed`] when the platform fails.
     fn perform(&self, request: Request) -> Result<Outcome>;
 
     /// Whether a biometric or the device credential can authenticate the

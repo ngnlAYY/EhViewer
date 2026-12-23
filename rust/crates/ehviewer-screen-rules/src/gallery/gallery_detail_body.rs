@@ -13,13 +13,11 @@
 //! site's answer and says so, one that failed says it failed.
 //! [`ehviewer_domain::display_rules::rating_bucket`] picks the rating's text.
 //!
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads. The gallery, the download, the filters, the dialogs and the site's
-//! requests stay with the caller.
+//! The gallery, the download, the filters, the dialogs and the site's requests
+//! stay with the caller.
 
 use ehviewer_domain::gallery_rules::{CATEGORY_PRIVATE, CATEGORY_UNKNOWN};
 
-/// The category the app gives a gallery with none, the home page's.
 const CATEGORY_NONE: i32 = -1;
 /// The uploader the site names for a gallery whose uploader left.
 const DISOWNED: &str = "(Disowned)";
@@ -50,7 +48,7 @@ pub enum Action {
     },
     /// Download was tapped.
     DownloadTapped(Page),
-    /// The category chip was tapped, with the gallery's category.
+    /// The category chip was tapped.
     CategoryTapped {
         /// The gallery's category.
         category: i32,
@@ -123,8 +121,6 @@ pub enum Effect {
     SayRateFailed,
 }
 
-/// Whether the chip lists `category`: not a private gallery, nor one with
-/// no or an unknown category.
 const fn listed_category(category: i32) -> bool {
     !matches!(
         category,
@@ -132,7 +128,6 @@ const fn listed_category(category: i32) -> bool {
     )
 }
 
-/// Whether `uploader` names someone: present, not empty and not disowned.
 fn named(uploader: Option<&str>) -> bool {
     uploader.is_some_and(|uploader| !uploader.is_empty() && uploader != DISOWNED)
 }

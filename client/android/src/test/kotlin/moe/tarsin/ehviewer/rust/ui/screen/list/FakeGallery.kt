@@ -22,7 +22,6 @@ import uniffi.ehviewer.ListLayout
 import uniffi.ehviewer.PreviewKey
 import uniffi.ehviewer.ThumbnailKey
 
-/** The categories the fake galleries cycle through. */
 private val Badges =
   listOf(
     CategoryColor("DOUJINSHI", 0xFFF44336u),
@@ -31,7 +30,6 @@ private val Badges =
     CategoryColor("GAMECG", 0xFF4CAF50u),
   )
 
-/** The key of the thumbnail of the fake gallery [index]. */
 fun fakeKey(index: Int) = ThumbnailKey("https://thumbs.test/$index.png", index.toLong())
 
 /**
@@ -41,7 +39,6 @@ fun fakeKey(index: Int) = ThumbnailKey("https://thumbs.test/$index.png", index.t
 fun fakeShapes(count: Int): Map<String, Pair<Int, Int>> =
   (1 until count step 2).associate { fakeKey(it).key to (60 to 50) }
 
-/** The fake gallery [index]: every field is a function of it. */
 fun fakeGallery(index: Int) =
   GalleryItem(
     gid = index.toLong(),
@@ -61,7 +58,6 @@ fun fakeGallery(index: Int) =
     thumbnailRatio = if (index % 2 == 0) 0.67f else 1.2f,
   )
 
-/** A snapshot of a list of [count] fake galleries in the detail mode, with every part settled. */
 fun fakeList(
   count: Int = 12,
   grid: Boolean = false,
@@ -88,7 +84,6 @@ fun fakeList(
     patch = wholeList(count),
   )
 
-/** A list whose snapshot a test sets and whose inputs it records, those of its action sheet too. */
 class FakeSurface(initial: GalleryListSnapshot?) : GalleryListInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()
@@ -153,9 +148,9 @@ class FakeSurface(initial: GalleryListSnapshot?) : GalleryListInterface {
 }
 
 /**
- * Thumbnails without Rust: each is a gradient of its gallery's number, [failing] keys fail and
- * [gate] holds every load until it completes. A thumbnail key or a preview address in [sizes] gets
- * a picture of that width and height.
+ * Images without Rust, drawn as gradients. Addresses in [failing] fail, [gate] holds every
+ * thumbnail and preview load until it completes, and a thumbnail key or a preview address in
+ * [sizes] gets a picture of that width and height.
  */
 class FakeImages : ImageSource {
   val loads = mutableListOf<String>()
@@ -203,7 +198,6 @@ class FakeImages : ImageSource {
   }
 
   companion object {
-    /** An opaque picture, 40 by 60 unless told: the hue follows [seed], the lightness the row. */
     fun gradient(seed: Int, width: Int = 40, height: Int = 60): ImageBitmap {
       val bytes = ByteArray(width * height * 4)
       for (y in 0 until height) {

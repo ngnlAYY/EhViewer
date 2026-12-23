@@ -31,7 +31,6 @@ pub(super) struct Run {
     document: Option<Uri>,
 }
 
-/// What the action waits for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Waiting {
     Share,
@@ -214,7 +213,7 @@ impl ReaderModel {
                 self.ask(Request::CreateDocument { name, mime }, Waiting::Picker);
                 Flow::Wait
             }
-            // These touch files; `act` gives them to the blocking thread.
+            // The file work: `act` gives these to the blocking thread.
             Effect::InsertImage { .. }
             | Effect::WriteImage
             | Effect::DeleteImage
@@ -229,7 +228,8 @@ impl ReaderModel {
         Flow::Next
     }
 
-    /// The page was copied for a share or the clipboard.
+    /// The copy of the page for a share or the clipboard ended; `None` when
+    /// it failed.
     pub(super) fn provided(&mut self, image: Option<&Uri>) {
         let Some(run) = self.run.as_mut() else {
             return;

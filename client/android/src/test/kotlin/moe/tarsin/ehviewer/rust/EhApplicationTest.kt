@@ -6,7 +6,6 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-/** Uncaught exceptions are recorded and then reach the handler installed before. */
 class EhApplicationTest {
   private var original: Thread.UncaughtExceptionHandler? = null
   private val calls = mutableListOf<String>()

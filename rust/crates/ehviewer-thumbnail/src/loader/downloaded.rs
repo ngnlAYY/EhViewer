@@ -1,8 +1,5 @@
-//! The route of a downloaded gallery's thumbnail.
-//!
-//! The steps follow `ehviewer_domain::thumbnail_flow`: update the stored key,
-//! read the thumbnail file when it exists, else load remotely and copy the
-//! cached bytes into the directory.
+//! The route of a downloaded gallery's thumbnail, as [`crate::downloaded`]
+//! describes it, with the steps of `ehviewer_domain::thumbnail_flow`.
 
 use std::sync::Arc;
 
@@ -109,7 +106,6 @@ impl Shared {
     }
 }
 
-/// Overwrites the thumbnail file `name` with the loaded bytes.
 async fn copy_fetched(
     directory: &Arc<dyn Directory>,
     name: String,
@@ -121,7 +117,7 @@ async fn copy_fetched(
         .map_err(Error::Storage)
 }
 
-/// The first stored page file in `directory`, when it has one.
+/// The file of the gallery's first page in `directory`, when it is stored.
 async fn first_page(directory: &Arc<dyn Directory>) -> Option<String> {
     let directory = Arc::clone(directory);
     blocking(move || {

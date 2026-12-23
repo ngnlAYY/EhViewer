@@ -43,7 +43,7 @@ pub struct SitePageScreen {
 
 #[uniffi::export]
 impl SitePageScreen {
-    /// The handle of the site page (my tags or the user configuration) at entry `entry` of `shell`'s stack.
+    /// The handle of the site page at entry `entry` of `shell`'s stack.
     #[uniffi::constructor]
     #[must_use]
     pub fn open(shell: &Arc<Shell>, entry: u64) -> Arc<Self> {

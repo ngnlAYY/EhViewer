@@ -50,7 +50,6 @@ pub(super) fn styles(draft: &StyledText) -> Vec<DraftSpan> {
         .collect()
 }
 
-/// The domain's format of the menu's `format`.
 pub(super) const fn format(format: DraftFormat) -> Format {
     match format {
         DraftFormat::Bold => Format::Bold,
@@ -61,7 +60,6 @@ pub(super) const fn format(format: DraftFormat) -> Format {
     }
 }
 
-/// The entries of the composer's text menu.
 pub(super) fn entries(catalog: Catalog) -> Vec<FormatEntry> {
     [
         (DraftFormat::Bold, Str::FormatBold),

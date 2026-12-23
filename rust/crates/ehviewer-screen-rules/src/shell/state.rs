@@ -18,22 +18,13 @@
 //! the clipboard, and dismissing that dialog stops intent handling. A text
 //! share opens its URL, or searches it as a keyword; an image share searches
 //! by the image's hash. The download notification opens the downloads, clearing
-//! the download service first when it says so. Intents with any other action
-//! are ignored. URLs open a gallery list first, then a gallery detail, then a
-//! reader page.
+//! the download service first when it says so.
 //!
-//! **Drawer.** The drawer lists eight items in a fixed order; the one whose
-//! screen is current is selected. Its gestures work while a screen has
-//! registered for the drawer and the side sheet is closed, and while the
-//! drawer is open. Back closes the drawer, then the side sheet, then goes to
-//! the screen, then pops the stack. The UI blurs the content by the drawer's
-//! open fraction, 0 to 10 dp.
-//!
-//! **Clipboard.** Each time the activity resumes, 300 ms later the clipboard
-//! text is read. A text whose hash differs from the stored one and that names
-//! a gallery (a reader page wins over a detail) offers a snackbar with an
-//! action that opens it. The text's hash is stored once the snackbar ends, or
-//! at once when nothing is offered; pausing before that stores nothing.
+//! **Clipboard.** Each time the activity resumes, the clipboard text is read
+//! after [`CLIPBOARD_READ_DELAY_MS`]. A text whose hash differs from the stored
+//! one and that names a gallery offers a snackbar with an action that opens it.
+//! The text's hash is stored once the snackbar ends, or at once when nothing is
+//! offered; pausing before that stores nothing.
 
 use std::collections::VecDeque;
 
@@ -50,21 +41,21 @@ use super::startup::{Dialog, Phase};
 
 /// How long after a resume the clipboard is read, in milliseconds.
 pub const CLIPBOARD_READ_DELAY_MS: u32 = 300;
-/// How many intents wait for the collector.
 const INTENT_QUEUE_CAPACITY: usize = 4;
 
 /// Where the clipboard check is.
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Clipboard {
-    /// No check runs.
     Idle,
     /// The delay or the read is pending.
     Waiting,
     /// The offer snackbar is queued or showing.
-    Offering { target: ClipboardTarget, hash: i32 },
+    Offering {
+        target: ClipboardTarget,
+        hash: i32,
+    },
 }
 
-/// Where the application starts.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Start {
     SignIn,
@@ -315,8 +306,6 @@ impl State {
         effects
     }
 
-    /// The shared image's hash arrived, or the image could not be read; the
-    /// queued intents go on.
     fn image_hashed<K: Links>(
         &mut self,
         links: &K,
@@ -494,7 +483,6 @@ impl State {
 }
 
 impl ClipboardTarget {
-    /// The destination that opens the gallery.
     fn into_destination<L>(self) -> Destination<L> {
         match self {
             Self::Detail(gallery) => Destination::GalleryDetail {

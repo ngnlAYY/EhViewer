@@ -10,7 +10,6 @@ use crate::runtime::{Error, Runtime};
 /// The thin Java class of the APK that sets the target of one decode.
 const TARGET: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.ImageTarget");
 
-/// `Throwable` class of a failed allocation.
 const OUT_OF_MEMORY: &str = "java.lang.OutOfMemoryError";
 
 /// `ImageDecoder.decodeBitmap` with a software `ARGB_8888` bitmap, reached
@@ -41,8 +40,8 @@ impl BitmapDecoder for ImageDecoderCalls {
     }
 }
 
-/// Decodes `source` and copies the pixels of the bitmap; the bitmap is
-/// recycled whatever happens after it exists.
+/// Decodes `source` and copies the pixels; the bitmap is recycled also when the
+/// copy fails.
 fn decode(
     env: &mut Env<'_>,
     runtime: &Runtime,
@@ -54,15 +53,14 @@ fn decode(
     after(env, pixels, |env| recycle(env, &bitmap))
 }
 
-/// `Bitmap.recycle`.
 fn recycle(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<(), Error> {
     env.call_method(bitmap, jni_str!("recycle"), jni_sig!(() -> void), &[])?;
     Ok(())
 }
 
 /// `ImageDecoder.decodeBitmap` of `source`; `ImageTarget` asks for the
-/// software allocator, an unpremultiplied-not-required immutable bitmap in
-/// sRGB and the sample size of `target_edge`.
+/// software allocator, an immutable premultiplied sRGB bitmap and the sample
+/// size of `target_edge`.
 fn decode_bitmap<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,
@@ -92,7 +90,6 @@ fn decode_bitmap<'local>(
         .l()?)
 }
 
-/// The pixels of `bitmap` as `ARGB_8888`, copied into a Rust buffer.
 fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error> {
     let config = env
         .call_method(
@@ -130,7 +127,6 @@ fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
     after(env, pixels, |env| recycle(env, &converted))
 }
 
-/// `Bitmap.copyPixelsToBuffer` of an `ARGB_8888` bitmap into a Java array.
 fn copy_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error> {
     let width = env
         .call_method(bitmap, jni_str!("getWidth"), jni_sig!(() -> jint), &[])?
@@ -158,7 +154,6 @@ fn copy_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
     })
 }
 
-/// `ByteBuffer.wrap(array)`.
 fn wrap<'local>(env: &mut Env<'local>, array: &JByteArray<'_>) -> Result<JObject<'local>, Error> {
     Ok(env
         .call_static_method(

@@ -1,8 +1,4 @@
 //! Repair and normalization rules for stored settings.
-//!
-//! The caller owns the preference store, locale detection and every resulting
-//! side effect. This module receives sanitized snapshots and returns complete
-//! repair or clamp plans.
 
 pub mod catalog;
 pub mod language;
@@ -39,7 +35,7 @@ pub struct RepairPlan {
     pub remove_orientation_mode: bool,
 }
 
-/// Plans startup repairs without reading or mutating the preference store.
+/// Plans the startup repairs.
 #[must_use]
 pub fn plan_repair(facts: &RepairFacts) -> RepairPlan {
     RepairPlan {

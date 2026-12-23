@@ -22,8 +22,9 @@ impl GalleryDetailModel {
         self.body_act(&action);
     }
 
-    /// The download button: starts the download, updates one whose gallery
-    /// gained pages, or asks to remove the one the gallery has.
+    /// The download button: starts the download, updates an
+    /// [outdated](Self::download_outdated) one, or asks to remove the one the
+    /// gallery has.
     pub fn download(&mut self) {
         let page = if matches!(self.shown, Shown::Detail(_)) {
             Page::Loaded {
@@ -96,7 +97,6 @@ impl GalleryDetailModel {
         }
     }
 
-    /// The filter dialog was confirmed.
     pub(super) fn filter_confirmed(&mut self) {
         self.body_act(&Action::FilterConfirmed);
     }
@@ -182,7 +182,6 @@ impl GalleryDetailModel {
         }
     }
 
-    /// A rating ended.
     pub(super) fn rated(&mut self, result: Result<GalleryRating, Failure>) {
         let failed = result.is_err();
         self.staged_rating = result.ok();

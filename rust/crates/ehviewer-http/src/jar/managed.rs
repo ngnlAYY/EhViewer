@@ -46,7 +46,7 @@ impl<M: CookieManager> ManagedJar<M> {
         Self { manager }
     }
 
-    /// Removes every cookie and returns once the manager reports completion.
+    /// Removes every cookie, as [`CookieManager::remove_all_cookies`] does.
     pub async fn remove_all_cookies(&self) {
         self.manager.remove_all_cookies().await;
     }

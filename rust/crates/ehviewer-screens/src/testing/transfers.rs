@@ -1,5 +1,3 @@
-//! The torrent and archive lists' side of the host over memory.
-
 use std::sync::Mutex;
 
 use ehviewer_domain::contracts::{
@@ -11,7 +9,6 @@ use super::Queue;
 use super::details::answer;
 use crate::env::{Failure, Torrents, Transfers, Work};
 
-/// A torrent named `name` with the info hash `hash`.
 pub(crate) fn torrent(name: &str, hash: &str) -> TorrentEntry {
     TorrentEntry {
         outdated: false,
@@ -26,7 +23,6 @@ pub(crate) fn torrent(name: &str, hash: &str) -> TorrentEntry {
     }
 }
 
-/// An archive option of resolution `resolution` costing `cost`.
 pub(crate) fn archive(resolution: &str, name: &str, cost: &str, is_hath: bool) -> ArchiveOption {
     ArchiveOption {
         resolution: resolution.to_owned(),
@@ -37,7 +33,6 @@ pub(crate) fn archive(resolution: &str, name: &str, cost: &str, is_hath: bool) -
     }
 }
 
-/// Archive options with funds.
 pub(crate) fn archives(options: Vec<ArchiveOption>) -> ArchiveListPage {
     ArchiveListPage {
         options,
@@ -45,8 +40,6 @@ pub(crate) fn archives(options: Vec<ArchiveOption>) -> ArchiveListPage {
     }
 }
 
-/// The lists of the host: the answers a test releases one by one and the
-/// requests it records.
 #[derive(Default)]
 pub(crate) struct ScriptedTransfers {
     pub torrents: Queue<Result<Torrents, Failure>>,

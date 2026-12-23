@@ -10,7 +10,6 @@ const EXTRA_TEXT: &str = "android.intent.extra.TEXT";
 const EXTRA_STREAM: &str = "android.intent.extra.STREAM";
 const CLEAR_EXTRA: &str = crate::service::CLEAR_EXTRA;
 
-/// The facts of `intent`.
 pub(super) fn received(env: &mut Env<'_>, intent: &JObject<'_>) -> Result<Received, Error> {
     let action = optional_string(env, intent, "getAction")?;
     let mime_type = optional_string(env, intent, "getType")?;
@@ -82,7 +81,6 @@ fn string_extra(
     string_of(env, value)
 }
 
-/// The text of a parcelable extra, such as the URI of a shared stream.
 fn parcelable_text(
     env: &mut Env<'_>,
     intent: &JObject<'_>,

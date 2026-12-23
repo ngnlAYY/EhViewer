@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 /** One of this application's baselines next to the original's baseline of the same name. */
 internal class OriginalPair(val directory: String, val name: String)
 
-/** A named rectangular region in pixels for partial screenshot comparison. */
+/** A region in pixels; [right] and [bottom] are exclusive. */
 internal class OriginalRegion(
   val name: String,
   val left: Int,
@@ -20,15 +20,12 @@ internal class OriginalRegion(
     get() = (right - left) * (bottom - top)
 }
 
-/** Decodes a PNG [file] into a [Bitmap]. */
 internal fun decodePng(file: File): Bitmap =
   checkNotNull(BitmapFactory.decodeFile(file.path)) { "$file" }
 
-/** Root directory containing extracted original baselines. */
 internal fun originalBaselinesRoot(): File =
   File(System.getProperty("original.baselines"), "app/src/test/screenshots")
 
-/** Counts differing pixels between [mine] and [original] inside [region]. */
 internal fun countRegionDifferences(
   mine: Bitmap,
   original: Bitmap,
@@ -45,7 +42,6 @@ internal fun countRegionDifferences(
   return different
 }
 
-/** Asserts every [region] in [mine] and [original] is pixel-identical. */
 internal fun assertRegionsIdentical(
   mine: Bitmap,
   original: Bitmap,
@@ -56,10 +52,6 @@ internal fun assertRegionsIdentical(
   }
 }
 
-/**
- * Compares every pair pixel by pixel over the whole image, prints the count of differing pixels of
- * each and fails with the pairs that differ.
- */
 internal fun assertPixelIdentical(pairs: List<OriginalPair>) {
   val root = originalBaselinesRoot()
   val different = mutableMapOf<String, Int>()
@@ -79,9 +71,7 @@ internal fun assertPixelIdentical(pairs: List<OriginalPair>) {
   assertEquals(emptyMap(), different)
 }
 
-/**
- * Compares every pair pixel by pixel grouped by horizontal [bands] for diagnostic failure labels.
- */
+/** As [assertPixelIdentical], over the rows of [bands] only, and names the band that differs. */
 internal fun assertBandsIdentical(
   pairs: List<OriginalPair>,
   bands: (height: Int, name: String) -> List<Pair<String, IntRange>>,

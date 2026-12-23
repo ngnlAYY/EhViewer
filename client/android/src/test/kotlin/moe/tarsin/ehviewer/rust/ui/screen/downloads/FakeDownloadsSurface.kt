@@ -23,7 +23,6 @@ import uniffi.ehviewer.DownloadsSnapshot
 import uniffi.ehviewer.ListLayout
 import uniffi.ehviewer.SuggestionRow
 
-/** A fake download card for [index]. */
 fun fakeDownloadCard(
   index: Int,
   progress: DownloadsProgress = DownloadsProgress.Idle,
@@ -51,7 +50,6 @@ fun fakeDownloadCard(
     checked = checked,
   )
 
-/** A fake downloads snapshot with [count] cards. */
 fun fakeDownloadsSnapshot(
   count: Int = 6,
   grid: Boolean = false,
@@ -101,7 +99,6 @@ fun fakeDownloadsSnapshot(
     notice = notice,
   )
 
-/** A downloads screen whose snapshot a test sets and whose inputs it records. */
 class FakeDownloadsSurface(initial: DownloadsSnapshot? = fakeDownloadsSnapshot()) :
   DownloadsScreenInterface {
   val state = MutableStateFlow(initial)

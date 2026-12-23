@@ -57,8 +57,8 @@ fn paths_follow_room_and_fail_where_room_fails() {
 
 #[test]
 fn room_takes_the_longest_jump_that_does_not_pass_the_target() {
-    // No migration skips a version or goes down, so Room's choice
-    // among several is checked on registered pairs of its own test shape.
+    // No migration skips a version or goes down, so the choice among several
+    // is checked on a made-up registry.
     assert!(migrations(Database::Eh).iter().all(|m| m.to == m.from + 1));
     let registered = [
         (1, 2),

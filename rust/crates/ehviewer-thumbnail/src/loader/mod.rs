@@ -1,9 +1,8 @@
 //! The loader: downloaded thumbnail, disk cache, network and decoding.
 //!
 //! A request with a download directory reads or writes the thumbnail file
-//! there. Every route ends in the same steps: the bytes (the disk cache, then
-//! the network), then decoding. A request that reads the disk cache takes its
-//! turn at its disk key while it gets the bytes.
+//! there. Every route ends in the same steps: the bytes (that file, or the disk
+//! cache and then the network), then decoding.
 //!
 //! - `produce`: those steps.
 //! - `downloaded`: the download directory route.
@@ -28,7 +27,6 @@ use crate::error::Error;
 use crate::flight::Flights;
 use crate::request::Request;
 
-/// The most bytes of one response body.
 const MAX_BODY: usize = 128 * 1024 * 1024;
 
 /// How the loader is set up.
@@ -74,7 +72,6 @@ pub struct Thumbnails {
     shared: Arc<Shared>,
 }
 
-/// The state every load shares.
 pub(crate) struct Shared {
     config: Config,
     engine: Engine,
@@ -103,10 +100,10 @@ impl Thumbnails {
     /// Loads the image of `request`; `None` when the request only warms the
     /// disk cache.
     ///
-    /// Requests that read the disk cache get their bytes one after another per
-    /// disk key, so the later ones find the bytes in the disk cache, and decode
-    /// at the same time. Dropping the future cancels the request and lets the
-    /// next one of its key run.
+    /// Requests of one disk key take turns at the disk cache, so those that
+    /// come during a fetch read its answer there; they decode at the same time.
+    /// Dropping the future cancels the request and lets the next one of its key
+    /// run.
     ///
     /// # Errors
     /// [`Error`] with the reason.
@@ -118,7 +115,6 @@ impl Thumbnails {
     }
 }
 
-/// Runs blocking work off the async threads.
 pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Error> {

@@ -1,8 +1,4 @@
 //! Pure request planning for Gallery Favorites mutations.
-//!
-//! This module owns the URL, headers and ordered form-field shape of a single or
-//! bulk favorites mutation. HTTP, cookies, response parsing and refresh stay with
-//! the caller.
 
 use crate::Error;
 use crate::exchange::{Field, Plan};
@@ -22,12 +18,12 @@ pub enum FavoriteMutation {
         token: String,
         /// Destination slot, or `-1` to remove.
         destination: i32,
-        /// Opaque note value.
+        /// The favorite note.
         note: String,
     },
     /// One bulk move/delete operation.
     Bulk {
-        /// Source-ordered signed IDs.
+        /// Gallery identifiers, in form order.
         ids: Vec<i64>,
         /// Source category; values outside `0..=9` omit the `favcat` parameter.
         source: i32,

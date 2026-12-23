@@ -1,10 +1,6 @@
 //! Gallery-list state interpretation from URL text.
 //!
-//! The text is read as an absolute URL on one of the two gallery hosts; its
-//! first two path segments and the first value of each relevant query field
-//! give the mode, category and toplist classification, the numeric defaults and
-//! the advanced-search flags of the list-builder state. Input is never logged
-//! or copied into errors.
+//! Input is never logged or copied into errors.
 
 use ehviewer_domain::gallery_rules::{CATEGORY_UNKNOWN, category_from_alias, invert_category};
 use percent_encoding::percent_decode_str;
@@ -166,7 +162,6 @@ fn state_from_query(first: &impl Fn(&str) -> Option<String>) -> GalleryListUrlSt
     state
 }
 
-/// A toplist page, `None` for an unsupported `tl`.
 fn parse_toplist(first: &impl Fn(&str) -> Option<String>) -> Option<GalleryListUrlState> {
     let toplist = first("tl")?;
     if !matches!(toplist.as_str(), "11" | "12" | "13" | "15") {

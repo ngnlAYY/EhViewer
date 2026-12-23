@@ -1,11 +1,5 @@
-//! `EhDatabase` user lists: quick searches, filters and download labels.
-//!
-//! Rows map by column name. Writes run through `writer`, one `BEGIN IMMEDIATE`
-//! transaction per call; the compound operations (`remove_quick_search`,
-//! `add_download_label`, `remove_download_label`, `add_filter`) are one
-//! transaction per statement they run. Queries run only on a store identified as
-//! the current `EhDatabase` version. Errors ([`query::Error`]) and `Debug` never
-//! carry stored values.
+//! `EhDatabase` user lists: quick searches, filters and download labels. Rows
+//! map by column name.
 
 use crate::{
     query::{self, Error, Store, redacted_debug},
@@ -129,8 +123,8 @@ pub fn filters(store: &Store) -> Result<Vec<Filter>, Error> {
     list(store, FILTER_LIST, filter_row)
 }
 
-/// The first filter in table-scan order with exactly
-/// this text and raw mode ordinal.
+/// The first filter in table-scan order with exactly this text and raw mode
+/// ordinal.
 ///
 /// # Errors
 ///

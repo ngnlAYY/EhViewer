@@ -1,7 +1,4 @@
 //! Gallery-comment vote API response parsing.
-//!
-//! The module takes only the response JSON and returns its vote state;
-//! credentials, identifiers, HTTP and session state stay with the caller.
 
 use ehviewer_domain::contracts::GalleryCommentVote;
 
@@ -14,16 +11,14 @@ const INVALID_RESPONSE: &str = "Gallery comment vote response is invalid";
 
 /// Parses the updated vote state.
 ///
-/// The comment identifier, score and vote fields
-/// are required signed integers or quoted integer strings, unknown fields are
-/// ignored, and duplicate fields use their final JSON value. No positivity,
-/// vote-direction, score, or request-identity policy is imposed here.
+/// The comment identifier, score and vote fields are required signed integers,
+/// quoted or not; unknown fields are ignored, and a duplicated field takes its
+/// last value.
 ///
 /// # Errors
 ///
 /// Returns one fixed [`Error::Other`] for malformed JSON, a non-object root,
 /// missing/null/wrong fields, or values outside the matching integer width.
-/// Response text and remote error fields are never included in the failure.
 pub fn parse(input: &str) -> Result<GalleryCommentVote, Error> {
     let Ok(Value::Object(object)) = serde_json::from_str::<Value>(input) else {
         return Err(invalid_response());

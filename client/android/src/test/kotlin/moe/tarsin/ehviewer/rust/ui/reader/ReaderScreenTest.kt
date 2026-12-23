@@ -62,7 +62,6 @@ import uniffi.ehviewer.ReaderMove
 import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.ReaderSettingsPage
 
-/** The reader screen over a fake session: what it asks of Rust and how it reacts to the screen. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)
@@ -88,7 +87,6 @@ class ReaderScreenTest {
 
   private fun FakeReader.has(call: String) = until { call in calls }
 
-  /** Waits until page [index] is decoded and drawn. */
   private fun drawn(index: Int) = until {
     composeRule.onAllNodesWithTag(pageTag(index)).fetchSemanticsNodes().isNotEmpty()
   }
@@ -925,7 +923,6 @@ class ReaderScreenTest {
     tag(settingTag("red")).performTouchInput { up() }
   }
 
-  /** How many progress indicators the screen shows. */
   private fun indicators(): Int =
     composeRule
       .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))

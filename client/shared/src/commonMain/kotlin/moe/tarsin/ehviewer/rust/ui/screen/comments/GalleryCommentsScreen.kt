@@ -97,38 +97,25 @@ import uniffi.ehviewer.DraftFormat
 import uniffi.ehviewer.DraftSpan
 import uniffi.ehviewer.DraftStyle
 
-/** The test tag of the comments screen's list. */
 const val COMMENTS_LIST_TAG = "comments-list"
 
-/** The test tag of the comment at an index. */
 fun commentTag(index: Int): String = "comment-$index"
 
-/** The test tag of the button that loads more comments. */
 const val COMMENTS_MORE_TAG = "comments-more"
 
-/** The test tag of the reply button. */
 const val REPLY_TAG = "comments-reply"
 
-/** The test tag of the composer's text field. */
 const val COMPOSER_TAG = "comments-composer"
 
-/** The test tag of the composer's send button. */
 const val SEND_TAG = "comments-send"
 
-/** The test tag of the row of a comment action in the comment menu. */
 fun commentActionTag(name: String): String = "comment-action-$name"
 
-/** The room under the last comment that the reply button needs. */
 private val ReplyPadding = 88.dp
 
 /** The height of the composer before it is measured. */
 private val ComposerPadding = 88.dp
 
-/**
- * The comments of a gallery: a card per comment, the button for older comments, a reply button that
- * opens the composer, and the menu, the question and the vote details of a comment. A pull
- * refreshes the list.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GalleryCommentsScreen(
@@ -274,9 +261,8 @@ private fun composerClosing(commenting: Boolean, onDismiss: () -> Unit): State<F
 }
 
 /**
- * The text field of a new or edited comment over the bottom of the screen, and its send button. The
- * draft shows its styles; the text menu of a selection adds the formats Rust names, and Rust keeps
- * the styles through every edit.
+ * The field of a new or edited comment and its send button. Rust owns the draft's styles and keeps
+ * them through every edit; the text menu of a selection applies the formats it names.
  */
 @Composable
 private fun Composer(
@@ -345,7 +331,6 @@ private fun Composer(
   }
 }
 
-/** The entries of the platform's text menu the composer keeps next to its formats. */
 private val KeptMenuKeys =
   setOf(
     TextContextMenuKeys.CutKey,
@@ -354,7 +339,6 @@ private val KeptMenuKeys =
     TextContextMenuKeys.SelectAllKey,
   )
 
-/** [text] with the draft's [spans] drawn in their styles. */
 private fun styled(text: String, spans: List<DraftSpan>) =
   AnnotatedString(
     text,
@@ -372,7 +356,6 @@ private fun DraftStyle.toSpanStyle() =
     DraftStyle.STRIKETHROUGH -> SpanStyle(textDecoration = TextDecoration.LineThrough)
   }
 
-/** The menu, the question and the vote details of the comments screen. */
 @Composable
 private fun CommentsDialogs(
   state: CommentsSnapshot,

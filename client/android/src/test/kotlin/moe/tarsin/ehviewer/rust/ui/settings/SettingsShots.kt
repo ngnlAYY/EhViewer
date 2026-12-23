@@ -28,13 +28,11 @@ internal class SettingsShots(
 ) {
   private lateinit var focus: FocusManager
 
-  /** Shows [content] in the application's theme. */
   fun show(content: @Composable BoxScope.() -> Unit) = rule.show {
     focus = LocalFocusManager.current
     content()
   }
 
-  /** Shows the settings page [kind] titled [title] over [snapshot]. */
   fun settings(snapshot: SettingsSnapshot?, kind: SettingsKind, title: String): FakeSession {
     val shell = settingsSession()
     shell.settings = FakeSettingsPage(snapshot)
@@ -42,7 +40,6 @@ internal class SettingsShots(
     return shell
   }
 
-  /** Shows the filter page over [snapshot]. */
   fun filter(snapshot: FilterSnapshot?): FakeSession {
     val shell = settingsSession()
     shell.filter = FakeFilterPage(snapshot)
@@ -50,31 +47,26 @@ internal class SettingsShots(
     return shell
   }
 
-  /** Scrolls the page to the row [id]. */
   fun scrollTo(id: RowId) {
     rule.onNodeWithTag(preferenceTag(id.name)).performScrollTo()
   }
 
-  /** Taps the row [id] after scrolling to it. */
   fun tap(id: RowId) {
     rule.onNodeWithTag(preferenceTag(id.name)).performScrollTo().performClick()
     rule.waitForIdle()
   }
 
-  /** Gives the page of [shell] a new snapshot, as a change notice does. */
   fun update(shell: FakeSession, snapshot: SettingsSnapshot) {
     shell.settings.current = snapshot
     shell.changes.tryEmit(ENTRY)
     rule.waitForIdle()
   }
 
-  /** Types [text] into the text field of the add dialog. */
   fun type(text: String) {
     rule.onNodeWithTag(FILTER_TEXT_TAG).performTextInput(text)
     rule.waitForIdle()
   }
 
-  /** Compares the screen with the baseline [name] of the directory. */
   fun capture(name: String) {
     rule.runOnIdle { focus.clearFocus(force = true) }
     rule.capture(directory, name)

@@ -31,7 +31,6 @@ import uniffi.ehviewer.RootDialog
 import uniffi.ehviewer.SnackbarSnapshot
 import uniffi.ehviewer.ToastSnapshot
 
-/** Behavior tests for [RootSurfaces] and [RootPlatform]: snackbars, toasts, dialogs, and assist. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class RootSurfacesTest {

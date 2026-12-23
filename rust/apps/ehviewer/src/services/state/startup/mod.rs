@@ -61,7 +61,6 @@ impl Startup {
     }
 }
 
-/// The non-negative number stored for `setting`.
 fn unsigned(preferences: &Preferences, setting: Setting) -> Result<u32, Error> {
     u32::try_from(preferences.try_number(setting)?).map_err(|_| Error::Setting(setting.key))
 }

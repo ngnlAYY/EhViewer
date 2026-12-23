@@ -11,14 +11,12 @@ use ehviewer_screens::env::{Backup, Failure, FavoritesPage, Work};
 use super::super::blocking::offload;
 use super::super::failure::failure;
 
-/// One backup of the cloud favorites.
 pub(super) struct Favorites {
     data: Arc<Data>,
     loaded: Arc<Mutex<Option<GalleryFavoritesPage>>>,
 }
 
 impl Favorites {
-    /// A backup that has loaded no page yet.
     pub(super) fn new(data: Arc<Data>) -> Self {
         Self {
             data,

@@ -10,9 +10,7 @@ use crate::env::DefaultLabel;
 use crate::navigator::Command;
 
 impl GalleryActions {
-    /// Downloads `galleries`: the notification permission first where the
-    /// platform asks, then the listed ones resume and the new ones start in
-    /// one label.
+    /// Downloads `galleries`; an empty list does nothing.
     pub fn download(&mut self, galleries: Vec<GalleryItemSummary>) {
         if galleries.is_empty() {
             return;
@@ -35,7 +33,6 @@ impl GalleryActions {
         self.base.bump();
     }
 
-    /// The listed downloads resume, the new ones need a label.
     pub(super) fn sort_entries(&mut self) {
         let galleries = std::mem::take(&mut self.downloading);
         if galleries.is_empty() {
@@ -133,7 +130,6 @@ impl GalleryActions {
         self.base.bump();
     }
 
-    /// Starts every new download in `label`.
     pub(super) fn start(&mut self, label: Option<&str>) {
         let galleries = std::mem::take(&mut self.downloading);
         self.start_in_order(&galleries, label);

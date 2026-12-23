@@ -86,15 +86,12 @@ fun commentText(card: CommentCard, onLink: (String) -> Unit): AnnotatedString {
   }
 }
 
-/** The test tag of the image of a comment at [address]. */
 fun commentImageTag(address: String) = "comment-image:$address"
 
-/** The text that stands for an image in the comment's text. */
 private const val IMAGE_TEXT = "\uFFFC"
 
 private fun imageId(index: Int) = "image$index"
 
-/** Whether the image takes any room. */
 private val BodyRun.Image.shows: Boolean
   get() = width > 0u && height > 0u
 

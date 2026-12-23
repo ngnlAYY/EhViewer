@@ -110,7 +110,6 @@ fn every_write_moves_the_revision_and_notifies() {
     assert_eq!(NOTIFIED.load(Ordering::SeqCst), 1);
 }
 
-/// What the file at `path` holds under `key`.
 fn stored(path: PathBuf, key: &str) -> Option<Value> {
     PreferencesFile::new(path).read().unwrap().get(key).cloned()
 }

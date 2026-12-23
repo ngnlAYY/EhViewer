@@ -1,5 +1,3 @@
-//! The requests that follow a sign-in, and the profile refresh.
-
 use ehviewer_domain::session::sign_in::{
     FollowUpPage, FollowUpStep, authentication, follow_up_steps,
     refresh_profile_after_avatar_failure,
@@ -53,7 +51,6 @@ impl SessionController {
     }
 }
 
-/// Runs every follow-up step at once and decides what they found.
 async fn follow_up(
     data: &Data,
     store: &dyn SessionStore,

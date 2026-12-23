@@ -19,7 +19,6 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 
-/** Resolved signing credentials for the release variant. */
 internal data class ReleaseSigningConfig(
   val storeFile: File,
   val storePassword: String,

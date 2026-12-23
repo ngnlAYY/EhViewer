@@ -1,22 +1,17 @@
-//! Pure sign-in interaction state.
+//! Sign-in screen interaction state.
 //!
-//! No credentials, HTTP, cookies, persistence, or session lifecycle live here. Hosts own field
-//! buffers and use their exact `is_empty()` results at submission (never trim). Execute returned
-//! effects in order, running both requests (the password sign-in and guest mode) through the
-//! session controller of `ehviewer-data`. [`JobId`] correlates
-//! UI callbacks only; it is not a session attempt or authority to commit authentication.
+//! The host keeps the field text and passes only whether each field is empty,
+//! untrimmed. It runs the returned effects in order, with both requests (the
+//! password sign-in and guest mode) going through the session controller of
+//! `ehviewer-data`, and owns navigation after a successful sign-in.
 //!
-//! Intentional behaviour: accepted sign-in leaves the spinner visible;
-//! obsolete sign-in hides it; a failed sign-in remains busy through its confirmation dialog. The
-//! host owns navigation and screen destruction after successful authentication. This module does
-//! not invent that navigation.
-//!
-//! Explicit job IDs reject late or duplicate callbacks, and explicit dialog completion represents
-//! the suspended sign-in job. IDs belong to one state instance; never route
-//! callbacks from a destroyed screen to a new instance. No field contents or failure text occur in
-//! actions/effects/Debug; host-owned errors supply localized failure dialog content.
+//! A [`JobId`] matches a callback to the running job, so late and duplicate
+//! callbacks are ignored; it is not a session attempt. An accepted sign-in
+//! leaves the spinner visible, a superseded one hides it, and a failed one stays
+//! busy until its dialog completes. No field text or failure text occurs in
+//! actions, effects or `Debug` output.
 
-/// Submission-time emptiness, derived from caller-owned field buffers without trimming.
+/// Whether each of the caller's field buffers is empty at submission, without trimming.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FieldEmptiness {
     /// Whether username text has zero length, not whether it contains only whitespace.
@@ -30,8 +25,8 @@ pub struct FieldEmptiness {
 pub struct JobId(u64);
 
 impl JobId {
-    /// Identity a host reported back from an effect. Only one matching the running job, in its
-    /// current phase, changes state; any other number is ignored like a late callback.
+    /// The identity a host reported back from an effect. Only one matching the running job, in
+    /// its current phase, changes state.
     #[must_use]
     pub const fn new(id: u64) -> Self {
         Self(id)
@@ -41,7 +36,7 @@ impl JobId {
 /// Outcome of the host's password request plus `post_login` handoff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignInOutcome {
-    /// Canonical session accepted the handoff; navigation remains host-owned.
+    /// The canonical session accepted the handoff.
     Accepted,
     /// `post_login` returned `false` because the session attempt was superseded.
     Obsolete,
@@ -54,7 +49,7 @@ pub enum SignInOutcome {
 pub enum LoginAction {
     /// Sign-in button or password keyboard action; both use the same branch order.
     Submit(FieldEmptiness),
-    /// Guest button; invokes existing session controller, never claims authenticated success.
+    /// Guest button.
     EnterGuest,
     /// Click on the password visibility button; absent and ignored while password error is shown.
     TogglePasswordVisibility,
@@ -69,15 +64,13 @@ pub enum LoginAction {
         /// Host-classified outcome, with no error message or account information.
         outcome: SignInOutcome,
     },
-    /// Failure dialog confirmed or its wait cancelled; release the busy job.
+    /// The failure dialog was confirmed or its wait cancelled; releases the busy job.
     FailureDialogCompleted {
         /// Local identity carried by the failure dialog effect.
         job: JobId,
     },
-    /// Guest job terminated, whether normally, exceptionally, or by cancellation.
-    ///
-    /// The guest job has no sign-in failure handler. Host owns exception handling and must
-    /// report termination on every path; this action changes neither spinner nor field errors.
+    /// The guest job ended. The host reports this on every path, failure and cancellation
+    /// included, and handles the failure itself.
     GuestCompleted {
         /// Local UI request identity from the emitted guest request effect.
         job: JobId,
@@ -89,23 +82,19 @@ pub enum LoginAction {
 pub enum LoginEffect {
     /// Clear focus before initiating authentication or presenting its failure dialog.
     ClearFocus,
-    /// Apply spinner visibility at this position in the interaction sequence.
-    ///
-    /// State snapshot already contains this value. This effect exposes ordering relative to focus,
-    /// requests, and dialogs; hosts must not treat it as a separate source of application state.
+    /// Show or hide the spinner at this point of the sequence, between focus, requests and
+    /// dialogs. [`LoginState::view`] already holds the value.
     SetProgressIndicatorVisible(bool),
-    /// Run canonical begin-sign-in, caller-owned password authentication, then `post_login`.
+    /// Run canonical begin-sign-in, password authentication, then `post_login`.
     ///
-    /// Read caller-owned credentials when executing authentication;
-    /// do not snapshot, store, or log them in the action/plan. Return `SignInCompleted` for every
-    /// terminal outcome. Never substitute this UI ID for the canonical session attempt.
+    /// Read the caller-owned credentials when executing; do not store or log them. Return
+    /// `SignInCompleted` for every terminal outcome.
     RequestPasswordSignIn(JobId),
     /// Run canonical enter-guest and report `GuestCompleted` even after failure/cancellation.
     RequestGuest(JobId),
-    /// Show localized sign-in-failed dialog with host-owned error text and `WebView` tip.
-    ///
-    /// Use confirmation label and no cancel button; report `FailureDialogCompleted`
-    /// when the await ends (including cancellation). Busy suppression lasts until then.
+    /// Show the localized sign-in-failed dialog with the host's error text and the `WebView` tip,
+    /// with a confirm button only. Report `FailureDialogCompleted` when the await ends,
+    /// cancellation included.
     ShowSignInFailure(JobId),
     /// Open registration URL in the host browser, without changing session state.
     OpenRegistration,
@@ -118,13 +107,13 @@ pub enum LoginEffect {
 pub enum PasswordIcon {
     /// Non-clickable information/error icon.
     ErrorInfo,
-    /// Visibility icon; password uses reveal-last-typed obfuscation mode.
+    /// The password is hidden.
     Visibility,
-    /// Visibility-off icon; password text is visible.
+    /// The password text is visible.
     VisibilityOff,
 }
 
-/// Read-only presentation values; does not contain field buffers or persisted user/session data.
+/// What the sign-in screen shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -139,8 +128,8 @@ pub struct LoginView {
     pub password_hidden: bool,
     /// Circular progress indicator visibility, independent of busy state.
     pub progress_indicator_visible: bool,
-    /// Whether sign-in/guest must suppress another submission, including failure dialog await.
-    /// Other controls are not globally disabled by this value.
+    /// Whether another submission or guest entry is suppressed, including while the failure
+    /// dialog shows. Other controls stay enabled.
     pub busy: bool,
     /// Derived trailing icon; only visibility icons can be clicked.
     pub password_icon: PasswordIcon,
@@ -155,8 +144,8 @@ enum ActiveJob {
 
 /// What a [`LoginState`] keeps when the platform recreates its screen.
 ///
-/// Field text never occurs here. Hosts store these values unchanged and rebuild the state with
-/// [`LoginState::from_parts`]; they must not edit them to decide anything themselves.
+/// Hosts store these values unchanged and rebuild the state with [`LoginState::from_parts`]. No
+/// field text occurs here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -175,7 +164,7 @@ pub struct LoginParts {
     pub last_job_id: u64,
 }
 
-/// One screen's transient interaction state; no session lifecycle or credential ownership.
+/// One screen's transient interaction state.
 #[derive(Debug)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -210,7 +199,7 @@ impl LoginState {
         }
     }
 
-    /// Current presentation, independent of caller-owned field text and canonical session state.
+    /// What the screen shows.
     #[must_use]
     pub const fn view(&self) -> LoginView {
         LoginView {
@@ -257,11 +246,11 @@ impl LoginState {
         }
     }
 
-    /// Update transient state and return host instructions in execution order.
+    /// Applies one action and returns the host's instructions in execution order.
     ///
-    /// Busy check precedes validation. Username is validated first; an empty username returns
-    /// without touching password error. Text edits alone clear neither error. Completion events
-    /// must match both the current job ID and phase; obsolete local callbacks do nothing.
+    /// A running job suppresses submission and guest entry before any validation. The username
+    /// is validated first; an empty one leaves the password error as it was. Text edits clear
+    /// neither error. A completion must match both the job ID and its phase.
     ///
     /// # Panics
     ///

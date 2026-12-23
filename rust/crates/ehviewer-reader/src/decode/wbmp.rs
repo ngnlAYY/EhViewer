@@ -9,7 +9,6 @@
 use super::sampling::allocate;
 use super::{Error, MAX_DECODE_BYTES, MAX_DIMENSION};
 
-/// The declared size of a WBMP image and where its rows start.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Header {
     pub(super) width: u32,
@@ -48,14 +47,13 @@ fn integer(bytes: &[u8]) -> Option<(u32, &[u8])> {
     None
 }
 
-/// Decodes the image of `header` to RGBA.
 pub(super) fn decode_rgba(source: &[u8], header: Header) -> Result<(Vec<u8>, u32, u32), Error> {
     let Header {
         width,
         height,
         rows,
     } = header;
-    // The sides are bounded first: the byte count of any two does not fit.
+    // The sides are bounded first: the byte count of two `u32` sides can overflow.
     if width > MAX_DIMENSION
         || height > MAX_DIMENSION
         || u64::from(width) * u64::from(height) * 4 > MAX_DECODE_BYTES
@@ -85,7 +83,6 @@ pub(super) fn decode_rgba(source: &[u8], header: Header) -> Result<(Vec<u8>, u32
 mod tests {
     use super::*;
 
-    /// A type 0 file of `rows` after the given header bytes.
     fn file(size: &[u8], rows: &[u8]) -> Vec<u8> {
         let mut bytes = vec![0, 0];
         bytes.extend_from_slice(size);

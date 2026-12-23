@@ -33,13 +33,10 @@ import uniffi.ehviewer.GalleryDetailScreenInterface
 import uniffi.ehviewer.PreviewCell
 import uniffi.ehviewer.PreviewState
 
-/** The test tag of the preview at [position]. */
 fun previewTag(position: Int): String = "preview-$position"
 
-/** The test tag of the failure of the previews. */
 const val PREVIEWS_FAILED_TAG = "previews-failed"
 
-/** The cells of the previews, then what says that more of them load or did not. */
 internal fun LazyGridScope.previews(page: DetailPage, screen: GalleryDetailScreenInterface) {
   items(page.previews.size, key = { page.previews[it].position }, contentType = { "preview" }) {
     index ->
@@ -69,7 +66,6 @@ internal fun LazyGridScope.previews(page: DetailPage, screen: GalleryDetailScree
   }
 }
 
-/** A preview over its page number; a long press loads a failed one again. */
 @Composable
 private fun PreviewItem(cell: PreviewCell, screen: GalleryDetailScreenInterface) {
   Column(horizontalAlignment = Alignment.CenterHorizontally) {

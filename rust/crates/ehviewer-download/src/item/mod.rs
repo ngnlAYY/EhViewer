@@ -33,7 +33,8 @@ pub struct Item {
     pub downloaded: i32,
     /// The number of pages, or `-1` before it is known.
     pub total: i32,
-    /// The pages that are not stored, kept with the row.
+    /// The stored `LEGACY` column: the pages missing after a finish, `-1` after
+    /// a reset.
     pub legacy: i32,
 }
 
@@ -118,7 +119,6 @@ impl Item {
         }
     }
 
-    /// The stored download row, without the gallery.
     pub(crate) fn download_row(&self) -> Download {
         Download {
             gid: self.gallery.gid,
@@ -135,8 +135,8 @@ impl Item {
         self.gallery.gid
     }
 
-    /// The title shown for the download: the Japanese one when it is preferred
-    /// and not empty, else the title, else the other one.
+    /// The title shown for the download: the preferred one, Japanese or not,
+    /// unless it is missing or empty, else the other one.
     #[must_use]
     pub fn title(&self, prefer_japanese: bool) -> &str {
         suitable_title(
@@ -164,7 +164,6 @@ impl Item {
             && self.gallery == other.gallery
     }
 
-    /// The runtime counters and state.
     pub(crate) fn progress(&self) -> DownloadProgressSnapshot {
         DownloadProgressSnapshot {
             state: self.state,
@@ -177,7 +176,6 @@ impl Item {
         }
     }
 
-    /// Takes over the runtime counters and state of `snapshot`.
     pub(crate) fn apply(&mut self, snapshot: &DownloadProgressSnapshot) {
         self.state = snapshot.state;
         self.speed = snapshot.speed_bytes_per_second;
@@ -188,7 +186,6 @@ impl Item {
         self.legacy = snapshot.page_counter;
     }
 
-    /// The facts the catalog orders and filters by.
     pub(crate) fn catalog_entry(&self) -> DownloadCatalogEntry<'_> {
         DownloadCatalogEntry {
             gallery_id: self.gallery.gid,

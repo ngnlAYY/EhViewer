@@ -45,16 +45,12 @@ private const val RADIUS = 100f
 /** The angle between two neighbouring digits on the circle. */
 private const val GAP = (2 * PI / 10).toFloat()
 
-/** The angle of the digit 0. */
 private const val ZERO_ANGLE = -(PI / 2 - GAP / 2).toFloat()
 
-/**
- * The distance of the blank from the circle's center, in radii: as far from 0 and 1 as they are
- * from each other.
- */
+/** The distance of the blank from the circle's center, in radii. */
 private const val BLANK_DISTANCE = 1.528f
 
-/** The digit places a column holds: a digit and a blank below it, ten times. */
+/** A digit's cell and the blank one below it. */
 private const val CELLS_PER_DIGIT = 2
 
 /** The point a digit, or the blank where [digit] is null, takes on the circle. */
@@ -78,7 +74,6 @@ private fun numberOf(point: Offset): Float {
   }
 }
 
-/** The size of the widest and highest digit of [style]. */
 @Composable
 private fun digitSize(style: TextStyle): DpSize {
   val measurer = rememberTextMeasurer()
@@ -137,13 +132,11 @@ fun RollingNumber(
   }
 }
 
-/** [number] with a comma before each group of three digits. */
 private fun grouped(number: Int): String {
   val digits = abs(number.toLong()).toString().reversed().chunked(3).joinToString(",").reversed()
   return if (number < 0) "-$digits" else digits
 }
 
-/** The digit of [place] on its wheel, rolling when the number changes. */
 @Composable
 private fun Wheel(transition: Transition<String>, place: Int, cell: DpSize, style: TextStyle) {
   val point by transition.animateOffset { digitText -> pointOf(digitAt(digitText, place)) }

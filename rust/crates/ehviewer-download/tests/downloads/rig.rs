@@ -178,8 +178,6 @@ impl Rig {
         downloads::download_infos(&database(&self.temp.path().join("eh.db"))).expect("rows")
     }
 
-    /// Waits until nothing runs, nothing waits and no stopped download still
-    /// writes its files.
     pub async fn idle(&self) {
         let wait = async {
             while !self.manager.is_idle() || self.manager.is_stopping() {
@@ -192,7 +190,6 @@ impl Rig {
     }
 }
 
-/// Waits until the download of `gallery_id` ends and returns it.
 pub async fn ended(events: &mut UnboundedReceiver<Event>, gallery_id: i64) -> Item {
     until(events, |event| match event {
         Event::Finished(item) if item.gid() == gallery_id => Some(Item::clone(item)),

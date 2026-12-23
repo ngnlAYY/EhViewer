@@ -11,7 +11,7 @@ use crate::headers::Headers;
 pub struct Response {
     /// The HTTP status code.
     pub status: u16,
-    /// The URL of the last request: the final URL after the redirects followed.
+    /// The URL of the last request, after the redirects followed.
     pub url: Url,
     /// The headers.
     pub headers: Headers,

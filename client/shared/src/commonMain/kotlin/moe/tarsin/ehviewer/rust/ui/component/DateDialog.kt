@@ -14,10 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 
-/** The test tag of the date dialog's confirm button. */
 const val DATE_CONFIRM_TAG = "list-date-confirm"
 
-/** The milliseconds of a day. */
 private const val DAY_MILLIS = 86_400_000L
 
 /** The days between March 1 of year 0 and the Unix epoch. */
@@ -26,7 +24,6 @@ private const val EPOCH_SHIFT = 719_468L
 /** The days of a 400-year cycle of the Gregorian calendar. */
 private const val CYCLE_DAYS = 146_097L
 
-/** The year of [utcMillis], a moment in UTC. */
 fun isoYear(utcMillis: Long): Int = isoDate(utcMillis).substringBefore('-').toInt()
 
 /** The day of [utcMillis], a moment in UTC as the date picker reports its pick, as `yyyy-MM-dd`. */

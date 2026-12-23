@@ -99,7 +99,6 @@ impl Log for Switch {
 /// platform logger that are set first stay.
 pub fn install(platform: Box<dyn Log>) {
     LOG.set_platform(platform);
-    // A logger that is already set stays; the switch is then not the logger.
     let _ = log::set_logger(&LOG);
     LOG.set_on(LOG.is_on());
 }

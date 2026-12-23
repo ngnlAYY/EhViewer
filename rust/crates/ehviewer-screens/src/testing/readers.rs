@@ -1,6 +1,3 @@
-//! The reader's side of the host over memory: a loader over scripted pages and
-//! the answers a test releases one by one.
-
 use std::collections::{BTreeSet, HashMap};
 use std::io;
 use std::ops::RangeInclusive;
@@ -21,21 +18,17 @@ use super::Queue;
 use crate::env::{Archive, Failure, Locked, Opened, Platform, Readers, Work};
 use crate::reader::{Choice, Flag, ReaderSettings, Setting};
 
-/// What the pages of a test loader were asked.
 #[derive(Debug, Default)]
 pub(crate) struct Pages {
-    /// The pages whose bytes are stored.
     pub stored: Mutex<BTreeSet<usize>>,
     /// The pages fetched, with the force and original flags.
     pub fetched: Mutex<Vec<(usize, bool, bool)>>,
-    /// Whether the loader was closed.
     pub closed: AtomicBool,
     /// The border-cropping switches the decoder was given.
     pub cropped: Mutex<Vec<bool>>,
 }
 
 impl Pages {
-    /// Stores the bytes of page `index` and tells `loader`.
     pub fn store(&self, loader: &PageLoader, index: usize) {
         self.stored.locked().insert(index);
         loader.notify_source_ready(index);
@@ -131,7 +124,6 @@ pub(crate) fn loader(
     (PageLoader::new(source, config).expect("pages"), pages)
 }
 
-/// Waits until page `index` of `loader` is decoded.
 pub(crate) async fn decoded(loader: &PageLoader, index: usize) {
     let mut status = loader.pages()[index].subscribe();
     status
@@ -171,7 +163,6 @@ pub(crate) fn locked(loader: PageLoader) -> Archive {
     }))
 }
 
-/// The reader's host: the answers a test releases and the calls it records.
 pub(crate) struct ScriptedReaders {
     pub galleries: Queue<Result<Opened, Failure>>,
     pub archives: Queue<Result<Archive, Failure>>,
@@ -209,7 +200,6 @@ impl Default for ScriptedReaders {
     }
 }
 
-/// The result of opening `gallery` with `loader`.
 #[allow(
     clippy::unnecessary_wraps,
     reason = "the queue of answers carries the host's result"

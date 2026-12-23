@@ -96,7 +96,7 @@ fn history_and_favorites_follow_the_joins() {
         library::local_favorites(&copy).unwrap(),
         [record(1, 3), record(2, 7)]
     );
-    // COUNT(*) and EXISTS read the table alone, as the queries do.
+    // COUNT(*) and EXISTS skip the JOIN, so orphan rows count.
     assert_eq!(library::local_favorite_count(&copy).unwrap(), 3);
     assert!(library::is_local_favorite(&copy, 98).unwrap());
     assert!(library::is_local_favorite(&copy, 2).unwrap());

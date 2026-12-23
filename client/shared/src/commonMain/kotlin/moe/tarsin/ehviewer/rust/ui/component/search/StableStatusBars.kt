@@ -5,6 +5,6 @@ import androidx.compose.runtime.Composable
 
 /**
  * The status bar's insets, the same while the bar is hidden as while it shows. A screen laid out by
- * them keeps its place while the bar returns, as it does after the reader.
+ * them keeps its place while the bar returns.
  */
 @Composable internal expect fun stableStatusBars(): WindowInsets

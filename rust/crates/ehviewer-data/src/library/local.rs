@@ -1,6 +1,3 @@
-//! The local favorites as a list reads them: newest first, a page at a time,
-//! optionally narrowed by a search text.
-
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::library::database_search_query;
 use ehviewer_storage::library;

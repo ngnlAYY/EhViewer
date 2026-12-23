@@ -25,7 +25,7 @@ use crate::services::{Desktop, Services};
 
 type Fixture = (Arc<Shell>, Receiver<Notice>, u64);
 
-/// A shell whose stack is the settings hub over `destination`.
+/// A shell whose stack is the settings hub under `destination`.
 fn open(locales: &[&str], destination: Destination) -> Fixture {
     let stack = SavedStack::new(vec![
         SavedEntry {
@@ -66,7 +66,6 @@ fn summary(snapshot: &SettingsSnapshot, id: RowId) -> String {
         .map_or_default(|summary| summary.text.clone())
 }
 
-/// Waits until the page's snapshot satisfies `done`.
 fn page_until(
     fixture: &Fixture,
     page: &SettingsPage,

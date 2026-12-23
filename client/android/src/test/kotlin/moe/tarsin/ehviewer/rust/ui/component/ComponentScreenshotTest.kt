@@ -64,7 +64,6 @@ import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.CategoryColor
 import uniffi.ehviewer.DarkMode
 
-/** The shared components in the light theme on Android 16: a baseline each, and their inputs. */
 @OptIn(ExperimentalMaterial3Api::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -319,7 +318,7 @@ class ComponentScreenshotTest {
         RatingInput(rating, onRatingChange = { rating = it })
       }
     }
-    // Each star is 48 dp wide: a tap at 100 dp is past two and a half stars.
+    // Each star is 48 dp wide: a tap at 100 dp rounds to the nearest half star, two.
     composeRule.onRoot().performTouchInput { click(Offset(100.dp.toPx(), 24.dp.toPx())) }
     assertEquals(2f, rating)
   }

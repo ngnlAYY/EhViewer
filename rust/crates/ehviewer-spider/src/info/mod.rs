@@ -32,7 +32,6 @@ pub(crate) fn read_directory(dir: &dyn Directory, gid: i64, token: &str) -> Opti
     belonging(decode(&bytes, true), gid, token)
 }
 
-/// The cached metadata of the gallery, when it belongs to the gallery.
 pub(crate) fn read_cache(cache: &dyn BlobCache, gid: i64, token: &str) -> Option<SpiderInfo> {
     match cache.read(&gid.to_string()) {
         Ok(Some(blob)) => belonging(decode(&blob.data, false), gid, token),
@@ -44,12 +43,10 @@ pub(crate) fn read_cache(cache: &dyn BlobCache, gid: i64, token: &str) -> Option
     }
 }
 
-/// Writes the metadata file into the download directory.
 pub(crate) fn write_directory(dir: &dyn Directory, info: &SpiderInfo) -> std::io::Result<()> {
     dir.write_file(FILE_NAME, &info.to_cbor())
 }
 
-/// Caches the metadata; a failure is logged.
 pub(crate) fn write_cache(cache: &dyn BlobCache, info: &SpiderInfo) {
     if let Err(error) = cache.write(&info.gid.to_string(), "", &info.to_cbor()) {
         log::warn!("metadata not cached: {error}");
@@ -98,7 +95,6 @@ pub(crate) fn apply_previews(
     Ok(())
 }
 
-/// The preview page that lists image `index`.
 pub(crate) fn preview_index(info: &SpiderInfo, index: i32) -> i32 {
     preview_page(index, info.preview_per_page)
 }

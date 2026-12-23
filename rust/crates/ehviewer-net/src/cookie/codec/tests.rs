@@ -11,7 +11,7 @@ fn the_oracle_cases_match() {
 
 #[test]
 fn whitespace_is_ktors_set() {
-    // Unicode `White_Space` and space separators, plus the ASCII separators.
+    // Unicode `White_Space` without U+0085, plus U+001C to U+001F.
     let expected: Vec<u32> = (0x09..=0x0d)
         .chain(0x1c..=0x20)
         .chain([0xa0, 0x1680])

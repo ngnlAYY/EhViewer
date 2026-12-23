@@ -1,7 +1,4 @@
 //! Gallery tag-vote API response parsing.
-//!
-//! The module takes only the response JSON, parses its tag-pane fragment, and
-//! returns the updated tag groups; credentials and HTTP stay with the caller.
 
 use ehviewer_domain::contracts::GalleryTags;
 
@@ -16,10 +13,7 @@ const INVALID_RESPONSE: &str = "Gallery tag vote response is invalid";
 /// Parses updated gallery tag groups from one tag-vote API response.
 ///
 /// A string `error` field takes precedence over `tagpane` and is returned as it
-/// is, which preserves the service's user-facing correction suggestions. A
-/// missing or non-string error is ignored. The tag-pane parser preserves group and
-/// tag order, alias stripping, supported entities, empty tag text, and vote
-/// marker requirements.
+/// is, which preserves the site's correction suggestions to the user.
 ///
 /// # Errors
 ///

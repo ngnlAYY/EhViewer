@@ -1,5 +1,3 @@
-//! The value that holds the engine, the database and the settings.
-
 use std::collections::HashMap;
 use std::ops::Deref;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -19,7 +17,6 @@ use crate::favorites::FavoriteStatus;
 use crate::filters::Pattern;
 use crate::settings::Settings;
 
-/// How many loaded gallery detail pages stay cached.
 const DETAIL_CACHE_SIZE: usize = 25;
 /// How many visited galleries keep their listed summary.
 const LISTED_CACHE_SIZE: usize = 25;
@@ -52,7 +49,6 @@ impl Handles {
         self.database.locked()
     }
 
-    /// The gallery site the settings select.
     pub(crate) fn site(&self) -> Result<GallerySite, Error> {
         self.settings.gallery_site()
     }
@@ -67,8 +63,7 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(|_| Error::Interrupted)
 }
 
-/// The data services: the engine, the `EhDatabase` writer and the settings
-/// around which the application's steps run.
+/// The data services: the engine, the `EhDatabase` writer and the settings.
 ///
 /// Operations take `&self`; share a `Data` with an `Arc`. The database is
 /// used one operation at a time.

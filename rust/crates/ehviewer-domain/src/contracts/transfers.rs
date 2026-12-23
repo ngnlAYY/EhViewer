@@ -1,6 +1,6 @@
 //! Torrent and archive listings of a gallery.
 
-/// One torrent-list entry rendered by the gallery dialog.
+/// One entry of the torrent list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TorrentEntry {
     /// Whether the source marks this torrent as outdated.
@@ -23,14 +23,14 @@ pub struct TorrentEntry {
     pub name: String,
 }
 
-/// Validated torrents parsed from one gallery torrent-list response.
+/// The torrents of one gallery.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TorrentListPage {
     /// Valid entries in source order; expunged or malformed entries are omitted.
     pub torrents: Vec<TorrentEntry>,
 }
 
-/// One archive-download choice rendered by the archive dialog.
+/// One archive-download choice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveOption {
     /// Remote resolution code, such as `org`, `1280`, or `1920`.
@@ -45,16 +45,16 @@ pub struct ArchiveOption {
     pub is_hath: bool,
 }
 
-/// Account balances displayed alongside archive-download choices.
+/// The account balances shown with the archive choices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArchiveFunds {
-    /// Gallery Points expressed in thousands, matching the UI.
+    /// Gallery Points, in thousands.
     pub gp: i32,
-    /// Credit balance expressed in whole credits.
+    /// Credits.
     pub credit: i32,
 }
 
-/// Parsed archive-download choices and optional balances from one response.
+/// The archive-download choices of one gallery and the account balances.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveListPage {
     /// Available choices in source order, with direct options before H@H options.

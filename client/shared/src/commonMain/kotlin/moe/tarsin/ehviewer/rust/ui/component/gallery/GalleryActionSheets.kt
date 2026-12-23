@@ -53,28 +53,20 @@ import uniffi.ehviewer.ActionSheet
 import uniffi.ehviewer.EntryActionsInterface
 import uniffi.ehviewer.GalleryAction
 
-/** The test tag of the row of [action] in the action menu. */
 fun actionTag(action: GalleryAction): String = "action-" + action.name
 
-/** The test tag of the row [index] of a question's list. */
 fun choiceTag(index: Int): String = "choice-$index"
 
-/** The test tag of the note field of the favorite question. */
 const val NOTE_FIELD_TAG = "favorite-note"
 
-/** The test tag of the box that remembers a label. */
 const val REMEMBER_TAG = "label-remember"
 
-/** The test tag of the box that deletes the files with a download. */
 const val FILES_TAG = "remove-files"
 
-/** The corner of a favorite choice's ripple. */
 private val ChoiceCorner = RoundedCornerShape(8.dp)
 
-/** The share of the circle's width a favorite choice takes. */
 private const val CHOICE_WIDTH = 0.2f
 
-/** The share of the circle's width the note field takes. */
 private const val NOTE_WIDTH = 0.45f
 
 private fun GalleryAction.icon(): ImageVector =
@@ -87,7 +79,6 @@ private fun GalleryAction.icon(): ImageVector =
     GalleryAction.MOVE -> EhIcons.DriveFileMove
   }
 
-/** The question or the menu of the long-pressed gallery; the answers go to [actions]. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ActionSheetDialog(
@@ -118,10 +109,7 @@ internal fun ActionSheetDialog(
   }
 }
 
-/**
- * The favorite question or the removal question of one gallery, for the lists and its details;
- * [sheet] of another kind shows nothing.
- */
+/** The favorite question or the removal question; a [sheet] of another kind shows nothing. */
 @Composable
 internal fun SlotSheetDialog(
   sheet: ActionSheet,
@@ -171,7 +159,6 @@ internal fun DownloadLabelDialog(
   }
 }
 
-/** The menu of the actions of a gallery: its title over a row for each action. */
 @Composable
 private fun ActionMenu(sheet: ActionSheet.Menu, actions: EntryActionsInterface) {
   EhDialogFrame(onDismissRequest = actions::dismiss) {
@@ -204,7 +191,6 @@ private fun ActionMenu(sheet: ActionSheet.Menu, actions: EntryActionsInterface) 
   }
 }
 
-/** The icon of a row of the favorite question. */
 private fun favoriteIcon(removal: Boolean, selected: Boolean): ImageVector =
   when {
     removal -> EhIcons.HeartBroken

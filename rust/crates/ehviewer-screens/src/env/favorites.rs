@@ -1,5 +1,4 @@
-//! What the favorites screen needs of the host: the stored category, names
-//! and counts, the two lists and the batch actions on a selection.
+//! What the favorites screen needs of the host.
 
 use ehviewer_domain::catalog_state::Navigation;
 use ehviewer_domain::contracts::{GalleryFavoritesPage, GalleryItemSummary};

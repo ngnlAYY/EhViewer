@@ -38,8 +38,7 @@ pub struct Environment {
     pub external_cache_dir: Option<PathBuf>,
     /// The directory of the primary shared storage volume.
     pub external_storage_dir: PathBuf,
-    /// The application's cache directory on every shared storage volume, the
-    /// ones that are mounted.
+    /// The application's cache directory on every mounted shared storage volume.
     pub external_cache_dirs: Vec<PathBuf>,
     /// The application's package.
     pub package: Package,
@@ -169,10 +168,6 @@ fn absolute_path(
     path_of(env, &file)
 }
 
-/// The version name of the current `WebView` package, through
-/// `WebViewCompat.getCurrentWebViewPackage`. The class is the application's:
-/// a thread the JVM did not start finds it through the application's class
-/// loader only.
 fn webview_version(
     runtime: &Runtime,
     env: &mut Env<'_>,
@@ -199,7 +194,6 @@ fn webview_version(
     Ok(java_string(env, version)?)
 }
 
-/// `Environment.getExternalStorageDirectory`.
 fn external_storage_dir(env: &mut Env<'_>) -> Result<PathBuf, JniError> {
     let file = env
         .call_static_method(
@@ -212,7 +206,7 @@ fn external_storage_dir(env: &mut Env<'_>) -> Result<PathBuf, JniError> {
     path_of(env, &file)
 }
 
-/// `Context.getExternalCacheDirs`, without the volumes that are not mounted.
+/// A volume that is not mounted is a null entry of `getExternalCacheDirs`.
 fn external_cache_dirs(env: &mut Env<'_>, context: &JObject<'_>) -> Result<Vec<PathBuf>, JniError> {
     let files = env
         .call_method(
@@ -246,7 +240,6 @@ fn external_storage_mounted(env: &mut Env<'_>) -> Result<bool, JniError> {
     Ok(java_string(env, state)? == "mounted")
 }
 
-/// The path of `file`, or `None` when it is null.
 fn optional_path(env: &mut Env<'_>, file: &JObject<'_>) -> Result<Option<PathBuf>, JniError> {
     if file.is_null() {
         Ok(None)

@@ -25,7 +25,7 @@ fn a_visited_entry_survives_one_pass_and_loses_its_mark() {
     cache.put(4, 40);
     assert_eq!(cache.get(&1), Some(&10));
     assert!(cache.get(&2).is_none());
-    // The marks of 1 was read again above; 3 is the oldest unvisited entry now.
+    // The hand rests on 3, which is unvisited.
     cache.put(5, 50);
     assert!(cache.get(&3).is_none());
 }
@@ -47,7 +47,7 @@ fn the_hand_resumes_where_the_last_eviction_stopped() {
     let mut cache = filled(4, &[1, 2, 3, 4]);
     cache.get(&1);
     cache.put(5, 50);
-    // 1 was cleared and skipped, 2 evicted; the hand now rests on 3's predecessor.
+    // 1 was cleared and skipped and 2 evicted, so the hand rests on 3.
     assert!(cache.get(&2).is_none());
     cache.put(6, 60);
     assert!(cache.get(&3).is_none());
@@ -91,7 +91,7 @@ fn removing_the_entry_under_the_hand_moves_the_hand_back() {
     let mut cache = filled(3, &[1, 2, 3]);
     cache.get(&1);
     cache.put(4, 40);
-    // The hand now rests on the entry before 2's old place.
+    // The hand rests on 3.
     cache.remove(&3);
     cache.put(5, 50);
     assert_eq!(cache.len(), 3);

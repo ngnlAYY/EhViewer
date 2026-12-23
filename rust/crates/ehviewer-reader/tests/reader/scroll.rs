@@ -1,5 +1,4 @@
-//! A viewer scrolling over the loader: a page is requested when it enters the
-//! viewer, and its request ends and its image is given back when it leaves.
+//! A viewer scrolling over the loader.
 
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
@@ -15,7 +14,6 @@ use crate::loader::{Fake, is_ready, loader_with, ready_image, until};
 
 const PAGE_BYTES: usize = 10;
 
-/// The pages a viewer holds, each with the pin of the image it draws.
 struct Viewer<'a> {
     loader: &'a PageLoader,
     held: BTreeMap<usize, Pin>,
@@ -85,7 +83,6 @@ fn is_wait(status: &PageStatus) -> bool {
 async fn scrolling_decodes_each_page_once_and_going_back_within_the_cache_waits_for_nothing() {
     let fake = Fake::new(40);
     let decoder = Arc::new(Scripted::new(PAGE_BYTES, Vec::new()));
-    // The cache holds thirteen pages.
     let loader = loader_with(&fake, decoder.clone(), 13 * PAGE_BYTES);
     let mut viewer = Viewer::new(&loader);
     // No page is stored before it is requested.

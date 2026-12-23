@@ -3,8 +3,7 @@
 //! An entry is stored in the host's blob cache under the SHA-1 of the cache
 //! key, which keeps the file name short whatever the key is. The tag of the
 //! blob is the HTTP status of the response: a 2xx response stores its body, and
-//! the statuses that are cacheable by default (300, 301, 404, 405, 410, 414
-//! and 501) store the failure itself.
+//! the statuses of `CACHEABLE_FAILURES` store the failure itself.
 
 use std::io;
 use std::sync::Arc;
@@ -12,24 +11,20 @@ use std::sync::Arc;
 use ehviewer_spider::BlobCache;
 use sha1::{Digest, Sha1};
 
-/// What the cache holds under a key.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum Stored {
     /// The body of a 2xx response.
     Image(Vec<u8>),
-    /// A cached failure status.
     Failure(u16),
 }
 
-/// The statuses outside 2xx that are cached.
+/// The statuses outside 2xx that are cacheable by default.
 const CACHEABLE_FAILURES: [u16; 7] = [300, 301, 404, 405, 410, 414, 501];
 
-/// Whether a response with this status is stored.
 pub(crate) fn is_cacheable(status: u16) -> bool {
     (200..300).contains(&status) || CACHEABLE_FAILURES.contains(&status)
 }
 
-/// The blob cache of thumbnails and images.
 #[derive(Clone)]
 pub(crate) struct Disk {
     cache: Arc<dyn BlobCache>,
@@ -40,7 +35,6 @@ impl Disk {
         Self { cache }
     }
 
-    /// Whether the cache holds an entry of `key`.
     pub(crate) fn contains(&self, key: &str) -> bool {
         self.cache.contains(&name(key))
     }
@@ -59,7 +53,6 @@ impl Disk {
         }))
     }
 
-    /// Stores the response of `status` under `key`.
     pub(crate) fn write(&self, key: &str, status: u16, data: &[u8]) -> io::Result<()> {
         self.cache.write(&name(key), &status.to_string(), data)
     }

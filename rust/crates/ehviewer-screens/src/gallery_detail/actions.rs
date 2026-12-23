@@ -9,7 +9,6 @@ use crate::navigator::Target;
 
 /// How many comments the body previews.
 const PREVIEWED: usize = 2;
-/// The prefix of a link that anchors a comment.
 const COMMENT_ANCHOR: &str = "#c";
 
 impl GalleryDetailModel {
@@ -21,7 +20,6 @@ impl GalleryDetailModel {
         }
     }
 
-    /// Asks to remove the gallery's download.
     pub(super) fn ask_remove(&mut self) {
         if let Some(gallery) = self.summary().cloned() {
             self.actions.remove(gallery);
@@ -29,8 +27,7 @@ impl GalleryDetailModel {
     }
 
     /// The comments the body previews, when the page loaded and the setting
-    /// shows them. They stand while
-    /// [`page_revision`](Self::page_revision) does.
+    /// shows them.
     #[must_use]
     pub fn comments_preview(&self) -> Option<CommentsPreview> {
         let Shown::Detail(page) = &self.shown else {

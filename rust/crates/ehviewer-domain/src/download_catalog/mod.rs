@@ -1,8 +1,6 @@
 //! Download-catalog sorting and filtering.
 //!
-//! The caller owns database rows, UI state, labels, settings persistence and
-//! list mutation. This module compares and matches borrowed views of those
-//! rows, so ordering and filtering a list copies nothing.
+//! Rows are compared and matched through borrowed views.
 
 use std::cmp::Ordering;
 
@@ -154,7 +152,7 @@ pub struct DownloadFilter<'a> {
 }
 
 /// The order of two rows under `sort`; `prefer_japanese` selects the title
-/// that title ordering compares. Equal rows keep their order in a stable sort.
+/// that title ordering compares.
 #[must_use]
 pub fn compare_downloads(
     left: &DownloadCatalogEntry<'_>,

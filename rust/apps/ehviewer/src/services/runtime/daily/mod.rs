@@ -13,7 +13,7 @@ pub trait DailyScheduler: Send + Sync {
     /// existing one; without it, the job is cancelled.
     ///
     /// # Errors
-    /// [`Error::Platform`] when the scheduler refuses; the existing job stays
+    /// [`Error::PlatformCall`] when the scheduler refuses; the existing job stays
     /// then.
     fn schedule(&self, schedule: Option<&Schedule>) -> Result<(), Error>;
 }

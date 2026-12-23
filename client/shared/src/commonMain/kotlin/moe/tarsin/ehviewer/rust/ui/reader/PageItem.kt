@@ -54,14 +54,12 @@ import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 
-/** The aspect ratio of a page while no page of the reader was decoded: width over height. */
+/** Width over height of a page while no page of the reader was decoded. */
 private const val PLACEHOLDER_ASPECT = 1f / 1.4125f
 
-/** The width over the height this page takes without an image, or of a reader with none decoded. */
 private fun ReaderPage.aspect(): Float =
   size?.let { it.width.toFloat() / it.height.toFloat() } ?: PLACEHOLDER_ASPECT
 
-/** How long a page waits for its image before it shows a spinner, in milliseconds. */
 const val SPINNER_DELAY_MILLIS = 150L
 
 /** The tallest strip of a page that is uploaded as one bitmap, so no texture is too big. */
@@ -72,10 +70,8 @@ const val TILE_ROWS = 4096
  * in the strips of the frame on show.
  */
 class PageBitmap(val width: Int, val height: Int, tiles: List<ImageBitmap>) {
-  /** The strips of the frame on show. */
   internal var tiles by mutableStateOf(tiles)
 
-  /** Draws the whole page into the size of [this] scope. */
   fun DrawScope.draw(filter: ColorFilter?) {
     val scaleY = size.height / height
     var top = 0
@@ -107,7 +103,6 @@ fun PixelBuffer.toPageBitmap(): PageBitmap {
   return PageBitmap(w, h, pixelTiles(address, w, h, hardware = false, TILE_ROWS))
 }
 
-/** The page of the pixels [lend] hands to its sink, or null when it hands none. */
 private fun lentPage(lend: (PixelSink) -> Boolean): PageBitmap? {
   var page: PageBitmap? = null
   lend(
@@ -160,7 +155,6 @@ private class DrawnPage {
   var image: ULong? = null
   var bitmap: PageBitmap? = null
 
-  /** The bitmap of [image] when the page drew that image last. */
   fun of(image: ULong): PageBitmap? = bitmap.takeIf { this.image == image }
 
   fun keep(image: ULong, bitmap: PageBitmap) {

@@ -3,9 +3,8 @@
 //! [`export`] has `SQLite` write a compact copy of one snapshot of the
 //! database into a file beside it (`VACUUM INTO`), which holds everything
 //! committed by then whatever other connections do, streams that file to the
-//! caller's sink and deletes it; choosing and opening the destination stays with
-//! the caller. The export needs free space for the copy. [`import`] merges a
-//! backup copy into the current database.
+//! caller's sink and deletes it. The export needs free space for the copy.
+//! [`import`] merges a backup copy into the current database.
 
 use crate::{
     query::{self, Error},
@@ -30,8 +29,8 @@ pub enum ExportError {
     /// The store is not the current `EhDatabase`, or `SQLite` could not write
     /// the copy; nothing reached the sink.
     Store(Error),
-    /// Reading the copy or writing the sink failed; the sink may hold a partial
-    /// copy.
+    /// The copy's file could not be prepared or read, or writing the sink
+    /// failed; the sink may hold a partial copy.
     Copy,
 }
 
@@ -51,8 +50,7 @@ impl std::error::Error for ExportError {}
 ///
 /// # Errors
 ///
-/// [`ExportError::Store`] before anything is copied, [`ExportError::Copy`] while
-/// copying.
+/// See [`ExportError`].
 pub fn export(writer: &mut Writer, sink: &mut impl io::Write) -> Result<u64, ExportError> {
     let connection = query::current(writer, Database::Eh).map_err(ExportError::Store)?;
     let path = connection.path().ok_or(ExportError::Copy)?;

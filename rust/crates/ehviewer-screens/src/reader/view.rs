@@ -59,9 +59,9 @@ pub struct Reading {
     pub mode: Mode,
     /// The slider's value, from one.
     pub slider: usize,
-    /// How many moves the viewer was asked for since the reader opened. It
-    /// grows with each one, so a move changes the view even when nothing
-    /// else does, and the viewer takes its moves when the number changes.
+    /// How many moves the viewer was asked for since the reader opened, so
+    /// that a move changes the view even when nothing else does; the viewer
+    /// takes its moves when the number changes.
     pub moves: u64,
     /// Whether the slider runs from right to left.
     pub reversed: bool,
@@ -170,7 +170,7 @@ pub struct View {
     pub settings: ReaderSettings,
 }
 
-/// How far a key or a tap scrolls a continuous reader.
+/// Which way a key or a tap scrolls a continuous reader.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Scroll {
     /// Towards the first page.

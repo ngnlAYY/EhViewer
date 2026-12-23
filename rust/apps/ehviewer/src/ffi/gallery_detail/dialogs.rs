@@ -12,7 +12,7 @@ use super::records::{
     ArchiveItem, DetailDialog, FundsItem, InfoAction, InfoRow, ReadOffer, TorrentRow,
 };
 
-/// The text a rating of `halves` half stars shows.
+/// The word for a rating of `stars`.
 fn rating_name(catalog: Catalog, stars: f32) -> String {
     let key = match rating_bucket(stars).ok().flatten() {
         Some(1) => Str::Rating1,
@@ -30,7 +30,6 @@ fn rating_name(catalog: Catalog, stars: f32) -> String {
     text(catalog, key)
 }
 
-/// The rating's text with its value and count.
 pub(super) fn rating_text(catalog: Catalog, stars: f32, count: i32) -> String {
     catalog
         .format(
@@ -126,7 +125,6 @@ pub(super) fn info_rows(catalog: Catalog, model: &GalleryDetailModel, cover: &st
     ]
 }
 
-/// The dialog or the read offer `dialog` asks for.
 pub(super) fn dialog(
     catalog: Catalog,
     info: impl FnOnce() -> Vec<InfoRow>,
@@ -224,7 +222,6 @@ pub(super) fn dialog(
     }
 }
 
-/// The text of a notice.
 pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     let key = match notice {
         Notice::VoteFailed(failure) | Notice::TransferFailed(failure) => {

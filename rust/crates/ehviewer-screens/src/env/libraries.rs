@@ -1,5 +1,4 @@
-//! What the licenses page needs of the host: the libraries the application
-//! is built from.
+//! What the licenses page needs of the host.
 
 /// One library of the application.
 #[derive(Clone, Debug, Eq, PartialEq)]

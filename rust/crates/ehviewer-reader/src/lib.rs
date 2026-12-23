@@ -4,8 +4,9 @@
 //! states, the preload window, a cache of decoded images bounded by bytes, and
 //! the decode jobs. The bytes of a page come from a [`PageSource`](loader::PageSource):
 //! [`EhPageLoader`](eh::EhPageLoader) over the spider's queen for a gallery,
-//! [`ArchivePageLoader`](archive::ArchivePageLoader) over a ZIP, 7z, RAR or TAR archive file. Decoded
-//! pages are [`Image`](picture::Image) values a renderer uploads.
+//! [`ArchivePageLoader`](archive::ArchivePageLoader) over a ZIP, 7z, RAR or TAR
+//! archive file. Decoded pages are [`Image`](picture::Image) values a renderer
+//! uploads.
 
 pub mod archive;
 pub mod decode;

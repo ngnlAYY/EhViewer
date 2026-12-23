@@ -22,13 +22,11 @@ import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.ProgressScreenInterface
 import uniffi.ehviewer.ProgressSnapshot
 
-/** The test tag of the progress screen's content. */
 const val PROGRESS_TAG = "progress-screen"
 
 /**
- * The screen that resolves a link to a page of a gallery: a spinner while the site is asked for the
- * gallery's token, then the error, which a tap asks again. The gallery's detail replaces the screen
- * once the token arrives; the navigator does that.
+ * Resolves a link to a page of a gallery. Rust asks the site for the gallery's token and then
+ * replaces the screen with the gallery's detail.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

@@ -18,7 +18,6 @@ pub(super) fn format(catalog: Catalog, key: Str, args: &[Arg<'_>]) -> String {
         .unwrap_or_else(|_| catalog.text(key).to_owned())
 }
 
-/// The key of a row's title.
 pub(super) const fn title_key(id: Id) -> Str {
     match id {
         Id::Eh => Str::SettingsEh,
@@ -91,7 +90,8 @@ pub(super) const fn title_key(id: Id) -> Str {
     }
 }
 
-/// The key of the text a row shows when its summary is fixed.
+/// The key of a row's fixed summary, or of the address of a link row that
+/// carries none.
 const fn fixed_key(id: Id) -> Option<Str> {
     match id {
         Id::UserConfig => Some(Str::SettingsUConfigSummary),
@@ -123,8 +123,7 @@ const fn fixed_key(id: Id) -> Option<Str> {
     }
 }
 
-/// The key of a resource a choice names; the message of a missing one is
-/// the name.
+/// The text of the resource `name`; the name itself when there is none.
 fn named(catalog: Catalog, name: &str) -> String {
     Str::ALL
         .iter()
@@ -140,11 +139,10 @@ fn label(catalog: Catalog, label: &Label) -> String {
     }
 }
 
-/// Markup the catalog's texts carry as text: `<b>`, `<del>`, `<br>` and the
-/// entities `&lt;`, `&gt;` and `&amp;`, with `$` standing for an `@` the
-/// resource keeps from a mail address's scraping. An escaped pair
-/// `&lt;...&gt;` is a tag no text keeps, as an HTML reader drops a tag it does
-/// not know.
+/// Renders the markup the catalog's texts carry: `<b>`, `<del>`, `<br>` and the
+/// entities `&lt;`, `&gt;` and `&amp;`. `$` stands for `@`, which hides a mail
+/// address from scrapers. An escaped pair `&lt;...&gt;` is dropped, as an HTML
+/// reader drops a tag it does not know.
 pub(super) fn styled(markup: &str) -> StyledText {
     let mut text = String::new();
     let mut spans = Vec::new();
@@ -359,8 +357,7 @@ fn control(catalog: Catalog, row: &Row) -> (RowControl, Option<String>) {
     }
 }
 
-/// The record of a row in the locale of `catalog`; `favorites` are the
-/// names of the cloud slots.
+/// `favorites` are the names of the cloud slots.
 pub(super) fn row(catalog: Catalog, row: &Row, favorites: &[String]) -> SettingsRow {
     let (kind, selected) = control(catalog, row);
     SettingsRow {

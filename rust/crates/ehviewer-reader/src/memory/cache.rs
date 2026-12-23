@@ -12,14 +12,11 @@ use crate::picture::Image;
 /// Why an entry left the cache.
 #[derive(Debug)]
 pub(crate) enum Removal {
-    /// The entry was evicted or removed; nothing replaces it.
     Gone {
-        /// The page of the entry.
         index: usize,
         /// Its image, which the cache no longer owns.
         image: Arc<Image>,
     },
-    /// A new image for the same page replaced it.
     Replaced {
         /// The replaced image.
         image: Arc<Image>,
@@ -54,23 +51,19 @@ impl PageCache {
         self.capacity
     }
 
-    /// Whether the entries take more than the capacity.
     pub(crate) fn is_over(&self) -> bool {
         self.total > self.capacity
     }
 
-    /// The image of `index`.
     pub(crate) fn get(&self, index: usize) -> Option<Arc<Image>> {
         let position = self.position(index)?;
         Some(Arc::clone(&self.entries[position].image))
     }
 
-    /// Whether `index` has an image.
     pub(crate) fn contains(&self, index: usize) -> bool {
         self.position(index).is_some()
     }
 
-    /// The bytes of the entries whose page `counted` accepts.
     pub(crate) fn bytes_of(&self, counted: impl Fn(usize) -> bool) -> usize {
         self.entries
             .iter()
@@ -120,7 +113,6 @@ impl PageCache {
         last.map(|(position, _)| self.take(position))
     }
 
-    /// Removes the entry of `index`.
     pub(crate) fn remove(&mut self, index: usize) -> Vec<Removal> {
         self.position(index)
             .map(|position| self.take(position))
@@ -128,7 +120,6 @@ impl PageCache {
             .collect()
     }
 
-    /// Removes every entry whose page and image `condition` accepts.
     pub(crate) fn remove_if(&mut self, condition: impl Fn(usize, &Image) -> bool) -> Vec<Removal> {
         let mut removals = Vec::new();
         let mut position = 0;
@@ -143,7 +134,6 @@ impl PageCache {
         removals
     }
 
-    /// Removes every entry.
     pub(crate) fn clear(&mut self) -> Vec<Removal> {
         self.total = 0;
         self.entries

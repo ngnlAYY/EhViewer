@@ -76,9 +76,7 @@ pub struct PlatformRequest<'a> {
     pub format: PlatformFormat,
     /// The bytes of the whole file.
     pub source: &'a [u8],
-    /// The edge of the box the image has to fill: the decoder shrinks the
-    /// image by the largest power of two that keeps both sides at or above
-    /// it, as [`DecodeOptions::target_edge`] states.
+    /// The [`DecodeOptions::target_edge`] the decoder shrinks the image for.
     pub target_edge: u32,
 }
 

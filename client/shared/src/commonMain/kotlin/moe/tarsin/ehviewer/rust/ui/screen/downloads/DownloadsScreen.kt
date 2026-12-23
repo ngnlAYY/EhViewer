@@ -77,19 +77,14 @@ import uniffi.ehviewer.DownloadsSnapshot
 import uniffi.ehviewer.EntrySearchInterface
 import uniffi.ehviewer.ThumbnailKey
 
-/** The test tag of the list of cards or of covers. */
 const val DOWNLOADS_LIST_TAG = "downloads-list"
 
-/** The test tag of the search bar's button that switches between the cards and the grid. */
 const val DOWNLOADS_GRID_TAG = "downloads-grid"
 
-/** The test tag of the search bar's menu button. */
 const val DOWNLOADS_MENU_TAG = "downloads-menu"
 
-/** The test tag of the menu item at [index]. */
 fun downloadsMenuTag(index: Int): String = "downloads-menu-$index"
 
-/** The test tag of the spinner shown while the download list is prepared. */
 const val DOWNLOADS_SPINNER_TAG = "downloads-spinner"
 
 private val ListInterval = 4.dp
@@ -117,11 +112,6 @@ private fun DownloadsCard.grid() =
     badge = badge,
   )
 
-/**
- * The downloads of an entry: the search bar over the cards or the grid of covers with the action
- * buttons, the side sheet of the labels and the dialogs. The state is the snapshot of [view]; the
- * search bar's inputs go to [bar]. [onMenu] opens the drawer.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DownloadsScreen(
@@ -177,7 +167,6 @@ fun DownloadsScreen(
   state.dialog?.let { DownloadsDialogs(it, downloads, bar, labels) }
 }
 
-/** The buttons that end the collapsed search bar: the grid switch and the menu. */
 @Composable
 private fun BarActions(
   state: DownloadsSnapshot,
@@ -226,7 +215,6 @@ private fun BarActions(
   }
 }
 
-/** The body: the cards or the covers, the spinner while the list is prepared or the empty tip. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Cards(

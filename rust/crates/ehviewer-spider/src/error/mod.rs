@@ -9,7 +9,6 @@ use ehviewer_http::Error as HttpError;
 use ehviewer_http::pace::Stopped;
 use ehviewer_i18n::{Catalog, Locale, Str};
 
-/// The base locale's text of a catalog key.
 fn english(key: Str) -> &'static str {
     Catalog::new(Locale::Base).text(key)
 }
@@ -60,7 +59,7 @@ impl fmt::Display for PageError {
 /// A failure the user must act on.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Fatal {
-    /// The address is banned; the value is the site's message.
+    /// The address is banned; the value is the message to show.
     IpBanned(String),
     /// The funds do not cover original images.
     InsufficientGp,
@@ -70,8 +69,8 @@ pub enum Fatal {
 
 impl Fatal {
     /// The catalog key of the text that shows this failure: the quota, the
-    /// funds and the ban an empty response stands for have one; any other ban
-    /// shows the site's own message.
+    /// funds and the ban of an empty `e-hentai.org` response have one; any other
+    /// ban has none, and its own message is shown.
     #[must_use]
     pub fn key(&self) -> Option<Str> {
         match self {
@@ -98,8 +97,7 @@ impl fmt::Display for Fatal {
 /// Why a queen call failed.
 #[derive(Debug)]
 pub enum Error {
-    /// The gallery has no usable page count: the metadata file, the preview
-    /// page and the declared count all give none, or give more pages than the
+    /// The page count found for the gallery is not positive or exceeds what the
     /// reader supports.
     NoPages,
     /// The queen has not resolved its page count yet.
@@ -160,7 +158,6 @@ pub(crate) enum Failure {
         actual: String,
         url: String,
     },
-    /// A storage operation failed.
     Storage(io::Error),
     /// The image has nowhere to go.
     NotSaved,
@@ -170,12 +167,10 @@ pub(crate) enum Failure {
     LowSpeed,
     /// `ComicInfo.xml` cannot be encoded.
     Xml,
-    /// The attempt was cancelled.
     Cancelled,
 }
 
 impl Failure {
-    /// The failure the user must act on, if it is one.
     pub(crate) fn fatal(&self) -> Option<Fatal> {
         match self {
             Self::Quota => Some(Fatal::QuotaExceeded),
@@ -191,7 +186,6 @@ impl Failure {
         }
     }
 
-    /// Whether a file the transfer needs is missing.
     pub(crate) fn is_not_found(&self) -> bool {
         matches!(self, Self::Storage(error) if error.kind() == io::ErrorKind::NotFound)
     }
@@ -206,7 +200,6 @@ impl Failure {
         )
     }
 
-    /// The catalog key of the text a failed page shows, when it has one.
     fn key(&self) -> Option<Str> {
         if self.is_timeout() {
             return Some(Str::ErrorTimeout);
@@ -218,13 +211,11 @@ impl Failure {
         }
     }
 
-    /// What a failed page shows.
     pub(crate) fn page_error(&self) -> PageError {
         self.key()
             .map_or_else(|| PageError::plain(self.message()), PageError::keyed)
     }
 
-    /// The message a failed page shows.
     pub(crate) fn message(&self) -> String {
         match self {
             Self::Engine(EngineError::Http(HttpError::Timeout))

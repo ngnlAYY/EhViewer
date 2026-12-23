@@ -7,7 +7,6 @@ use ehviewer_net::exchange::Plan;
 
 use crate::error::Error;
 
-/// A response read to its end.
 #[derive(Debug)]
 pub(crate) struct Fetched {
     pub(crate) status: u16,

@@ -14,17 +14,12 @@ use crate::queen::blocking;
 use crate::storage::Downloads;
 use ehviewer_locks::Locked;
 
-/// The name of the file in a download directory.
 pub(crate) const FILE_NAME: &str = "ComicInfo.xml";
 
 /// Writes `ComicInfo.xml` into the download directory, when there is one.
 ///
 /// A gallery that was not opened has its metadata refreshed first when
-/// `refresh` asks for it. The host is told the artists once the file is
-/// written.
-///
-/// # Errors
-/// The failure of the refresh, of the encoding or of the write.
+/// `refresh` asks for it.
 pub(crate) async fn write(
     den: &Den,
     engine: &Engine,

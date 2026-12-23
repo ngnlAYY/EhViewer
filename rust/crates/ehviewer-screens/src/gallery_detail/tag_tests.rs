@@ -26,7 +26,6 @@ fn group(namespace: &str, text: &str) -> GalleryTagGroup {
     }
 }
 
-/// A screen whose page has the title, the tag groups and the uploader.
 async fn titled(
     host: &std::sync::Arc<Host>,
     title: &str,

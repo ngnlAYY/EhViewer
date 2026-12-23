@@ -21,8 +21,6 @@ use super::types::{
 };
 use crate::screens::Facts;
 
-/// The navigator's stack of the one the platform saved, with what each screen
-/// kept.
 pub(super) fn restored(saved: SavedStack) -> Stack {
     Stack {
         version: saved.version,
@@ -55,7 +53,6 @@ impl Shell {
     ) -> Arc<Self> {
         let inner = Inner::new(locales, listener);
         let starting = Arc::clone(&inner);
-        // The thread ends with the start; the shell does not wait for it.
         thread::spawn(move || match launch() {
             Ok(Started {
                 services,
@@ -88,7 +85,6 @@ impl Shell {
         Arc::new(Self { inner })
     }
 
-    /// The services, once they run.
     #[cfg(test)]
     pub(super) fn services(&self) -> Option<Arc<crate::services::Services>> {
         self.inner.state().services.clone()

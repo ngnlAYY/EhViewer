@@ -81,7 +81,6 @@ fn rig(limits: impl Fn() -> Reply + Send + Sync + 'static, guest: bool) -> Rig {
     }
 }
 
-/// Waits until the store holds `query` among the recorded searches.
 fn recorded(rig: &Rig, query: &str) {
     let searches = Env::searches(&*rig.services);
     rig.runtime.block_on(async {

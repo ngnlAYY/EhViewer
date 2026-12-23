@@ -25,8 +25,9 @@ use super::{DocumentStore, Entry, Kind, check_name, mime_type};
 ///   added since, a create leaves the provider to number the new document, and
 ///   a rename the provider refuses or answers with a numbered name lists again,
 ///   replaces that file and retries.
-/// - A remembered entry that has gone from the store fails its call with
-///   [`io::ErrorKind::NotFound`] and is forgotten.
+/// - A remembered entry that has gone from the store is forgotten: an open or a
+///   create of it fails with [`io::ErrorKind::NotFound`], a delete of it
+///   succeeds.
 /// - [`Directory::names`] always lists.
 ///
 /// A provider that fails a rename or delete after doing it is judged by the
@@ -38,7 +39,6 @@ pub struct DocumentDirectory<S> {
     listing: Mutex<Listing>,
 }
 
-/// What is known of the directory.
 #[derive(Default)]
 struct Listing {
     entries: HashMap<String, Entry>,
@@ -75,7 +75,6 @@ impl<S: DocumentStore> DocumentDirectory<S> {
         self.listing.locked().entries.get(name).cloned()
     }
 
-    /// The file of that name, if there is one, to read or delete.
     fn find(&self, name: &str) -> io::Result<Option<Entry>> {
         check_name(name)?;
         let mut entry = self.remembered(name);
@@ -98,7 +97,6 @@ impl<S: DocumentStore> DocumentDirectory<S> {
             .filter(|entry| entry.kind == Kind::File))
     }
 
-    /// Deletes the file `entry`.
     fn displace(&self, entry: &Entry) -> io::Result<()> {
         match self.store.delete(&entry.id) {
             Err(error) if self.listed(&entry.name)? => Err(error),
@@ -109,8 +107,8 @@ impl<S: DocumentStore> DocumentDirectory<S> {
         }
     }
 
-    /// Renames the file `source` to the name `to`, which nothing remembered has,
-    /// and returns the name the provider gave it.
+    /// Renames `source` to `to`, a name nothing remembered has, and returns the
+    /// name the provider gave it.
     fn move_to(&self, source: &Entry, to: &str) -> io::Result<String> {
         let id = self.store.rename(&source.id, to)?;
         self.forget(&source.name);
@@ -143,7 +141,6 @@ impl<S: DocumentStore> DocumentDirectory<S> {
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such file"))
     }
 
-    /// Forgets `name` when the store says the document is gone.
     fn gone(&self, name: &str, error: io::Error) -> io::Error {
         if error.kind() == io::ErrorKind::NotFound {
             self.forget(name);
@@ -151,7 +148,6 @@ impl<S: DocumentStore> DocumentDirectory<S> {
         error
     }
 
-    /// Lists again and reports whether the file `name` is there.
     fn listed(&self, name: &str) -> io::Result<bool> {
         Ok(self
             .refresh()?

@@ -15,7 +15,6 @@ use ehviewer_screen_rules::page_actions::{Action, Effect, update};
 use super::Notice;
 use crate::env::Readers;
 
-/// What the steps of one save work on.
 pub(super) struct Save {
     pub effects: Arc<dyn Effects>,
     pub readers: Arc<dyn Readers>,
@@ -99,7 +98,6 @@ impl Save {
         notices
     }
 
-    /// Writes the page to `target`.
     fn write(&self, target: &Uri) -> bool {
         match self.effects.open_for_write(target) {
             Ok(mut file) => self.loader.save(self.page, &mut file),

@@ -24,7 +24,6 @@ pub(super) enum Call {
     Remove,
 }
 
-/// What the page's surface recorded and the sink of its events.
 #[derive(Default)]
 struct State {
     calls: Mutex<Vec<Call>>,
@@ -47,7 +46,6 @@ impl Pages {
         self.0.calls.locked().clone()
     }
 
-    /// The page reports `event`.
     pub(super) fn report(&self, event: Event) {
         let sink = self.0.sink.locked().clone().expect("the page was opened");
         sink(event);
@@ -116,7 +114,6 @@ impl Rig {
         Self::restored(with_page, locales, None)
     }
 
-    /// A rig whose navigator restores the stack `restored`.
     pub(super) fn restored(
         with_page: bool,
         locales: &[&str],
@@ -141,7 +138,6 @@ impl Rig {
         }
     }
 
-    /// Waits for notices until `done` holds.
     pub(super) fn wait(&self, done: impl Fn() -> bool) {
         while !done() {
             self.notices.recv_timeout(PATIENCE).unwrap();

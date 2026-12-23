@@ -1,9 +1,5 @@
-//! The privacy screen's decisions.
-//!
-//! Clearing the search history asks first, then clears it and shows a
-//! snackbar once it is cleared. The lock, its delay and the screenshot switch
-//! are preference rows that `Settings` backs. The screen keeps nothing
-//! between taps, so each answer depends only on its action.
+//! The privacy screen's decisions: clearing the search history asks first,
+//! then clears it and says so.
 
 /// What happened on the screen, or to an effect the platform ran.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -7,7 +7,6 @@ use ehviewer_storage::writer::{self, JournalMode, OpenError, Platform};
 use rusqlite::Connection;
 use std::{fs, path::Path};
 
-/// A current copy of `EhDatabase`, then `extra`.
 fn current(extra: &str) -> std::path::PathBuf {
     let version = schemas(Database::Eh).last().unwrap().version;
     copy_with(Database::Eh, version, extra, true)

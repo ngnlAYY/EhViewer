@@ -32,14 +32,12 @@ impl Offer for Opened {
     }
 }
 
-/// The bar of a list, which offers the page a typed link opens.
 pub(super) fn bar(searches: Arc<dyn Searches>) -> Bar<Opened> {
     Bar::offering(LOCAL_SEARCH, searches, |text| {
         opened_by(text).map(Opened).into_iter().collect()
     })
 }
 
-/// The gallery or reader page a link in `text` opens.
 fn opened_by(text: &str) -> Option<Target> {
     SiteLinks
         .detail(text, false)
@@ -63,7 +61,6 @@ fn opened_by(text: &str) -> Option<Target> {
         })
 }
 
-/// Expanding hides the action buttons; a search loads a list for it.
 impl Searching for GalleryListModel {
     fn search_input(&mut self, input: Input<'_>) {
         if let Input::Expanded(expanded) = input {

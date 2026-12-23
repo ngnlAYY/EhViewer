@@ -23,10 +23,9 @@
 //! A link to a page of the gallery offers, once the gallery shows, to read
 //! from that page; reading opens the reader there.
 //!
-//! Every toolbar action but share and the browser needs the loaded page.
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads. The gallery, the cache, the history, the dialogs and the site's
-//! requests stay with the caller.
+//! Adding a tag and clearing the image cache need the loaded page. The
+//! gallery, the cache, the history, the dialogs and the site's requests stay
+//! with the caller.
 
 /// What the page's load gave.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -234,8 +233,6 @@ pub fn update(action: Action) -> Vec<Effect> {
     }
 }
 
-/// `LoadAsked`: nothing while a detail or an error shows; else the cached
-/// page, or a fetch.
 fn load(shown: bool, failed: bool, cached: bool) -> Vec<Effect> {
     use Effect::{FetchDetail, RecordHistory, ShowDetail};
     if shown || failed {

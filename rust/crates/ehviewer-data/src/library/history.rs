@@ -1,5 +1,3 @@
-//! The history as pages and its deletions.
-
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::library::database_search_query;
 use ehviewer_storage::library::{self, Gallery};

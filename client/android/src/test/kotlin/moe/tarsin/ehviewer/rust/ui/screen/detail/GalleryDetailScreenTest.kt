@@ -60,9 +60,6 @@ import uniffi.ehviewer.ReadOffer
 import uniffi.ehviewer.TagAction
 import uniffi.ehviewer.TagMenuRow
 
-/**
- * The gallery detail screen over a session whose snapshot a test sets and whose inputs it records.
- */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

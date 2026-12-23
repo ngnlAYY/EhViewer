@@ -2,8 +2,7 @@
 
 use std::fmt;
 
-/// Input that violates a documented domain rule, such as an inconsistent
-/// counter or an out-of-range size reported by the platform.
+/// Input that violates a documented domain rule.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InvalidInput;
 

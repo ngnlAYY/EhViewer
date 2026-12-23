@@ -45,34 +45,24 @@ import uniffi.ehviewer.DetailContent
 import uniffi.ehviewer.DetailPage
 import uniffi.ehviewer.GalleryDetailScreenInterface
 
-/** The test tag of the read button. */
 const val DETAIL_READ_TAG = "detail-read"
 
-/** The test tag of the download button. */
 const val DETAIL_DOWNLOAD_TAG = "detail-download"
 
-/** The test tag of the favorite button. */
 const val DETAIL_FAVORITE_TAG = "detail-favorite"
 
-/** The test tag of the similar galleries button. */
 const val DETAIL_SIMILAR_TAG = "detail-similar"
 
-/** The test tag of the archive button. */
 const val DETAIL_ARCHIVE_TAG = "detail-archive"
 
-/** The test tag of the torrent button. */
 const val DETAIL_TORRENT_TAG = "detail-torrent"
 
-/** The test tag of the rating. */
 const val DETAIL_RATING_TAG = "detail-rating"
 
-/** The test tag of the newer version at [index]. */
 fun newerVersionTag(index: Int): String = "detail-newer-$index"
 
-/** The test tag of the card that offers the newer versions. */
 const val DETAIL_NEWER_TAG = "detail-newer"
 
-/** The read and download buttons, stacked when [tall] and side by side otherwise. */
 @Composable
 internal fun DetailButtons(
   content: DetailContent,
@@ -121,7 +111,6 @@ private fun DownloadButton(
   }
 }
 
-/** The card that offers the newer versions of the gallery; a tap lists them. */
 @Composable
 internal fun NewerVersions(
   page: DetailPage,
@@ -150,10 +139,8 @@ internal fun NewerVersions(
   }
 }
 
-/** The height of the card that offers the newer versions. */
 private val NewerCardHeight = 32.dp
 
-/** The favorite, similar, archive and torrent buttons with their labels. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ActionRow(
@@ -161,7 +148,7 @@ internal fun ActionRow(
   screen: GalleryDetailScreenInterface,
   modifier: Modifier = Modifier,
 ) {
-  // The row fills the window and centers its buttons; labels too wide for it scroll sideways.
+  // Labels too wide for the window scroll sideways.
   Row(
     modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -219,7 +206,6 @@ private fun ActionColumn(label: String, button: @Composable () -> Unit) {
   }
 }
 
-/** The stars and the text of the rating; a tap asks for one's own. */
 @Composable
 internal fun DetailRatingRow(
   page: DetailPage,

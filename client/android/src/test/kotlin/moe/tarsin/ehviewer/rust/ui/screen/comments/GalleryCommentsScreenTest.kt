@@ -62,7 +62,6 @@ import uniffi.ehviewer.DraftStyle
 import uniffi.ehviewer.FormatEntry
 import uniffi.ehviewer.VoterRow
 
-/** The comments screen over a session whose snapshot a test sets and whose inputs it records. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

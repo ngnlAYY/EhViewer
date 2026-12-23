@@ -15,10 +15,6 @@ import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.Destination
 import uniffi.ehviewer.DrawerDestination
 
-/**
- * The open drawer over the home list and over the image search: the header image under the status
- * bar, then the entries.
- */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

@@ -23,7 +23,6 @@ fn decode(value: ValueRef<'_>) -> Result<String, Corrupt> {
     }
 }
 
-/// `Int` columns keep the low 32 bits of a stored integer.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "Room maps Int columns by keeping the low 32 bits"
@@ -32,7 +31,6 @@ pub(crate) const fn low_bits(value: i64) -> i32 {
     value as i32
 }
 
-/// A non-null INTEGER column as `i64`.
 pub(crate) fn long(row: &Row<'_>, column: impl RowIndex) -> Result<i64, Corrupt> {
     match value(row, column)? {
         ValueRef::Integer(value) => Ok(value),
@@ -40,12 +38,10 @@ pub(crate) fn long(row: &Row<'_>, column: impl RowIndex) -> Result<i64, Corrupt>
     }
 }
 
-/// A non-null INTEGER column as `i32`, keeping the low 32 bits.
 pub(crate) fn int(row: &Row<'_>, column: impl RowIndex) -> Result<i32, Corrupt> {
     long(row, column).map(low_bits)
 }
 
-/// A nullable INTEGER column as `Option<i64>`.
 pub(crate) fn nullable_long(row: &Row<'_>, column: impl RowIndex) -> Result<Option<i64>, Corrupt> {
     match value(row, column)? {
         ValueRef::Null => Ok(None),
@@ -54,8 +50,6 @@ pub(crate) fn nullable_long(row: &Row<'_>, column: impl RowIndex) -> Result<Opti
     }
 }
 
-/// A non-null REAL column as `f32`.
-///
 /// REAL affinity reads back as REAL even when `SQLite` stored an integral value
 /// as an integer; any other storage class is corrupt.
 pub(crate) fn float(row: &Row<'_>, column: impl RowIndex) -> Result<f32, Corrupt> {
@@ -65,7 +59,6 @@ pub(crate) fn float(row: &Row<'_>, column: impl RowIndex) -> Result<f32, Corrupt
     }
 }
 
-/// A stored real rounds to the nearest `f32`, ties to even.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "Room maps Float columns by rounding to the nearest `f32`"
@@ -74,12 +67,10 @@ const fn nearest_float(value: f64) -> f32 {
     value as f32
 }
 
-/// A non-null TEXT column.
 pub(crate) fn text(row: &Row<'_>, column: impl RowIndex) -> Result<String, Corrupt> {
     decode(value(row, column)?)
 }
 
-/// A nullable TEXT column.
 pub(crate) fn nullable_text(
     row: &Row<'_>,
     column: impl RowIndex,

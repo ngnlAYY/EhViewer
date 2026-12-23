@@ -15,15 +15,14 @@
 //! that failed says why; a queue the download manager refused says the
 //! archive download failed.
 //!
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads. The lists, the dialogs and the site's requests stay with the caller.
+//! The lists, the dialogs and the site's requests stay with the caller.
 
 use std::fmt::Write as _;
 
 /// What happened, or what an effect the caller ran found.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
-    /// The torrent button; `count` torrents are known of the gallery.
+    /// The torrent button.
     TorrentsPicked {
         /// How many torrents the page counts.
         count: i32,

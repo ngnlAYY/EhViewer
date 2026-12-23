@@ -14,7 +14,6 @@ pub(crate) enum Reason {
     Dropped,
 }
 
-/// A cancellation signal shared by a job and the queen that owns it.
 #[derive(Clone, Debug)]
 pub(crate) struct Cancel {
     signal: Arc<watch::Sender<Option<Reason>>>,
@@ -38,12 +37,10 @@ impl Cancel {
         });
     }
 
-    /// The reason the job was cancelled, if it was.
     pub(crate) fn reason(&self) -> Option<Reason> {
         *self.signal.borrow()
     }
 
-    /// Waits until the job is cancelled.
     pub(crate) async fn cancelled(&self) -> Reason {
         let mut signal = self.signal.subscribe();
         match signal.wait_for(Option::is_some).await {
@@ -52,7 +49,6 @@ impl Cancel {
         }
     }
 
-    /// Runs `future` unless the job is cancelled first.
     pub(crate) async fn run<T>(&self, future: impl Future<Output = T>) -> Result<T, Reason> {
         tokio::select! {
             biased;

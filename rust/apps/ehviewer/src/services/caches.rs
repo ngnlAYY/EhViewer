@@ -9,16 +9,13 @@ use ehviewer_spider::storage::DiskCache;
 
 use super::{Error, Layout};
 
-/// The most bytes the thumbnail cache holds.
 const THUMB_CACHE_BYTES: u64 = 80 * 1024 * 1024;
 
-/// The open caches.
 pub(super) struct Caches {
     /// The pages being read.
     pub images: DiskCache,
     /// The metadata files of those pages.
     pub info: DiskCache,
-    /// The thumbnails.
     pub thumbs: DiskCache,
 }
 

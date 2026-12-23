@@ -1,15 +1,12 @@
-//! Rules around library persistence.
-//!
-//! The caller owns the database, paging, URL builders, dialogs, HTTP and model
-//! mutation. This module owns full-text query shaping, `QuickSearch` equality and
-//! import planning, and local favorite action planning over sanitized snapshots.
+//! Library rules: full-text query shaping, `QuickSearch` equality and import
+//! planning, and local favorite planning.
 
 use std::collections::HashSet;
 
 use crate::InvalidInput;
 use crate::entry_actions::{LOCAL_FAVORITED, NOT_FAVORITED};
 
-/// Shapes the prefix-and-suffix wildcard full-text query for a raw search text.
+/// The full-text query `*keyword*` for a raw search text.
 #[must_use]
 pub fn database_search_query(keyword: &str) -> String {
     format!("*{keyword}*")
@@ -34,7 +31,7 @@ pub struct QuickSearchSnapshot {
     pub page_to: i32,
 }
 
-/// Compares exactly the seven portable fields during a batched creation preflight.
+/// Whether `saved` exists and equals `current` in every field.
 #[must_use]
 pub fn quick_search_matches(
     current: &QuickSearchSnapshot,
@@ -48,7 +45,7 @@ pub fn quick_search_matches(
 ///
 /// `current_names` are the exact names already present in the current database,
 /// `imported_names` the exact names read from the imported database in source
-/// order, and `current_count` the current row count, a signed 32-bit value.
+/// order, and `current_count` the current row count.
 /// Names are user-authored values and must never be included in errors or logs.
 ///
 /// The result has one entry per imported name, at the same index. `None` skips

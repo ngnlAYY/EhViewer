@@ -11,7 +11,6 @@ use crate::support::{
     unreachable_engine,
 };
 
-/// An answer of the favorite popup.
 const POPUP: &str = "<!DOCTYPE html><html><body></body></html>";
 
 #[tokio::test]

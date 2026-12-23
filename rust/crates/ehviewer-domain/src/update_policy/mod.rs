@@ -15,7 +15,6 @@ pub const MAX_SECOND: i64 = 31_556_889_864_403_199;
 const SHORT_SHA_UNITS: usize = 7;
 /// The ABI names a binary can carry; any other device ABI selects the universal binary.
 const SUPPORTED_ABIS: [&str; 3] = ["arm64-v8a", "x86_64", "armeabi-v7a"];
-/// The ABI part of the universal binary's name.
 const UNIVERSAL_ABI: &str = "universal";
 const SECONDS_PER_DAY: i128 = 86_400;
 
@@ -128,10 +127,6 @@ impl<S: AsRef<str>> Build<'_, S> {
     }
 }
 
-/// The order in which release assets are evaluated: the server's order.
-///
-/// # Errors
-/// Returns [`Error::EmptyRelease`] when there are no assets.
 fn release_order(count: usize) -> Result<Vec<usize>, Error> {
     if count == 0 {
         Err(Error::EmptyRelease)

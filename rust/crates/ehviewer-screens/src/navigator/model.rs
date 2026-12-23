@@ -48,13 +48,14 @@ pub enum Command {
     Navigate {
         /// The destination.
         destination: Target,
-        /// Reuse the top entry when it shows the same screen.
+        /// As for [`Navigator::navigate`](super::Navigator::navigate).
         single_top: bool,
     },
     /// Leave the back stack; ignored unless the model's entry is on top.
     Pop,
-    /// The session signed in (or entered guest mode): the sign-in gate lifts
-    /// and the stack becomes the start destination.
+    /// The session signed in (or entered guest mode): the sign-in gate lifts,
+    /// the sign-in screens on top leave the stack, and an emptied stack becomes
+    /// the start destination.
     SignedIn,
     /// Close the shell's side sheet.
     CloseSideSheet,
@@ -154,7 +155,8 @@ pub trait Model: Any + Send {
     /// on the window: the new window needs it again.
     fn on_attached(&mut self) {}
 
-    /// Called when this entry becomes the top of the stack again.
+    /// Called when a navigation, a pop or a sign-in leaves this entry on top,
+    /// a newly pushed entry included.
     fn on_resume(&mut self) {}
 
     /// Called when the dictionary of tag translations changed, for a model

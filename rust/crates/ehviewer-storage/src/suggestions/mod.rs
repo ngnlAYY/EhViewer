@@ -1,9 +1,4 @@
-//! Search suggestions on the current `SearchDatabase` version.
-//!
-//! [`matching`] uses `LIKE`, which every storage connection evaluates like Android's
-//! ICU-enabled platform `SQLite` (Unicode simple case folding); `%` and `_` in the
-//! prefix stay wildcards. Writes are in `writes`. Errors and `Debug` never carry
-//! stored values.
+//! Search suggestions and search history on the current `SearchDatabase` version.
 
 use crate::{
     query::{self, Error, Store, redacted_debug},
@@ -35,7 +30,9 @@ fn rows(store: &Store, sql: &str, params: impl rusqlite::Params) -> Result<Vec<S
     })
 }
 
-/// Distinct queries starting with `prefix`; a negative limit is unbounded.
+/// Distinct queries starting with `prefix`, the most recent first; a negative
+/// limit is unbounded. The match is `LIKE` as Android's ICU-enabled platform
+/// `SQLite` evaluates it, so `%` and `_` in `prefix` stay wildcards.
 ///
 /// # Errors
 ///
@@ -53,7 +50,6 @@ pub fn recent(store: &Store, limit: i32) -> Result<Vec<Suggestion>, Error> {
     rows(store, RECENT, [i64::from(limit)])
 }
 
-/// The suggestions of the search bar:
 /// [`recent`] when `prefix` is blank (all whitespace), else [`matching`].
 ///
 /// # Errors

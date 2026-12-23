@@ -78,7 +78,7 @@ impl<T> Queue<T> {
     }
 }
 
-/// One call of the account, as the models made it.
+/// One call of the account.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Call {
     SignIn(String, String),
@@ -178,7 +178,6 @@ impl Account for Scripted {
     }
 }
 
-/// A gallery as a list shows it.
 pub(crate) fn gallery(gid: i64) -> GalleryItemSummary {
     GalleryItemSummary {
         title: format!("gallery {gid}"),
@@ -194,7 +193,6 @@ pub(crate) fn gallery(gid: i64) -> GalleryItemSummary {
     }
 }
 
-/// A page of the galleries `gids` with the cursors around it.
 pub(crate) fn page(
     gids: std::ops::Range<i64>,
     previous: Option<&str>,
@@ -217,7 +215,7 @@ pub(crate) enum Surfaced {
     Remove,
 }
 
-/// What the cookie store holds, which a test changes.
+/// What the cookie store holds.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Facts {
     pub cloudflare_bypassed: bool,
@@ -225,8 +223,7 @@ pub(crate) struct Facts {
     pub flushes: u32,
 }
 
-/// The `WebView` of the sign-in page: its surface log, its cookie facts and
-/// the sink the page's events go to.
+/// The `WebView` of the sign-in page.
 #[derive(Default)]
 pub(crate) struct Page {
     pub surface: Arc<Mutex<Vec<Surfaced>>>,
@@ -296,8 +293,6 @@ impl WebPages for Page {
     }
 }
 
-/// The host: the recording platform, the scripted account and, when the
-/// platform has one, the sign-in page.
 pub(crate) struct Host {
     pub effects: Arc<Recorder>,
     events: Mutex<Option<Events>>,

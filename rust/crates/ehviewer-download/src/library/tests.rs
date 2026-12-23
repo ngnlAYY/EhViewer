@@ -97,7 +97,6 @@ fn update_pages_stores_a_usable_count_that_differs() {
     assert_eq!(stored[0].gallery.pages, 2);
 }
 
-/// The label the database holds for the one download.
 fn stored_label(library: &super::Library) -> Option<String> {
     let rows = downloads::downloads(&library.database.lock().unwrap()).unwrap();
     rows[0].label.clone()

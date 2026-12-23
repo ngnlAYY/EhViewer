@@ -13,7 +13,6 @@ use crate::support::{EX, PUBLIC, engine_for, fixture};
 const GALLERY: &str = "https://e-hentai.org/g/42/0123456789/";
 const HTML: &str = "<!doctype html><html><body>x</body></html>";
 
-/// One page-reading operation.
 #[derive(Clone, Copy, Debug)]
 enum Op {
     SignIn,
@@ -99,7 +98,6 @@ impl Op {
         matches!(self, ResetImageLimits | ArchiveDownload)
     }
 
-    /// Whether the parser accepts the plain page `HTML`.
     fn accepts_plain_page(self) -> bool {
         matches!(
             self,
@@ -184,7 +182,6 @@ async fn run(engine: &Engine, op: Op) -> Result<(), Error> {
     }
 }
 
-/// An engine for `server` whose jar names a signed-in user.
 fn signed_in(server: &Server) -> Engine {
     let (engine, jar) = engine_for(server);
     jar.store(&"https://e-hentai.org/".parse().unwrap(), "ipb_member_id=1");
@@ -330,7 +327,6 @@ async fn a_page_that_lands_on_the_login_bounce_needs_a_login() {
         },
         true,
         |op, result| match result {
-            // The comment's page is read after its post, which this test skips.
             Err(Error::Failure(Failure::NeedLogin)) => {}
             other => panic!("{op:?}: {other:?}"),
         },

@@ -28,7 +28,6 @@ pub struct SharedPreferences {
     writes: Arc<Writes>,
 }
 
-/// What the changes made through every clone tell.
 #[derive(Default)]
 struct Writes {
     count: AtomicU64,
@@ -36,7 +35,6 @@ struct Writes {
 }
 
 impl Writes {
-    /// Counts a change, when `changed`, and notifies of it.
     fn tell(&self, changed: bool) {
         if !changed {
             return;
@@ -60,7 +58,6 @@ impl Drop for Deferred {
     }
 }
 
-/// What the clones and the writer thread share.
 struct Queue {
     path: PathBuf,
     memory: Mutex<Memory>,
@@ -73,11 +70,9 @@ struct Queue {
 struct Memory {
     /// The content, once it has been read.
     current: Option<Arc<Preferences>>,
-    /// How many changes the content has seen.
     changes: u64,
     /// The count of changes the file holds.
     stored: u64,
-    /// Whether a writer thread runs.
     writing: bool,
 }
 
@@ -104,7 +99,6 @@ impl Queue {
         Ok(true)
     }
 
-    /// Writes the content unless the file holds it already.
     fn persist(&self) -> Result<(), Error> {
         {
             let memory = self.memory.locked();
@@ -127,7 +121,6 @@ impl Queue {
         Ok(())
     }
 
-    /// Starts a writer thread unless one runs.
     fn schedule(self: &Arc<Self>) {
         if std::mem::replace(&mut self.memory.locked().writing, true) {
             return;
@@ -182,8 +175,6 @@ impl SharedPreferences {
     }
 
     /// Runs `read` on the preferences now, without cloning them.
-    ///
-    /// `read` must not use this handle or a clone of it: a lock may be held.
     ///
     /// # Errors
     /// [`Error`] when the content is not in memory and the file cannot be

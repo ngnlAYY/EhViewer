@@ -15,17 +15,16 @@
 //! the floating button again and reloads; the sheet closes either way. A
 //! drag that changed the order saves the rows it moved.
 //!
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads, and the quick searches, their names and the list stay with the
-//! caller. Which query is a duplicate and which name is taken are
-//! `ehviewer_domain::quick_search`'s, and the order `ehviewer_domain::library`'s.
+//! The quick searches, their names and the list stay with the caller. Which
+//! query is a duplicate and which name is taken are
+//! `ehviewer_domain::quick_search`'s, and the order
+//! `ehviewer_domain::library`'s.
 
 use std::fmt;
 
 use ehviewer_domain::quick_search::creation_allowed;
 
-/// The list modes the app knows, from the home list to the
-/// toplists.
+/// The list modes the app knows, from the home list to the toplists.
 const LIST_MODES: std::ops::RangeInclusive<i32> = 0..=6;
 /// What's hot, the list a quick search opens as another list.
 const WHATS_HOT: i32 = 3;

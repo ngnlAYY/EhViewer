@@ -133,7 +133,7 @@ impl Page {
         *self.size.locked()
     }
 
-    /// A receiver that observes every later status.
+    /// A receiver that wakes after the status changes.
     #[must_use]
     pub fn subscribe(&self) -> watch::Receiver<PageStatus> {
         self.status.subscribe()
@@ -147,7 +147,6 @@ impl Page {
         });
     }
 
-    /// Sends a failed page back to waiting.
     pub(crate) fn reset_if_failed(&self) {
         self.publish(|status| {
             let failed = matches!(status, PageStatus::Failed(_));

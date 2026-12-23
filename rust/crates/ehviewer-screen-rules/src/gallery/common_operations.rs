@@ -31,8 +31,7 @@
 //! A move asks for a label and moves the downloads to it; a gallery whose
 //! download is gone by then stays as it is.
 //!
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads. The galleries, labels, settings and dialogs stay with the caller.
+//! The galleries, labels, settings and dialogs stay with the caller.
 
 /// Where a favourite change goes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -276,13 +275,11 @@ pub fn update(action: Action) -> Vec<Effect> {
         }
         Action::RemovalConfirmed(Removal::One) => vec![RememberRemoveFiles, DeleteDownload],
         Action::MoveRequested => vec![PickLabel],
-        // A gallery whose download is gone stays as it is.
         Action::LabelChosen(Moving::One { found: false }) => Vec::new(),
         Action::LabelChosen(Moving::One { found: true } | Moving::Range) => vec![ChangeLabel],
     }
 }
 
-/// The long-press menu.
 fn menu(downloaded: bool, favorited: bool) -> Vec<Effect> {
     use Effect::{
         OfferDelete, OfferDownload, OfferFavourite, OfferMove, OfferRead, OfferUnfavourite,
@@ -308,7 +305,6 @@ fn menu(downloaded: bool, favorited: bool) -> Vec<Effect> {
     effects
 }
 
-/// The permission, then the sort.
 fn download_requested(notifications: bool) -> Vec<Effect> {
     use Effect::{AskNotifications, SortEntries};
     let mut effects = Vec::with_capacity(2);
@@ -319,7 +315,6 @@ fn download_requested(notifications: bool) -> Vec<Effect> {
     effects
 }
 
-/// The listed galleries resume; new ones need a label.
 fn entries_sorted(existing: bool, added: bool) -> Vec<Effect> {
     use Effect::{CheckLabel, ResumeExisting, SayAdded};
     let mut effects = Vec::with_capacity(2);
@@ -330,7 +325,6 @@ fn entries_sorted(existing: bool, added: bool) -> Vec<Effect> {
     effects
 }
 
-/// The chooser, with the note loaded first when asked.
 fn favourite_requested(placement: Placement) -> Vec<Effect> {
     use Effect::{ApplyChosen, AskSlot, FetchNote};
     let Placement::Ask { fetch_note } = placement else {

@@ -3,10 +3,9 @@
 //!
 //! A [`DocumentStore`] is the platform: the Storage Access Framework on
 //! Android. [`DocumentDirectory`] implements the spider's directory over any
-//! store, and [`DocumentLocation`] the download manager's location.
-//! [`encode_uri_segment`] spells a document identifier inside a document
-//! address. Plain paths are not documents: they are read through the file
-//! system (`ehviewer_download::HostLocation`).
+//! store, and [`DocumentLocation`] the download manager's location. Plain paths
+//! are not documents: they are read through the file system
+//! (`ehviewer_download::HostLocation`).
 
 mod directory;
 mod location;

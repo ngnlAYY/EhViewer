@@ -61,7 +61,6 @@ internal object Fixtures {
     shownPositions: List<Int> = emptyList(),
   ) = row(id, title, summary, RowControl.Slider(min, max, steps, value, shown, shownPositions))
 
-  /** A slider whose positions stand for speeds, at level 6. */
   fun timeoutSpeed() =
     page(
       listOf(
@@ -78,7 +77,6 @@ internal object Fixtures {
       )
     )
 
-  /** The hub of the pages. */
   val hubRows =
     listOf(
       row(RowId.EH, "EH", control = RowControl.Page),
@@ -91,10 +89,6 @@ internal object Fixtures {
   /** The summary of the default favorites collection while it is disabled. */
   const val FAVORITES_WARNING = "You won't be able to add favorite notes if you enable this"
 
-  /**
-   * The EH page: the account rows show when [signedIn], the news time when [news], and the default
-   * favorites collection reads [favorites].
-   */
   fun ehRows(
     signedIn: Boolean = true,
     favorites: String = FAVORITES_WARNING,
@@ -245,7 +239,6 @@ internal object Fixtures {
 
   val privacyDelayRows = privacyRows(lock = true, delay = 5)
 
-  /** The languages the test application offers. */
   val languages =
     listOf(
       LanguageEntry("system", "System Language (Default)"),
@@ -255,7 +248,7 @@ internal object Fixtures {
       LanguageEntry("zh-TW", "中文 (台灣)"),
     )
 
-  /** The advanced page for the values of the original's test; [changed] sets them all away. */
+  /** [changed] selects the values of the original's changed-settings state. */
   fun advancedRows(signedIn: Boolean = false, changed: Boolean = false) = buildList {
     add(
       switch(
@@ -342,7 +335,7 @@ internal object Fixtures {
     add(row(RowId.OPEN_BY_DEFAULT, "Open by default"))
   }
 
-  /** The download page for the values of the original's test; [changed] sets them all away. */
+  /** [changed] selects the values of the original's changed-settings state. */
   fun downloadRows(changed: Boolean = false, location: String = "/storage/emulated/0/EhViewer") =
     buildList {
       add(row(RowId.DOWNLOAD_LOCATION, "Download location", location))
@@ -425,7 +418,6 @@ internal object Fixtures {
       30 to "Monthly",
     )
 
-  /** The about page for the values of the original's test. */
   fun aboutRows(backup: Boolean = false, ci: Boolean = true, interval: Int = 7) =
     listOf(
       row(

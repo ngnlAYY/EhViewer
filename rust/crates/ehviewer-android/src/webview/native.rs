@@ -38,7 +38,6 @@ const GONE: NativeMethod<'static> = native_method! {
 
 static LISTENERS: Listeners = Listeners::new();
 
-/// The sinks the native methods report to.
 pub(super) fn listeners() -> &'static Listeners {
     &LISTENERS
 }

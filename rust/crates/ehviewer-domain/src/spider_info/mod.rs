@@ -4,7 +4,7 @@
 //! page size and the page token of every page that is known. It is a CBOR
 //! map with the fields `gid`, `token`, `pages`, `pTokenMap` and
 //! `previewPerPage`; the token map and the preview size are omitted when
-//! empty or unknown. Directories written earlier hold the same data in a
+//! empty or unknown. A directory's file may instead hold the same data in a
 //! line-based text form, which [`SpiderInfo::from_file`] reads as well.
 
 use serde::{Deserialize, Serialize};

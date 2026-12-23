@@ -3,15 +3,12 @@
 //! The rules run on every target and are tested on the host; the platform
 //! calls are `cfg(target_os = "android")`.
 //!
-//! - `outcome`: [`Outcome`], what a run reports to the scheduler.
-//! - `notice`: [`Notice`] and the constants of the notification a found event
-//!   pane becomes.
-//! - `run`: [`run`] runs one check and posts its notice through a [`Notifier`].
-//! - `work` and `notifier` reach the platform through JNI: `WorkManager` for
-//!   the unique periodic job (its schedule is planned by
-//!   `ehviewer_data::dawn::Schedule`), `NotificationManagerCompat` for the notice. The
-//!   Java class `DailyCheckWorker` only calls the native method the
-//!   application exports.
+//! A run ([`run`]) checks for an event pane and posts the [`Notice`] it becomes
+//! through a [`Notifier`]; its [`Outcome`] goes to the scheduler. On Android,
+//! `WorkManager` runs the unique periodic job (its schedule is planned by
+//! `ehviewer_data::dawn::Schedule`) and `NotificationManagerCompat` shows the
+//! notice. The Java class `DailyCheckWorker` only calls the native method the
+//! application exports.
 
 mod notice;
 mod outcome;

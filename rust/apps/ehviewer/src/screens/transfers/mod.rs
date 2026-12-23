@@ -18,7 +18,6 @@ use ehviewer_spider::Gallery;
 use super::failure::failure;
 use super::settings_read;
 
-/// The torrents and archives of a gallery over the data services.
 pub(super) struct Offers {
     pub data: Arc<Data>,
     pub settings: SharedPreferences,

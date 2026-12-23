@@ -13,10 +13,7 @@ use crate::services::crash::Info;
 /// Writes the zip to `sink`: every file of each of `directories` under its
 /// own name, in the order of the names, then `logcat-<stamp>.txt` with the
 /// package and device facts followed by the device's log, when the platform
-/// has one. A directory that does not exist has no files.
-///
-/// # Errors
-/// The failure to read a file or to write `sink`.
+/// has one.
 pub(super) fn dump(
     sink: impl Write,
     directories: &[&Path],

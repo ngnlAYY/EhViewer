@@ -2,15 +2,14 @@
 //! checks the link's arguments, asks for the gallery's token and replaces
 //! itself with the gallery, or shows why it could not.
 //!
-//! The screen keeps one saved string, `error`. While it is empty, an effect
-//! checks the arguments and asks for the token; the effect runs when the screen
-//! is launched and again when `error` changes. A failed request
-//! sets `error` to the error's text, and a click on the shown error empties
-//! it, which runs the effect again. The error shows only when its text is not
-//! blank. So a request that fails with blank text leaves the spinner showing,
-//! and one that fails with empty text changes nothing until the screen is
-//! recreated. The caller says whether each text it sends is blank, with its
-//! platform's definition, so this module need not mirror it.
+//! While the saved `error` is empty, launching the screen checks the arguments
+//! and asks for the token. A failed request sets `error` to the error's text,
+//! and a click on the shown error empties it, which checks again. The error
+//! shows only when its text is not blank. So a request that fails with blank
+//! text leaves the spinner showing, and one that fails with empty text changes
+//! nothing until the screen is recreated. The caller says whether each text it
+//! sends is blank, with its platform's definition, so this module need not
+//! mirror it.
 //!
 //! The caller owns the [`State`] and saves it with the screen's instance
 //! state. It sends [`Action::Launched`] once for each screen it builds. A
@@ -52,14 +51,12 @@ pub enum Outcome {
 pub enum Action {
     /// The caller recreated the screen from its saved state.
     Restore,
-    /// The screen was launched, which starts the effect;
-    /// `invalid` is the text an invalid link shows.
+    /// The screen was launched.
     Launched {
         /// The text an invalid link shows.
         invalid: Message,
     },
-    /// The shown error was clicked; `invalid` is as for
-    /// [`Action::Launched`].
+    /// The shown error was clicked.
     Retry {
         /// The text an invalid link shows.
         invalid: Message,
@@ -100,7 +97,7 @@ pub struct State {
     token: String,
     page: i32,
     error: Message,
-    /// The screen's effect started; `Restore` clears it.
+    /// `Launched` was handled; `Restore` clears it.
     launched: bool,
     /// The running token request.
     job: Option<u64>,
@@ -159,7 +156,6 @@ impl State {
         }
     }
 
-    /// Whether the error shows instead of the spinner: it is not blank.
     const fn error_shown(&self) -> bool {
         !self.error.blank
     }
@@ -169,8 +165,6 @@ impl State {
         self.gid == -1 || self.token == INVALID_TOKEN || self.page == -1
     }
 
-    /// The screen's effect: with `error` empty, an invalid link shows
-    /// `invalid` and a valid one asks for the token.
     fn check(&mut self, invalid: Message) -> Vec<Effect> {
         if !self.error.text.is_empty() || self.job.is_some() {
             return Vec::new();
@@ -184,8 +178,6 @@ impl State {
         vec![Effect::RequestToken { job: self.last_job }]
     }
 
-    /// A token request ended. A job that is not the running one changes
-    /// nothing.
     fn completed(&mut self, job: u64, outcome: Outcome) -> Vec<Effect> {
         if self.job != Some(job) {
             return Vec::new();

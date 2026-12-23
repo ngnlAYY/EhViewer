@@ -64,25 +64,18 @@ import uniffi.ehviewer.FilterModeEntry
 import uniffi.ehviewer.FilterPageInterface
 import uniffi.ehviewer.StackEntry
 
-/** The test tag of the add button. */
 const val FILTER_ADD_TAG = "filter-add"
 
-/** The test tag of the help button. */
 const val FILTER_HELP_TAG = "filter-help"
 
-/** The test tag of the text field of the add dialog. */
 const val FILTER_TEXT_TAG = "filter-text"
 
-/** The test tag of the mode field of the add dialog. */
 const val FILTER_MODE_TAG = "filter-mode"
 
-/** The test tag of the empty tip. */
 const val FILTER_TIP_TAG = "filter-tip"
 
-/** The test tag of the delete button of filter [id]. */
 fun filterDeleteTag(id: Long): String = "filter-delete-$id"
 
-/** The filters of the account by mode, with adding, switching and deleting. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels) {
@@ -194,7 +187,6 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
   }
 }
 
-/** The modifier that animates the placement of a list item while the setting animates rows. */
 @Composable
 private fun Modifier.animated(scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier =
   if (LocalAnimateItems.current)
@@ -203,24 +195,18 @@ private fun Modifier.animated(scope: androidx.compose.foundation.lazy.LazyItemSc
     }
   else this
 
-/** What the add dialog's fields hold: the label of the chosen mode and the typed text. */
 @Stable
 class AddFilterForm(private val modes: List<FilterModeEntry>) {
-  /** The chosen mode's label. */
   val modeField = TextFieldState(modes.first().label)
 
-  /** The typed text. */
   val textField = TextFieldState()
 
-  /** The chosen mode. */
   val mode: FilterModeEntry
     get() = modes.first { it.label == modeField.text.toString() }
 
-  /** Chooses [entry]. */
   fun choose(entry: FilterModeEntry) = modeField.setTextAndPlaceCursorAtEnd(entry.label)
 }
 
-/** The add dialog: a mode and a text, sent to the page each time its button is tapped. */
 @Composable
 private fun AddDialog(dialog: AddFilterDialog, page: FilterPageInterface, labels: DialogLabels) {
   val form = remember { AddFilterForm(dialog.modes) }
@@ -237,7 +223,6 @@ private fun AddDialog(dialog: AddFilterDialog, page: FilterPageInterface, labels
   }
 }
 
-/** The fields of the add dialog: the mode menu and the text with the reason it was refused. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AddFilterBody(dialog: AddFilterDialog, form: AddFilterForm) {

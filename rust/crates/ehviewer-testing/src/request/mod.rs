@@ -55,7 +55,7 @@ impl Recorded {
         self.target.split('?').next().unwrap_or_default()
     }
 
-    /// The integer value of the query parameter `name`; zero when absent.
+    /// The integer value of the query parameter `name`; zero when absent or not one.
     #[must_use]
     pub fn query(&self, name: &str) -> usize {
         self.target

@@ -1,10 +1,10 @@
 //! The archive page loader: the images of a ZIP, 7z, RAR or TAR archive, plain
 //! or inside gzip and XZ streams, as the pages of a [`PageLoader`].
 //!
-//! Image members (known image extensions, regular files) are the pages. They
-//! are sorted by natural name order for an archive that is not a downloaded
-//! gallery and for a file named `*.zip`; otherwise they keep the archive's
-//! order. An archive with an encrypted member opens as
+//! Regular files with a known image extension are the pages. They are sorted
+//! by natural name order for an archive that is not a downloaded gallery and
+//! for a file named `*.zip`; otherwise they keep the archive's order. An
+//! archive with an encrypted member opens as
 //! [`Opening::PasswordRequired`], a typed state a caller answers with
 //! [`PasswordPrompt::provide_password`]; passwords the application saved are
 //! tried first.

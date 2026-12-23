@@ -1,8 +1,7 @@
 //! Ordered tag translation dictionaries and suggestion scoring.
 //!
 //! A [`TagIndex`] is built once from the remote dataset or the cached
-//! prefix/name map and then queried; queries return only the displayed top-N
-//! rows.
+//! prefix/name map and then queried.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -23,24 +22,24 @@ pub const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024;
 pub struct Query {
     /// Exact input including optional search modifiers.
     pub keyword: String,
-    /// Whether matching translated hints is enabled by the locale and settings.
+    /// Whether translated names are matched and returned.
     pub translate: bool,
-    /// Number of visible rows requested.
+    /// The most rows to return.
     pub limit: usize,
 }
 
-/// One scored row in stable source order when scores tie.
+/// One suggestion row.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TagSuggestion {
     /// Search-ready tag including modifiers and namespace prefix.
     pub tag: String,
-    /// Translation shown when translated matching is enabled.
+    /// The translated name; `None` without [`Query::translate`].
     pub hint: Option<String>,
-    /// Single-precision score based on UTF-16 lengths.
+    /// The rank, from the UTF-16 length of the matched text; lower comes first.
     pub score: f32,
 }
 
-/// Immutable ordered dictionary, safe to share across concurrent translation and query calls.
+/// An immutable, ordered tag dictionary.
 #[derive(Debug)]
 pub struct TagIndex {
     groups: Vec<Group>,
@@ -146,11 +145,11 @@ impl<R: Read> Read for Bounded<R> {
 
 impl TagIndex {
     /// Parses the remote dataset, or the cached prefix/name map when `remote` is false.
-    /// Input longer than [`MAX_INPUT_BYTES`] is rejected.
     ///
     /// # Errors
-    /// Returns one body-free error for malformed JSON, oversized input or an
-    /// unsupported remote namespace.
+    /// Returns one body-free error for malformed JSON, input longer than
+    /// [`MAX_INPUT_BYTES`], an oversized field or an unsupported remote
+    /// namespace.
     pub fn parse(reader: impl Read, remote: bool) -> Result<Self, Error> {
         Self::parse_within(reader, remote, MAX_INPUT_BYTES)
     }
@@ -206,12 +205,12 @@ impl TagIndex {
         Ok(index)
     }
 
-    /// The position of the group of `prefix`.
     fn position(&self, prefix: &str) -> Option<usize> {
         self.groups.iter().position(|group| group.prefix == prefix)
     }
 
-    /// Looks up and trims one translation without copying dictionary storage.
+    /// The trimmed translation of `tag` under `prefix`; `None` when absent or
+    /// blank.
     #[must_use]
     pub fn translation(&self, prefix: &str, tag: &str) -> Option<&str> {
         let group = &self.groups[self.position(prefix)?];
@@ -219,7 +218,8 @@ impl TagIndex {
         (!value.is_empty()).then_some(value)
     }
 
-    /// Returns the best-scored rows of the query, at most `limit`.
+    /// Returns at most [`Query::limit`] rows, lowest score first; equal scores
+    /// keep dictionary order.
     #[must_use]
     pub fn suggest(&self, request: &Query) -> Vec<TagSuggestion> {
         let mut keyword = request.keyword.as_str();
@@ -307,7 +307,7 @@ fn append_matches(
         } else {
             score
         };
-        // Upper-bound insertion preserves source order for equal scores. Only top-N rows allocate.
+        // Only rows that make the limit allocate.
         let position = rows.partition_point(|row| row.score <= score);
         if position >= limit {
             continue;

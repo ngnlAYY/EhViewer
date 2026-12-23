@@ -13,7 +13,6 @@ import uniffi.ehviewer.SettingsPageInterface
 import uniffi.ehviewer.SettingsSnapshot
 import uniffi.ehviewer.StackEntry
 
-/** A settings handle whose snapshot a test sets and whose inputs it records. */
 internal class FakeSettingsPage(var current: SettingsSnapshot?) : SettingsPageInterface {
   val calls = mutableListOf<String>()
 
@@ -72,7 +71,6 @@ internal class FakeSettingsPage(var current: SettingsSnapshot?) : SettingsPageIn
   }
 }
 
-/** A filter handle whose snapshot a test sets and whose inputs it records. */
 internal class FakeFilterPage(var current: FilterSnapshot?) : FilterPageInterface {
   val calls = mutableListOf<String>()
 
@@ -119,7 +117,6 @@ internal class FakeFilterPage(var current: FilterSnapshot?) : FilterPageInterfac
   }
 }
 
-/** A licenses handle that records the taps. */
 internal class FakeLicensesPage(var current: LicensesSnapshot?) : LicensesPageInterface {
   val calls = mutableListOf<String>()
 
@@ -134,15 +131,12 @@ internal class FakeLicensesPage(var current: LicensesSnapshot?) : LicensesPageIn
   }
 }
 
-/** The entry id every test page has. */
 internal const val ENTRY = 7uL
 
-/** The stack entry of a test page, titled as Rust titles it. */
 internal fun stackEntry(
   title: String,
   root: Boolean = false,
   destination: Destination = Destination.Settings,
 ) = StackEntry(ENTRY, destination, title, root)
 
-/** A session on the settings destination, whose pages a test sets. */
 internal fun settingsSession() = FakeSession(snapshot(listOf(Destination.Settings)))

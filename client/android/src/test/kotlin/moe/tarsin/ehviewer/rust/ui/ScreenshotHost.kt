@@ -33,23 +33,18 @@ import org.junit.runner.Description
 import org.robolectric.Shadows.shadowOf
 import uniffi.ehviewer.ThemeSnapshot
 
-/** A phone in portrait, as the screenshot gates render it. */
 internal const val COMPACT = "w411dp-h891dp-xhdpi"
 
-/** A tablet in landscape, as the screenshot gates render it. */
 internal const val EXPANDED = "w960dp-h600dp-xhdpi"
 
-/** The Android level the screenshots render on. */
 internal const val SCREENSHOT_SDK = 36
 
-/** Any changed pixel fails verification. */
 internal val EXACT =
   RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0F))
 
-/** The root of every screenshot of this directory. */
 internal const val SCREENSHOTS = "src/test/screenshots"
 
-/** Longer than the animations of the components, so a capture never shows one. */
+/** Longer than a component's transitions, so a capture never shows one half done. */
 private const val SETTLE_MILLIS = 2_000L
 
 private val DRAIN: Duration = Duration.ofMillis(100)
@@ -97,7 +92,6 @@ internal fun WithTips(content: @Composable BoxScope.() -> Unit) {
   }
 }
 
-/** Renders [content] in the application theme on a background-colored surface. */
 internal fun AndroidComposeTestRule<*, *>.show(
   settings: ThemeSnapshot = DefaultThemeSnapshot,
   content: @Composable BoxScope.() -> Unit,

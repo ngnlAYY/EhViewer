@@ -1,8 +1,6 @@
 //! `ComicInfo` refresh and archive preparation policy.
 //!
-//! The policy decides, from scalar observations only, which metadata action to
-//! perform next. XML, titles, tokens, paths and credentials never enter it; the
-//! caller performs every effect.
+//! Decides which metadata action to perform next; the caller performs every effect.
 
 use std::fmt;
 
@@ -27,7 +25,7 @@ pub enum Action {
     Skip,
     /// Observe the XML once and request a final step; apply no partial effects.
     ReadMetadata,
-    /// Apply the resolved positive gallery page count.
+    /// Apply the resolved page count.
     ResolvePages,
     /// Write fresh XML and synchronize download artists after a successful write.
     Create,
@@ -79,8 +77,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Validates the expected pages, inspects the metadata, then keeps, creates or
-/// rewrites it.
+/// The step of archive preparation: read the metadata, then keep, create or rewrite it.
 ///
 /// `expected_pages` is the page count pinned for the operation and must be
 /// positive; `metadata` is the current XML read observation.
@@ -124,10 +121,7 @@ pub fn prepare(
     })
 }
 
-/// Prefers the known gallery pages and inspects the metadata only when
-/// required.
-///
-/// `gallery_pages` is the current gallery page count, unfiltered.
+/// Resolves the page count: `gallery_pages` when positive, else the metadata's.
 ///
 /// # Errors
 /// Returns [`Error::InvalidPages`] when no positive page count is available.

@@ -101,7 +101,6 @@ fn apply(out: &mut Vec<BodyRun>, style: &mut Style, open: &mut Vec<(String, Styl
     }
 }
 
-/// Applies the declarations of a `style` attribute that the body shows.
 fn declarations(style: &mut Style, declared: &str) {
     for declaration in declared.split(';') {
         let Some((property, value)) = declaration.split_once(':') else {
@@ -123,7 +122,6 @@ fn declarations(style: &mut Style, declared: &str) {
     }
 }
 
-/// The value of the attribute `name` of `tag`.
 fn attribute(tag: &str, name: &str) -> Option<String> {
     let lower = tag.to_ascii_lowercase();
     let mut from = 0;
@@ -155,7 +153,6 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
     None
 }
 
-/// `text` with its entities decoded.
 fn decode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -192,7 +189,6 @@ fn linkify(runs: Vec<BodyRun>) -> Vec<BodyRun> {
     out
 }
 
-/// Moves the adjacent text runs `texts` to `out`, linking their addresses.
 fn link_texts(out: &mut Vec<BodyRun>, texts: &mut Vec<BodyRun>) {
     let mut whole = String::new();
     let mut explicit = Vec::new();
@@ -256,7 +252,7 @@ fn link_texts(out: &mut Vec<BodyRun>, texts: &mut Vec<BodyRun>) {
     }
 }
 
-/// Appends `text` to the last run when it has the same style.
+/// Appends `text`, extending the last run when that has the same style.
 fn append(out: &mut Vec<BodyRun>, text: &str, style: &Style) {
     if text.is_empty() {
         return;

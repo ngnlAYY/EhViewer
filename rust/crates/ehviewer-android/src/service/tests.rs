@@ -101,8 +101,6 @@ fn step(operations: Vec<Operation>, keep: Keep) -> Step {
 
 const SECOND: Duration = Duration::from_secs(1);
 
-// Intents.
-
 #[test]
 fn request_actions_round_trip_and_unknown_actions_are_refused() {
     for request in [Request::Queued, Request::StopAll, Request::Clear] {
@@ -141,8 +139,6 @@ fn notification_intents_go_to_the_service_or_the_downloads_screen() {
     );
 }
 
-// Pacing.
-
 #[test]
 fn a_slot_runs_once_per_interval_and_the_latest_operation_wins() {
     let mut pacer = Pacer::default();
@@ -177,8 +173,6 @@ fn slots_are_paced_independently_and_drain_ignores_the_interval() {
     assert_eq!(slot(&fatal()), Slot::Fatal);
     assert_eq!(slot(&Operation::Cancel(Slot::Downloaded)), Slot::Downloaded);
 }
-
-// The adapter.
 
 #[test]
 fn notifications_need_the_permission_but_the_foreground_and_removal_do_not() {
@@ -259,8 +253,6 @@ fn flushing_runs_what_the_interval_released() {
         vec![Call::Notify(Slot::Fatal), Call::Notify(Slot::Fatal)]
     );
 }
-
-// Text.
 
 fn shown(text: &Text) -> String {
     render(text, Catalog::new(Locale::Base))
@@ -379,8 +371,6 @@ fn remaining_time_uses_the_largest_unit_above_one_and_a_half() {
     assert_eq!(remaining(600 * 86_400_000), "0 B/s, 1 year left");
     assert_eq!(remaining(i64::MAX), "0 B/s, 292471208 years left");
 }
-
-// The controller.
 
 struct Scripted {
     notifier: Mutex<Notifier>,
@@ -525,8 +515,8 @@ async fn the_service_stays_while_a_queued_command_has_not_finished() {
     fixture.platform.take();
     fixture.controller.on_command(Some(Request::Queued));
     settle(Duration::from_millis(1)).await;
-    // The intent of the second start finds the queue taken, and an event
-    // arrives while nothing runs yet.
+    // The second start's intent finds the queue taken, and an event arrives
+    // while the downloads report idle.
     fixture.controller.on_command(Some(Request::Queued));
     fixture.downloads.emit(Event::Fatal(Fatal::QuotaExceeded));
     settle(Duration::from_millis(1)).await;

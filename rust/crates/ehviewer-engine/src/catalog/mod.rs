@@ -180,7 +180,6 @@ impl Engine {
     }
 }
 
-/// Copies each response entry onto the first gallery with its id.
 fn apply(
     batch: GalleryMetadataBatch,
     galleries: &mut [GalleryItemSummary],

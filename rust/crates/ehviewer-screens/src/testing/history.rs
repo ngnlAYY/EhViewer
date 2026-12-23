@@ -1,5 +1,3 @@
-//! The history screen's side of the host over memory.
-
 use std::sync::Mutex;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
@@ -7,7 +5,6 @@ use ehviewer_locks::Locked;
 
 use crate::env::{Failure, Histories, HistoryOptions, HistoryPage, Work};
 
-/// What the screen asked of the host, in order.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Call {
     First(Option<String>, i32),
@@ -43,7 +40,6 @@ impl Default for ScriptedHistories {
 }
 
 impl ScriptedHistories {
-    /// The calls received, in order.
     pub(crate) fn calls(&self) -> Vec<Call> {
         self.calls.locked().clone()
     }

@@ -105,7 +105,7 @@ impl Settings {
         self.read(|preferences| preferences.stored_flag(catalog::HAS_SIGNED_IN))
     }
 
-    /// The UTC day (days since the epoch) of the last event pane shown
+    /// The UTC day (days since the epoch) of the last event pane seen
     /// (default 0).
     ///
     /// # Errors
@@ -114,7 +114,7 @@ impl Settings {
         self.number(catalog::LAST_DAWN_DAYS)
     }
 
-    /// Stores the UTC day of the last event pane shown.
+    /// Stores the UTC day of the last event pane seen.
     ///
     /// # Errors
     /// The errors of reading and writing the file.
@@ -218,7 +218,6 @@ impl Settings {
     }
 }
 
-/// The name stored for favorite category `slot`, or `Favorites <slot>`.
 fn category_name(preferences: &Preferences, slot: i32) -> Result<String, Error> {
     let key = catalog::favorite_title_key(slot);
     match preferences.get(&key) {
@@ -228,7 +227,6 @@ fn category_name(preferences: &Preferences, slot: i32) -> Result<String, Error> 
     }
 }
 
-/// The count stored for favorite category `slot`, or 0.
 fn category_count(preferences: &Preferences, slot: usize) -> Result<i32, Error> {
     let key = catalog::favorite_count_key(slot);
     match preferences.get(&key) {
@@ -238,7 +236,6 @@ fn category_count(preferences: &Preferences, slot: usize) -> Result<i32, Error> 
     }
 }
 
-/// Sets `fav_cat_0` through `fav_cat_9`.
 fn set_names(preferences: &mut Preferences, names: &[String]) {
     for (slot, name) in (0..).zip(names) {
         preferences.set(

@@ -132,7 +132,7 @@ pub fn time_ago(now: Local, time: Local) -> TimeAgo {
     }
 }
 
-/// The unit of a [`Interval`].
+/// The unit of an [`Interval`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Unit {
     /// 365 days.

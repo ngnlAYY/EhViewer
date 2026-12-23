@@ -119,7 +119,7 @@ fn schema(value: &Schema) -> String {
 }
 
 fn main() {
-    // Exact lookup is exercised as well as iteration. No caller inputs accepted.
+    // Exercises the exact lookup as well as the iteration.
     let all = [Database::Eh, Database::Search]
         .into_iter()
         .flat_map(ehviewer_database::schema::schemas)

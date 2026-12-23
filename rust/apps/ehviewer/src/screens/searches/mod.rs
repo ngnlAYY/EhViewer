@@ -24,8 +24,6 @@ use super::blocking::blocking;
 use super::failure::logged;
 use super::settings_read;
 
-/// The recorded searches, the quick searches, the tag dictionary and the
-/// picked image's file over the services.
 pub(super) struct Stores {
     pub data: Arc<Data>,
     pub history: Option<Arc<SearchHistory>>,

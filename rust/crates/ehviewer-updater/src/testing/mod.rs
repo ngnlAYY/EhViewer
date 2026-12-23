@@ -7,7 +7,6 @@ use ehviewer_engine::Engine;
 use ehviewer_http::{Config, MemoryJar};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
-/// An engine with a transport that reaches loopback servers and no cookies.
 pub fn engine() -> Engine {
     Engine::new(Config::new("141.0.7390.122"), Arc::new(MemoryJar::new())).expect("engine")
 }
@@ -57,7 +56,7 @@ pub fn manifest(package: &str) -> Vec<u8> {
     chunk(3, 8, &file)
 }
 
-/// A ZIP of the entries, stored.
+/// A ZIP of the entries, deflated.
 pub fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes) in entries {
@@ -72,7 +71,6 @@ pub fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     writer.finish().expect("zip").into_inner()
 }
 
-/// An APK of the application `package`.
 pub fn apk(package: &str) -> Vec<u8> {
     zip(&[
         ("classes.dex", b"dex"),

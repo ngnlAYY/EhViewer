@@ -12,7 +12,8 @@ pub(super) fn read<T>(settings: &SharedPreferences, pick: impl Fn(&Preferences) 
         .unwrap_or_else(|_| pick(&Preferences::default()))
 }
 
-/// Writes or clears `key` in `settings`, logging any persistence failure.
+/// Writes `value` under `key`, or removes the key for `None`; a failure to read
+/// the settings file is only logged.
 pub(super) fn write_value(settings: &SharedPreferences, key: &str, value: Option<Value>) {
     let stored = settings.change(|preferences| match value {
         Some(value) => preferences.set(key.to_owned(), value),

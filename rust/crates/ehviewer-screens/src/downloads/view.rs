@@ -48,7 +48,7 @@ pub enum Status {
     NotStarted,
     /// Waiting for its turn.
     Waiting,
-    /// Failed; `legacy` pages are kept as they were.
+    /// Failed.
     Failed {
         /// The pages that are not stored.
         legacy: i32,
@@ -200,7 +200,7 @@ pub enum Dialog {
     },
     /// The states to show.
     State {
-        /// Every state, then each state in turn.
+        /// `None`, which shows every state, then each state.
         states: Vec<Option<DownloadState>>,
         /// The state in use, as an index of `states`.
         selected: usize,
@@ -265,8 +265,9 @@ pub struct View {
     pub layout: Layout,
     /// What the body shows.
     pub body: Body,
-    /// How often the filter changed what the list shows, each of which brings
-    /// the search bar back.
+    /// How often the list was read with another filter. Each time brings the
+    /// scrolled-away search bar back: the new list may be too short to scroll
+    /// it back.
     pub search_bar_resets: u64,
     /// Whether any download is selected; the cards then select on a tap.
     pub selecting: bool,

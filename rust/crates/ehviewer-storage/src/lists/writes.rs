@@ -37,7 +37,6 @@ type QuickSearchValues<'a> = (
     i64,
 );
 
-/// Binds a quick search for insertion.
 fn quick_search_values(search: &QuickSearch) -> QuickSearchValues<'_> {
     (
         search.id,
@@ -139,7 +138,6 @@ pub fn remove_quick_search(writer: &mut Writer, search: &QuickSearch) -> Result<
     fill_quick_search_positions(writer, search.position)
 }
 
-/// Binds a filter for insertion.
 fn filter_values(filter: &Filter) -> (i64, &str, i64, Option<i64>) {
     (
         filter.mode as i64,
@@ -188,8 +186,8 @@ pub fn update_filter(writer: &mut Writer, filter: &Filter) -> Result<(), Error> 
 }
 
 /// Inserts a filter unless one with its text and mode exists; a failed lookup
-/// counts as no row. Returns the inserted
-/// filter with its new id, or `None` when one already existed.
+/// counts as no row. Returns the inserted filter with its new id, or `None` when
+/// one already existed.
 ///
 /// # Errors
 ///
@@ -209,7 +207,6 @@ pub fn add_filter(writer: &mut Writer, filter: &Filter) -> Result<Option<Filter>
     }))
 }
 
-/// Binds a download label for insertion.
 fn download_label_values(label: &DownloadLabel) -> (&str, i64, Option<i64>) {
     (&label.label, i64::from(label.position), label.id)
 }
@@ -272,8 +269,8 @@ pub fn fill_download_label_positions(writer: &mut Writer, position: i32) -> Resu
     })
 }
 
-/// Inserts a label without the caller's id and returns the label
-/// with the new one.
+/// Inserts a label without the caller's id and returns the label with the new
+/// one.
 ///
 /// # Errors
 ///

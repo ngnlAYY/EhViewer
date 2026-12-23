@@ -1,6 +1,4 @@
-// The Gradle build of the application: the shared Compose UI (shared) over the Rust
-// core, and the Android application (android). Plugins are applied by the modules; the
-// repository's own build plugins come from build-logic.
+// The modules apply the plugins; the root applies only ehviewer.kotlin-quality.
 plugins {
   alias(libs.plugins.android.application) apply false
   alias(libs.plugins.android.kmp.library) apply false

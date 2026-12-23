@@ -18,7 +18,6 @@ const fn resumed(security: bool, delay_minutes: i32, now: i64) -> Action {
     }
 }
 
-/// A lock that started closed and opened after an authentication.
 fn opened(now: i64) -> State {
     let mut state = State::new(true, now);
     state.update(WindowFocused);
@@ -48,7 +47,6 @@ fn focus_starts_one_authentication_at_a_time_until_one_succeeds() {
         [] as [_; 0]
     );
     assert_eq!(state.view(), UNLOCKED);
-    // A focus report that arrives after the lock opened starts nothing.
     assert_eq!(state.update(WindowFocused), [] as [_; 0]);
     assert_eq!(state.view(), UNLOCKED);
 }

@@ -79,7 +79,6 @@ fn dialog(catalog: Catalog, dialog: &Dialog, now_millis: i64) -> FavoritesDialog
     }
 }
 
-/// The snapshot of `model` in the texts of `catalog`.
 pub(super) fn snapshot(
     model: &FavoritesModel,
     catalog: Catalog,

@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.map
 import uniffi.ehviewer.Phase
 import uniffi.ehviewer.SavedStack
 
-/** The key the back stack has in the platform's saved state. */
 private const val STACK_KEY = "moe.tarsin.ehviewer.rust.stack"
 
 /** The texts the platform supplies for the buttons of the application's dialogs. */
@@ -20,10 +19,9 @@ data class DialogLabels(val confirm: String, val dismiss: String)
 
 /**
  * The application: starts the session over the stack the platform's saved state kept, renders the
- * snapshot Rust shows in the theme of the settings Rust reads, and sends the inputs. [platform]
- * gives it the platform's toast, assistant and lifecycle. [start] gets the restored stack, or null
- * on a fresh start, and returns the session; the saved state takes the stack back from the session
- * when the platform asks for it.
+ * snapshot Rust shows in the theme of the settings Rust reads, and sends the inputs. [start] gets
+ * the restored stack, or null on a fresh start, and returns the session; the saved state takes the
+ * stack back from the session when the platform asks for it.
  */
 @Composable
 fun EhApp(

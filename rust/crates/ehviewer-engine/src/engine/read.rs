@@ -8,7 +8,6 @@ use super::Engine;
 use super::classify::Rejection;
 use crate::error::Error;
 
-/// What a parser returns: the page, or why the body is rejected.
 pub(crate) type Parsed<T> = Result<T, Rejection>;
 
 impl Engine {
@@ -87,7 +86,6 @@ impl Engine {
         self.conclude(&response, text(parse))
     }
 
-    /// Runs `parse` on the body and classifies its rejection.
     fn conclude<T>(
         &self,
         response: &Response,
@@ -97,7 +95,6 @@ impl Engine {
     }
 }
 
-/// A body parser that wants non-empty UTF-8 text.
 fn text<T>(parse: impl FnOnce(&str) -> Parsed<T>) -> impl FnOnce(&[u8]) -> Parsed<T> {
     move |body| match std::str::from_utf8(body) {
         Ok(text) if !text.is_empty() => parse(text),

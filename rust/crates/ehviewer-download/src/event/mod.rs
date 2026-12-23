@@ -8,8 +8,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use crate::item::Item;
 use ehviewer_locks::Locked;
 
-/// One observation of the download list or of the running download. The
-/// download is shared by every subscriber.
+/// One observation of the download list or of the running download.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// A failure the user must act on; every download is stopped after it.
@@ -22,28 +21,24 @@ pub enum Event {
     Finished(Arc<Item>),
     /// The running download was stopped.
     Cancelled(Arc<Item>),
-    /// A download changed: its state, progress, label or artists.
+    /// A download was added to the list or changed.
     Changed(Arc<Item>),
     /// A download was removed from the list.
     Removed(Arc<Item>),
 }
 
-/// The subscribers of the events.
 #[derive(Default)]
 pub(crate) struct Events {
     listeners: Mutex<Vec<UnboundedSender<Event>>>,
 }
 
 impl Events {
-    /// A channel of the events from now on; it ends when the receiver is
-    /// dropped.
     pub(crate) fn subscribe(&self) -> UnboundedReceiver<Event> {
         let (sender, receiver) = unbounded_channel();
         self.listeners.locked().push(sender);
         receiver
     }
 
-    /// Sends `event` to every subscriber that is still there.
     pub(crate) fn emit(&self, event: &Event) {
         self.listeners
             .locked()

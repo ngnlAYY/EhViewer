@@ -1,5 +1,4 @@
-//! What the history screen needs of the host: the paged history, its two
-//! deletions and the settings the screen reads.
+//! What the history screen needs of the host.
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 

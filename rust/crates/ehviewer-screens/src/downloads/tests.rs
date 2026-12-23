@@ -23,8 +23,6 @@ pub(super) fn context(host: &Arc<Host>) -> Context {
     }
 }
 
-/// Four downloads: finished and running ones of label `a`, an idle one and a
-/// failed one of label `b`.
 pub(super) fn host() -> Arc<Host> {
     let host = Host::new();
     host.downloads.set_labels(&["a", "b"]);
@@ -794,13 +792,11 @@ async fn the_search_bar_resume_and_events_update_cards() {
     assert_eq!(model.cards()[0].status, Status::Finished { pages: 10 });
     assert_eq!(model.cards()[0].read, Some(4));
 
-    // Resume refreshes read progress and rebuilds cards.
     *host.details.read.lock().unwrap() = 5;
     model.on_resume();
     assert_eq!(model.cards()[0].status, Status::Finished { pages: 10 });
     assert_eq!(model.cards()[0].read, Some(6));
 
-    // Search bar interactions including suggestions, label offer, and delete confirmation.
     model.set_search_expanded(true);
     pumped(&mut model).await;
     model.search_text_changed("g");
@@ -829,7 +825,6 @@ async fn the_search_bar_resume_and_events_update_cards() {
     model.answer_search_delete(true);
     pumped(&mut model).await;
 
-    // A change updates an existing card in place; removal reloads.
     let mut progressed = item(2, DownloadState::Downloading, Some("a"));
     progressed.total = 8;
     progressed.finished = 5;

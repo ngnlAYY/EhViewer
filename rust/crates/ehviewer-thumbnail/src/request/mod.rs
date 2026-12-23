@@ -2,12 +2,7 @@
 //!
 //! A [`Request`] names what to load: the URL, the key of the disk cache,
 //! whether the bytes are decoded, the clip a renderer applies and the download
-//! of the gallery. Images load at their original size.
-//!
-//! The constructors set what each place of the application needs:
-//! [`Request::gallery`] for the cover of a gallery, [`Request::preview`] for a
-//! preview of the detail page and [`Request::url`] for the avatar and the
-//! images of comments.
+//! of the gallery.
 
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind};
 use ehviewer_net::cache_keys::{preview_key, thumb_key, thumb_url};
@@ -42,8 +37,8 @@ pub struct Download {
     pub dirname: Option<String>,
     /// The thumbnail key stored with the download.
     pub stored_key: Option<String>,
-    /// Whether the first stored page serves the cover when no thumbnail file
-    /// exists.
+    /// Whether the file of the first page serves as the cover when no thumbnail
+    /// file exists.
     pub first_page: bool,
 }
 

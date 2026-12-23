@@ -1,15 +1,14 @@
 //! Preview pagination and sparse page-token updates.
 //!
 //! A gallery's preview pages list thumbnails in order; each preview carries the
-//! page token needed to open that page. This module decides which preview page
-//! holds an image and which previews of a fetched page update the token map.
+//! page token needed to open that page.
 
 use crate::InvalidInput;
 
 /// One preview of a fetched page: its signed page position and token.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PreviewToken {
-    /// Signed page position, including negative values.
+    /// Signed page position.
     pub position: i32,
     /// Page token; empty entries leave existing map rows unchanged.
     pub p_token: String,
@@ -18,8 +17,8 @@ pub struct PreviewToken {
 /// The effect of one fetched preview page on the page-token map.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PageUpdate {
-    /// Zero on an empty first page; otherwise the signed quotient of the
-    /// first position and the page index.
+    /// On preview page zero, the number of previews; otherwise the first
+    /// preview's position divided by the page index (signed, wrapping).
     pub preview_per_page: i32,
     /// Strictly increasing indices of nonempty tokens, retaining duplicates.
     pub updates: Vec<usize>,

@@ -15,14 +15,11 @@ pub const fn slot(operation: &Operation) -> Slot {
 
 #[derive(Debug, Default)]
 struct Lane {
-    /// When the slot last ran an operation.
     last: Option<Duration>,
-    /// The operation that waits for the interval to pass.
     pending: Option<Operation>,
 }
 
 impl Lane {
-    /// When the slot may run its next operation.
     fn ready_at(&self) -> Duration {
         self.last
             .map_or(Duration::ZERO, |last| last + POST_INTERVAL)

@@ -1,18 +1,16 @@
 //! The `WebView` sign-in screen's state: signing in through the site's own
 //! page.
 //!
-//! The screen keeps two values: the session attempt, whose presence shows the
-//! `WebView`, and whether a completion is in flight. Launching the screen
-//! begins the attempt, then watches the page's loading state. Once a page
-//! stops loading while no completion is in flight, a Cloudflare clearance
-//! turns the "Desktop site" setting off and the identity cookies complete the
-//! sign-in; the watch waits for that completion, and later pages do nothing.
-//! A committed sign-in destroys the `WebView`; a superseded or failed one also
-//! leaves the screen.
+//! Launching begins a session attempt, whose presence shows the `WebView`,
+//! then watches the page's loading state. A page that finishes loading turns
+//! the "Desktop site" setting off when the cookie store holds a Cloudflare
+//! clearance, and starts the completion when it holds the identity cookies;
+//! later pages do nothing. A committed sign-in destroys the `WebView`; a
+//! superseded or failed one also leaves the screen.
 //!
-//! The module keeps the phase and decides each step. The caller keeps the
-//! attempt's token, reads the cookie store's facts and runs the steps. An
-//! action that arrives in a phase that does not expect it changes nothing.
+//! The caller keeps the attempt's token, reads the cookie store and runs the
+//! effects. An action that arrives in a phase that does not expect it changes
+//! nothing.
 
 /// How a completion ended.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -21,7 +19,7 @@ pub enum Outcome {
     Committed,
     /// A newer sign-in or sign-out superseded the attempt.
     Superseded,
-    /// Flushing the cookies or the follow-up requests failed.
+    /// Completing the attempt failed.
     Failed,
 }
 
@@ -58,8 +56,7 @@ pub enum Effect {
     /// Begin a session attempt and keep its token; report `AttemptBegun`.
     BeginSignIn,
     /// Report each change of the page's loading state as `PageChanged`, for
-    /// as long as the screen stays; each report waits for the effects it
-    /// returns.
+    /// as long as the screen stays.
     WatchPages,
     /// Turn the "Desktop site" setting off.
     DisableDesktopSite,
@@ -72,18 +69,12 @@ pub enum Effect {
     PopBack,
 }
 
-/// Where the screen is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Phase {
-    /// The screen has not launched.
     New,
-    /// The attempt is beginning.
     Beginning,
-    /// The pages are watched.
     Watching,
-    /// A completion is in flight.
     Completing,
-    /// A completion ended; pages do nothing.
     Finished,
 }
 

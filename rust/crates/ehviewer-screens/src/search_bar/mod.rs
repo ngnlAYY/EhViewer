@@ -68,7 +68,6 @@ pub trait Offer: Clone + Send + 'static {
     fn keyword(&self) -> String;
 }
 
-/// A bar without offers of its own.
 impl Offer for Infallible {
     fn kind(&self) -> SuggestionKind {
         match *self {}

@@ -108,7 +108,6 @@ impl<'a> View<'a> {
     }
 }
 
-/// A decode that runs.
 struct Run {
     /// The bytes its image is expected to take.
     size: usize,
@@ -142,7 +141,6 @@ impl Desk {
         }
     }
 
-    /// The cached image of `index`.
     pub(super) fn cached(&self, index: usize) -> Option<Arc<Image>> {
         self.cache.get(index)
     }
@@ -153,7 +151,6 @@ impl Desk {
         self.refetched != Some(index) && self.cache.contains(index)
     }
 
-    /// A viewer holds `index` from now on.
     pub(super) fn hold(&mut self, index: usize) {
         self.held.insert(index);
     }
@@ -189,20 +186,17 @@ impl Desk {
         self.refetched = None;
     }
 
-    /// Every page is decoded again: the images of the decodes that run are
-    /// not shown.
+    /// The images of the decodes that run are not shown.
     pub(super) fn outdate_all(&mut self) {
         for run in self.running.values_mut() {
             run.outdated = true;
         }
     }
 
-    /// Removes the image of `index`.
     pub(super) fn forget(&mut self, index: usize) -> Vec<Removal> {
         self.cache.remove(index)
     }
 
-    /// Removes every image.
     pub(super) fn forget_all(&mut self) -> Vec<Removal> {
         self.cache.clear()
     }
@@ -237,9 +231,8 @@ impl Desk {
         sooner.saturating_add(decoding).saturating_add(size) <= self.cache.capacity()
     }
 
-    /// The page to decode next and the bytes its image is expected to take,
-    /// while a decoder is free: the held page nearest the shown one, of two
-    /// as near the one ahead, then the window.
+    /// The page to decode next and the bytes its image is expected to take;
+    /// `None` while no decoder is free or no page waits.
     pub(super) fn next(
         &self,
         pages: &[Page],
@@ -282,7 +275,6 @@ impl Desk {
             })
     }
 
-    /// The decode of `index`, expected to take `size` bytes, runs.
     pub(super) fn start(&mut self, index: usize, size: usize) {
         self.running.insert(
             index,
@@ -313,8 +305,6 @@ impl Desk {
         (self.cache.contains(index), removals)
     }
 
-    /// Removes the images needed last while the cache holds more than its
-    /// capacity; the images of held pages stay.
     fn trim(&mut self) -> Vec<Removal> {
         let view = View::new(&self.held, self.shown, self.forward);
         let mut removals = Vec::new();

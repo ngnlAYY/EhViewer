@@ -12,11 +12,8 @@ use crate::services::Services;
 
 /// A started navigator and the runtime its work runs on.
 pub struct Started {
-    /// The services the navigator runs over.
     pub services: Arc<Services>,
-    /// The navigator.
     pub navigator: Navigator,
-    /// The services' runtime.
     pub handle: Handle,
 }
 

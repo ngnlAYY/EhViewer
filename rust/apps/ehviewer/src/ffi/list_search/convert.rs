@@ -24,7 +24,6 @@ use super::records::{
     SuggestionSource,
 };
 
-/// The categories of the filter with their names.
 const CATEGORY_NAMES: [(i32, Str); 10] = [
     (CATEGORY_DOUJINSHI, Str::Doujinshi),
     (CATEGORY_MANGA, Str::Manga),
@@ -71,7 +70,6 @@ fn flag_label(catalog: Catalog, flag: AdvancedFlag) -> String {
     }
 }
 
-/// The page range chip's text: the range when one is set, the name otherwise.
 fn pages_text(catalog: Catalog, from: i32, to: i32) -> String {
     match (from > 0, to > 0) {
         (true, true) => format!("{from} - {to} P"),
@@ -273,7 +271,6 @@ pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     }
 }
 
-/// The row of the suggestion `row` in the texts of `catalog`.
 fn suggestion_row(catalog: Catalog, row: Suggestion) -> SuggestionRow {
     SuggestionRow {
         source: match row.kind {
@@ -291,8 +288,6 @@ fn suggestion_row(catalog: Catalog, row: Suggestion) -> SuggestionRow {
     }
 }
 
-/// The search bar `bar` of a screen whose field holds `text`, in the texts
-/// of `catalog`.
 pub(in crate::ffi) fn bar_snapshot(catalog: Catalog, bar: SearchBar, text: String) -> BarSnapshot {
     BarSnapshot {
         expanded: bar.expanded,
@@ -305,7 +300,6 @@ pub(in crate::ffi) fn bar_snapshot(catalog: Catalog, bar: SearchBar, text: Strin
     }
 }
 
-/// The snapshot of the search of `model` in the texts of `catalog`.
 pub(super) fn snapshot(model: &GalleryListModel, catalog: Catalog) -> ListSearchSnapshot {
     let view = model.view();
     let sheet = &view.quick_searches;

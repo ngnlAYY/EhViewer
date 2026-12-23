@@ -1,24 +1,19 @@
-//! A list's selection, shared by the favourites and the downloads, which
-//! select their galleries the same way.
+//! A list's selection, shared by the favourites and the downloads.
 //!
 //! A long press selects an item. While any item is selected, a tap selects
 //! or deselects the item tapped; otherwise it opens the item. Select all
 //! selects every item the list has loaded. The main action button opens or
 //! closes its menu and clears the selection. While items are selected the
 //! action button shows with its menu open, a tap elsewhere does not close
-//! it, the menu offers what acts on the selection in place of the list's own
-//! actions, and the drawer cannot be swiped open.
-//!
-//! Nothing is kept between steps: each action carries whether any item is
-//! selected and whether the tapped one is. The items and the selection stay
-//! with the caller.
+//! it, and the menu offers what acts on the selection in place of the list's own
+//! actions. The items and the selection stay with the caller.
 
 /// What a tap found on the list.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Tap {
     /// No item is selected.
     NotSelecting,
-    /// Items are selected; `checked` says whether the tapped one is.
+    /// Items are selected.
     Selecting {
         /// Whether the tapped item is selected.
         checked: bool,

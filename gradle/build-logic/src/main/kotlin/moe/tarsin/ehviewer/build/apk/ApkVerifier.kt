@@ -6,7 +6,6 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
-/** Helper for running external SDK/NDK verification tools without a shell. */
 internal object ProcessRunner {
   fun checkOutput(command: List<String>): ByteArray {
     val process = ProcessBuilder(command).start()
@@ -25,10 +24,7 @@ internal object ProcessRunner {
   fun checkText(command: List<String>): String = String(checkOutput(command), Charsets.UTF_8)
 }
 
-/**
- * Verifies the built APKs. The debug APK's checks run concurrently on JDK 25 virtual threads before
- * it is published.
- */
+/** Verifies the built APKs. The debug APK is published only when every check passes. */
 internal object ApkVerifier {
   fun verify(
     workspaceRoot: Path,

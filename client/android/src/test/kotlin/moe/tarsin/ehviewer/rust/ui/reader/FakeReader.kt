@@ -169,7 +169,6 @@ internal val EnglishTexts =
       ),
   )
 
-/** The colors of the three fake pages: red, green and blue. */
 internal val PageColors = listOf(0xFFC62828u, 0xFF2E7D32u, 0xFF1565C0u)
 
 /** The pixels of a page in the memory of the test, as Rust holds them. */
@@ -186,7 +185,6 @@ internal class SolidImage(val width: Int, val height: Int, private val rgba: Byt
     }
   }
 
-  /** The pixels as a page the platform keeps. */
   fun toPageBitmap(): PageBitmap = lend { it.toPageBitmap() }
 }
 
@@ -217,7 +215,7 @@ internal fun readyPage(index: Int, width: Int = 300, height: Int = 400) =
     PageSize(width.toUInt(), height.toUInt()),
   )
 
-/** The default of the stored settings, with the black reader theme. */
+/** The defaults of the stored settings, but with fullscreen off and landscape zoom on. */
 internal fun settingsView() =
   ReaderSettingsView(
     showPageNumber = true,
@@ -259,7 +257,6 @@ internal val SideRegions =
     NavRegion(NavZone.RIGHT, 0.66f, 0f, 1f, 1f),
   )
 
-/** A reader of [pages] ready pages (or the given ones) showing page [slider]. */
 internal fun reading(
   pages: List<ReaderPage> = List(3) { readyPage(it) },
   slider: Int = 1,
@@ -284,7 +281,6 @@ internal fun reading(
     moves = 0uL,
   )
 
-/** The screen with [body]. */
 internal fun readerSnapshot(
   body: ReaderBody,
   dialog: ReaderDialog? = null,
@@ -292,7 +288,6 @@ internal fun readerSnapshot(
   settings: ReaderSettingsView = settingsView(),
 ) = ReaderSnapshot(body, dialog, notice, settings)
 
-/** The screen of an open reader. */
 internal fun readerSnapshot(
   reading: ReadingSnapshot = reading(),
   dialog: ReaderDialog? = null,
@@ -300,7 +295,6 @@ internal fun readerSnapshot(
   settings: ReaderSettingsView = settingsView(),
 ) = readerSnapshot(ReaderBody.Reading(reading), dialog, notice, settings)
 
-/** [this] with the switch [flag] set to [on]. */
 internal fun ReaderSettingsView.with(flag: ReaderFlag, on: Boolean) =
   when (flag) {
     ReaderFlag.SHOW_PAGE_NUMBER -> copy(showPageNumber = on)
@@ -322,7 +316,6 @@ internal fun ReaderSettingsView.with(flag: ReaderFlag, on: Boolean) =
     ReaderFlag.INVERTED_COLORS -> copy(invertedColors = on)
   }
 
-/** [this] with the number [choice] set to [value]. */
 internal fun ReaderSettingsView.with(choice: ReaderChoice, value: Int) =
   when (choice) {
     ReaderChoice.READER_THEME -> copy(readerTheme = value)
@@ -375,7 +368,6 @@ internal class FakeReader(initial: ReaderSnapshot? = readerSnapshot()) : ReaderI
     update { it.copy(moves = it.moves + 1uL) }
   }
 
-  /** Applies [change] to the open reader of the screen. */
   fun update(change: (ReadingSnapshot) -> ReadingSnapshot) {
     val current = state.value ?: return
     val body = current.body as? ReaderBody.Reading ?: return

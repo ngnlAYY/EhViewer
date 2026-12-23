@@ -11,7 +11,6 @@ use crate::error::PageError;
 use crate::event::PageState;
 use ehviewer_locks::Locked;
 
-/// What a request asks of its job.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Request {
     pub(super) force: bool,
@@ -21,7 +20,6 @@ pub(super) struct Request {
     pub(super) skip_hath: bool,
 }
 
-/// A running or finished page job.
 pub(super) struct Job {
     cancel: Cancel,
     finished: watch::Receiver<bool>,
@@ -36,13 +34,11 @@ impl Job {
         self.cancel.cancel(reason);
     }
 
-    /// A handle that resolves when the job has ended.
     pub(super) fn finished(&self) -> watch::Receiver<bool> {
         self.finished.clone()
     }
 }
 
-/// Waits until the job behind `finished` has ended.
 pub(super) async fn wait(mut finished: watch::Receiver<bool>) {
     // A dropped sender also means the job is over.
     let _ = finished.wait_for(|done| *done).await;
@@ -121,9 +117,6 @@ impl Queen {
         }
     }
 
-    /// Launches the pages of `list` that are not stored and have no running
-    /// job, and cancels the jobs outside `alive`. Download mode runs every page
-    /// already, so nothing changes there.
     pub(super) fn update_jobs(
         self: &Arc<Self>,
         core: &mut Core,

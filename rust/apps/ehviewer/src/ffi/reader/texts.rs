@@ -268,8 +268,6 @@ fn options(catalog: Catalog, sdk: u32) -> ReaderOptions {
     }
 }
 
-/// The texts of the reader screen in the locale of `catalog` on the platform
-/// of API level `sdk`.
 pub(super) fn texts(catalog: Catalog, sdk: u32) -> ReaderTexts {
     let t = |key| text(catalog, key);
     ReaderTexts {

@@ -61,28 +61,21 @@ import uniffi.ehviewer.GalleryDetailScreenInterface
 import uniffi.ehviewer.InfoAction
 import uniffi.ehviewer.TorrentRow
 
-/** The test tag of the field of new tags. */
 const val ADD_TAG_FIELD_TAG = "add-tag-field"
 
-/** The test tag of the button that takes the typed tags. */
 const val ADD_TAG_BUTTON_TAG = "add-tag-button"
 
-/** The test tag of the information row [index]. */
 fun infoRowTag(index: Int): String = "info-row-$index"
 
-/** The test tag of the torrent [index]. */
 fun torrentTag(index: Int): String = "torrent-$index"
 
-/** The test tag of the archive with the source [source]. */
 fun archiveTag(source: Int): String = "archive-$source"
 
-/** The test tag of the rating dialog's stars. */
 const val RATING_INPUT_TAG = "rating-input"
 
 /** The width of the content of a dialog that asks for input: the dialog is 328dp wide. */
 private val DialogContentWidth = 280.dp
 
-/** The dialog the detail page shows; its answers go to [screen]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GalleryDetailDialogs(
@@ -118,7 +111,6 @@ internal fun GalleryDetailDialogs(
   }
 }
 
-/** The question of new tags: the ones typed so far as chips over the field that takes more. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddTagsDialog(
@@ -172,7 +164,6 @@ private fun AddTagsDialog(
   }
 }
 
-/** The stars to set and the word for them. */
 @Composable
 private fun RatingDialog(
   dialog: DetailDialog.Rating,
@@ -202,7 +193,6 @@ private fun RatingDialog(
   }
 }
 
-/** The facts of the gallery, each row copied or opened when tapped. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InfoSheet(dialog: DetailDialog.Info, screen: GalleryDetailScreenInterface) {
@@ -235,7 +225,6 @@ private fun InfoSheet(dialog: DetailDialog.Info, screen: GalleryDetailScreenInte
   }
 }
 
-/** The torrents of the gallery; an outdated one has its date in the error color. */
 @Composable
 private fun TorrentsDialog(dialog: DetailDialog.Torrents, screen: GalleryDetailScreenInterface) {
   EhDialogFrame(onDismissRequest = screen::dismissDialog, respectDefaultWidth = false) {
@@ -256,7 +245,6 @@ private fun TorrentsDialog(dialog: DetailDialog.Torrents, screen: GalleryDetailS
   }
 }
 
-/** The name of a torrent over its date, uploader, size and counts. */
 @Composable
 private fun TorrentItem(row: TorrentRow, modifier: Modifier = Modifier) {
   val style = MaterialTheme.typography.labelLarge
@@ -286,7 +274,6 @@ private fun TorrentItem(row: TorrentRow, modifier: Modifier = Modifier) {
   }
 }
 
-/** The funds of the account and the archive options, the ones of the site then the H@H ones. */
 @Composable
 private fun ArchivesDialog(dialog: DetailDialog.Archives, screen: GalleryDetailScreenInterface) {
   EhDialogFrame(onDismissRequest = screen::dismissDialog) {
@@ -322,7 +309,6 @@ private fun ArchivesDialog(dialog: DetailDialog.Archives, screen: GalleryDetailS
   }
 }
 
-/** The archive options in two columns: the cost, the button of the option, the size. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ArchiveRows(items: List<ArchiveItem>, screen: GalleryDetailScreenInterface) {

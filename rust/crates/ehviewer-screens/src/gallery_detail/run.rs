@@ -13,11 +13,9 @@ use super::view::{Dialog, Notice};
 use super::{GalleryDetailModel, Message, Shown};
 use crate::env::{Details, Failure};
 
-/// The media type of the exported comic book archive.
 const EXPORT_CBZ_MIME: &str = "application/vnd.comicbook+zip";
 
 impl GalleryDetailModel {
-    /// Runs one effect of the load or the toolbar.
     pub(super) fn run(&mut self, effect: Effect) {
         match (effect, &self.staged, &self.shown) {
             (Effect::FetchDetail, ..) => self.fetch(),
@@ -97,7 +95,6 @@ impl GalleryDetailModel {
         );
     }
 
-    /// The page the load asked for arrived.
     pub(super) fn fetched(&mut self, result: Result<Arc<GalleryDetailPage>, Failure>) {
         let listed = matches!(self.shown, Shown::Listed(_));
         let (fetch, error) = match result {
@@ -115,7 +112,6 @@ impl GalleryDetailModel {
         }
     }
 
-    /// The staged page shows; its previews preload when the setting asks.
     fn show_detail(&mut self) {
         let Some(page) = self.staged.take() else {
             return;
@@ -147,14 +143,12 @@ impl GalleryDetailModel {
         }
     }
 
-    /// Votes `tags` of `page`'s gallery.
     pub(super) fn start_vote(&mut self, page: Arc<GalleryDetailPage>, tags: String, vote: i32) {
         let work = self.details.vote_tags(page, tags, vote);
         self.base
             .spawn(&self.slots.votes, async move { Message::Voted(work.await) });
     }
 
-    /// A vote ended.
     pub(super) fn voted(&mut self, result: Result<Arc<GalleryDetailPage>, Failure>) {
         let failed = result.is_err();
         match result {
@@ -170,7 +164,6 @@ impl GalleryDetailModel {
         }
     }
 
-    /// The document picker closed.
     pub(super) fn document_picked(&mut self, document: Option<Uri>) {
         let dirname = self
             .details
@@ -194,7 +187,6 @@ impl GalleryDetailModel {
         self.base.bump();
     }
 
-    /// The export ended.
     pub(super) fn exported(&mut self, failed: bool) {
         self.exporting = false;
         for effect in steps::update(Action::ExportFinished { failed }) {

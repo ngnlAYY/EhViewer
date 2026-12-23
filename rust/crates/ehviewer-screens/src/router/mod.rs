@@ -48,7 +48,6 @@ impl Router {
         self.waiting.retain(|_, (waiting, _)| *waiting != owner);
     }
 
-    /// How many requests wait for an answer.
     #[cfg(test)]
     fn waiting(&self) -> usize {
         self.waiting.len()

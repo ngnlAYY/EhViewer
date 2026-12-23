@@ -16,7 +16,6 @@ use ehviewer_thumbnail::downloaded::Galleries;
 use ehviewer_thumbnail::loader::{Config, Services, Thumbnails};
 use tempfile::TempDir;
 
-/// The hosts the loopback server answers for.
 pub const HOSTS: [&str; 4] = [
     "ehgt.org",
     "s.exhentai.org",
@@ -24,7 +23,6 @@ pub const HOSTS: [&str; 4] = [
     "avatar.test",
 ];
 
-/// The bytes of a fixture of the reader.
 pub fn fixture(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../test_data/reader")
@@ -78,12 +76,10 @@ pub fn device(sdk: u32) -> Device {
 }
 
 impl Rig {
-    /// A rig on API 34 answering with `handler`.
     pub async fn new(handler: impl Fn(&str) -> Reply + Send + Sync + 'static) -> Self {
         Self::with(34, handler, |_| {}).await
     }
 
-    /// A rig on API `sdk`; `tweak` changes the loader's configuration.
     pub async fn with(
         sdk: u32,
         handler: impl Fn(&str) -> Reply + Send + Sync + 'static,
@@ -151,7 +147,6 @@ impl Rig {
         )
     }
 
-    /// The folder of a download directory, created.
     pub fn download_directory(&self, name: &str) -> PathBuf {
         let path = self.fake.root.join(name);
         std::fs::create_dir_all(&path).unwrap();

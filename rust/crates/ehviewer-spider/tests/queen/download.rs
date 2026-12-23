@@ -308,7 +308,6 @@ async fn pages_read_before_the_download_are_copied_from_the_cache() {
         std::fs::read(rig.directory().join("00000001.jpg")).unwrap(),
         image_bytes(0)
     );
-    // The reader of a gallery that is being downloaded gets stored pages.
     queen.request(1, false, false).unwrap();
     ready(&mut events, 1).await;
     assert_eq!(queen.page_image(1).unwrap().data, image_bytes(1));

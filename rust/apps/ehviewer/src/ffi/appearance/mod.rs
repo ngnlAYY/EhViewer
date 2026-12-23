@@ -76,7 +76,6 @@ const fn category_upper(category: i32) -> &'static str {
 }
 
 impl CategoryColor {
-    /// The badge of `category`.
     pub(super) fn of(category: i32) -> Self {
         Self {
             label: category_upper(category).to_owned(),
@@ -130,7 +129,6 @@ impl Appearance {
         file.with(Self::snapshot_of).unwrap_or_default()
     }
 
-    /// The appearance `preferences` hold.
     fn snapshot_of(preferences: &Preferences) -> ThemeSnapshot {
         let flag = |setting: catalog::Setting, default: bool| match preferences.get(setting.key) {
             Some(Value::Boolean(value)) => *value,

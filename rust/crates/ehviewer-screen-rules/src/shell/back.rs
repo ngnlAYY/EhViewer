@@ -15,11 +15,8 @@ pub enum BackTarget {
     System,
 }
 
-/// The surface that takes Back. The surfaces register their handlers in
-/// composition order, and the last registered one wins: the navigation
-/// drawer, which composes after the content it wraps, then the side sheet,
-/// which composes after the screens it wraps, then the screen's handler, then
-/// the stack's pop.
+/// The surface that takes Back, in order of precedence: the open navigation
+/// drawer, the open side sheet, the screen's own handler, the stack's pop.
 #[must_use]
 #[allow(
     clippy::fn_params_excessive_bools,

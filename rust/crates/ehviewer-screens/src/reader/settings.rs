@@ -27,7 +27,8 @@ pub enum Flag {
     VolumeKeysInverted,
     /// A tap pans a zoomed page before it turns.
     NavigateToPan,
-    /// A landscape page zooms to fill the width.
+    /// With the scale that fits the screen, a landscape page zooms to fill the
+    /// height.
     LandscapeZoom,
     /// Uniform page borders are cropped.
     CropBorders,

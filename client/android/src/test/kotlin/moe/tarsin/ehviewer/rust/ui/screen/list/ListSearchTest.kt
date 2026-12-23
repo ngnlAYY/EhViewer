@@ -55,11 +55,6 @@ import uniffi.ehviewer.QuickChoice
 import uniffi.ehviewer.SuggestionRow
 import uniffi.ehviewer.SuggestionSource
 
-/**
- * The search bar of the gallery list over fake surfaces: the collapsed bar with its icons and its
- * offset that follows the list, the expanded bar with its suggestions and filter, the quick search
- * sheet, and every input they send.
- */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

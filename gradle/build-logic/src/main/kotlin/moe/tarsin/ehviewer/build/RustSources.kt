@@ -50,7 +50,6 @@ internal fun Project.buildIdentity(): Provider<Map<String, String>> = provider {
   }
 }
 
-/** The version a version catalog entry of the build names. */
 internal fun Project.catalogVersion(name: String): String =
   extensions
     .getByType(org.gradle.api.artifacts.VersionCatalogsExtension::class.java)

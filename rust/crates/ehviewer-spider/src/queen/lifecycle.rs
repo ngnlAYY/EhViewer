@@ -161,20 +161,17 @@ impl Queen {
     }
 }
 
-/// The metadata file of the download directory, else the cache.
 fn read_local(den: &Den, info_cache: &dyn BlobCache, gid: i64, token: &str) -> Option<SpiderInfo> {
     den.directory()
         .and_then(|directory| info::read_directory(directory.as_ref(), gid, token))
         .or_else(|| info::read_cache(info_cache, gid, token))
 }
 
-/// Whether the download directory holds the archive of the gallery.
 fn archived(den: &Den, gallery_id: i64) -> bool {
     den.directory()
         .is_some_and(|directory| directory.exists(&cbz_name(gallery_id)).unwrap_or(false))
 }
 
-/// Stores the metadata in the download directory and the cache.
 fn write_info(den: &Den, info_cache: &dyn BlobCache, info: &SpiderInfo) -> io::Result<()> {
     if let Some(directory) = den.directory() {
         info::write_directory(directory.as_ref(), info)?;

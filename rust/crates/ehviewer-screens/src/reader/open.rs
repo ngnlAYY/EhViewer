@@ -19,7 +19,6 @@ use crate::navigator::Command;
 use crate::scope;
 
 impl ReaderModel {
-    /// Asks the host for the pages.
     pub(super) fn start(&mut self) {
         match &self.source {
             Source::Gallery {
@@ -221,8 +220,8 @@ impl ReaderModel {
     }
 
     /// Stores `setting` and applies what it changes: the window's effects,
-    /// the reading mode, and the navigation overlay when the tap layout or its
-    /// inversion changes.
+    /// the border crop, the reading mode, and the navigation overlay when the
+    /// tap layout or its inversion changes.
     pub fn set(&mut self, setting: Setting) {
         let setting = setting.clamped();
         let navigation = self.reading_ref().map(|open| self.navigation(open.mode));
@@ -258,8 +257,8 @@ impl ReaderModel {
     }
 
     /// The decoder crops (or stops cropping) the borders of the pages from
-    /// now on: every page goes back to waiting and the viewer asks again for
-    /// the ones it holds.
+    /// now on: every page goes back to waiting, and those the reader needs are
+    /// decoded again.
     fn crop_borders(&mut self, crop: bool) {
         if let Some(open) = self.reading_ref() {
             open.loader.set_crop_border(crop);

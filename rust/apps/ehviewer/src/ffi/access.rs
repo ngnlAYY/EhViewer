@@ -13,10 +13,10 @@ use super::rows::Held;
 /// How the handle of one screen reaches the model of its entry.
 ///
 /// A screen's surface is a `uniffi::Object` that holds an `Access`. Its
-/// `snapshot` reads the model's view data with [`read`](Self::read); each
-/// input method calls the model with [`write`](Self::write), which pumps the
-/// navigator afterwards and tells the listener what moved. `None` means the
-/// entry left the stack or its model is another type.
+/// snapshot reads the model; each input goes through [`write`](Self::write),
+/// which pumps the navigator afterwards and tells the listener what moved.
+/// `None` from a read or a write means the entry left the stack or its model
+/// is another type.
 #[derive(Clone)]
 pub struct Access {
     inner: Arc<Inner>,
@@ -105,12 +105,10 @@ pub(super) fn narrow(index: usize) -> u32 {
     u32::try_from(index).unwrap_or(u32::MAX)
 }
 
-/// Reads an owned string from `catalog`.
 pub(super) fn text(catalog: Catalog, key: Str) -> String {
     catalog.text(key).to_owned()
 }
 
-/// Formats a single-argument string from `catalog`.
 pub(super) fn format_one(catalog: Catalog, key: Str, argument: Arg<'_>) -> String {
     catalog.format(key, &[argument]).unwrap_or_default()
 }

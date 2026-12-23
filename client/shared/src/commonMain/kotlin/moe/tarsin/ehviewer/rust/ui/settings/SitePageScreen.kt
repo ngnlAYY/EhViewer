@@ -20,15 +20,11 @@ import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.SitePageScreenInterface
 import uniffi.ehviewer.SitePageSnapshot
 
-/** The test tag of the top bar's apply action. */
 const val APPLY_TAG = "site-page-apply"
 
 /**
- * One of the site's own pages, my tags or the user configuration: the top bar with the back arrow,
- * the entry's [title] and, on the configuration page, the apply action, over the window area the
- * platform's WebView fills. The WebView belongs to Rust, which gives the page its events and the
- * cookies; this screen reports the area as soon as it is known and whenever it changes. The
- * configuration page's tip shows once as a snackbar.
+ * One of the site's own pages, my tags or the user configuration. Rust owns the WebView, gives it
+ * the page events and the cookies, and is told the area [WebViewArea] fills.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

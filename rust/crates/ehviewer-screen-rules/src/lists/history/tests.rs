@@ -38,7 +38,6 @@ fn a_search_keeps_its_keyword_and_refreshes_the_list() {
     let before = state.clone();
     assert_eq!(searched(&mut state, KEYWORD), vec![RefreshList]);
     assert_eq!(state, before);
-    // An empty keyword returns to the whole history.
     assert_eq!(searched(&mut state, ""), vec![RefreshList]);
     assert_eq!(state.view(), whole());
     assert_eq!(state, fresh);

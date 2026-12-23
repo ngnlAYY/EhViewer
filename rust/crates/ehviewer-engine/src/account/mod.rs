@@ -111,7 +111,6 @@ impl Engine {
         .await
     }
 
-    /// Reads the GP and credits of the funds page.
     pub(crate) async fn funds(&self) -> Result<ArchiveFunds, Error> {
         self.page(&Exchange::Funds.plan(SITE), None, |text| {
             home::parse_funds(text).map_err(unparsed_message)
@@ -120,7 +119,8 @@ impl Engine {
     }
 
     /// Reads the news page and returns its event pane, when `parse` is set
-    /// and the page has one; the page is read and checked either way.
+    /// and the page has one. Without `parse` the page is still requested, and
+    /// its body is ignored.
     ///
     /// # Errors
     /// The errors of page reads.

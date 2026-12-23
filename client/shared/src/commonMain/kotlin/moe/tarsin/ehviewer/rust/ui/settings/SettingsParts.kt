@@ -41,28 +41,18 @@ import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.SettingsDialog
 import uniffi.ehviewer.SettingsPageInterface
 
-/** The test tag of the menu button of a page at the bottom of the stack. */
 const val PAGE_MENU_TAG = "page-menu"
 
-/** The test tag of the back button of a page. */
 const val PAGE_BACK_TAG = "page-back"
 
-/** The test tag of a dialog's confirm button. */
 const val DIALOG_CONFIRM_TAG = "dialog-confirm"
 
-/** The test tag of a dialog's other button. */
 const val DIALOG_OTHER_TAG = "dialog-other"
 
-/** The test tag of the copy button of the sign-out dialog. */
 const val DIALOG_COPY_TAG = "dialog-copy"
 
-/** The test tag of the item [index] of a choice dialog. */
 fun dialogItemTag(index: Int): String = "dialog-item-$index"
 
-/**
- * The top bar of a page: the menu button opens the drawer on the page at the bottom of the stack,
- * every other page has a back button.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageTopBar(
@@ -91,7 +81,6 @@ fun PageTopBar(
   )
 }
 
-/** The body of the sign-out dialog: the warning and the cookies with their copy button. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SignOutBody(dialog: SettingsDialog.SignOut, page: SettingsPageInterface) {
@@ -115,7 +104,6 @@ fun SignOutBody(dialog: SettingsDialog.SignOut, page: SettingsPageInterface) {
   }
 }
 
-/** The dialog Rust shows on a page. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsDialogs(dialog: SettingsDialog, page: SettingsPageInterface, labels: DialogLabels) {

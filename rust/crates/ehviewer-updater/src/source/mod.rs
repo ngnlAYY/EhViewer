@@ -41,8 +41,8 @@ impl Endpoint {
         }
     }
 
-    /// The endpoint with a bearer token that every request to the API's host
-    /// carries.
+    /// The endpoint with a bearer token that every request carries; a redirect
+    /// to another host drops it.
     #[cfg(test)]
     #[must_use]
     pub fn with_token(mut self, token: impl Into<String>) -> Self {
@@ -67,7 +67,6 @@ impl Endpoint {
         )
     }
 
-    /// The credentials a request carries.
     pub(crate) fn credentials(&self) -> Option<Credentials> {
         self.token.clone().map(Credentials::bearer)
     }

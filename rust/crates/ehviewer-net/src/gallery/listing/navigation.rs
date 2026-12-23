@@ -1,9 +1,6 @@
-//! Gallery detail and reader-page navigation URL interpretation.
+//! Gallery detail and reader-page URL interpretation.
 //!
-//! This module owns the URL grammar for detail and single-page gallery
-//! navigation: strict matching requires the scheme, host and path prefix, loose
-//! matching searches free text. It performs no navigation. Input URLs and tokens
-//! are never included in errors or logs.
+//! Input URLs and tokens are never included in errors or logs.
 
 use ehviewer_domain::destination::{GalleryRef, PageRef};
 

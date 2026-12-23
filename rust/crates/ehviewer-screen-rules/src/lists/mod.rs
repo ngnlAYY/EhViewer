@@ -1,5 +1,3 @@
-//! Screen rules for gallery lists, favourites, history, downloads and search.
-
 pub mod download;
 pub mod favorites;
 pub mod gallery_list;

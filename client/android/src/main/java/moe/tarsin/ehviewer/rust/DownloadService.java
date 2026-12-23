@@ -6,9 +6,9 @@ import android.content.Intent;
 import android.os.IBinder;
 
 /**
- * Platform lifecycle bridge only: reports creation, intents and destruction of the download service
- * to Rust, which decides everything else. A notification's intent can start the process for it, so
- * the class loads the native library itself and lets Rust start what the process lacks.
+ * Reports creation, intents and destruction of the download service to Rust. A notification's
+ * intent can start the process for it, so the class loads the native library itself and lets Rust
+ * start what the process lacks.
  */
 public final class DownloadService extends Service {
     static {

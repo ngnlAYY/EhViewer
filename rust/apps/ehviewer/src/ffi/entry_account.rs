@@ -7,8 +7,8 @@ use ehviewer_screens::account_button::AccountButton;
 use super::access::Access;
 use super::shell::Shell;
 
-/// The inputs of the account button of one entry: the gallery lists and the
-/// favorites have one. An entry without a button ignores them.
+/// The inputs of the account button of one entry. An entry without a button
+/// ignores them.
 #[derive(uniffi::Object)]
 pub struct EntryAccount {
     access: Access,

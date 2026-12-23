@@ -14,7 +14,7 @@ private val Green = Color(0xFF35AA53)
 private val Blue = Color(0xFF4586F3)
 private val Red = Color(0xFFEB4334)
 
-/** The application's logo: the letter E drawn with round strokes, on a 108 by 108 viewport. */
+/** The application's logo, the letter E. */
 val EhLogo: ImageVector by lazy {
   ImageVector.Builder(
       name = "EhLogo",

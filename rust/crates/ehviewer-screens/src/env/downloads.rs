@@ -1,6 +1,4 @@
-//! What the downloads screen needs of the host: the download list and its
-//! labels, the queue commands, the settings the screen reads and the events
-//! of the manager.
+//! What the downloads screen needs of the host.
 
 pub use ehviewer_download::{Event, FilterMode, Item, SortMode};
 

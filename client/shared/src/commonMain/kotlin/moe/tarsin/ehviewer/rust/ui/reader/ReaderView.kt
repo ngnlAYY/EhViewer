@@ -28,19 +28,15 @@ class ReaderPages(private val kept: (ULong) -> PageBitmap? = { null }) {
   var revision: ULong = 0uL
     private set
 
-  /** The number of pages. */
   val size: Int
     get() = states.size
 
-  /** Page [index]. */
   operator fun get(index: Int): ReaderPage = states[index].value
 
-  /** The page of image [image] when the platform keeps its pixels, or null. */
   fun uploadedPage(image: ULong): PageBitmap? = kept(image)
 
   /**
-   * Writes the pages [sent] to the places [patch] names; no other page is touched, and a page that
-   * is as it was changes nothing.
+   * Writes the pages [sent] to the places [patch] names; a page that is as it was changes nothing.
    */
   fun merge(patch: RowPatch, sent: List<ReaderPage>) {
     Snapshot.withMutableSnapshot {
@@ -69,7 +65,6 @@ class ReaderPages(private val kept: (ULong) -> PageBitmap? = { null }) {
     revision = patch.revision
   }
 
-  /** Takes the pages of [snapshot] and gives the screen it shows. */
   fun show(snapshot: ReaderSnapshot): ReaderView {
     val body = snapshot.body
     if (body !is ReaderBody.Reading) return ReaderView(snapshot, this)
@@ -85,15 +80,11 @@ private val MERGED = RowPatch(0uL, 0u, null)
 
 /**
  * The reader's screen as one snapshot shows it: [screen] without the pages of an open reader, which
- * [pages] holds. A page that loads composes its own item and leaves the rest of the screen as it
- * is.
+ * [pages] holds.
  */
 data class ReaderView(val screen: ReaderSnapshot, val pages: ReaderPages)
 
-/**
- * The reader behind [reader], read again on [worker] after each notice of [changes]; [kept] gives
- * the pages whose pixels the platform keeps.
- */
+/** The view of [reader], read again on [worker] after each notice of [changes]. */
 fun readerView(
   reader: ReaderInterface,
   changes: Flow<*>,

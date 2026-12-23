@@ -106,7 +106,6 @@ fn select(env: &mut Env<'_>, query: &str) -> Result<Option<Url>, Error> {
     Ok(super::http_proxy(&kind, &host, port))
 }
 
-/// The text a method without parameters returns.
 fn string_of(
     env: &mut Env<'_>,
     object: &JObject<'_>,

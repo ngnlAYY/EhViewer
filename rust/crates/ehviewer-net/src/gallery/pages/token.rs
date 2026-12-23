@@ -1,7 +1,7 @@
 //! Gallery-token API response parsing.
 //!
-//! This module owns the remote JSON response grammar. Returned tokens are
-//! sensitive capabilities and are never copied into errors or logs.
+//! Returned tokens are sensitive capabilities and are never copied into errors
+//! or logs.
 
 use ehviewer_domain::contracts::GalleryToken;
 
@@ -14,17 +14,14 @@ const REQUEST_FAILED: &str = "Gallery token request failed";
 
 /// Returns the first gallery token from an API response.
 ///
-/// The complete `tokenlist` is decoded before the first entry is selected, so a
-/// malformed later item still rejects the success shape. Unknown fields are
-/// ignored. The source `gid` must fit in a signed 64-bit integer but is otherwise
-/// ignored. Empty and opaque token strings are
-/// preserved without unevidenced format checks.
+/// The whole `tokenlist` must decode, each entry with a 64-bit `gid` and a string
+/// `token`, so a malformed later entry rejects the response. The token is returned
+/// as it is, even when empty.
 ///
 /// # Errors
 ///
 /// Returns a fixed [`Error::Other`] for source-declared failures or malformed
-/// JSON. Response text, service messages, and gallery tokens are never included
-/// in the error.
+/// JSON.
 pub fn parse(input: &str) -> Result<GalleryToken, Error> {
     let value: Value = serde_json::from_str(input).map_err(|_| invalid_response())?;
     if !value.is_object() {

@@ -4,12 +4,12 @@ use super::{Cookie, CookieError, codec};
 
 /// `parseClientCookiesHeader(header, skipEscaped)`: every `name=value` the
 /// pattern finds, in first-seen order. A repeated name keeps its first position
-/// and takes the last value. A value quoted at both
-/// ends loses the quotes; a name without `=` has an empty value.
+/// and takes the last value. A value quoted at both ends loses the quotes; a name
+/// without `=` has an empty value.
 ///
 /// Ktor's pattern is `(^|;)\s*([^;=\{\}\s]+)\s*(=\s*("[^"]*"|[^;]*))?`.
-/// Here `\s` is Unicode `White_Space` (an ASCII-only `\s` would differ); the
-/// class below spells that set out.
+/// Here `\s` is Unicode `White_Space`, where Ktor's is ASCII; the class below
+/// spells that set out.
 #[must_use]
 pub fn parse_client_cookies_header(header: &str, skip_escaped: bool) -> Vec<(String, String)> {
     let pattern = regex!(

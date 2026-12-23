@@ -22,7 +22,6 @@ async fn residency_of(rig: &Rig, request: &Request) -> Residency {
         .residency
 }
 
-/// Loads `name` and checks it is the still image of its first frame.
 async fn loads_the_first_frame(name: &'static str, format: Format, size: (u32, u32)) {
     let rig = Rig::new(serving(name)).await;
     let loaded = rig

@@ -12,11 +12,9 @@ use super::failure::failure;
 use super::settings_read;
 use crate::services::VisitLog;
 
-/// The paged history, its deletions and its settings over the services.
 pub(super) struct Visits {
     pub data: Arc<Data>,
     pub settings: ehviewer_preferences::shared::SharedPreferences,
-    /// The visits that may still be on their way into the history.
     pub log: VisitLog,
 }
 

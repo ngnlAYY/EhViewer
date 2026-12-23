@@ -110,7 +110,6 @@ impl GmtDate {
     }
 }
 
-/// Left-pads the decimal text with zeros to `width`.
 fn pad(value: i64, width: usize) -> String {
     let text = value.to_string();
     format!("{}{text}", "0".repeat(width.saturating_sub(text.len())))
@@ -173,9 +172,8 @@ pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
 /// Parses a cookie date as an RFC 6265 date, else as one of the HTTP date
 /// formats; `None` for an unparseable date.
 ///
-/// The RFC 6265 lexer never moves past a character above U+00FF (it is
-/// neither a delimiter nor a non-delimiter), so such a date is `None`, as every
-/// other unparseable date is.
+/// Ktor's RFC 6265 lexer never moves past a character above U+00FF (neither a
+/// delimiter nor a non-delimiter), so such a date is `None` here.
 #[must_use]
 pub fn from_cookie_to_gmt_date(value: &str) -> Option<GmtDate> {
     let text = trim(value);
@@ -234,8 +232,8 @@ fn cookie_date(chars: &[char]) -> Option<GmtDate> {
     valid.then(|| GmtDate::from_fields([seconds, minutes, hours, day, year], month))
 }
 
-/// `CookieDateBuilder.handleToken`: the first rule the token matches sets
-/// its field.
+/// `CookieDateBuilder.handleToken`: of the rules whose field is unset, the
+/// first the token matches sets its field.
 fn handle_token(fields: &mut CookieFields, token: &[char]) {
     if fields.time.is_none()
         && let Some(time) = parse_time(token)
@@ -316,10 +314,9 @@ struct HttpFields {
 
 /// Parses `chars` with an HTTP date pattern; `None` when it does not match.
 ///
-/// Chunks are cut at the pattern's positions. Every pattern's last field
-/// follows a single space, which the trimmed text cannot end with, so the last
-/// chunk is never empty (an empty one would be skipped) and a pattern that matches
-/// sets every field.
+/// Chunks are cut at the pattern's positions. Every pattern's last field follows
+/// a single space, which the trimmed text cannot end with, so the last chunk is
+/// never empty.
 fn http_date(pattern: &str, chars: &[char]) -> Option<GmtDate> {
     let pattern: Vec<char> = pattern.chars().collect();
     let mut fields = HttpFields::default();
@@ -349,7 +346,6 @@ fn http_date(pattern: &str, chars: &[char]) -> Option<GmtDate> {
     ))
 }
 
-/// Stores one chunk in the field its pattern letter names.
 fn http_token(fields: &mut HttpFields, kind: char, chunk: &[char]) -> Option<()> {
     let text: String = chunk.iter().collect();
     // Below U+0100 the digits are ASCII.

@@ -3,18 +3,18 @@
 //!
 //! Every decoded text and collection is checked against a budget and the raw
 //! JSON size is bounded. Failures carry a fixed message and never include the
-//! body. The caller feeds the decoded names and versions to the update policy.
+//! body.
 use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::Error;
 
-/// Maximum UTF-8 JSON bytes (including ignored fields and nesting).
+/// Maximum UTF-8 bytes of one response's JSON.
 pub const MAX_JSON: usize = 2 * 1024 * 1024;
 /// Maximum items in one decoded collection.
 pub const MAX_ITEMS: usize = 4096;
 /// Maximum UTF-8 bytes in one decoded text.
 pub const MAX_TEXT: usize = 65_536;
-/// Fixed error text, without body, URL or authentication details.
+/// The error text of every rejected response.
 pub const INVALID_RESPONSE: &str = "Invalid update response";
 
 /// The latest release.
@@ -42,15 +42,15 @@ pub struct Asset {
 /// One workflow run.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 pub struct WorkflowRun {
-    /// Full server SHA.
+    /// The full commit SHA.
     pub head_sha: String,
     /// Display title.
     pub display_title: String,
-    /// Artifact endpoint, not fetched here.
+    /// The URL of the run's artifact list.
     pub artifacts_url: String,
 }
 
-/// One workflow artifact; expired and unknown fields are ignored.
+/// One workflow artifact; whether it has expired is not read.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 pub struct Artifact {
     /// The artifact name.
@@ -59,7 +59,7 @@ pub struct Artifact {
     pub archive_download_url: String,
 }
 
-/// One commit of a comparison, with its display facts.
+/// One commit of a comparison.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 pub struct Commit {
     /// Commit detail.

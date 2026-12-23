@@ -1,5 +1,4 @@
-//! A gallery list's pull to refresh, shared by the gallery lists and the
-//! favourites.
+//! A gallery list's pull to refresh.
 //!
 //! A pull is offered only while the list's reload has settled. A pull at
 //! the list's start (no page before it to load) asks the screen to reload
@@ -8,13 +7,12 @@
 //! next load state in which neither a reload nor a load before the list
 //! runs.
 //!
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads. The load states and the list stay with the caller.
+//! The load states and the list stay with the caller.
 
 /// What happened on the list.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
-    /// The list shows; `settled` says whether its reload has.
+    /// The list shows.
     PullShown {
         /// Whether the list's reload has settled.
         settled: bool,

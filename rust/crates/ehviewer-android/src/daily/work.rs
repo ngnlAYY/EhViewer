@@ -66,8 +66,6 @@ pub fn update(runtime: &Runtime, schedule: Option<&Schedule>) -> Result<(), Erro
     })
 }
 
-/// The periodic work request of `schedule`: the worker class, the period, the
-/// initial delay and the requirement of a connected network.
 fn request<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,

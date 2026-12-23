@@ -58,7 +58,6 @@ impl<N: Notices> PageBase<N> {
         }
     }
 
-    /// Records how storing a value ended.
     pub(super) fn stored(&mut self, result: Result<(), Failure>) {
         if let Err(failure) = result {
             self.notices.failed(failure);

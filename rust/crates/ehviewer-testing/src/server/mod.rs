@@ -167,7 +167,7 @@ impl Server {
     ///
     /// # Panics
     ///
-    /// Panics when a connection panicked.
+    /// Panics when a thread panicked while it held the request log.
     pub fn wait_target(&self, target: &str) {
         drop(
             self.log
@@ -212,7 +212,6 @@ pub fn closed_origin() -> String {
     origin.clone()
 }
 
-/// Reads one request of `stream`, records it and answers it.
 async fn serve(mut stream: TcpStream, handler: &Handler, log: &Log) -> io::Result<()> {
     let Some(request) = read(&mut stream).await? else {
         return Ok(());

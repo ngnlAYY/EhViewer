@@ -6,14 +6,14 @@
 /// Identity confirmed by a successful authentication response.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignInIdentity {
-    /// The forum username reported by the remote sign-in endpoint.
+    /// The forum username.
     pub username: String,
 }
 
-/// Account presentation data loaded after authentication.
+/// The signed-in account.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountProfile {
-    /// The display name shown in account UI.
+    /// The display name.
     pub display_name: String,
     /// The absolute avatar URL, or `None` when the account has no avatar.
     pub avatar: Option<String>,
@@ -22,17 +22,17 @@ pub struct AccountProfile {
 /// The catalog fields needed to render, favorite, and open one gallery result.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GalleryItemSummary {
-    /// The numeric gallery identifier supplied by the remote service.
+    /// Gallery identifier.
     pub gallery_id: i64,
-    /// The display title selected for the gallery.
+    /// Display title.
     pub title: String,
     /// The gallery access token required to open the detail page.
     pub token: String,
-    /// The Japanese title when the source exposes one.
+    /// Japanese title.
     pub title_japanese: Option<String>,
     /// The normalized thumbnail cache key.
     pub thumbnail_key: String,
-    /// The category bit value.
+    /// Category bit.
     pub category: i32,
     /// The source-provided posting time text.
     pub posted: String,
@@ -58,7 +58,7 @@ pub struct GalleryItemSummary {
     pub favorite_slot: i32,
     /// Favorite category display name when favorited.
     pub favorite_name: Option<String>,
-    /// User-authored favorite note when present.
+    /// The user's favorite note.
     pub favorite_note: Option<String>,
 }
 
@@ -104,24 +104,13 @@ pub struct GalleryPage {
 }
 
 /// The first gallery access token returned by the remote `gtoken` API.
-///
-/// The source response also carries a gallery identifier. The network parser
-/// validates that it is a signed 64-bit integer but deliberately does not expose
-/// or compare it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryToken {
-    /// Opaque gallery capability forwarded to navigation unchanged.
-    ///
-    /// Empty strings and values outside the usual token format remain valid because
-    /// the source parser accepts them. Callers must never log this value.
+    /// The token as sent, not validated: it may be empty. Callers must never log it.
     pub token: String,
 }
 
-/// Rendering strategy used by one gallery-preview thumbnail.
-///
-/// `V1` previews reference a standalone image. `V2` previews reference a
-/// horizontal clip inside a sprite image and therefore require geometry fields
-/// on [`GalleryPreview`].
+/// How the image of one preview thumbnail is laid out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GalleryPreviewKind {
     /// A standalone preview image without sprite geometry.
@@ -130,13 +119,13 @@ pub enum GalleryPreviewKind {
     V2,
 }
 
-/// One preview thumbnail returned by the gallery-preview parser.
+/// One preview thumbnail.
 ///
 /// For [`GalleryPreviewKind::V1`], the three geometry fields are `None`. For
 /// [`GalleryPreviewKind::V2`], all three are populated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryPreview {
-    /// Determines whether the URL is standalone or contains a sprite clip.
+    /// Whether the URL is a standalone image or a sprite.
     pub kind: GalleryPreviewKind,
     /// Absolute preview image or sprite URL.
     pub url: String,
@@ -153,7 +142,7 @@ pub struct GalleryPreview {
 }
 
 impl GalleryPreview {
-    /// Creates a standalone V1 preview.
+    /// A [`GalleryPreviewKind::V1`] preview.
     #[must_use]
     pub fn v1(url: impl Into<String>, position: i32, page_token: impl Into<String>) -> Self {
         Self {
@@ -167,7 +156,7 @@ impl GalleryPreview {
         }
     }
 
-    /// Creates a sprite-backed V2 preview with complete clipping geometry.
+    /// A [`GalleryPreviewKind::V2`] preview.
     #[must_use]
     pub fn v2(
         url: impl Into<String>,
@@ -198,16 +187,16 @@ pub struct GalleryPreviewPage {
     pub total: i32,
 }
 
-/// One gallery comment and its current account-specific interaction state.
+/// One gallery comment and what the current account may do with it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "the DTO preserves independent remote interaction flags"
 )]
 pub struct GalleryComment {
-    /// Stable remote comment identifier; zero identifies the gallery uploader.
+    /// Comment identifier; zero is the uploader's comment.
     pub id: i64,
-    /// Current vote score reported by the detail page.
+    /// Vote score.
     pub score: i32,
     /// Whether the current account may edit this comment.
     pub editable: bool,
@@ -221,13 +210,13 @@ pub struct GalleryComment {
     pub voted_down: bool,
     /// Whether the comment belongs to the gallery uploader.
     pub uploader: bool,
-    /// Source-provided vote-state text when present.
+    /// Vote-state text.
     pub vote_state: Option<String>,
     /// UTC posting timestamp in milliseconds.
     pub posted_at: i64,
-    /// Comment author display name when present.
+    /// Author display name.
     pub user: Option<String>,
-    /// Sanitized comment body HTML.
+    /// Inner HTML of the body as the site sends it, with underline spans rewritten to `<u>`.
     pub body_html: String,
     /// UTC last-edit timestamp in milliseconds, or zero when absent.
     pub last_edited_at: i64,
@@ -245,11 +234,11 @@ pub struct GalleryCommentsPage {
 /// One newer version linked from a gallery detail response.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryVersionSummary {
-    /// Stable numeric gallery identifier.
+    /// Gallery identifier.
     pub gallery_id: i64,
     /// Gallery access token.
     pub token: String,
-    /// Display title reported by the version link.
+    /// Title of the version link.
     pub title: String,
     /// Source-provided posting time text.
     pub posted: String,
@@ -291,7 +280,7 @@ pub struct GalleryTag {
 /// Tags grouped under one source namespace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryTagGroup {
-    /// Stable namespace value, such as `artist` or `language`.
+    /// Namespace, such as `artist` or `language`.
     pub namespace: String,
     /// Tags in source order.
     pub tags: Vec<GalleryTag>,
@@ -309,25 +298,21 @@ pub struct GalleryTags {
 pub struct GalleryRating {
     /// Average rating with `f32` precision.
     pub rating: f32,
-    /// Source-provided signed rating count without additional range policy.
+    /// Number of ratings, not range-checked.
     pub rating_count: i32,
 }
 
-/// Normalized metadata returned for one batch of Gallery List entries.
-///
-/// Items remain in remote response order. The caller owns request batching, matching
-/// each [`GalleryMetadataItem::gallery_id`] to its first mutable list entry, date
-/// presentation, and language derivation.
+/// The metadata returned for one batch of gallery list entries.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GalleryMetadataBatch {
     /// Metadata records in source order, including duplicate gallery identifiers.
     pub items: Vec<GalleryMetadataItem>,
 }
 
-/// Platform-neutral fields parsed from one remote `gdata` metadata record.
+/// The fields of one `gdata` metadata record.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GalleryMetadataItem {
-    /// Signed gallery identifier used only for list matching.
+    /// Gallery identifier.
     pub gallery_id: i64,
     /// Primary title after known-entity decoding.
     pub title: String,
@@ -337,40 +322,40 @@ pub struct GalleryMetadataItem {
     pub category: i32,
     /// Thumbnail key with a recognized gallery host and optional `t/` removed.
     pub thumbnail_key: String,
-    /// Optional uploader after known-entity decoding.
+    /// Uploader after known-entity decoding.
     pub uploader: Option<String>,
-    /// Source Unix timestamp in seconds; the caller owns display formatting.
+    /// Posting time in Unix seconds.
     pub posted: i64,
-    /// Source rating narrowed to `f32` precision.
+    /// Average rating.
     pub rating: f32,
-    /// Simple tags copied unchanged and in source order.
+    /// Simple tags, unchanged and in source order.
     pub tags: Vec<String>,
-    /// Source-provided signed page count without additional range policy.
+    /// Page count, not range-checked.
     pub page_count: i32,
 }
 
 /// Updated vote state returned after one remote comment-vote operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GalleryCommentVote {
-    /// Source-provided signed vote state; zero and values outside `-1..=1` remain valid.
+    /// The vote state the server reports, not range-checked.
     pub vote: i32,
 }
 
 /// Favorite categories and one remote gallery page parsed from Favorites HTML.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GalleryFavoritesPage {
-    /// Category names in their source order after the ordinal-10 skip.
+    /// The names of the ten cloud categories, in order.
     pub categories: Vec<String>,
-    /// Signed category counts paired one-to-one with [`Self::categories`].
+    /// The gallery count of each of [`Self::categories`].
     pub counts: Vec<i32>,
-    /// Cursor and gallery entries parsed through the shared Gallery List grammar.
+    /// The listed favorites.
     pub page: GalleryPage,
 }
 
 /// Rich metadata for the gallery-detail screen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GalleryDetail {
-    /// Shared gallery fields consumed by lists, cache, database, and reader links.
+    /// The fields a gallery list also carries.
     pub gallery_info: GalleryItemSummary,
     /// Account API user identifier; `-1` represents an anonymous API context.
     pub api_uid: i64,
@@ -405,17 +390,16 @@ pub struct GalleryDetailPage {
     pub comments: GalleryCommentsPage,
     /// Parsed preview thumbnails and total-page count.
     pub previews: GalleryPreviewPage,
-    /// Optional event-pane HTML consumed by notifications.
+    /// Event-pane HTML, as [`NewsPage::event_html`].
     pub event_html: Option<String>,
 }
 
-/// Optional event-pane markup parsed from the remote News response.
+/// The event pane of the News page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewsPage {
     /// Inner HTML of the source `#eventpane`, or `None` when the pane is absent.
     ///
-    /// An empty source pane remains `Some("")`; callers must not reinterpret
-    /// that value.
+    /// An empty pane is `Some("")`.
     pub event_html: Option<String>,
 }
 

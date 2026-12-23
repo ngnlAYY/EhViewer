@@ -106,7 +106,6 @@ impl SessionStore for Store {
     }
 }
 
-/// Stores `text` under `key`, or removes the key.
 fn put(preferences: &mut Preferences, key: &str, text: Option<String>) {
     if let Some(text) = text {
         preferences.set(key.to_owned(), Value::String(text));

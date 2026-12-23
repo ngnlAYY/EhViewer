@@ -64,7 +64,6 @@ impl Locations for Granting {
     }
 }
 
-/// The text a fake device log writes.
 struct DeviceLog;
 
 impl SystemLog for DeviceLog {
@@ -123,8 +122,6 @@ fn start() -> Fixture {
         released: Mutex::default(),
         tree_root: tree_root.clone(),
     });
-    // A desktop platform whose releases come from the server and whose
-    // locations are `Granting`.
     let platform = TestHost {
         record_effects: true,
         locations: Some(locations.clone()),
@@ -324,7 +321,6 @@ fn the_build_and_the_update_steps_use_the_updater() {
     assert!(refused.is_err());
 
     assert!(fixture.runtime.block_on(config.download_location_valid()));
-    // Trigger install_update Denied path and resumed() with installable false.
     let install_task = config.install_update();
     config.resumed();
     assert!(fixture.runtime.block_on(install_task).is_err());

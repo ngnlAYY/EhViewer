@@ -1,10 +1,4 @@
-//! Shared gallery-tag table parsing.
-//!
-//! Gallery Detail and the tag-vote API expose the same row grammar with two
-//! differences. Detail requires non-empty tag text but permits a
-//! missing vote marker. Tag-vote responses preserve empty text but require the
-//! first element child. Keeping that distinction
-//! explicit prevents reuse from silently tightening or widening either protocol.
+//! Gallery-tag table parsing, shared by Gallery Detail and the tag-vote API.
 
 use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
 
@@ -14,7 +8,7 @@ use crate::Error;
 use crate::html::first_element_child;
 use crate::text::unescape;
 
-/// Source grammar applied to otherwise shared tag rows.
+/// Which response the otherwise shared tag rows come from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TagGrammar {
     /// Gallery Detail requires visible tag text and tolerates no vote child.
@@ -23,7 +17,6 @@ pub(super) enum TagGrammar {
     VoteResponse,
 }
 
-/// Parses the `#taglist` table embedded in a Gallery Detail response.
 pub(crate) fn parse_detail(
     dom: &VDom<'_>,
     parser: &Parser<'_>,

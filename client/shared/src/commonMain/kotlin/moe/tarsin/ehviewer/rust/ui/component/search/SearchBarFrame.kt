@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
-/** The horizontal room the search bar leaves beside its input field. */
 private val SearchBarHorizontalPadding = 16.dp
 
 /** The widest input field Material 3 lays out. */
@@ -40,8 +39,7 @@ private val SearchBarMaxWidth = 720.dp
  * The frame of a screen's search bar. Collapsed it shows [title], or [hint] while [expanded] or
  * when there is no title; [offsetY] moves the collapsed bar, which a list's scroll drives; the
  * leading button, which [menuModifier] shapes, opens the drawer ([onMenu]) or collapses the bar,
- * and [trailing] ends the input field. [results] is the expanded content. The bar stays below the
- * status bar's room while the status bar is hidden ([stableStatusBars]).
+ * and [trailing] ends the input field. [results] is the expanded content.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable

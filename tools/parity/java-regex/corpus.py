@@ -1,6 +1,5 @@
 """The deterministic corpus: (pattern, inputs) pairs run with no flags."""
 
-# Each group is a feature family; the patterns and inputs are plain strings.
 CASES = [
     # Literals, dot, escapes, alternation, grouping.
     ("abc", ["abc", "xabcx", "ab", ""]),

@@ -25,7 +25,6 @@ fn rig(origin: Option<&str>) -> Rig {
     rig_posting(origin, None)
 }
 
-/// A rig whose event panes go to `notices`.
 fn rig_posting(origin: Option<&str>, notices: Option<Arc<Posted>>) -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|request| {

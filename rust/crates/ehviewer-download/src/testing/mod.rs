@@ -22,7 +22,6 @@ use crate::library::Library;
 use crate::location::HostLocation;
 use crate::queue::{Manager, Pacing};
 
-/// A library over temporary files.
 pub(crate) struct Fixture {
     pub(crate) temp: TempDir,
     pub(crate) library: Arc<Library>,
@@ -34,13 +33,11 @@ impl Fixture {
         self.temp.path().join("download")
     }
 
-    /// Opens the library again over the same files.
     pub(crate) fn reopen(&mut self) {
         self.library = open(self.temp.path(), &[]);
     }
 }
 
-/// A database writer on a new file.
 pub(crate) fn writer(path: &std::path::Path) -> Writer {
     if !path.exists() {
         std::fs::write(path, []).expect("database file");
@@ -78,14 +75,12 @@ fn step_clock() -> Arc<dyn Fn() -> i64 + Send + Sync> {
     Arc::new(move || now.fetch_add(1000, Ordering::SeqCst))
 }
 
-/// A library with `settings` stored.
 pub(crate) fn fixture(settings: &[(&str, Value)]) -> Fixture {
     let temp = tempfile::tempdir().expect("temp dir");
     let library = open(temp.path(), settings);
     Fixture { temp, library }
 }
 
-/// A listed gallery.
 pub(crate) fn summary(gallery_id: i64, title: &str) -> GalleryItemSummary {
     GalleryItemSummary {
         title: title.to_owned(),
@@ -96,7 +91,6 @@ pub(crate) fn summary(gallery_id: i64, title: &str) -> GalleryItemSummary {
     }
 }
 
-/// A download manager over `fixture`, with the services its spiders use.
 pub(crate) fn manager(fixture: &Fixture) -> (Arc<Manager>, Services) {
     let engine = Engine::new(
         HttpConfig::new("141.0.7390.122"),
@@ -124,7 +118,6 @@ pub(crate) fn manager(fixture: &Fixture) -> (Arc<Manager>, Services) {
     (manager, services)
 }
 
-/// Stores a download of `gallery_id` and adds it to the list.
 pub(crate) fn add(library: &Library, gallery_id: i64, title: &str, time: i64) -> Item {
     let gallery = summary(gallery_id, title);
     let dirname = library.dirname(&gallery).expect("dirname");

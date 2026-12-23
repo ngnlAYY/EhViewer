@@ -8,7 +8,6 @@ use jni::{Env, JValue, jni_sig, jni_str};
 
 use crate::runtime::{Error, Runtime};
 
-/// A `WebView` the activity holds.
 pub(super) type WebView = Global<JObject<'static>>;
 
 /// `View.VISIBLE` and `View.GONE`.
@@ -86,7 +85,7 @@ pub(super) fn left_behind(
     Ok(same == Some(false))
 }
 
-/// `WebView.getUrl`; `None` before the first page.
+/// `None` before the first page.
 pub(super) fn url(env: &mut Env<'_>, view: &WebView) -> Result<Option<String>, Error> {
     let url = env
         .call_method(view, jni_str!("getUrl"), jni_sig!(() -> JString), &[])?
@@ -109,13 +108,11 @@ fn set_visibility(env: &mut Env<'_>, view: &JObject<'_>, area: Area) -> Result<(
     Ok(())
 }
 
-/// `WebView.goBack`.
 pub(super) fn go_back(env: &mut Env<'_>, view: &WebView) -> Result<(), Error> {
     env.call_method(view, jni_str!("goBack"), jni_sig!(() -> void), &[])?;
     Ok(())
 }
 
-/// `WebView.loadUrl`.
 pub(super) fn load_url(env: &mut Env<'_>, view: &WebView, url: &str) -> Result<(), Error> {
     let url = env.new_string(url)?;
     env.call_method(
@@ -127,7 +124,7 @@ pub(super) fn load_url(env: &mut Env<'_>, view: &WebView, url: &str) -> Result<(
     Ok(())
 }
 
-/// Removes `view` from its parent, which keeps its page running.
+/// Removes `view` from its parent; its page keeps running.
 pub(super) fn detach(env: &mut Env<'_>, view: &WebView) -> Result<(), Error> {
     let parent = env
         .call_method(

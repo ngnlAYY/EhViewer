@@ -1,6 +1,6 @@
-//! The panic hook, the Java exception reports and the log switch of the process, in a process of their
-//! own. The tests take turns: they change the process's hook, reporter
-//! and logger.
+//! The panic hook, the Java exception reports and the log switch of the process,
+//! in a process of their own. The tests take turns: they change the process's
+//! hook, reporter and logger.
 
 use std::fs;
 use std::io::Write as _;
@@ -15,7 +15,6 @@ use log::{Log, Metadata, Record};
 
 static TURN: Mutex<()> = Mutex::new(());
 
-/// A platform logger that writes to standard error.
 struct Stderr;
 
 impl Log for Stderr {

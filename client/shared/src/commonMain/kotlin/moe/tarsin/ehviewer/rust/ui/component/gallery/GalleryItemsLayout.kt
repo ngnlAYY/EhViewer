@@ -39,7 +39,7 @@ import uniffi.ehviewer.ThumbnailKey
  * with the footer after them. [detail] draws the gallery at an index at the height of its row,
  * [thumbnail] its card in thumbnail mode, where the maps of the loaded pictures' shapes are given.
  * The last gallery that shows goes to [onShown], and the thumbnails [prefetch] names for it are
- * warmed; [owner] is what both belong to. A change of [scrollResets] scrolls back to the start.
+ * warmed; a new [owner] reports it again. A change of [scrollResets] scrolls back to the start.
  */
 @Composable
 fun GalleryItemsLayout(
@@ -128,10 +128,6 @@ private fun ResetEffect(resets: Any, reset: suspend () -> Unit) {
   }
 }
 
-/**
- * Reports the index [lastShown] reads of the layout [state] while it names a gallery, not the
- * footer, each time it changes.
- */
 @Composable
 private fun ShownEffect(
   state: Any,

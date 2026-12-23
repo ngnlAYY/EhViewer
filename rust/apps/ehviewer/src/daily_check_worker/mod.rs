@@ -18,7 +18,6 @@ use jni::{Env, native_method};
 use crate::entry::{bootstrap, job_services};
 use crate::services::Services;
 
-/// The export of `DailyCheckWorker.run(Context)`; the symbol is the use.
 #[allow(
     dead_code,
     deprecated,
@@ -29,7 +28,6 @@ const RUN: jni::NativeMethod<'static> = native_method! {
     static extern fn run(context: android.content.Context) -> boolean,
 };
 
-/// Runs the daily check for the worker and reports whether it succeeded.
 #[allow(
     clippy::needless_pass_by_value,
     reason = "native_method! passes the Java references by value"
@@ -56,7 +54,6 @@ fn run<'local>(
     Ok(outcome == Outcome::Success)
 }
 
-/// The daily check on the services of the process.
 async fn check(
     services: &Services,
     runtime: &'static Runtime,

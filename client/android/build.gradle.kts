@@ -55,7 +55,7 @@ android {
   }
 
   buildTypes {
-    // Signing is configured by ehviewer.android-app; production identity and cutover remain manual.
+    // Signing is configured by ehviewer.android-app.
     release {
       isMinifyEnabled = true
       isShrinkResources = true
@@ -100,7 +100,7 @@ dependencies {
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.appcompat)
   implementation(libs.androidx.core)
-  // The daily check runs as a periodic job; the version is the application's.
+  // The daily check runs as a periodic job.
   implementation(libs.androidx.work)
   // The platform effects: custom tabs, activity results and the biometric prompt.
   implementation(libs.androidx.activity)

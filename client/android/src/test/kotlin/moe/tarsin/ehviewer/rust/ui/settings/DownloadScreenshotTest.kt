@@ -18,7 +18,6 @@ import uniffi.ehviewer.RowId
 import uniffi.ehviewer.SettingsDialog
 import uniffi.ehviewer.SettingsKind
 
-/** The download page and its dialogs in the states of the original's baselines. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK])

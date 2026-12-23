@@ -33,7 +33,7 @@ pub enum Error {
     Data(ehviewer_data::Error),
     /// The download location cannot be used.
     Location(io::ErrorKind),
-    /// A cache directory could not be created.
+    /// A cache directory could not be created or scanned.
     Cache(io::ErrorKind),
     /// The download list could not be restored.
     Download(ehviewer_download::Error),

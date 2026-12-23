@@ -14,13 +14,11 @@ pub struct Summary {
 }
 
 impl Summary {
-    /// The downloads that ended.
     #[must_use]
     pub fn downloaded(&self) -> usize {
         self.ended.len()
     }
 
-    /// The downloads that finished.
     #[must_use]
     pub fn finished(&self) -> usize {
         self.ended
@@ -29,7 +27,6 @@ impl Summary {
             .count()
     }
 
-    /// The downloads that failed.
     #[must_use]
     pub fn failed(&self) -> usize {
         self.downloaded() - self.finished()
@@ -101,7 +98,7 @@ impl Summary {
         }
     }
 
-    /// The line of the first download that ended, by gallery.
+    /// The line of the only download that ended.
     fn first(&self, line: fn(String) -> Text) -> Text {
         self.ended
             .values()

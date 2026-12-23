@@ -14,7 +14,7 @@ const DOWNLOADS: &str = "Download";
 const NOTIFY_COMPLETED: i32 = 1;
 
 /// Enqueues `url` to be stored at `path` below the shared downloads
-/// directory; the notification shows once the download is complete.
+/// directory; its notification stays after the download completes.
 pub(super) fn queue(android: &Android, url: &str, path: &str) -> Result<(), EffectError> {
     android.activity("queue download", |env, activity| {
         let uri = parse(env, url)?;

@@ -5,14 +5,8 @@
 //!   the sign-in screen. The gate lifts when the session signs in or enters
 //!   guest mode; the stack then becomes the start destination a launch
 //!   without the gate has.
-//! - **Drawer.** The drawer is swiped only over a screen that has it (the
-//!   gallery lists, the favourites, the history and the downloads) while that
-//!   screen is on top; the shell's state keeps whether it is open.
 //! - **URL prompt.** A link the site grammars reject is offered as text to
 //!   edit; the edited text goes to the clipboard.
-//! - **Snackbar, toast and startup dialogs.** The snackbar showing carries a
-//!   number that is new for each one; the startup checks' dialogs and the
-//!   toast to show are part of the view.
 
 use ehviewer_domain::destination::Screen;
 use ehviewer_screen_rules::shell::DrawerEntry;

@@ -28,8 +28,7 @@ const DIGIT_ZEROS: [u32; 77] = [
 #[must_use]
 pub fn entity(text: &str) -> Option<(char, usize)> {
     let rest = text.strip_prefix('&')?;
-    // ';' is ASCII, so its position is a character boundary whatever
-    // surrounds it.
+    // ';' is ASCII, so its byte position is a character boundary.
     let end = rest.bytes().take(9).position(|byte| byte == b';')?;
     let name = &rest[..end];
     let decoded = match name {
@@ -185,7 +184,6 @@ pub struct ImageSize {
     pub target_height: i32,
 }
 
-/// The target width of an image whose name carries none.
 const DEFAULT_TARGET_WIDTH: i32 = 200;
 
 /// A source image dimension that does not fit a signed 32-bit integer.
@@ -217,9 +215,8 @@ pub fn image_size(text: &str) -> Result<Option<ImageSize>, DimensionOverflow> {
         Regex::new(r"(?:[^-]+-){2}([0-9]+)-([0-9]+)-[^_]+_([^.]+)").expect("fixed image grammar")
     });
     let units: Vec<char> = text.chars().collect();
-    // One ASCII character per source character keeps capture offsets as
-    // character indexes; only the grammar's punctuation and the digit class
-    // matter to the match.
+    // One ASCII byte per character makes capture offsets character indexes; the match needs
+    // only the punctuation and the digit class.
     let mapped: String = units
         .iter()
         .map(|unit| match unit {
@@ -256,7 +253,6 @@ pub struct DisplaySize {
     pub height: u32,
 }
 
-/// The size of an image whose name carries no sizes.
 const DEFAULT_DISPLAY: DisplaySize = DisplaySize {
     width: 200,
     height: 300,
@@ -265,7 +261,7 @@ const DEFAULT_DISPLAY: DisplaySize = DisplaySize {
 /// The size a comment shows the image at `url`: its source size scaled to fit
 /// the target size its name carries, keeping its aspect, or 200 × 300 when
 /// [`image_size`] reads no sizes. A side that scales below zero or is
-/// undefined is empty.
+/// undefined is zero.
 #[must_use]
 pub fn display_size(url: &str) -> DisplaySize {
     let Ok(Some(size)) = image_size(url) else {

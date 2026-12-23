@@ -29,10 +29,6 @@ use crate::event::{Event, PageState};
 /// The message of a page the site reports as not existing.
 const INVALID_PAGE: &str = "Invalid page.";
 
-/// Fetches page `index` and publishes its state.
-///
-/// # Errors
-/// The reason the job was cancelled.
 pub(super) async fn run(
     queen: &Queen,
     index: usize,
@@ -201,7 +197,6 @@ async fn bootstrap(
     }
 }
 
-/// The values one fetch accumulates.
 struct Attempt<'a> {
     queen: &'a Queen,
     index: usize,
@@ -398,7 +393,6 @@ impl Attempt<'_> {
 }
 
 impl Queen {
-    /// Downloads one image into the den.
     async fn download_image(
         &self,
         index: usize,
@@ -462,7 +456,6 @@ impl Queen {
             .map_err(Failure::Storage)
     }
 
-    /// Waits until the delay since the last request has passed.
     pub(super) async fn throttle(&self) {
         let elapsed = self.last_request.locked().elapsed();
         tokio::time::sleep(self.config.delay.saturating_sub(elapsed)).await;

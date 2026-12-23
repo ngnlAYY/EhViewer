@@ -4,8 +4,6 @@ use super::{ProgressScreen, ProgressSnapshot};
 use crate::ffi::probe::Rig;
 use crate::ffi::tests::{ready, until};
 
-/// A shell whose stack is the home list under a progress screen of the given link, and the handle of
-/// its entry.
 fn opened(gid: i64, token: &str, locales: &[&str]) -> (Rig, std::sync::Arc<ProgressScreen>) {
     let stack = SavedStack {
         version: 1,

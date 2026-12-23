@@ -6,7 +6,6 @@ import kotlin.test.assertSame
 import org.junit.Test
 import uniffi.ehviewer.RowPatch
 
-/** The rows a list view holds as patches arrive. */
 class RowStoreTest {
   private data class Row(val id: Int, val title: String)
 

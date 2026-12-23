@@ -22,8 +22,8 @@ pub use local::LocalFavoritesPage;
 
 impl Data {
     /// Records a visit to `gallery` in the history at the current time: the
-    /// gallery row is stored or updated, then its history row. The summary
-    /// stays available through [`listed`](Self::listed) for the reader.
+    /// gallery row is stored or updated, then its history row, and the summary
+    /// is kept for [`listed`](Self::listed).
     ///
     /// # Errors
     /// The error of the database write.
@@ -46,7 +46,7 @@ impl Data {
     }
 
     /// The summary of the gallery as it was last noted or recorded in the
-    /// history, for a gallery visited since the application started.
+    /// history, while it is one of the 25 summaries kept in memory.
     #[must_use]
     pub fn listed(&self, gallery_id: i64) -> Option<GalleryItemSummary> {
         self.listed.locked().get(&gallery_id).cloned()

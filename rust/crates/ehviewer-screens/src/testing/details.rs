@@ -1,5 +1,3 @@
-//! The detail screen's side of the host over memory.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -72,8 +70,6 @@ impl ReadFeed for Reads {
     }
 }
 
-/// The detail screen's host: the answers a test releases one by one and the
-/// calls it records.
 pub(crate) struct ScriptedDetails {
     pub fetches: Queue<Result<Arc<GalleryDetailPage>, Failure>>,
     pub previews: Queue<Result<GalleryPreviewPage, Failure>>,
@@ -159,19 +155,16 @@ pub(super) fn answer<T: Send + 'static>(queue: &Queue<T>) -> Work<T> {
 }
 
 impl ScriptedDetails {
-    /// Publishes a favorite change to every subscriber.
     pub(crate) fn publish(&self, change: &FavoriteChange) {
         for feed in self.feeds.locked().iter() {
             let _ = feed.send(change.clone());
         }
     }
 
-    /// Ends every favorite feed: no change can come to it any more.
     pub(crate) fn close_favorite_feeds(&self) {
         self.feeds.locked().clear();
     }
 
-    /// Stores `page` as the reading position of `gallery_id` and publishes it.
     pub(crate) fn store_read(&self, gallery_id: i64, page: i32) {
         *self.read.locked() = page;
         for feed in self.read_feeds.locked().iter() {

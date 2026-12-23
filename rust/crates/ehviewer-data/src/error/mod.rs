@@ -17,16 +17,17 @@ pub enum Error {
     Preferences(ehviewer_preferences::store::Error),
     /// A stored setting holds a value of another type than the setting's.
     SettingType(String),
-    /// The favorites page names a number of categories other than ten.
+    /// A page of the site gives other than ten favorite categories or counts.
     FavoriteCategories,
     /// The arguments violate a rule of the operation, such as a favorite slot
     /// outside `-2`, `-1` and `0..=9`.
     InvalidInput,
-    /// A stored comment filter is not a valid regular expression.
+    /// A comment filter is not a valid regular expression.
     Pattern,
     /// The account has no identity cookies where the session change needs them.
     NeedLogin,
-    /// The runtime ended before a session change finished.
+    /// A task did not finish: the runtime ended first, or a blocking task
+    /// panicked.
     Interrupted,
 }
 

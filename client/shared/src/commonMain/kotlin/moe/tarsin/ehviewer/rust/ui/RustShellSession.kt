@@ -149,7 +149,6 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
   override val thumbnails: ThumbnailLoader
     get() = thumbnailDelegate.value
 
-  /** Forwards platform memory pressure to the thumbnail cache if initialized. */
   fun trimMemory(level: Int) {
     if (thumbnailDelegate.isInitialized()) thumbnails.trimMemory(level)
   }
@@ -158,7 +157,6 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
     notices.getOrPut(entry) { MutableStateFlow(0L) }
   }
 
-  /** The screen of [entry] over [handle], whose snapshot [read] gives. */
   private fun <H, S : Any> view(entry: ULong, handle: H, read: () -> S?): EntryView<H, S> =
     EntryView(handle, read, notices(entry), read)
 

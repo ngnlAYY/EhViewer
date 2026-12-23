@@ -47,7 +47,7 @@ pub(super) fn download_text(
 }
 
 /// What was last made of the page's tags and comments preview, which is made
-/// again only when something it reads from moved.
+/// again only when its [`Key`] moved.
 #[derive(Default)]
 pub(super) struct Converted {
     key: Option<Key>,
@@ -162,7 +162,6 @@ fn comments(
     }
 }
 
-/// The cell of the grid's `position`.
 fn preview_cell(model: &GalleryDetailModel, position: usize) -> PreviewCell {
     PreviewCell {
         position: i32::try_from(position).unwrap_or(i32::MAX),
@@ -291,7 +290,6 @@ fn content(
     }
 }
 
-/// The snapshot of `model` in the texts of `catalog`.
 pub(super) fn snapshot(
     model: &GalleryDetailModel,
     catalog: Catalog,

@@ -7,9 +7,7 @@ use crate::scope::Slot;
 
 /// The answer of work a bar started.
 pub(crate) enum Answered<P> {
-    /// The suggestions loaded.
     Suggestions(Loaded<P>),
-    /// A write of the recorded searches ended.
     Written,
 }
 
@@ -86,7 +84,6 @@ pub trait Searching {
 /// A screen's search bar with the text of its field and the slots of its work.
 pub(crate) struct BarHost<P> {
     pub(crate) bar: Bar<P>,
-    /// The search field's text.
     pub(crate) text: String,
     suggestions: Slot,
     writes: Slot,

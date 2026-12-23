@@ -17,9 +17,9 @@ import org.robolectric.annotation.Config
  * The gallery list screen's baselines next to the original application's Roborazzi baselines of
  * `gallery_list`, recorded on the same Android level, window and density.
  *
- * The baselines hold different galleries and texts, so only regions that hold no gallery content
- * are compared: the frames of the dialog and the side sheet, the search bar's strips and the action
- * buttons' bodies. Every compared region is pixel-identical.
+ * The baselines hold different galleries and texts, so only the regions both draw alike are
+ * compared: the frames of the dialog and the side sheet, the search bar's strips, the first item's
+ * category chip and the action buttons' bodies.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

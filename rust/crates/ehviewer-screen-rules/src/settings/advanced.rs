@@ -1,17 +1,11 @@
 //! The advanced settings screen's steps.
 //!
-//! The log dump, the database export and the import each run once the
-//! system picker returns a document, and nothing runs without one; each then
-//! says whether it worked. The favourites backup loads the cloud favourites
-//! page by page, stores each page as local favourites and shows how many it
-//! stored of the total the first page counts, waiting the download delay
-//! before each next page. An empty page says there was nothing to back up
-//! and ends the backup. The backup ends by saying it worked, also after an
-//! empty page, or by showing its failure.
-//!
-//! The other rows are preferences that `Settings` backs, the language
-//! menu and the platform's "open by default" page. Only the backup keeps
-//! anything between steps: its count, in the [`State`] the caller owns.
+//! The log dump, the database export and the import run only once the system
+//! picker returns a document, and each says whether it worked. The favourites
+//! backup loads the cloud favourites page by page, stores each page as local
+//! favourites and shows how many it stored of the total the first page counts,
+//! waiting the download delay before each next page. An empty page says there
+//! was nothing to back up, then that the backup worked.
 
 use std::fmt;
 
@@ -29,13 +23,12 @@ pub struct Page {
 /// What happened on the screen, or to an effect the caller ran.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Action {
-    /// The picker for the log dump closed; `picked` says whether it
-    /// returned a document.
+    /// The picker for the log dump closed.
     LogPicked {
         /// Whether the picker returned a document.
         picked: bool,
     },
-    /// The log dump ended; `succeeded` says whether it worked.
+    /// The log dump ended.
     LogDumped {
         /// Whether the step worked.
         succeeded: bool,
@@ -163,7 +156,6 @@ impl State {
     /// [`Error::NegativeCount`] when the page counts fewer than no galleries.
     pub fn update(&mut self, action: Action) -> Result<Vec<Effect>, Error> {
         Ok(match action {
-            // Without a document nothing runs.
             Action::LogPicked { picked } => picked_step(picked, Effect::DumpLog),
             Action::LogDumped { succeeded } => {
                 ended(succeeded, Effect::ShowLogDumped, Effect::ShowLogDumpFailed)
@@ -188,7 +180,6 @@ impl State {
         })
     }
 
-    /// One loaded page of the backup.
     fn loaded(&mut self, page: &Page) -> Result<Vec<Effect>, Error> {
         let mut backup = self.backup.ok_or(Error::NoBackup)?;
         if page.count < 0 {
@@ -198,7 +189,7 @@ impl State {
             self.backup = None;
             return Ok(vec![Effect::ShowBackupNothing, Effect::ShowBackupSucceeded]);
         }
-        // The sums wrap; the first page that counts any sets the total.
+        // The sums wrap; the first page with a nonzero sum sets the total.
         if backup.total == 0 {
             backup.total = page
                 .counts

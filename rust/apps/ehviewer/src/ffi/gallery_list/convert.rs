@@ -142,8 +142,6 @@ pub(in crate::ffi) fn notice(catalog: Catalog, notice: &gallery_actions::Notice)
     text(catalog, key)
 }
 
-/// The dialog in the texts of `catalog`; a date dialog offers the days
-/// `seek_days` gives at `now_millis`.
 pub(super) fn dialog(catalog: Catalog, dialog: &Dialog, now_millis: i64) -> Option<ListDialog> {
     match dialog {
         Dialog::Page {
@@ -175,7 +173,6 @@ pub(super) fn dialog(catalog: Catalog, dialog: &Dialog, now_millis: i64) -> Opti
     }
 }
 
-/// The gallery action sheet as the records of the surface.
 pub(in crate::ffi) fn actions_snapshot(
     catalog: Catalog,
     view: &gallery_actions::View,
@@ -186,8 +183,8 @@ pub(in crate::ffi) fn actions_snapshot(
     }
 }
 
-/// One row as the records of the surface show it; `read` is the page the
-/// reader stopped at, counted from one, which leads the page count.
+/// `read` is the page the reader stopped at, counted from one, which leads the
+/// page count.
 pub(in crate::ffi) fn item(
     downloaded: bool,
     read: Option<i32>,
@@ -251,7 +248,6 @@ pub(in crate::ffi) fn gallery_item(
     }
 }
 
-/// What names the cover of `gallery` to the image loader.
 pub(in crate::ffi) fn thumbnail(gallery: &GalleryItemSummary) -> ThumbnailKey {
     ThumbnailKey {
         key: gallery.thumbnail_key.clone(),
@@ -259,7 +255,6 @@ pub(in crate::ffi) fn thumbnail(gallery: &GalleryItemSummary) -> ThumbnailKey {
     }
 }
 
-/// How the list lays out its rows under `display`.
 pub(in crate::ffi) fn layout(display: ListDisplay) -> ListLayout {
     ListLayout {
         grid: display.grid,
@@ -281,7 +276,6 @@ pub(in crate::ffi) fn list_body(body: &Body, empty: String, catalog: Catalog) ->
     }
 }
 
-/// What follows the last row.
 pub(in crate::ffi) fn list_footer(footer: &Footer, catalog: Catalog) -> ListFooter {
     match footer {
         Footer::None => ListFooter::Nothing,
@@ -293,7 +287,6 @@ pub(in crate::ffi) fn list_footer(footer: &Footer, catalog: Catalog) -> ListFoot
     }
 }
 
-/// The snapshot of `model` in the texts of `catalog`.
 pub(super) fn snapshot(
     model: &GalleryListModel,
     catalog: Catalog,

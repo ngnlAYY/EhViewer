@@ -2,11 +2,8 @@
 //!
 //! While the `save_crash_log` setting is on, a panic and an uncaught Java
 //! exception write a report into the crash directory and the application's log
-//! reaches the platform's logger; while it is off, neither does. Credentials never appear in either.
-//!
-//! - `report`: [`Reporter`], the report a failure writes.
-//! - `logging`: [`LOG`], the logger with its switch.
-//! - `redact`: the removal of credentials from text.
+//! reaches the platform's logger; while it is off, neither does. Credentials
+//! never appear in either.
 
 mod logging;
 mod redact;
@@ -60,8 +57,7 @@ pub fn record_exception(thread: &str, stack_trace: &str) {
     report(|reporter| reporter.save_exception(thread, stack_trace));
 }
 
-/// Writes through the installed reporter while [`enabled`]. A report that
-/// cannot be written is dropped: the process is failing already.
+/// A report that cannot be written is dropped: the process is failing already.
 fn report(save: impl FnOnce(&Reporter) -> io::Result<PathBuf>) {
     if enabled() {
         let reporter = ACTIVE.locked().clone();

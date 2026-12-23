@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 
-/** The test tag of the menu item at [index] of a dropdown chip tagged [tag]. */
 fun dropdownItemTag(tag: String, index: Int): String = "$tag-item-$index"
 
 /**

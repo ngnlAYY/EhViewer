@@ -11,7 +11,7 @@ import uniffi.ehviewer.SavedStack
 object ShellHolder {
   @Volatile private var session: RustShellSession? = null
 
-  /** The session; the first caller starts it over the saved stack and the platform's facts. */
+  /** The first caller starts the session; a later one only sets its locales. */
   @Synchronized
   fun obtain(
     locales: List<String>,
@@ -29,12 +29,10 @@ object ShellHolder {
     session?.attached()
   }
 
-  /** Hands the intents the activities delivered to the running session. */
   fun receiveIntents() {
     session?.receiveIntents()
   }
 
-  /** Forwards platform memory pressure to the running session's image loader. */
   fun trimMemory(level: Int) {
     session?.trimMemory(level)
   }

@@ -1,28 +1,18 @@
-//! The filter screen's state, which lists the stored filters by mode and
-//! adds, switches and deletes them.
+//! The filter screen's state: the stored filters, grouped by mode in the
+//! modes' order, and adding, switching and deleting them.
 //!
-//! Once the store's filters load they are grouped by mode, in the modes'
-//! order, and a tip shows while every group is empty. The add dialog keeps an
-//! error: a blank text says so; otherwise the dialog stores the filter, then
-//! closes and appends it to its mode, or says the store already holds that
-//! text for that mode. A row's checkbox flips the filter and stores it; its
-//! delete button asks first, then deletes it.
+//! A tip shows while the loaded list is empty. The add dialog refuses a blank
+//! text and one the store already holds for that mode; otherwise it closes and
+//! the filter joins its mode. A row's checkbox flips the filter; its delete
+//! button asks first.
 //!
-//! The state keeps the filters, the dialog's error and the add in flight, and
-//! decides each step. The caller runs the store, shows the
-//! dialogs and reports what happened; the help dialog, which keeps nothing,
-//! stays with the caller. An action that arrives when the screen does not
-//! expect it changes nothing.
-//!
-//! A second submission while a filter is being stored is ignored, so a
-//! dialog cannot resume twice; a failed store leaves the dialog open for
-//! another submission. A filter stored before the list loaded joins
-//! the list when it loads.
+//! An action the screen does not expect changes nothing, so a second
+//! submission while a filter is being stored is ignored. A filter stored
+//! before the list loaded joins the list when it loads.
 
 use std::collections::HashSet;
 use std::fmt;
 
-/// What a filter matches.
 pub use ehviewer_domain::gallery_filter::Mode;
 
 /// A filter the store holds.
@@ -178,18 +168,13 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Where the list is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Phase {
-    /// The screen has not launched.
     New,
-    /// The store's filters are loading.
     Loading,
-    /// The list shows.
     Loaded,
 }
 
-/// The open add dialog.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct AddDialog {
     error: Option<AddError>,
@@ -197,7 +182,6 @@ struct AddDialog {
     submitted: bool,
 }
 
-/// A filter being stored.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Draft {
     mode: Mode,

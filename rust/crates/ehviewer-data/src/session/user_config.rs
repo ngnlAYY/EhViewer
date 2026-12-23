@@ -1,13 +1,11 @@
-//! The site's settings page.
-
 use ehviewer_net::gallery::GallerySite;
 
 use crate::data::Data;
 use crate::error::Error;
 
 impl Data {
-    /// Reads the settings page of `site` and stores the ten favorite category
-    /// names it names.
+    /// Reads the settings page of `site` and stores its ten favorite category
+    /// names.
     ///
     /// # Errors
     /// The engine's errors, and [`Error::FavoriteCategories`] when the page

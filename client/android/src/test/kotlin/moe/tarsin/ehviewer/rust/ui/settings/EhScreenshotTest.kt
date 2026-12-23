@@ -20,7 +20,6 @@ import uniffi.ehviewer.StyleSpan
 import uniffi.ehviewer.StyledText
 import uniffi.ehviewer.TextStyle
 
-/** The EH page and its dialogs in the states of the original's baselines. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK])

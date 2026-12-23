@@ -1,7 +1,6 @@
-//! In-memory ZIP decoding over byte slices and seekable readers.
+//! ZIP decoding over seekable readers.
 //! Central-directory limits are checked before the codec builds its metadata table.
-//! Every member index, including duplicate names, remains stable. Password checking
-//! drains one encrypted regular member through CRC/authentication before acceptance.
+//! Every member index, including duplicate names, remains stable.
 
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
@@ -27,7 +26,7 @@ pub const MAX_DICTIONARY_BYTES: usize = 64 * 1024 * 1024;
 pub struct ZipMember {
     /// Physical central-directory position, not a deduplicated name lookup.
     pub index: usize,
-    /// UTF-8 pathname, as the platform default charset decodes it.
+    /// The name up to its first NUL, decoded as UTF-8 with invalid bytes replaced.
     pub name: String,
     /// Declared uncompressed size.
     pub size: u64,
@@ -82,7 +81,8 @@ pub fn recognizes<R: Read + Seek>(source: &mut R) -> Result<bool, ProductionZipE
 }
 
 /// Inspect all ZIP members without extracting files or buffering payloads.
-/// Optional password validation reads one encrypted regular member fully.
+/// Optional password validation reads one encrypted regular member fully,
+/// through its CRC or authentication check.
 ///
 /// # Errors
 /// Rejects malformed directories, unsupported codecs/encryption and resource limits.

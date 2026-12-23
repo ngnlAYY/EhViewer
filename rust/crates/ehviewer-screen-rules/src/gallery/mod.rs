@@ -1,6 +1,3 @@
-//! Screen rules for gallery actions, detail, comments, transfers, progress and
-//! the reader.
-
 pub mod common_operations;
 pub mod gallery_comments;
 pub mod gallery_detail;

@@ -123,7 +123,7 @@ async fn adding_asks_for_a_name_and_keeps_the_dialog_until_the_name_is_usable() 
     list.quick_sheet_shown();
     pumped(&mut list).await;
 
-    // An empty list shows nothing to resume after.
+    // There is no row 9 to resume from.
     list.quick_add_tapped(9);
     assert_eq!(list.view().dialog, None);
 
@@ -183,7 +183,7 @@ async fn the_name_dialog_starts_with_the_title_and_the_remembered_choice() {
 
     list.submit_quick_name("cats", true);
     pumped(&mut list).await;
-    // The list resumes after the first gallery it shows.
+    // The cursor is one past the first gallery shown, so the search resumes at it.
     assert_eq!(names(&list), ["cats@4"]);
     assert!(*host.searches.save_progress.lock().unwrap());
 }
@@ -228,7 +228,7 @@ async fn a_list_that_is_already_saved_is_named() {
         Some(Notice::DuplicateQuickSearch("kept@1".to_owned()))
     );
     assert_eq!(list.view().dialog, None);
-    // Resuming after another gallery is another quick search.
+    // Resuming from another gallery is another quick search.
     list.quick_add_tapped(2);
     assert!(list.view().dialog.is_some());
 }

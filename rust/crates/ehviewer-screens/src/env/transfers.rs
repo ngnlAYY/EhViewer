@@ -1,6 +1,5 @@
 //! What the gallery detail screen's torrent and archive lists need of the
-//! host: the lists, the archive request, the title an archive is named by and
-//! the metadata written for a requested archive.
+//! host.
 
 use ehviewer_domain::contracts::{
     ArchiveListPage, ArchiveOption, GalleryItemSummary, GalleryTagGroup, TorrentEntry,

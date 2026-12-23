@@ -1,7 +1,4 @@
 //! Add Favorites response parsing for the current gallery note.
-//!
-//! This module owns the first-textarea response grammar and its fixed entity
-//! replacement; HTTP and session state stay with the caller.
 
 use crate::Error;
 use crate::html::captures_from;
@@ -17,8 +14,7 @@ const INVALID_RESPONSE: &str = "Favorite note response is invalid";
 ///
 /// # Errors
 ///
-/// Returns one fixed [`Error::Other`] when no complete matching textarea exists.
-/// Source HTML and note contents are never copied into the error.
+/// Returns a fixed [`Error::Other`] when no complete textarea exists.
 pub fn parse(html: &str) -> Result<String, Error> {
     let regex = regex!(r"<textarea[^>]*>([^<]*)</textarea>");
     let captures = captures_from(regex, html, "<textarea").ok_or_else(invalid_response)?;

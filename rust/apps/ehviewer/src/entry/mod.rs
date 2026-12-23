@@ -8,8 +8,9 @@
 //! `NativeHost.install(Activity)` is the one call the activity makes before
 //! the UI starts: it installs the JNI runtime and the platform TLS trust,
 //! registers the native methods of the activity classes and queues the
-//! activity's launch intent. `NativeHost.release(Activity)` ends the
-//! runtime's reference to a destroyed activity.
+//! activity's launch intent unless it is the launcher's start intent.
+//! `NativeHost.release(Activity)` ends the runtime's reference to a destroyed
+//! activity.
 //! `DownloadService.attach(Context)` is the call the service makes before its
 //! lifecycle natives, which the started services register.
 
@@ -23,7 +24,6 @@ use jni::{Env, native_method};
 use crate::services::android::Android;
 use crate::services::{Error as ServicesError, Host, Services, process};
 
-/// The export of `NativeHost.install(Activity)`; the symbol is the use.
 #[allow(
     dead_code,
     deprecated,
@@ -34,7 +34,6 @@ const INSTALL: jni::NativeMethod<'static> = native_method! {
     static extern fn install(activity: android.app.Activity) -> boolean,
 };
 
-/// The export of `NativeHost.release(Activity)`; the symbol is the use.
 #[allow(
     dead_code,
     deprecated,
@@ -45,7 +44,6 @@ const RELEASE: jni::NativeMethod<'static> = native_method! {
     static extern fn release(activity: android.app.Activity),
 };
 
-/// The export of `DownloadService.attach(Context)`; the symbol is the use.
 #[allow(
     dead_code,
     deprecated,
@@ -100,7 +98,7 @@ fn attach<'local>(
 }
 
 /// Installs the runtime of `activity`. True when this call created the
-/// queue of entries and so queued the activity's launch intent; false when an
+/// queue of entries, which reads the activity's launch intent; false when an
 /// earlier activity of the process did, and the new activity delivers its own
 /// intent.
 #[allow(
@@ -137,7 +135,7 @@ fn release<'local>(
     runtime::release(env, &activity)
 }
 
-/// Sends the application's errors to logcat; later calls change nothing.
+/// Sends the process's log to logcat; later calls change nothing.
 fn init_logging() {
     crate::services::crash::install_log(Box::new(android_logger::AndroidLogger::new(
         android_logger::Config::default()

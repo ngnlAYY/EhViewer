@@ -1,4 +1,4 @@
-//! Detail-page preview paging over integer positions.
+//! Detail-page preview paging.
 //!
 //! The detail page shows previews in pages of a fixed size. Positions,
 //! keys and counts are 32-bit integers and arithmetic wraps on overflow.

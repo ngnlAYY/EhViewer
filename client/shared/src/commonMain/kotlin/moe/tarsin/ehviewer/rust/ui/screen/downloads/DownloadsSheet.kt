@@ -43,33 +43,21 @@ import uniffi.ehviewer.DownloadsGroupRow
 import uniffi.ehviewer.DownloadsScreenInterface
 import uniffi.ehviewer.DownloadsSheet
 
-/** The test tag of the sheet's button that adds a label. */
 const val LABEL_ADD_TAG = "label-add"
 
-/** The test tag of the sheet's button for the label new downloads use. */
 const val LABEL_DEFAULT_TAG = "label-default"
 
-/** The test tag of the sheet's button for the grouping. */
 const val LABEL_GROUPING_TAG = "label-grouping"
 
-/** The test tag of the row [index] of the sheet. */
 fun groupTag(index: Int): String = "group-$index"
 
-/** The test tag of the button that renames the label at [index] of the sheet. */
 fun groupEditTag(index: Int): String = "group-edit-$index"
 
-/** The test tag of the drag handle of the label at [index] of the sheet. */
 fun groupHandleTag(index: Int): String = "group-handle-$index"
 
 /** The rows before the labels: every download and the downloads without a group. */
 private const val HEADERS = 2
 
-/**
- * The side sheet of the groups: a bar with the buttons that add a label, choose the default label
- * and choose the grouping, over a row for every download, one for the downloads without a group and
- * one for each label or artist. A label has buttons to rename it and to drag it, and a swipe to the
- * start deletes it after a question.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GroupSheet(

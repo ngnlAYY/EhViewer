@@ -1,5 +1,3 @@
-//! The filter screen's side of the host over memory.
-
 use std::sync::Mutex;
 
 use ehviewer_locks::Locked;
@@ -7,7 +5,6 @@ use ehviewer_screen_rules::filter::{Mode, StoredFilter};
 
 use crate::env::{Failure, Filters, Work};
 
-/// What the screen asked of the host, in order.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Call {
     Load,
@@ -16,7 +13,6 @@ pub(crate) enum Call {
     Delete(i64),
 }
 
-/// A filter store in memory.
 #[derive(Default)]
 pub(crate) struct ScriptedFilters {
     pub stored: Mutex<Vec<StoredFilter>>,
@@ -26,7 +22,6 @@ pub(crate) struct ScriptedFilters {
 }
 
 impl ScriptedFilters {
-    /// The calls received, in order.
     pub(crate) fn calls(&self) -> Vec<Call> {
         self.calls.locked().clone()
     }

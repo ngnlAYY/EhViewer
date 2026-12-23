@@ -196,7 +196,6 @@ impl Manager {
         archived.is_ok()
     }
 
-    /// Applies one progress observation of run `token` to its download.
     async fn report(self: &Arc<Self>, token: u64, progress: Progress) {
         let _gate = self.gate.lock().await;
         let Some(gallery_id) = self.expected(token) else {
@@ -265,18 +264,14 @@ fn count(value: usize) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
-/// One observation of the running download.
 enum Progress {
-    /// The page count is known.
     Pages(usize),
-    /// A page was stored or failed.
     Page {
         finished: usize,
         downloaded: usize,
         total: usize,
         stored: bool,
     },
-    /// The speed was measured.
     Speed {
         bytes_per_second: i64,
         transfers: Vec<ehviewer_domain::download::progress::ActiveDownloadTransfer>,

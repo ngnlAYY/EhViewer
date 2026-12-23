@@ -10,7 +10,6 @@ use tokio::time::Instant;
 /// The shortest window the domain accepts.
 const MIN_WINDOW: Duration = Duration::from_millis(10);
 
-/// The rolling speed of the running download and the pages it is fetching.
 pub(super) struct Speed {
     start: Instant,
     window: SpeedWindow,
@@ -19,7 +18,6 @@ pub(super) struct Speed {
 }
 
 impl Speed {
-    /// A tracker over `window`, at least ten milliseconds.
     pub(super) fn new(window: Duration) -> Self {
         let nanos = i64::try_from(window.max(MIN_WINDOW).as_nanos()).unwrap_or(i64::MAX);
         Self {
@@ -53,12 +51,10 @@ impl Speed {
         }
     }
 
-    /// Forgets the transfer of a page that ended.
     pub(super) fn on_done(&mut self, index: usize) {
         self.transfers.remove(&index);
     }
 
-    /// Forgets every transfer.
     pub(super) fn finish(&mut self) {
         self.transfers.clear();
     }

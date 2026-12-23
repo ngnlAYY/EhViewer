@@ -29,7 +29,6 @@ impl PagedScreen for GalleryListModel {
         self.act(&steps::Action::ListPulled, &mut Facts::default());
     }
 
-    /// Moves the query for `request` and loads it.
     fn begin(&mut self, request: &LoadRequest) {
         self.pager.started(request.load, self.pager.refreshing);
         let key = request.key.as_deref();

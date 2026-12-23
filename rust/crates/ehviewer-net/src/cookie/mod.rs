@@ -1,10 +1,8 @@
-//! Ktor 3.5.0's cookie codec from `io.ktor.http`, reproduced exactly.
+//! Ktor 3.5.0's cookie codec from `io.ktor.http`.
 //!
-//! For each request the stored cookie string is parsed and a `Cookie` header
-//! rendered. For each response every `Set-Cookie` header is split and parsed
-//! and rendered again for the cookie store. The functions keep Ktor's results
-//! and the errors it raises; `tools/parity/ktor-cookies` compares them with the
-//! pinned Ktor jars.
+//! The functions keep Ktor's results and the errors it raises.
+//! `tools/parity/ktor-cookies` generates the cases they are tested against from
+//! the pinned Ktor jars; the tests list each deliberate difference.
 
 mod base64;
 pub mod client;

@@ -9,11 +9,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The baselines of the sign-in screens next to the original application's Roborazzi baselines of
- * the directories `signin` and `webviewsignin`, recorded on the same Android level, windows and
- * density: the compact phone and the expanded tablet. Each pair is compared pixel by pixel over the
- * whole window and split into the regions of the layout (the logo, the fields, the notice, the
- * buttons) so a difference names the part that moved.
+ * The sign-in baselines compared pixel by pixel with the original application's `signin` and
+ * `webviewsignin` ones, recorded on the same Android level, windows and density. The compact ones
+ * are split into bands so a difference names the part that moved.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

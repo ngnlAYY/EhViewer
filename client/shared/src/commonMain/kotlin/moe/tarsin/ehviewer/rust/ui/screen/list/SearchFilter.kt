@@ -21,26 +21,16 @@ import uniffi.ehviewer.AdvancedOption
 import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.SearchFilterSnapshot
 
-/** The test tag of the category chip of the category bit [category]. */
 fun categoryChipTag(category: Int): String = "filter-category-$category"
 
-/** The test tag of the language chip. */
 const val LANGUAGE_CHIP_TAG = "filter-language"
 
-/** The test tag of the minimum rating chip. */
 const val RATING_CHIP_TAG = "filter-rating"
 
-/** The test tag of the page range chip. */
 const val PAGES_CHIP_TAG = "filter-pages"
 
-/** The test tag of the chip of the advanced option [option]. */
 fun advancedChipTag(option: AdvancedOption): String = "filter-advanced-${option.name}"
 
-/**
- * The search filter under the expanded search bar: the categories in a row of chips, the selected
- * ones first, and a scrolling row with the language, the minimum rating, the page range and the
- * advanced switches. The inputs go to [search].
- */
 @Composable
 internal fun SearchFilter(
   filter: SearchFilterSnapshot,

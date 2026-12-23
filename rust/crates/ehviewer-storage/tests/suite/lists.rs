@@ -13,7 +13,6 @@ use ehviewer_storage::{
 use rusqlite::Connection;
 use std::path::PathBuf;
 
-/// DDL of `version` plus caller rows.
 fn copy_with(database: Database, version: u32, rows: &str) -> PathBuf {
     db_copy_with(database, version, rows, true)
 }

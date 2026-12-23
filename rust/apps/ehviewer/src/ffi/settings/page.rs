@@ -1,5 +1,4 @@
-//! The pages' models behind one interface: each shows its rows and takes the
-//! inputs it has.
+//! The pages' models behind one interface.
 
 use ehviewer_effects::request::Uri;
 use ehviewer_i18n::{Catalog, Str};
@@ -20,7 +19,6 @@ use crate::ffi::access::text as plain;
 /// What a settings model shows and takes; an input a page does not have does
 /// nothing.
 pub(super) trait Page: Model {
-    /// What the page shows.
     fn view(&self, catalog: Catalog) -> SettingsSnapshot;
 
     fn tap(&mut self, id: RowId);
@@ -50,7 +48,6 @@ fn snapshot(catalog: Catalog, rows: &[Row], favorites: &[String]) -> SettingsSna
     }
 }
 
-/// The path a document is shown as.
 pub(super) fn display_path(uri: &Uri) -> String {
     let text = uri.as_str();
     if let Some(path) = text.strip_prefix("file://") {

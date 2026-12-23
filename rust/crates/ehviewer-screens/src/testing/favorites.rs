@@ -1,5 +1,3 @@
-//! The favorites screen's side of the host over memory.
-
 use std::ops::Range;
 use std::sync::Mutex;
 
@@ -10,7 +8,6 @@ use ehviewer_locks::Locked;
 use super::{Queue, gallery, page};
 use crate::env::{CloudQuery, Failure, Favorites, LocalPage, Work};
 
-/// What the screen asked of the host, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Call {
     Recent(i32),
@@ -39,8 +36,6 @@ pub(crate) fn cloud_page(
     }
 }
 
-/// The favorites of the host: the local ones in memory, the cloud pages and
-/// the batch results a test releases one by one.
 pub(crate) struct ScriptedFavorites {
     calls: Mutex<Vec<Call>>,
     pub signed_in: Mutex<bool>,
@@ -77,22 +72,18 @@ impl Default for ScriptedFavorites {
 }
 
 impl ScriptedFavorites {
-    /// The calls so far, in order.
     pub(crate) fn calls(&self) -> Vec<Call> {
         self.calls.locked().clone()
     }
 
-    /// The category the screen opens with now.
     pub(crate) fn recent_now(&self) -> i32 {
         *self.recent.locked()
     }
 
-    /// The category the screen opens with.
     pub(crate) fn remember_category(&self, category: i32) {
         *self.recent.locked() = category;
     }
 
-    /// The local favorites are the galleries `gids`.
     pub(crate) fn fill_local(&self, gids: Range<i64>) {
         *self.local.locked() = gids.map(gallery).collect();
     }

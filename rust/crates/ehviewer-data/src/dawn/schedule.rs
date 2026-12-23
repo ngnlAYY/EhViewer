@@ -1,5 +1,3 @@
-//! The schedule of the daily event check.
-
 use std::fmt;
 use std::time::Duration;
 
@@ -23,9 +21,7 @@ impl fmt::Display for OutOfDay {
 
 impl std::error::Error for OutOfDay {}
 
-/// The periodic job that runs the daily check. Enqueuing it replaces the job
-/// of the same name; the scheduler runs it only while the network is
-/// connected.
+/// The periodic job that runs the daily check.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Schedule {
     /// The time until the first run, in whole seconds.
@@ -39,8 +35,8 @@ impl Schedule {
     /// planned at the time of `clock`. The first run is the next occurrence of
     /// the time of day, today when it has not passed.
     ///
-    /// The time is resolved on the local date of today, so a change of the
-    /// clocks between now and then moves the delay with it.
+    /// The time is resolved on the local date of today: a run tomorrow comes 24
+    /// hours after today's instant, whatever the clocks do in between.
     ///
     /// # Errors
     /// [`OutOfDay`] for a time outside one day.

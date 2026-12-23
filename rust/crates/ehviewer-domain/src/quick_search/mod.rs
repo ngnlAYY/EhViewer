@@ -9,7 +9,7 @@ use crate::{
     library::{QuickSearchSnapshot, quick_search_matches},
 };
 
-/// Pure creation eligibility, before the UI reads its first visible gallery.
+/// Whether a list of this mode code can be saved; image search (4) cannot.
 #[must_use]
 pub const fn creation_allowed(mode: i32) -> bool {
     mode != 4
@@ -27,7 +27,7 @@ pub struct Saved {
 /// The result of [`check`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Check {
-    /// The captured, wrapping next gallery ID.
+    /// The first gallery ID plus one, wrapping.
     pub next: i64,
     /// Index of the first saved row with the same query and progress.
     pub duplicate: Option<usize>,

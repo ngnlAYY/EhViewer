@@ -49,12 +49,11 @@ fn scratch_of(path: &Path) -> PathBuf {
     scratch.into()
 }
 
-/// Writes `next` through a handle's commit, which first reads the file.
+/// Commits one integer through a handle, which first reads the file.
 fn commit(shared: &SharedPreferences, key: &str, value: i32) -> Result<bool, Error> {
     shared.commit(|preferences| preferences.set(key.to_owned(), Value::Integer(value)))
 }
 
-/// What initialization makes of `imported` on top of the file.
 fn initialize(file: &PreferencesFile, imported: Vec<(String, Value)>) -> Result<bool, Error> {
     let current = file.read()?;
     file.initialize(&current, imported)

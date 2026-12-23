@@ -45,13 +45,8 @@ import uniffi.ehviewer.ReaderInterface
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 
-/** The test tag of the setting row named [name]. */
 fun settingTag(name: String): String = "reader-setting-$name"
 
-/**
- * The menu of [options] with the one of the value [selected] checked; picking one closes it and
- * calls [onSelect] with its value.
- */
 @Composable
 internal fun ChoiceMenu(
   expanded: Boolean,
@@ -79,10 +74,6 @@ internal fun ChoiceMenu(
   }
 }
 
-/**
- * The row of the setting [name]: [title] on the left half and on the right half the choice of
- * [options].
- */
 @Composable
 private fun SpinnerChoice(
   title: String,
@@ -128,7 +119,6 @@ private fun SpinnerChoice(
   }
 }
 
-/** The row of the setting [name] with a label and a switch. */
 @Composable
 private fun SwitchChoice(
   title: String,
@@ -154,7 +144,6 @@ private fun SwitchChoice(
   }
 }
 
-/** A slider with a [start] and an [end] slot, over the whole numbers of [range]. */
 @Composable
 private fun SliderChoice(
   start: @Composable () -> Unit,
@@ -179,14 +168,10 @@ private fun SliderChoice(
   }
 }
 
-/** The scrolling column of one page of the settings sheet. */
 @Composable
 private fun sheetModifier(): Modifier =
   Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()
 
-/**
- * The first page of the settings sheet: the reading mode, the orientation and the viewer's options.
- */
 @Composable
 internal fun ReaderModeSettings(
   reader: ReaderInterface,
@@ -305,10 +290,8 @@ private fun WebtoonSettings(
   }
 }
 
-/** The navigation layout that turns the tap zones off. */
 private const val NAVIGATION_DISABLED = 5
 
-/** The scale type that fits the page to the screen. */
 private const val SCALE_FIT = 1
 
 @Composable
@@ -320,7 +303,6 @@ private fun Heading(text: String) {
   )
 }
 
-/** The second page of the settings sheet: the general options. */
 @Composable
 internal fun ReaderGeneralSettings(
   reader: ReaderInterface,
@@ -387,7 +369,6 @@ internal fun ReaderGeneralSettings(
   }
 }
 
-/** The third page of the settings sheet: the brightness, the color filter and the page colors. */
 @Composable
 internal fun ReaderColorSettings(
   reader: ReaderInterface,
@@ -432,7 +413,6 @@ internal fun ReaderColorSettings(
   }
 }
 
-/** The four sliders of the overlay's color, each 0 to 255; a drag stores as it goes. */
 @Composable
 private fun ColorSliders(reader: ReaderInterface, argb: UInt) {
   Column {
@@ -443,7 +423,6 @@ private fun ColorSliders(reader: ReaderInterface, argb: UInt) {
   }
 }
 
-/** The slider of the channel of [argb] that starts at bit [shift]. */
 @Composable
 private fun ColorSlider(
   reader: ReaderInterface,

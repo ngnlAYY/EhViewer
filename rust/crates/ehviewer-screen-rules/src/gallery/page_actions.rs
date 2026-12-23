@@ -8,15 +8,14 @@
 //!
 //! Saving a page asks for storage access before Android 10, then names the
 //! image and adds it to the pictures directory: pending until written on
-//! Android 10 and later, in a directory it prepares before. A page that
-//! could not be written is removed again and says it cannot be saved, and
+//! Android 10 and later; before that, in a directory it prepares first. A page
+//! that could not be written is removed again and says it cannot be saved, and
 //! then that it was saved. Saving to a document names the image, opens the
 //! document picker and writes the page to the picked document, saying where
 //! without checking the write; a dismissed picker does nothing, and a failure
 //! says no app can take it.
 //!
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads, and the page, its file and the paths stay with the caller.
+//! The page, its file and the paths stay with the caller.
 
 /// What happened to a page's action, or to an effect the caller ran.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

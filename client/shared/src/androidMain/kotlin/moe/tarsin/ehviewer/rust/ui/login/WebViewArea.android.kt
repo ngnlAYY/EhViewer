@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalDensity
 import moe.tarsin.ehviewer.rust.ui.LocalSnackbarFabPadding
 import uniffi.ehviewer.PageArea
 
-/** The empty rectangle, which hides the platform's page. */
 private val HiddenArea = PageArea(left = 0, top = 0, width = 0, height = 0)
 
 /**

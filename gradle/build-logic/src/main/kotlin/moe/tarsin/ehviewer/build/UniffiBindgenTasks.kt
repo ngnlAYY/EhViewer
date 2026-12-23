@@ -19,14 +19,13 @@ import org.gradle.process.ExecOperations
 
 /**
  * Installs gobley-uniffi-bindgen at the exact [version] with `cargo install --locked`: the crate's
- * published lockfile fixes every dependency, so the generator is the same everywhere. Reuses a
- * matching cached or `~/.cargo/bin` binary when present.
+ * published lockfile fixes every dependency, so the generator is the same everywhere. A binary of
+ * that version already installed here or in Cargo's home is reused.
  */
 @CacheableTask
 abstract class InstallUniffiBindgenTask
 @Inject
 constructor(private val execOperations: ExecOperations) : DefaultTask() {
-  /** The exact version of gobley-uniffi-bindgen. */
   @get:Input abstract val version: Property<String>
 
   /** The Cargo workspace root, whose toolchain pin selects the compiler. */
@@ -94,22 +93,17 @@ constructor(private val execOperations: ExecOperations) : DefaultTask() {
 abstract class GenerateUniffiBindingsTask
 @Inject
 constructor(private val execOperations: ExecOperations) : DefaultTask() {
-  /** The gobley-uniffi-bindgen executable. */
   @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val bindgen: RegularFileProperty
 
   /** A build of the library whose metadata the generator reads. */
   @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val library: RegularFileProperty
 
-  /** The crate's uniffi settings (uniffi.toml). */
   @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val settings: RegularFileProperty
 
-  /** The Kotlin version the generated code targets. */
   @get:Input abstract val kotlinVersion: Property<String>
 
-  /** The name of the Rust crate of the library. */
   @get:Input abstract val crateName: Property<String>
 
-  /** The generated source sets and header. */
   @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
 
   @TaskAction

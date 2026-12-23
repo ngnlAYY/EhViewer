@@ -14,7 +14,6 @@ fn chunk(kind: u16, header: u16, body: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// A binary manifest whose root element declares the package `package`.
 fn manifest(package: &str) -> Vec<u8> {
     let mut offsets = Vec::new();
     let mut data = Vec::new();
@@ -50,7 +49,6 @@ fn manifest(package: &str) -> Vec<u8> {
     chunk(3, 8, &file)
 }
 
-/// An APK of the application `package`.
 pub(super) fn apk(package: &str) -> Vec<u8> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);

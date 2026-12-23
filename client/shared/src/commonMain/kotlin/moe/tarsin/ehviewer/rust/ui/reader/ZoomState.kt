@@ -20,21 +20,18 @@ import androidx.compose.ui.input.pointer.positionChanged
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Maximum number of per-page [ZoomState] instances retained in the LRU cache. */
 const val MAX_ZOOM_STATES = 16
 
 /**
- * Bounded LRU cache of [ZoomState] keyed by page index, capping retained states at [maxSize] while
- * preserving zoom across nearby page turns.
+ * Keeps the [ZoomState] of the [maxSize] most recently used page indices, so zoom survives nearby
+ * page turns.
  */
 @Stable
 class ZoomCache(private val maxSize: Int = MAX_ZOOM_STATES) {
   private val entries = LinkedHashMap<Int, ZoomState>()
 
-  /** The cached [ZoomState] for [index], promoted to most-recently-used, or null. */
   operator fun get(index: Int): ZoomState? = entries.remove(index)?.also { entries[index] = it }
 
-  /** Returns the cached [ZoomState] for [index], or creates and stores one via [create]. */
   fun getOrPut(index: Int, create: () -> ZoomState): ZoomState {
     get(index)?.let {
       return it
@@ -62,26 +59,21 @@ enum class PagerAxis {
  */
 @Stable
 class ZoomState(private val maxScale: Float) {
-  /** The size of the area the content fills. */
   var viewport by mutableStateOf(Size.Zero)
     private set
 
-  /** The content's size at scale one. */
   var content by mutableStateOf(Size.Zero)
     private set
 
-  /** The zoom, from one to the maximum. */
   var scale by mutableFloatStateOf(1f)
     private set
 
-  /** The content center's distance from the viewport's center. */
   var offset by mutableStateOf(Offset.Zero)
     private set
 
   private var horizontal = 0f
   private var vertical = 1f
 
-  /** The area the content fills changed to [size]. */
   fun resize(size: Size) {
     viewport = size
     offset = clamp(offset, scale)
@@ -101,7 +93,6 @@ class ZoomState(private val maxScale: Float) {
     if (changed) reset()
   }
 
-  /** Zooms out to scale one and aligns the content. */
   fun reset() {
     scale = 1f
     offset =
@@ -111,7 +102,7 @@ class ZoomState(private val maxScale: Float) {
       )
   }
 
-  /** How far the zoom is between scale one (0) and the maximum (1). */
+  /** How far the zoom is between scale one (0) and the maximum (1); null before layout. */
   val fraction: Float?
     get() =
       if (viewport == Size.Zero || content == Size.Zero) null else (scale - 1f) / (maxScale - 1f)
@@ -151,20 +142,18 @@ class ZoomState(private val maxScale: Float) {
     return moved - before
   }
 
-  /** Zooms to [target] around [centroid] (from the viewport's center). */
   fun zoomTo(target: Float, centroid: Offset = Offset.Zero) {
     transform(centroid, Offset.Zero, target / scale)
   }
 
-  /** Pans by [delta], clamped to the content. */
   fun panBy(delta: Offset) {
     offset = clamp(offset + delta, scale)
   }
 }
 
 /**
- * Pinch, pan and double-tap-free zoom gestures for [state]. A single finger pans while the content
- * overflows; a drag along [axis] that the content cannot take is left to the pager.
+ * Pinch and pan gestures for [state]. A single finger pans while the content overflows; a drag
+ * along [axis] that the content cannot take is left to the pager.
  *
  * With [claimsPinch] the content is a child that scrolls by itself: two fingers are taken before it
  * sees them, also while a first finger already scrolls it.

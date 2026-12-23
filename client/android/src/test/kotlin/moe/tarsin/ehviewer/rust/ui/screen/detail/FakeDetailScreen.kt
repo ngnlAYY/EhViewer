@@ -11,17 +11,14 @@ import uniffi.ehviewer.PreviewKey
 import uniffi.ehviewer.TagAction
 import uniffi.ehviewer.TagMenuRow
 
-/** A detail screen whose snapshot a test sets; every input is recorded by name in [calls]. */
 internal class FakeDetailScreen(initial: DetailSnapshot? = null) : GalleryDetailScreenInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()
   var menu: List<TagMenuRow> = emptyList()
   var prefetched = emptyList<PreviewKey>()
 
-  /** The screen's view of this entry, which reads where its notices are collected. */
   val view: EntryView<GalleryDetailScreenInterface, DetailSnapshot> = viewOf(this, state)
 
-  /** The action sheet of the same entry. */
   val actions: EntryActionsInterface =
     object : EntryActionsInterface {
       override fun pick(action: GalleryAction) = call("pick:${action.name}")

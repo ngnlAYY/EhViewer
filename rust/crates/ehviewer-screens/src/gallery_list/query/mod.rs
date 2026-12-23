@@ -8,7 +8,6 @@ use crate::navigator::Query;
 
 pub use crate::navigator::query::{HOME, SUBSCRIPTION, TOPLIST, WHATS_HOT, blank};
 
-/// The query of the toplist `keyword`.
 #[must_use]
 pub fn toplist(keyword: &str) -> Query {
     Query {

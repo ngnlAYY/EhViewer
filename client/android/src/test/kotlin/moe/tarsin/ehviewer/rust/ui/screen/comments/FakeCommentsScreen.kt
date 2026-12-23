@@ -10,7 +10,6 @@ import uniffi.ehviewer.DraftFormat
 import uniffi.ehviewer.DraftSpan
 import uniffi.ehviewer.DraftStyle
 
-/** A comments screen whose snapshot a test sets; every input is recorded by name in [calls]. */
 internal class FakeCommentsScreen(initial: CommentsSnapshot? = null) : CommentsScreenInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()
@@ -19,7 +18,6 @@ internal class FakeCommentsScreen(initial: CommentsSnapshot? = null) : CommentsS
   /** Whether the snapshot shows a draft as soon as it is set; a test sets it late otherwise. */
   var echoes = true
 
-  /** The screen's view of this entry, which reads where its notices are collected. */
   val view: EntryView<CommentsScreenInterface, CommentsSnapshot> = viewOf(this, state)
 
   override fun snapshot(held: ULong): CommentsSnapshot? = state.value

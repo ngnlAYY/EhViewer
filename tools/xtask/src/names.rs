@@ -370,7 +370,6 @@ fn find_rust_modules(text: &str) -> Vec<String> {
             cursor += 1;
         }
         if cursor <= line_end {
-            // Skip repeated #[...] attributes separated by whitespace.
             while bytes[cursor..].starts_with(b"#[") {
                 let Some(close) = bytes[cursor + 2..]
                     .iter()

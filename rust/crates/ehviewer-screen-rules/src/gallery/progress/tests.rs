@@ -8,10 +8,8 @@ const TOKEN: &str = "0123456789";
 const PAGE: i32 = 3;
 /// The text an invalid link shows.
 const WRONG: &str = "Something wrong happened";
-/// A failed request's text.
 const FAILURE: &str = "Request failed";
 
-/// A text with its blankness.
 fn text(text: &str) -> Message {
     Message::new(text, text.trim().is_empty())
 }
@@ -48,7 +46,6 @@ fn valid() -> State {
     State::new(GID, TOKEN, PAGE)
 }
 
-/// A valid link, launched: its first token request is running.
 fn requesting() -> State {
     let mut state = valid();
     state.update(launched());
@@ -91,7 +88,6 @@ fn a_failure_shows_its_text_and_a_click_asks_again() {
     let mut state = requesting();
     assert_eq!(state.update(failed(1, FAILURE)), [] as [_; 0]);
     assert_eq!(state.view(), error(FAILURE));
-    // The effect runs again for the new text and does nothing.
     assert_eq!(state.update(launched()), [] as [_; 0]);
     assert_eq!(state.view(), error(FAILURE));
     assert_eq!(state.update(retry()), vec![RequestToken { job: 2 }]);
@@ -135,7 +131,6 @@ fn a_recreated_screen_drops_its_request_and_asks_again() {
     assert_eq!(state.view(), SPINNER);
     assert_eq!(state.update(completed(1, Accepted)), [] as [_; 0]);
     assert_eq!(state.update(launched()), vec![RequestToken { job: 2 }]);
-    // A second launch while that request runs asks nothing more.
     assert_eq!(state.update(launched()), [] as [_; 0]);
     // A shown error survives recreation.
     state.update(failed(2, FAILURE));

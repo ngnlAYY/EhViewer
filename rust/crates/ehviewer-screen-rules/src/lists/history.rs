@@ -1,15 +1,14 @@
 //! The history screen's state.
 //!
-//! The screen keeps the applied search keyword. Applying a search keeps its
-//! keyword and refreshes the list, which pages the history's matches for a
-//! keyword and the whole history without one; an empty list says there is no
-//! history, or with a keyword that nothing matched. The search bar's clear
-//! button asks first and then clears the history, and a gallery swiped away
-//! leaves the history.
+//! Applying a search keeps its keyword and refreshes the list, which pages the
+//! history's matches for a keyword and the whole history without one; an empty
+//! list says there is no history, or with a keyword that nothing matched. The
+//! search bar's clear button asks first and then clears the history, and a
+//! gallery swiped away leaves the history.
 //!
-//! The caller owns the [`State`], which is `Clone` so it can be saved with
-//! the screen's instance state; a recreated screen keeps its keyword. The
-//! list, the swiped gallery and the dialog stay with the caller.
+//! The caller owns the [`State`] and saves it with the screen's instance state,
+//! so a recreated screen keeps its keyword. The list, the swiped gallery and
+//! the dialog stay with the caller.
 
 /// What happened on the screen, or to an effect the caller ran.
 #[derive(Clone, Debug, Eq, PartialEq)]

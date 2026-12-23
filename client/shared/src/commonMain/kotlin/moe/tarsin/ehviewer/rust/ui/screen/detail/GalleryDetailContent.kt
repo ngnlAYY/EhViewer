@@ -32,16 +32,13 @@ import uniffi.ehviewer.DetailPage
 import uniffi.ehviewer.DetailState
 import uniffi.ehviewer.GalleryDetailScreenInterface
 
-/** The test tag of the error of the page. */
 const val DETAIL_ERROR_TAG = "detail-error"
 
-/** The test tag of the spinner of the page. */
 const val DETAIL_LOADING_TAG = "detail-loading"
 
 /** The space above a section of the page. */
 private val Section = 16.dp
 
-/** The page of a gallery: header, actions, rating, tags, comments and previews. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GalleryDetailContent(
@@ -116,7 +113,6 @@ internal fun GalleryDetailContent(
   }
 }
 
-/** An item over the whole width of the grid, its own content type. */
 internal fun LazyGridScope.full(key: String, content: @Composable () -> Unit) =
   item(key = key, contentType = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 

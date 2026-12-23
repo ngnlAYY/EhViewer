@@ -31,10 +31,8 @@ pub trait Downloads: Send + Sync + 'static {
     fn keep(&self) -> Keep;
 }
 
-/// A command on its way through the service.
 struct Queued {
     command: Command,
-    /// Who waits for its outcome, when someone does.
     reply: Option<oneshot::Sender<Result<(), Error>>>,
 }
 
@@ -52,7 +50,7 @@ impl From<Command> for Queued {
 struct Pending {
     /// Sent by [`Controller::start`] and not yet taken by an intent.
     queue: VecDeque<Queued>,
-    /// The intents whose commands run.
+    /// The intents whose commands run or wait for their turn.
     running: usize,
 }
 
@@ -62,7 +60,6 @@ impl Pending {
     }
 }
 
-/// The tasks of one run of the service.
 struct Run<P> {
     adapter: Arc<Adapter<P>>,
     tasks: [JoinHandle<()>; 2],
@@ -74,8 +71,8 @@ struct Run<P> {
 /// reports the service lifetime through [`Controller::on_create`],
 /// [`Controller::on_command`] and [`Controller::on_destroy`]. One run of the
 /// service follows the events of the download service, applies each step to
-/// the [`Adapter`] and ends when the download service has nothing to run and
-/// no command is on its way.
+/// the [`Adapter`] and stops the service when the download service has nothing
+/// to run and no command is on its way.
 pub struct Controller<P, D> {
     platform: Arc<P>,
     downloads: Arc<D>,
@@ -127,8 +124,8 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
         outcome
     }
 
-    /// Forgets the ended downloads the service's notification counts, as the
-    /// tap on that notification asks; the service does not start for it.
+    /// Forgets the downloads the notification of ended downloads counts, without
+    /// starting the service.
     pub fn clear(self: &Arc<Self>) {
         let controller = Arc::clone(self);
         self.runtime.spawn(async move {
@@ -246,7 +243,6 @@ impl<P: Platform, D: Downloads> Controller<P, D> {
     }
 }
 
-/// Runs one command, logs its failure and answers who waits for it.
 async fn execute<D: Downloads>(downloads: &D, queued: Queued) {
     let outcome = downloads.handle(queued.command).await.map(drop);
     if let Err(error) = &outcome {

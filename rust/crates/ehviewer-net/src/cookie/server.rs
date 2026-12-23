@@ -199,8 +199,9 @@ fn assert_cookie_name(name: &str) -> Result<&str, CookieError> {
 ///
 /// # Errors
 ///
-/// `IllegalArgumentException` for a name or extension name that needs
-/// escaping, or a `DQUOTES` value holding a double quote, in that order.
+/// `IllegalArgumentException`, checked in this order: for a name that needs
+/// escaping, a `DQUOTES` value holding a double quote, and an extension name
+/// that needs escaping.
 pub fn render_set_cookie_header(cookie: &Cookie) -> Result<String, CookieError> {
     let name = assert_cookie_name(&cookie.name)?;
     let mut parts = vec![format!(

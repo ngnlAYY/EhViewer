@@ -1,8 +1,4 @@
 //! Pure gallery-catalog URL construction.
-//!
-//! This module owns the remote URL protocol: paths, ordered query parameters,
-//! category inversion, and search-prefix rules. No cookies, gallery tokens or
-//! response bodies cross this API.
 
 use crate::Error;
 use crate::gallery::GallerySite;
@@ -20,7 +16,7 @@ pub(super) const ADVANCED_SEARCH_FIELDS: [(i32, &str); 5] = [
     (16, "f_sft"),
 ];
 
-/// Complete state needed to construct one gallery-list URL.
+/// The inputs of one gallery-list URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GalleryListUrlRequest {
     /// Gallery host to query.
@@ -62,7 +58,7 @@ pub struct GalleryListUrlPlan {
     pub url: String,
 }
 
-/// Constructs one gallery-list URL without accessing session state.
+/// Constructs one gallery-list URL.
 ///
 /// # Errors
 ///

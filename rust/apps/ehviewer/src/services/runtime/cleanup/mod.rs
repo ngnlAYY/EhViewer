@@ -11,7 +11,6 @@ use ehviewer_download::Location;
 /// How many crash reports and saved pages stay.
 pub const REPORTS_KEPT: i32 = 10;
 
-/// The marker file that keeps media scanners out of a directory.
 const NO_MEDIA: &str = ".nomedia";
 
 /// Empties `directory`, creating it when it is missing.

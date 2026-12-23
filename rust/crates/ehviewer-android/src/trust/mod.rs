@@ -3,9 +3,8 @@
 use crate::runtime::{Error, Runtime};
 
 /// Gives `rustls-platform-verifier` the JVM and the application context, so
-/// certificate chains are checked by the Android trust manager, including
-/// user-installed roots. Call it once before the first TLS connection; later
-/// calls change nothing.
+/// certificate chains are checked by the Android trust manager. Call it once
+/// before the first TLS connection; later calls change nothing.
 ///
 /// # Errors
 /// [`Error`] when the JNI calls fail.

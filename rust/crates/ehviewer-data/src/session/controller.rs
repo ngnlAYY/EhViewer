@@ -1,5 +1,3 @@
-//! The serialized changes of the session.
-
 use std::future::Future;
 use std::sync::Arc;
 
@@ -29,9 +27,8 @@ impl Counters {
     }
 }
 
-/// Serializes restore, sign-in, guest mode, sign-out and profile commits around
-/// one generation counter. The remote work of a sign-in or a profile read runs
-/// outside the lock; a later change makes it unable to commit.
+/// Serializes restore, sign-in, guest mode, sign-out and profile commits over a
+/// [`SessionStore`].
 pub struct SessionController {
     store: Arc<dyn SessionStore>,
     counters: Arc<Mutex<Counters>>,

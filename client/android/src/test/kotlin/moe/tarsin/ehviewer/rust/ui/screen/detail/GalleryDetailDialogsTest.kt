@@ -38,7 +38,6 @@ import uniffi.ehviewer.ActionsSnapshot
 import uniffi.ehviewer.DetailDialog
 import uniffi.ehviewer.DetailSnapshot
 
-/** The dialogs of the gallery detail screen and the answers they send. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

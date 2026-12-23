@@ -28,9 +28,9 @@ impl Entry {
 
 /// A [`CookieJar`] that lives in the process.
 ///
-/// A cookie is served to its host, and to the hosts below its `Domain`
-/// attribute; paths, `Secure` and expiry dates are not applied. `Max-Age=0`
-/// removes the cookie.
+/// A cookie is served to the request's host, or with a `Domain` attribute to
+/// that domain and the hosts below it; paths, `Secure` and expiry dates are
+/// not applied. `Max-Age=0` removes the cookie.
 #[derive(Debug, Default)]
 pub struct MemoryJar {
     entries: Mutex<Vec<Entry>>,

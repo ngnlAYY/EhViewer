@@ -42,11 +42,8 @@ use crate::services::{EventNotices, VisitLog};
 #[cfg(test)]
 mod tests;
 
-/// The detail page, its previews, votes, downloads and favorites over the
-/// services.
 pub(super) struct Pages {
     pub data: Arc<Data>,
-    /// Where the event pane of a page is posted.
     pub notices: Option<Arc<dyn EventNotices>>,
     pub settings: SharedPreferences,
     pub thumbnails: Thumbnails,
@@ -54,7 +51,6 @@ pub(super) struct Pages {
     pub downloads: Arc<Manager>,
     pub effects: Arc<dyn Effects>,
     pub session: Arc<SessionController>,
-    /// Where the visits to galleries are recorded.
     pub visits: VisitLog,
 }
 
@@ -68,7 +64,6 @@ impl Pages {
     }
 }
 
-/// The favorite changes of the data services.
 struct Feed(FavoriteEvents);
 
 impl FavoriteFeed for Feed {

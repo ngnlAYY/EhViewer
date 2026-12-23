@@ -5,8 +5,8 @@
 //! (`ehviewer_screen_rules::gallery_comments`); the lists of what a comment
 //! offers, the vote messages and the vote rows come from
 //! `ehviewer_domain::gallery_actions`. Requests run in the entry's
-//! [`Scope`](crate::scope::Scope), one [`Slot`] per kind. The comments the screen shows are written back to the
-//! cached page.
+//! [`Scope`](crate::scope::Scope), one [`Slot`] per kind. The comments the
+//! screen shows are written back to the cached page.
 //!
 //! - **Composer.** The reply button opens it. The draft is text with styles
 //!   (`ehviewer_domain::bbcode::StyledText`): the renderer's edits keep the
@@ -83,7 +83,6 @@ struct Flow {
     url: String,
 }
 
-/// The comment being written.
 #[derive(Default)]
 struct Draft {
     text: StyledText,
@@ -374,8 +373,7 @@ impl GalleryCommentsModel {
         }
     }
 
-    /// Runs `action`, whose effects never wait, beside the flow that may be
-    /// waiting.
+    /// Runs `action` on `flow`, beside the flow that may be waiting.
     fn aside(&mut self, flow: Flow, action: Action) {
         self.beside(flow, |model| model.act(action));
     }
@@ -396,8 +394,6 @@ impl GalleryCommentsModel {
         self.base.bump();
     }
 
-    /// Shows `list`, marking the comments it changes, and writes it back to
-    /// the cached page.
     fn show(&mut self, list: GalleryCommentsPage) {
         mark(&mut self.rows, self.page.as_deref(), &list.comments);
         if let Some(mut cached) = self.details.cached(self.gallery_id) {

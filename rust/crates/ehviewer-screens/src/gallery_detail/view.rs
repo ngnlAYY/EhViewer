@@ -24,7 +24,7 @@ pub enum Dialog {
     ConfirmClearCache,
     /// The gallery has to be downloaded before it is exported.
     DownloadFirst,
-    /// The link opened the gallery at `page`; reading from it is offered.
+    /// Reading from the page the link opened the gallery at is offered.
     ReadFrom {
         /// The page the link names.
         page: i32,
@@ -39,7 +39,7 @@ pub enum Dialog {
         /// The tag as `namespace:text`.
         tag: String,
     },
-    /// The rating is asked for, starting at `initial` stars.
+    /// The rating is asked for.
     Rating {
         /// The stars the picker starts at.
         initial: f32,
@@ -240,7 +240,7 @@ pub struct View {
     pub actions: gallery_actions::View,
 }
 
-/// The destination of a link to a gallery's list of galleries.
+/// The gallery list of `mode`, narrowed to `category` and `keyword`.
 pub(crate) fn list(mode: i32, category: i32, keyword: Option<String>) -> Target {
     Target::GalleryList(Query {
         category,

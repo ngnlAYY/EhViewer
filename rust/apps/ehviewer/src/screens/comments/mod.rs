@@ -17,10 +17,8 @@ use super::detail_reads;
 use super::failure::failure;
 use crate::services::EventNotices;
 
-/// The comments of a gallery over the data services.
 pub(super) struct Discussion {
     pub data: Arc<Data>,
-    /// Where the event pane of a detail page is posted.
     pub notices: Option<Arc<dyn EventNotices>>,
 }
 

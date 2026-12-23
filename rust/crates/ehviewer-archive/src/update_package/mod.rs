@@ -1,6 +1,5 @@
 //! Update artifacts: one regular, unencrypted APK, extracted to a caller-owned sink.
 //! Member names never become filesystem paths. Installation belongs to the platform.
-//! `package_name` reads the application id an APK declares.
 mod identity;
 
 pub use identity::package_name;
@@ -11,9 +10,9 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::MetadataExt as _;
 use thiserror::Error;
 
-/// Maximum compressed download and extracted APK size (512 MiB each).
+/// Maximum size of the update ZIP and of the extracted APK.
 pub const MAX_PACKAGE_BYTES: u64 = 512 * 1024 * 1024;
-/// Maximum headers in an update artifact, after the shared ZIP metadata preflight.
+/// Maximum members of an update ZIP.
 pub const MAX_ENTRIES: usize = 256;
 
 /// Fixed update-container errors, never containing names or paths.
@@ -22,7 +21,7 @@ pub enum UpdatePackageError {
     /// Seek/read/output failed.
     #[error("Update package I/O failed")]
     Io(#[from] io::Error),
-    /// The existing bounded codec rejected metadata, integrity or compression.
+    /// The bounded ZIP codec rejected metadata, integrity or compression.
     #[error("Update ZIP is invalid")]
     Archive(#[from] ProductionZipError),
     /// Compressed bytes, extracted bytes or entry count exceeded the update budget.
@@ -45,7 +44,7 @@ pub enum UpdatePackageError {
     Manifest,
 }
 
-/// Select exactly one APK without using comic-image filters or archive ordering.
+/// Selects the only APK among `members`.
 ///
 /// # Errors
 /// Rejects excessive entries, missing/ambiguous APKs and invalid APK metadata.
@@ -83,7 +82,7 @@ pub fn select_apk(members: &[ZipMember]) -> Result<&ZipMember, UpdatePackageErro
     selected.ok_or(UpdatePackageError::Missing)
 }
 
-/// Validate and extract a uniquely selected APK through the existing ZIP codec.
+/// Validate and extract a uniquely selected APK.
 /// Source position is preserved. The caller owns transactional publication of output.
 ///
 /// # Errors

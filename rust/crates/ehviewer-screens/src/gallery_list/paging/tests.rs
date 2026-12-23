@@ -100,9 +100,8 @@ fn a_row_near_the_edges_starts_the_load_beyond_them_one_at_a_time() {
     assert_eq!(gids(&paging)[..2], [100, 101]);
     assert!(paging.prepend_state().end_reached());
     assert!(paging.item_shown(0).is_none());
-    // A row in the middle loads nothing.
     assert!(paging.item_shown(40).is_none());
-    // Nothing is left to load at the end either: the next cursor is "m".
+    // The next cursor is "m", so the last row starts a load.
     assert!(paging.item_shown(69).is_some());
 }
 

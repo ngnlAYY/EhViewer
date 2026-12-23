@@ -23,7 +23,6 @@ pub use records::{
     CommentsSnapshot, DraftFormat, DraftSpan, DraftStyle, FormatEntry, VoterRow,
 };
 
-/// How long ago `millis` was, in the catalog's language.
 fn ago(catalog: Catalog, now: Local, millis: i64, offset: i32) -> String {
     let time = Local {
         millis,
@@ -73,7 +72,6 @@ impl<'a> Cards<'a> {
         }
     }
 
-    /// How long before now `millis` was.
     fn ago(&self, millis: i64) -> String {
         ago(
             self.catalog,
@@ -104,7 +102,7 @@ impl<'a> Cards<'a> {
         }
     }
 
-    /// The card of `comment` without them, as the detail's preview shows it.
+    /// The card of `comment` without its score and edit time.
     pub(super) fn preview(&self, comment: &GalleryComment) -> CommentCard {
         let user = comment.user.as_deref().unwrap_or_default();
         CommentCard {
@@ -129,7 +127,6 @@ fn offset_at(clock: Option<&Arc<dyn Clock>>, millis: i64) -> i32 {
     clock.map_or(0, |clock| clock.utc_offset_seconds(millis.div_euclid(1000)))
 }
 
-/// The text a notice shows.
 pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     use ehviewer_domain::gallery_actions::VoteFeedback;
     let with = |key: Str, failure: &ehviewer_screens::env::Failure| {
@@ -236,9 +233,7 @@ fn snapshot(
     }
 }
 
-/// The handle of the entry of a gallery's comments. The screen shows the
-/// comments of the cached detail page, loads the rest on request and posts,
-/// edits and votes.
+/// The handle of the entry of a gallery's comments.
 #[derive(uniffi::Object)]
 pub struct CommentsScreen {
     access: Access,

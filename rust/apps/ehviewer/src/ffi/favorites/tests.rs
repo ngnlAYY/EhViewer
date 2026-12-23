@@ -70,7 +70,6 @@ fn favorites_screen_covers_local_favorites_selection_search_dialogs_and_actions(
     screen.retry();
     screen.pull();
 
-    // Selection, download label, move, delete, FAB actions.
     screen.long_press(1);
     screen.tap(2);
     assert!(screen.snapshot(0).unwrap().selecting);
@@ -155,7 +154,6 @@ fn exercise_favorites_search_and_actions(
     search.open_image_search();
     assert!(shell.back());
 
-    // Account button, category sheet, date & shuffle/refresh/last_page.
     account.tapped();
     account.sign_in_confirmed();
     account.reset_limits();

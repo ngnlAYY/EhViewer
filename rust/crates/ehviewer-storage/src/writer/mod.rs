@@ -2,9 +2,8 @@
 //! Room configure a database.
 //!
 //! [`open`] decides what must be written from `user_version` and, at the
-//! current version, the identity (`inspection`), without writing. It then
-//! applies what Android's platform `SQLite` and Room do before any statement
-//! runs:
+//! current version, the identity (`inspection`). It then applies what Android's
+//! platform `SQLite` and Room do before any statement runs:
 //!
 //! 1. The framework's page size and, for a file without pages, the platform
 //!    build's auto-vacuum default (`framework_open`).
@@ -17,16 +16,10 @@
 //!    WAL with `synchronous` NORMAL, or TRUNCATE with FULL on low-RAM devices.
 //!    Temporary storage stays in memory and triggers recurse, as Room sets them.
 //! 4. The framework's `journal_size_limit` and `wal_autocheckpoint`, then
-//!    `android_metadata` with the device locale (`framework_open`). These follow
-//!    the plan, so a database that cannot be opened stays untouched.
-//! 5. The open-time writes (`room_open`): version 0 is created, another version
-//!    migrates along the registered path, and a current database without
-//!    `room_master_table` is adopted, each in one `BEGIN EXCLUSIVE` transaction
-//!    ending in schema validation (`validation`).
+//!    `android_metadata` with the device locale (`framework_open`).
+//! 5. The open-time writes that create, migrate or adopt the schema
+//!    (`room_open`).
 //! 6. `PRAGMA foreign_keys = ON` for `EhDatabase` only.
-//!
-//! Every write runs in its own `BEGIN IMMEDIATE` transaction and rolls back on
-//! any error. Callers pass the paths; nothing here discovers them.
 
 use crate::{
     framework_open, icu_like,
@@ -39,9 +32,8 @@ use ehviewer_database::{delegate::delegate, schema::Database};
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use std::{fmt, ops::Deref, os::unix::fs::OpenOptionsExt as _, path::Path};
 
-/// Android's `SQLiteDatabase` busy timeout before it is raised.
+/// Android's `SQLiteDatabase` busy timeout.
 const PLATFORM_BUSY_TIMEOUT_MS: i64 = 2_500;
-/// The raised busy timeout.
 const ROOM_BUSY_TIMEOUT_MS: i64 = 3_000;
 
 /// The journal mode resolved for the device.
@@ -101,7 +93,7 @@ pub enum OpenError {
     Inspection(inspection::Error),
     /// The file opened read-only (permissions or a read-only file system).
     ReadOnly,
-    /// A pragma could not be applied.
+    /// A connection setting or `android_metadata` could not be applied.
     Configure,
     /// No registered migration path leads from `user_version` to the current
     /// version.

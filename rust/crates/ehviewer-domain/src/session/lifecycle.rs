@@ -1,8 +1,6 @@
 //! Session restore, authentication handoff, guest and logout planning.
 //!
-//! The caller owns credentials, HTTP, the web view, the cookie store, persisted
-//! settings and profile presentation. This module receives only sanitized state
-//! facts and returns one complete plan to apply.
+//! The caller reports the state facts and applies the returned plan.
 
 use std::fmt;
 
@@ -31,7 +29,7 @@ pub enum SessionMode {
     Authenticated,
 }
 
-/// Sanitized facts used to plan one lifecycle command.
+/// Facts used to plan one lifecycle command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionLifecycleSnapshot {
     /// Whether the cookie store currently contains both identity cookies.
@@ -90,7 +88,7 @@ pub struct SessionLifecyclePlan {
     pub profile_update: SessionProfileUpdate,
 }
 
-/// Plans one sanitized lifecycle command without accessing state or secrets.
+/// Plans one lifecycle command.
 ///
 /// # Errors
 ///

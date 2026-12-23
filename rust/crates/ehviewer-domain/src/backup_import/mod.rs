@@ -1,24 +1,24 @@
-//! Merge of backup downloads and labels into the current rows; the caller owns storage.
+//! Merge of backup downloads and labels into the current rows.
 
 use std::collections::HashSet;
 
 use crate::InvalidInput;
 
-/// Portable facts of one backup download.
+/// One backup download.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ImportDownload {
-    /// Signed gallery identifier; no positivity constraint.
+    /// Gallery identifier; it need not be positive.
     pub gid: i64,
-    /// Arbitrary signed state, retaining unknown nonvolatile values.
+    /// Stored state value, possibly one the application does not know.
     pub state: i32,
 }
 
-/// Label snapshot; imported positions are intentionally ignored.
+/// A label. The positions of backup labels are ignored.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ImportLabel {
     /// Label name, compared exactly, without normalization or case folding.
     pub label: String,
-    /// Signed persisted position.
+    /// Stored position.
     pub position: i32,
 }
 
@@ -40,7 +40,7 @@ pub struct ImportSnapshot {
 pub struct ImportDownloadAddition {
     /// First surviving occurrence's source slot.
     pub source_index: usize,
-    /// Echoed identifier for snapshot validation.
+    /// Gallery identifier in that slot.
     pub gid: i64,
     /// `NONE` for waiting and downloading rows; every other state unchanged.
     pub state: i32,
@@ -64,11 +64,11 @@ pub struct Merge {
     pub labels: Vec<ImportLabelAddition>,
 }
 
-/// Merges the backup into the current rows atomically without mutating either.
+/// Plans which backup downloads and labels to add.
 ///
 /// # Errors
 /// Returns [`InvalidInput`] when the new label positions would exceed the
-/// signed 32-bit range; no partial merge is produced.
+/// signed 32-bit range.
 pub fn merge(snapshot: &ImportSnapshot) -> Result<Merge, InvalidInput> {
     let mut gids: HashSet<i64> = snapshot.existing_gids.iter().copied().collect();
     let downloads = snapshot

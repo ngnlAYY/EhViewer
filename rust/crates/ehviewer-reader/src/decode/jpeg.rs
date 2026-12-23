@@ -19,9 +19,7 @@ impl From<DecodeErrors> for Error {
 }
 
 /// Decodes the JPEG `source` to opaque RGBA as it is stored, with the turn
-/// its Exif data asks for. The decoder writes RGBA for a
-/// color image of the usual kind; it writes the levels of a gray image and
-/// the RGB of any other, and those are widened.
+/// its Exif data asks for.
 pub(super) fn decode_rgba(source: &[u8]) -> Result<(Vec<u8>, u32, u32, Orientation), Error> {
     let mut header = decoder(source, ColorSpace::RGB);
     header.decode_headers()?;
@@ -55,7 +53,6 @@ fn decoder(source: &[u8], output: ColorSpace) -> JpegDecoder<ZCursor<&[u8]>> {
     JpegDecoder::new_with_options(ZCursor::new(source), options)
 }
 
-/// The image of `source` in the `output` layout, which takes `bytes` bytes.
 fn read(source: &[u8], output: ColorSpace, bytes: u64) -> Result<Vec<u8>, Error> {
     let mut pixels = buffer(bytes)?;
     pixels.resize(usize::try_from(bytes).unwrap_or(usize::MAX), 0);

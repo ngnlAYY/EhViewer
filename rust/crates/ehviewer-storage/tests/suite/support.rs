@@ -5,7 +5,6 @@ use ehviewer_testing::scratch;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
-/// A gallery row of `gid` with the token `t{gid}` and every other column empty.
 pub fn gallery(gid: i64) -> Gallery {
     Gallery {
         gid,
@@ -24,7 +23,6 @@ pub fn gallery(gid: i64) -> Gallery {
     }
 }
 
-/// A device with 4 KiB `/data` blocks and an `en_US` default locale.
 pub fn platform(journal: JournalMode) -> Platform {
     platform_with(journal, 4096, "en_US")
 }
@@ -37,14 +35,10 @@ pub fn platform_with(journal: JournalMode, page_size: i64, locale: &str) -> Plat
     }
 }
 
-/// The path of a database in a directory of its own.
 pub fn database_path() -> PathBuf {
     scratch().join("copy.db")
 }
 
-/// Creates a synthetic database at `path` using DDL of `ddl_version`
-/// wrapped in a transaction, optionally skipping foreign keys, then runs
-/// `rows` and sets `user_version = version`.
 pub fn write_copy(
     path: &Path,
     database: Database,
@@ -88,7 +82,6 @@ pub fn copy_with(database: Database, version: u32, rows: &str, foreign_keys: boo
     path
 }
 
-/// The writer of the current `EhDatabase` at `path`.
 pub fn open_eh(path: &Path) -> Writer {
     writer::open(path, Database::Eh, &platform(JournalMode::Truncate)).unwrap()
 }

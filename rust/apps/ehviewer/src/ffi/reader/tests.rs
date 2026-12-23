@@ -114,7 +114,6 @@ impl Rig {
     }
 }
 
-/// What a sink was lent.
 #[derive(Clone, Default)]
 struct Lent(Arc<Mutex<Option<PixelBuffer>>>);
 
@@ -125,7 +124,6 @@ impl PixelSink for Lent {
     }
 }
 
-/// What [`Reader::page_pixels`] lends.
 fn page_pixels(reader: &Reader, index: u32, image: u64) -> Option<PixelBuffer> {
     let lent = Lent::default();
     let answered = reader.page_pixels(index, image, Box::new(lent.clone()));
@@ -134,7 +132,6 @@ fn page_pixels(reader: &Reader, index: u32, image: u64) -> Option<PixelBuffer> {
     pixels
 }
 
-/// What [`Reader::page_frame`] lends.
 fn page_frame(reader: &Reader, index: u32, image: u64, frame: u32) -> Option<PixelBuffer> {
     let lent = Lent::default();
     let answered = reader.page_frame(index, image, frame, Box::new(lent.clone()));

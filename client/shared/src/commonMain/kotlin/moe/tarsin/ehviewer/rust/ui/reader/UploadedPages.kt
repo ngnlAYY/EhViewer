@@ -38,6 +38,5 @@ class UploadedPages(private val rows: Int = TILE_ROWS) : PageRenderer {
     synchronized(lock) { pages.remove(image) }
   }
 
-  /** The page of image [image] while the platform keeps it. */
   operator fun get(image: ULong): PageBitmap? = synchronized(lock) { pages[image] }
 }

@@ -2,9 +2,8 @@
 //!
 //! After the content is first composed the shell checks, one after another:
 //! the download location, the app-link verification and the update. A check
-//! that fails or whose dialog is dismissed lets the next one run. One dialog
-//! shows at a time: a new dialog replaces the one on screen, and the replaced
-//! dialog's flow ends as if it were dismissed.
+//! that fails or whose dialog ends unanswered lets the next one run. One
+//! dialog shows at a time.
 
 use super::snackbar::{Message, Owner, Snackbar};
 use super::{Effect, State};
@@ -13,23 +12,14 @@ use ehviewer_domain::destination::Destination;
 /// Where the startup checks are.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Phase {
-    /// The checks have not begun.
     Idle,
-    /// The download location is being checked.
     DownloadLocation,
-    /// The download-location dialog shows.
     DownloadLocationDialog,
-    /// The app-link verification is being read.
     AppLinks,
-    /// The app-link dialog shows.
     AppLinkDialog,
-    /// The app-link settings are opening.
     AppLinkSettings,
-    /// The update is being checked.
     Update,
-    /// The update offer shows.
     UpdateOffer,
-    /// The checks ended.
     Finished,
 }
 
@@ -53,7 +43,6 @@ pub enum Dialog {
 }
 
 impl State {
-    /// Begins the checks.
     pub(super) fn begin_startup<L>(&mut self, effects: &mut Vec<Effect<L>>) {
         if self.config.benchmark {
             self.startup = Phase::Finished;
@@ -72,8 +61,7 @@ impl State {
     }
 
     /// The dialog `ended` without an answer: dismissed or replaced. A URL text
-    /// dialog that ends unanswered stops the intent collector; queued intents
-    /// wait.
+    /// dialog that ends unanswered stops intent handling.
     pub(super) fn dialog_ended<L>(&mut self, ended: Dialog, effects: &mut Vec<Effect<L>>) {
         match ended {
             Dialog::DownloadLocation => self.after_download_location(effects),
@@ -86,7 +74,6 @@ impl State {
         }
     }
 
-    /// The download location was checked.
     pub(super) fn download_location_checked<L>(
         &mut self,
         valid: bool,
@@ -112,8 +99,6 @@ impl State {
         }
     }
 
-    /// The app-link verification was read: `has_unverified` is `None` when
-    /// the platform reports no state.
     pub(super) fn app_links_read<L>(
         &mut self,
         has_unverified: Option<bool>,
@@ -130,7 +115,6 @@ impl State {
         }
     }
 
-    /// The confirm button of the dialog on screen was pressed.
     pub(super) fn dialog_confirmed<L>(&mut self, effects: &mut Vec<Effect<L>>) {
         match self.dialog {
             Some(Dialog::DownloadLocation) => {
@@ -157,7 +141,6 @@ impl State {
         }
     }
 
-    /// The cancel button of the dialog on screen was pressed.
     pub(super) fn dialog_cancel_pressed<L>(&mut self, effects: &mut Vec<Effect<L>>) {
         if let Some(Dialog::AppLink { checked }) = self.dialog {
             self.dialog = None;
@@ -168,7 +151,6 @@ impl State {
         }
     }
 
-    /// The app-link settings opened, or failed to.
     pub(super) fn app_link_settings_opened<L>(
         &mut self,
         succeeded: bool,
@@ -193,7 +175,6 @@ impl State {
         }
     }
 
-    /// The update check ended: `Ok` tells whether a newer release exists.
     pub(super) fn update_checked<L>(
         &mut self,
         result: Result<bool, String>,
@@ -212,7 +193,6 @@ impl State {
         }
     }
 
-    /// The update offer ended.
     pub(super) fn new_version_offered<L>(
         &mut self,
         result: Result<(), String>,

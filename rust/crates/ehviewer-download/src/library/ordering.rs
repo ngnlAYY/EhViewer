@@ -9,7 +9,6 @@ use crate::item::Item;
 use crate::settings::Settings;
 use crate::sort_mode::SortMode;
 
-/// Orders `items` by the sort mode of `settings`.
 pub(super) fn arrange(items: &mut [Item], settings: Settings) {
     arrange_by(items, settings.sort_mode, settings.japanese_title);
 }

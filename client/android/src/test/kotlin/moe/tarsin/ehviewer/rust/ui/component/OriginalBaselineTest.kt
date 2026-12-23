@@ -46,11 +46,11 @@ import uniffi.ehviewer.DarkMode
  * `common_operations/compact_gallery_actions.png`: the history list under the gallery actions
  * dialog, recorded on the same Android level, window and density.
  *
- * The baseline is a whole screen with its own data, so the test renders the parts that are shared
- * components (the search bar, the first list item, the dialog frame and the scrim over them) in the
- * baseline's places and compares regions that hold no content of the screen (frame edges, text
- * areas the components lay out themselves). Every compared region is pixel-identical; the dialog's
- * top left corner is left out because the original's second list item lies behind it.
+ * The baseline is a whole screen with its own data, so the test renders its shared components (the
+ * search bar, the first list item, the dialog frame and the scrim over them) in the baseline's
+ * places and compares regions that hold no content of the screen (frame edges, text areas the
+ * components lay out themselves). The dialog's top left corner is left out because the original's
+ * second list item lies behind it.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

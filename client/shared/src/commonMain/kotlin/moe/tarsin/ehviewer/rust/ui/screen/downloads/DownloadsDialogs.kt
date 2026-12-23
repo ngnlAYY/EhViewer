@@ -36,22 +36,14 @@ import uniffi.ehviewer.DownloadsDialog
 import uniffi.ehviewer.DownloadsScreenInterface
 import uniffi.ehviewer.EntrySearchInterface
 
-/** The test tag of the confirm button of a downloads dialog. */
 const val DOWNLOADS_CONFIRM_TAG = "downloads-confirm"
 
-/** The test tag of the text field of the label name dialog. */
 const val LABEL_NAME_TAG = "label-name"
 
-/** The test tag of the box of the sort dialog that groups by label. */
 const val SORT_GROUP_TAG = "sort-group"
 
-/** The test tag of the box of the removal question that deletes the files. */
 const val REMOVE_FILES_TAG = "downloads-remove-files"
 
-/**
- * The question or the menu of the downloads screen; the answers go to [downloads], the recorded
- * search's to [bar].
- */
 @Composable
 internal fun DownloadsDialogs(
   dialog: DownloadsDialog,

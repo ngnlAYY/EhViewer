@@ -14,10 +14,9 @@ use super::shell::Shell;
 pub enum PasswordIcon {
     /// The non-clickable error icon, which replaces the visibility toggle.
     ErrorInfo,
-    /// The toggle that shows the password; the password reveals only the last
-    /// typed character.
+    /// The toggle that shows the password.
     Visibility,
-    /// The toggle that hides the password; the password is shown.
+    /// The toggle that hides the password.
     VisibilityOff,
 }
 

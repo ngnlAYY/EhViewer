@@ -8,9 +8,6 @@
 //! offers a paid reset when it costs anything; the reset drops the limits,
 //! resets them and refreshes. As a guest, a click asks to sign in and then
 //! signs out, which leads to the sign-in screen.
-//!
-//! The loaded limits stay with the caller; each action carries the facts its
-//! step reads.
 
 pub use ehviewer_domain::contracts::{ArchiveFunds as Funds, ImageLimits as Limits};
 
@@ -130,8 +127,6 @@ pub fn update(action: Action) -> Plan {
     let (effects, view) = match action {
         Action::Tapped => (vec![RefreshLimits, ShowLimits], None),
         Action::GuestTapped => (vec![ConfirmSignIn, SignOut], None),
-        // Only a failure is dropped; loaded limits stay, dimmed, until the
-        // new ones arrive.
         Action::RefreshStarted { failed: true } => (vec![ClearLimits, FetchLimits], None),
         Action::RefreshStarted { failed: false } => (vec![FetchLimits], None),
         Action::Fetched { limits, funds } => (vec![], Some(View::new(limits, funds))),

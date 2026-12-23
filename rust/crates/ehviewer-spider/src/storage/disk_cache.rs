@@ -14,7 +14,6 @@ use super::{Blob, BlobCache};
 use ehviewer_locks::Locked;
 
 const MIB: u64 = 1024 * 1024;
-/// The size limit of the cache of metadata files.
 const INFO_CACHE_BYTES: u64 = 20 * MIB;
 const TEMP_EXTENSION: &str = "tmp";
 /// How stale the modification time of an entry that is read gets before the
@@ -53,7 +52,6 @@ impl CacheIndex {
                 continue;
             };
             if tag_hex == TEMP_EXTENSION {
-                // What a write of an earlier process left half done.
                 let _ = fs::remove_file(entry.path());
                 continue;
             }
@@ -240,7 +238,6 @@ impl DiskCache {
 }
 
 impl DiskCache {
-    /// The file name and tag of the entry of `key`.
     fn find(&self, key: &str) -> Option<(String, String)> {
         self.state
             .locked()
@@ -249,7 +246,6 @@ impl DiskCache {
             .map(|meta| (meta.file_name.clone(), meta.tag.clone()))
     }
 
-    /// Records a use of `key`, whose open entry file is `file`.
     fn used(&self, key: &str, file: &File) {
         let now = SystemTime::now();
         if self.state.locked().touch(key, now) {
@@ -365,7 +361,6 @@ impl BlobCache for DiskCache {
     }
 }
 
-/// Deletes the files at `paths`, ignoring the ones already gone.
 fn remove_files(paths: &[PathBuf]) {
     for path in paths {
         let _ = fs::remove_file(path);

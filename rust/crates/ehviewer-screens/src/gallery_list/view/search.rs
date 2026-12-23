@@ -82,7 +82,7 @@ pub struct QuickSheet {
     pub rows: Vec<QuickRow>,
     /// Whether they loaded, so an empty sheet shows its tip.
     pub loaded: bool,
-    /// Whether the add button works: no load is running.
+    /// Whether the add button works: no load is running or has failed.
     pub add_enabled: bool,
 }
 

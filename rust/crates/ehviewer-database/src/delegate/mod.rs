@@ -5,7 +5,7 @@
 //! `createAllTables`, the `onOpen`/`onPreMigrate`/`onPostMigrate` steps and
 //! `onValidateSchema`'s expected `TableInfo` and `FtsTableInfo` in generated
 //! order. `tools/parity/room-delegate` generates the data and `--check` rejects
-//! drift. Nothing here runs SQL.
+//! drift.
 
 use crate::schema::Database;
 use std::fmt;

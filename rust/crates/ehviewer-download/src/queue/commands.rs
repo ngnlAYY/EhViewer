@@ -205,7 +205,6 @@ impl Manager {
         }
     }
 
-    /// Reduces and applies one command.
     async fn run(self: &Arc<Self>, command: DownloadCommand) -> Result<(), Error> {
         let _gate = self.gate.lock().await;
         let manager = Arc::clone(self);
@@ -258,7 +257,6 @@ impl Manager {
             .map(|current| current.gallery_id)
     }
 
-    /// The complete state the reducer works from.
     fn snapshot(&self) -> DownloadQueueSnapshot {
         let queue = self.queue.locked();
         DownloadQueueSnapshot {

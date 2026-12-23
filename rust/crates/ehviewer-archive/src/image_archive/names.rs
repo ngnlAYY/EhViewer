@@ -2,7 +2,6 @@
 
 use std::cmp::Ordering;
 
-/// The extensions of image members, lowercase.
 const PLAYABLE_EXTENSIONS: [&str; 11] = [
     "jpeg", "jpg", "png", "gif", "webp", "bmp", "ico", "wbmp", "heic", "heif", "avif",
 ];

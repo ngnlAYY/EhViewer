@@ -42,7 +42,6 @@ enum Message {
     Completed(Result<bool, Failure>),
 }
 
-/// The platform's surface and cookie store as the page's screen reads them.
 struct PlatformSurface(Box<dyn Surface + Send>);
 
 impl Surface for PlatformSurface {

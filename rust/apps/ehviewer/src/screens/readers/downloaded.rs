@@ -16,9 +16,9 @@ use super::super::settings_read;
 
 const ARCHIVE_PASSWORDS: &str = catalog::ARCHIVE_PASSWDS.key;
 
-/// The archive of the download of `gallery`: its open file and its name, or
-/// `None` when the gallery has no download directory or the directory holds no
-/// archive. A directory that only streams its files is copied into `temp` first.
+/// The open file and the name of the archive the download of `gallery` holds,
+/// or `None` when there is none. An archive the directory can only stream is
+/// copied into `temp` first.
 pub(super) fn archive_of(
     library: &Library,
     gallery: &GalleryItemSummary,
@@ -36,7 +36,6 @@ pub(super) fn archive_of(
     }
 }
 
-/// The archive of the gallery `gallery_id` in its download `directory`.
 pub(super) fn archive_in(
     directory: &dyn Directory,
     gallery_id: i64,
@@ -86,7 +85,6 @@ pub(super) fn saved_passwords(settings: &SharedPreferences) -> Vec<String> {
     })
 }
 
-/// Saves `password`, which an archive accepted.
 pub(super) fn save_password(settings: &SharedPreferences, password: &str) {
     if let Err(error) = settings.change(|preferences| {
         let mut passwords = match preferences.get(ARCHIVE_PASSWORDS) {

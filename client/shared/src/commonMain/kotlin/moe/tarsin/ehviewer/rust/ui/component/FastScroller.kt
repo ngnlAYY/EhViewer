@@ -56,27 +56,21 @@ private val ThumbPadding = 8.dp
 private const val FADE_MILLIS = 250
 private const val HIDE_DELAY_MILLIS = 2000
 
-/** The test tag of the fast scroller's thumb. */
 const val FAST_SCROLL_THUMB_TAG = "fast-scroll-thumb"
 
 /** What the fast scroller reads of a lazy layout's state and the move it makes. */
 internal interface ScrollMetrics {
-  /** The number of items the layout holds. */
   val total: Int
 
-  /** The number of items that show. */
   val visible: Int
 
-  /** The index of the first item that shows. */
   val first: Int
 
   /** How much of the first item that shows is scrolled off, from 0 to 1. */
   val partial: Float
 
-  /** Whether the layout scrolls. */
   val scrolling: Boolean
 
-  /** Moves the layout to the item at [index]. */
   suspend fun scrollTo(index: Int)
 }
 
@@ -172,7 +166,6 @@ fun FastScrollLazyColumn(
   }
 }
 
-/** A lazy vertical grid with a fast scroller, see [FastScrollLazyColumn]. */
 @Composable
 fun FastScrollLazyVerticalGrid(
   columns: GridCells,
@@ -198,7 +191,6 @@ fun FastScrollLazyVerticalGrid(
   }
 }
 
-/** A lazy vertical staggered grid with a fast scroller, see [FastScrollLazyColumn]. */
 @Composable
 fun FastScrollLazyVerticalStaggeredGrid(
   columns: StaggeredGridCells,

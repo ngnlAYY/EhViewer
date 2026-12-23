@@ -19,7 +19,6 @@ use crate::event::Mode;
 use crate::storage::{BlobCache, Directory, Downloads};
 use ehviewer_locks::Locked;
 
-/// The suffix of a page that is still being written.
 const TEMP_SUFFIX: &str = ".tmp";
 
 /// A stored page.
@@ -37,7 +36,6 @@ struct State {
     names: Option<BTreeSet<String>>,
 }
 
-/// The pages of one gallery.
 pub(crate) struct Den {
     gid: i64,
     downloads: Arc<dyn Downloads>,
@@ -63,7 +61,6 @@ impl Den {
         image_key(self.gid, signed(index))
     }
 
-    /// The download directory, when the gallery has one.
     pub(crate) fn directory(&self) -> Option<Arc<dyn Directory>> {
         self.state.locked().directory.clone()
     }
@@ -209,7 +206,6 @@ impl Den {
         }
     }
 
-    /// The stored page: in read mode the cache entry first, then the file.
     pub(crate) fn page_image(&self, index: usize) -> io::Result<PageImage> {
         let mode = self.state.locked().mode;
         if mode == Mode::Read
@@ -283,7 +279,6 @@ pub(crate) fn page_name(index: usize, extension: &str) -> String {
     page_filename(signed(index), '0', extension).expect("ASCII digits are valid characters")
 }
 
-/// The page index as the domain counts it.
 pub(crate) fn signed(index: usize) -> i32 {
     i32::try_from(index).unwrap_or(i32::MAX)
 }

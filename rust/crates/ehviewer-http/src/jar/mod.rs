@@ -12,8 +12,8 @@ use crate::error::Error;
 
 /// A cookie store keyed by request URL.
 ///
-/// The application's store is the platform's cookie manager; an adapter
-/// implements this trait over it. Its methods may be called from any thread.
+/// The application's store is a [`ManagedJar`] over the platform's cookie
+/// manager. Its methods may be called from any thread.
 pub trait CookieJar: Send + Sync {
     /// The stored cookies for `url` as a cookie string
     /// (`name=value; name=value`), or `None` when there are none.

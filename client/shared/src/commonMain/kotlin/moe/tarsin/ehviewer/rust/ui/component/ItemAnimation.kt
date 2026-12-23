@@ -7,20 +7,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 
-/** Whether the rows of the lists animate when they appear, move or leave, as the setting says. */
 val LocalAnimateItems = staticCompositionLocalOf { true }
 
-/** The row's animation as it appears, moves and leaves, while the setting animates rows. */
 @Composable
 fun LazyItemScope.itemAnimation(): Modifier =
   if (LocalAnimateItems.current) Modifier.animateItem() else Modifier
 
-/** The cell's animation as it appears, moves and leaves, while the setting animates rows. */
 @Composable
 fun LazyGridItemScope.itemAnimation(): Modifier =
   if (LocalAnimateItems.current) Modifier.animateItem() else Modifier
 
-/** The cell's animation as it appears, moves and leaves, while the setting animates rows. */
 @Composable
 fun LazyStaggeredGridItemScope.itemAnimation(): Modifier =
   if (LocalAnimateItems.current) Modifier.animateItem() else Modifier

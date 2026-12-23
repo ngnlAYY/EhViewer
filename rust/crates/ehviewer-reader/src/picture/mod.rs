@@ -54,13 +54,11 @@ pub enum Alpha {
 }
 
 /// Where a renderer should keep the pixels.
-///
-/// The decision is data: decoding only states it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Residency {
     /// The image is small enough for a GPU-resident texture.
     Hardware,
-    /// The image stays in CPU memory and is uploaded in pieces or scaled.
+    /// The image stays in CPU memory.
     Software,
 }
 
@@ -146,15 +144,12 @@ pub trait Renderer: fmt::Debug + Send + Sync {
     fn discard(&self, id: u64);
 }
 
-/// Where the pixels of an image are: decoded in the image, or with the
-/// renderer that took them.
 #[derive(Debug)]
 enum Pixels {
     Decoded(Arc<Content>),
     Uploaded(Arc<dyn Renderer>),
 }
 
-/// The identity the next image takes.
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// A decoded page image with a user count.

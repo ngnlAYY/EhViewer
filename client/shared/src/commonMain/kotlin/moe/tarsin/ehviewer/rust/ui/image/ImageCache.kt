@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
-/** The bytes an image takes: four per pixel. */
 private fun ImageBitmap.bytes(): Long = width.toLong() * height * BYTES_PER_PIXEL
 
 private const val BYTES_PER_PIXEL = 4
@@ -15,7 +14,6 @@ class ImageCache(private val maxBytes: Long) {
   private val entries = LinkedHashMap<String, ImageBitmap>()
   private var totalBytes: Long = 0
 
-  /** The bytes the cached images take. */
   val size: Long
     get() = synchronized(lock) { totalBytes }
 
@@ -38,12 +36,10 @@ class ImageCache(private val maxBytes: Long) {
     }
   }
 
-  /** Drops the least recently used images until at most half the current bytes remain. */
   fun trimHalf() {
     synchronized(lock) { evictLocked(totalBytes / 2) }
   }
 
-  /** Drops every image. */
   fun clear() {
     synchronized(lock) { evictLocked(0) }
   }

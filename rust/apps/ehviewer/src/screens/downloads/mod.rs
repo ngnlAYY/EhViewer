@@ -23,15 +23,11 @@ use super::blocking::try_blocking;
 use super::failure::failure;
 use super::settings_read;
 
-/// The download list, its labels, its queue and its settings over the
-/// services.
 pub(super) struct Queue {
     pub downloads: Arc<Manager>,
-    /// How downloads are started on a host with a download service.
     pub starter: Option<Starter>,
     pub settings: SharedPreferences,
     pub progress: Arc<Progress>,
-    /// The API level of the device.
     pub sdk: u32,
 }
 

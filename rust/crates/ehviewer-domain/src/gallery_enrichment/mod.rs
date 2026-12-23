@@ -3,8 +3,7 @@
 use regex_lite::Regex;
 use std::sync::LazyLock;
 
-/// Eligibility facts for the extra metadata request; no settings or filters
-/// run here.
+/// Eligibility facts for the extra metadata request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -74,8 +73,8 @@ static TITLE_PATTERNS: LazyLock<[Regex; 14]> = LazyLock::new(|| {
     PATTERNS.map(|pattern| Regex::new(pattern).expect("source-controlled language pattern"))
 });
 
-/// The `language:` tag of the language filter at `index` (0 is English), the
-/// text a search is prefixed with; `None` outside the fourteen languages.
+/// The `language:` tag of the language filter at `index` (0 is English);
+/// `None` outside the fourteen languages.
 #[must_use]
 pub fn language_tag(index: i32) -> Option<String> {
     let index = usize::try_from(index).ok()?;

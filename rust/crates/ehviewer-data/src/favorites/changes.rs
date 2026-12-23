@@ -1,5 +1,3 @@
-//! Favorite changes across the local and cloud stores.
-
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::favorite_batch::{Action, Plan};
 use ehviewer_domain::library::{LocalFavoriteAction, plan_local_favorite_mutation};
@@ -112,8 +110,8 @@ impl Data {
     ///
     /// # Errors
     /// [`Error::InvalidInput`] when the plan needs a destination and has none,
-    /// or has one for a deletion; and the errors of the engine requests and
-    /// the database.
+    /// or is a cloud deletion and has one; and the errors of the engine
+    /// requests and the database.
     pub async fn run_favorite_batch(
         &self,
         plan: &Plan,
@@ -197,8 +195,7 @@ impl Data {
 }
 
 impl Handles {
-    /// Updates the cached detail page, tells the subscribers and stores the
-    /// slot; the status is published even when the database write fails.
+    /// The status is published even when the database write fails.
     fn publish_favorite(&self, status: FavoriteStatus) -> Result<(), Error> {
         if let Some(page) = self.details.locked().get_mut(&status.gallery_id) {
             let info = &mut Arc::make_mut(page).detail.gallery_info;

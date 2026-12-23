@@ -109,7 +109,6 @@ const FREQUENCIES: &[(i32, Label)] = &[
     (30, Label::Key("update_frequency_monthly")),
 ];
 
-/// The least level of the timeout speed.
 const MIN_SPEED_LEVEL: i32 = 3;
 
 const SPECS: &[Spec] = &[
@@ -276,12 +275,10 @@ fn find(id: Id) -> Option<&'static Spec> {
     SPECS.iter().find(|spec| spec.id == id)
 }
 
-/// The setting a row stores.
 pub(super) fn setting(id: Id) -> Option<Setting> {
     find(id).map(|spec| spec.setting)
 }
 
-/// The row of a setting-backed `id`, with the value stored now.
 pub(super) fn row(config: &dyn Configuration, id: Id) -> Row {
     let spec = find(id).expect("every setting-backed row has a spec");
     let kind = match &spec.control {
@@ -327,7 +324,6 @@ fn refused(id: Id) -> Failure {
     Failure::new(format!("{id:?} does not take this value"))
 }
 
-/// Stores a switch.
 pub(super) fn flip(config: &dyn Configuration, id: Id, on: bool) -> Result<(), Failure> {
     match find(id) {
         Some(Spec {
@@ -339,7 +335,6 @@ pub(super) fn flip(config: &dyn Configuration, id: Id, on: bool) -> Result<(), F
     }
 }
 
-/// Whether `value` is one of the entries of the choice `id`.
 pub(super) fn offers(id: Id, value: i32) -> bool {
     matches!(
         find(id),
@@ -348,7 +343,6 @@ pub(super) fn offers(id: Id, value: i32) -> bool {
     )
 }
 
-/// Stores the entry of a choice; the value must be one of the entries.
 pub(super) fn choose(config: &dyn Configuration, id: Id, value: i32) -> Result<(), Failure> {
     match setting(id) {
         Some(setting) if offers(id, value) => config.set_number(setting, value),
@@ -356,8 +350,7 @@ pub(super) fn choose(config: &dyn Configuration, id: Id, value: i32) -> Result<(
     }
 }
 
-/// The position of the slider nearest to `value`, as a slider snaps to its
-/// steps.
+/// The value of the slider position nearest to `value`.
 fn snapped(min: i32, max: i32, steps: i32, value: i32) -> i32 {
     let (min, max) = (i64::from(min), i64::from(max));
     let parts = i64::from(steps) + 1;
@@ -368,7 +361,6 @@ fn snapped(min: i32, max: i32, steps: i32, value: i32) -> i32 {
     i32::try_from(snapped).unwrap_or(i32::MAX)
 }
 
-/// Stores a slider's value, moved to the nearest position; returns it.
 pub(super) fn slide(config: &dyn Configuration, id: Id, value: i32) -> Result<i32, Failure> {
     match find(id) {
         Some(Spec {

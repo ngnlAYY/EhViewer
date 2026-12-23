@@ -27,7 +27,6 @@ internal actual fun StatusBarIcons(dark: Boolean) {
   }
 }
 
-/** The activity [this] is or wraps, or null when there is none. */
 fun Context.activity(): Activity? =
   when (this) {
     is Activity -> this

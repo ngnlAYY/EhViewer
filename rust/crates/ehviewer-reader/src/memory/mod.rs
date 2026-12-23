@@ -48,9 +48,6 @@ impl MemoryPolicy {
 /// Runs `attempt` up to `attempts` times; after a failure `is_memory` accepts,
 /// `trim` frees cached images before the next try. Other failures and the
 /// last failure are returned.
-///
-/// # Errors
-/// The error of the last attempt.
 pub(crate) fn retry_after_trim<T, E>(
     attempts: usize,
     is_memory: impl Fn(&E) -> bool,

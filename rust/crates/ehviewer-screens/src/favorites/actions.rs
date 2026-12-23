@@ -11,7 +11,6 @@ use super::{Batch, Dialog, FabAction, Facts, FavoritesModel, Message, view};
 use crate::gallery_list::pager::PagedScreen as _;
 use crate::navigator::Command;
 
-/// The ten cloud categories.
 const CLOUD_CATEGORIES: u8 = 10;
 
 impl FavoritesModel {

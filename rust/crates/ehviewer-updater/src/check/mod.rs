@@ -16,15 +16,11 @@ use crate::{Error, Installed, Release, Settings};
 
 /// The responses of the update server, as text.
 pub(crate) trait Responses {
-    /// The repository.
     async fn repository(&self) -> Result<String, Error>;
     /// The latest successful push run of the CI workflow on `branch`.
     async fn workflow(&self, branch: &str) -> Result<String, Error>;
-    /// The artifacts of the run at `url`.
     async fn artifacts(&self, url: &str) -> Result<String, Error>;
-    /// The commits from `current` to `latest`.
     async fn comparison(&self, current: &str, latest: &str) -> Result<String, Error>;
-    /// The latest release.
     async fn release(&self) -> Result<String, Error>;
 }
 
@@ -121,7 +117,6 @@ fn short_sha(sha: &str) -> String {
     String::from_utf16_lossy(&units)
 }
 
-/// One line per commit: the first line of its message and its author.
 fn commit_lines(commits: &[Commit]) -> String {
     commits
         .iter()

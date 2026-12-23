@@ -34,13 +34,10 @@ import uniffi.ehviewer.DetailPage
 import uniffi.ehviewer.DetailTag
 import uniffi.ehviewer.GalleryDetailScreenInterface
 
-/** The test tag of the tag [value]. */
 fun detailTagTag(value: String): String = "detail-tag-$value"
 
-/** The test tag of the row of the tag menu for [name]. */
 fun tagActionTag(name: String): String = "tag-action-$name"
 
-/** The tags of the groups, each group on its own rows after the name of its namespace. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DetailTags(

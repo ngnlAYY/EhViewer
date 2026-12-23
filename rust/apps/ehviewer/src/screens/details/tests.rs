@@ -36,7 +36,6 @@ fn rig() -> Rig {
     rig_posting(None)
 }
 
-/// A rig whose event panes go to `notices`.
 fn rig_posting(notices: Option<Arc<Posted>>) -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|request| {
@@ -64,7 +63,6 @@ fn rig_posting(notices: Option<Arc<Posted>>) -> Rig {
     }
 }
 
-/// The answer of the API: the one the last test step needs.
 fn api(_target: &str) -> String {
     TAG_VOTE.to_owned()
 }
@@ -400,7 +398,6 @@ fn a_failed_export_removes_the_document_itself() {
     let target = rig.root.path().join("export.cbz");
     recorder.set_document_file(Some(target.clone()));
     let uri = Uri::new(target.to_string_lossy());
-    // Nothing consumes the result beyond this test: the screen may be gone.
     let failed = rig
         .runtime
         .block_on(details.export_archive(info, dirname, uri));

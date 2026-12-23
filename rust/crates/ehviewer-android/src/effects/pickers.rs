@@ -12,7 +12,6 @@ use super::Android;
 use crate::framework::permission_granted;
 use crate::runtime::{Error, Runtime};
 
-/// What a picker asks.
 pub(super) enum Contract {
     /// `OpenDocumentTree`.
     Directory,
@@ -140,7 +139,6 @@ fn new_contract<'local>(
     })
 }
 
-/// A `PickVisualMediaRequest` for images only.
 fn image_request<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,
@@ -179,8 +177,6 @@ fn image_request<'local>(
         .l()?)
 }
 
-/// Registers `contract` on the activity's result registry with a callback of
-/// the ticket and launches it with `input`.
 fn launch(
     env: &mut Env<'_>,
     runtime: &Runtime,

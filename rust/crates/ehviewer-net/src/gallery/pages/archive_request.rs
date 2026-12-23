@@ -33,9 +33,8 @@ pub struct GalleryArchiveRequest {
     pub token: String,
 }
 
-/// Plans a Gallery Archive request without network side effects: a `GET` of
-/// the list, or the form `POST` of a download. The referer is the gallery's
-/// detail page.
+/// Plans a Gallery Archive request: a `GET` of the list, or the form `POST` of a
+/// download. The referer is the gallery's detail page.
 ///
 /// # Panics
 ///

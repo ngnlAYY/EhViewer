@@ -22,7 +22,6 @@ use crate::env::Env;
 use crate::root::SignInGate;
 use crate::scope::{Scope, Slot};
 
-/// The model of a screen that keeps no state and asks for nothing.
 struct Blank;
 
 impl Model for Blank {
@@ -35,7 +34,6 @@ impl Model for Blank {
     }
 }
 
-/// A factory that builds a [`Blank`] for every destination.
 struct Blanks;
 
 impl Factory for Blanks {
@@ -801,7 +799,6 @@ async fn the_drawer_follows_the_screens_that_registered_for_it() {
     assert!(!rig.navigator.root_view().drawer.gestures);
     rig.navigator.navigate(Target::History, false);
     assert!(rig.navigator.root_view().drawer.gestures);
-    // A screen covered by one without a drawer takes its registration along.
     rig.navigator.navigate(detail(1), false);
     assert!(!rig.navigator.root_view().drawer.gestures);
     assert!(rig.navigator.pop());
@@ -1289,7 +1286,7 @@ async fn host_effects_sync_settings_dialogs_toasts_and_updates_work_end_to_end()
     tokio::task::yield_now().await;
     rig.navigator.pump();
 
-    // AppLinks dialog flows first, then NewVersion dialog appears.
+    // The app-link dialog comes before the new-version one.
     assert!(matches!(
         rig.navigator.root_view().dialog,
         Some(crate::root::Dialog::AppLinks { .. })
@@ -1328,7 +1325,6 @@ async fn host_effects_sync_settings_dialogs_toasts_and_updates_work_end_to_end()
     );
     assert!(rig.navigator.host.failure_of(&uf_snackbar).is_none());
 
-    // Toast + tip + metered network snackbar + action performed.
     rig.navigator.tip("toast-msg".to_owned(), true);
     let toast = rig.navigator.root_view().toast.expect("toast");
     rig.navigator.toast_shown(toast.id + 1);
@@ -1396,7 +1392,6 @@ async fn host_effects_intents_clipboard_and_error_paths_work() {
     rig.configuration.put_flag(catalog::ENABLED_SECURITY, false);
     rig.navigator.initialized();
 
-    // Intents: PromptUrlText, HashImage (Ok + Err), StartDownloadScene.
     rig.navigator.deliver(Intent::View(Uri::Other {
         text: "nonsense".to_owned(),
     }));
@@ -1419,7 +1414,6 @@ async fn host_effects_intents_clipboard_and_error_paths_work() {
         clear_download_service: true,
     });
 
-    // Clipboard timer + cancel + settings sync after a write.
     rig.navigator.run(vec![
         Effect::ScheduleClipboardRead { delay_ms: 10 },
         Effect::CancelClipboardRead,
@@ -1444,7 +1438,6 @@ async fn host_effects_intents_clipboard_and_error_paths_work() {
     rig.navigator.pump();
     rig.navigator.paused();
 
-    // Error paths on store/perform + InstallNewVersion without offer + cancelled/absent answer.
     rig.configuration.fail("set");
     rig.recorder.fail_with(Some(port::Error::Failed));
     let mut no_offer = self::rig();
@@ -1458,7 +1451,6 @@ async fn host_effects_intents_clipboard_and_error_paths_work() {
     rig.navigator.cancel_dialog();
     assert!(!rig.navigator.answer(EntryId::new(999_999), 1, Answer::Done));
 
-    // Cover Dialog::DownloadLocation in root_view() during Phase::DownloadLocation.
     no_offer.navigator.initialized();
     no_offer
         .navigator

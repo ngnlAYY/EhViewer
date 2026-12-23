@@ -8,15 +8,14 @@ import uniffi.ehviewer.ThumbnailKey
 class ImageLoadException(message: String) : Exception(message)
 
 /**
- * What the UI needs of the Rust image loader: the bitmap of a thumbnail by its key, the disk
- * warm-up of the thumbnails a list is about to show, and the memory the cache of decoded images may
- * fill. Rust fetches, caches on disk and decodes; the UI keeps the bitmaps it shows.
+ * The Rust image loader as the UI sees it. Rust fetches, caches on disk and decodes; the UI keeps
+ * the bitmaps it shows.
  */
 interface ImageSource {
-  /** The thumbnail [key] decoded; cancelling the caller cancels the request. */
+  /** Cancelling the caller cancels the request. */
   suspend fun load(key: ThumbnailKey): ImageBitmap
 
-  /** The picture at [address], such as an avatar, decoded; cancelling the caller cancels it. */
+  /** The picture at [address], such as an avatar; cancelling the caller cancels the request. */
   suspend fun loadPicture(address: String): ImageBitmap
 
   /** The image of the preview [key] decoded whole, a sprite included; the caller crops. */

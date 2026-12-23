@@ -310,7 +310,6 @@ pub(super) fn replay(owned: impl Fn(&str) -> bool) -> usize {
     count
 }
 
-/// The operation of every case.
 pub(super) fn ops() -> impl Iterator<Item = &'static str> {
     CASES
         .lines()

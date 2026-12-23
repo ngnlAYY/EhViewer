@@ -1,6 +1,5 @@
-//! Animated GIF and WebP. A small animation keeps all its frames; a bigger one
-//! keeps the first and a [`Playback`] that decodes the others as they are
-//! asked for. A damaged frame after the first ends the kept frames before it.
+//! Animated GIF and WebP. A damaged frame after the first ends the kept frames
+//! before it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,7 +21,6 @@ pub(super) fn is_animated_webp(source: &[u8]) -> bool {
     source.get(12..16) == Some(b"VP8X") && source.get(20).is_some_and(|flags| flags & 0b10 != 0)
 }
 
-/// The decoded frames of an animation.
 pub(super) struct Animated {
     /// All the frames, or the first one with a `playback`.
     pub(super) frames: Vec<Frame>,
@@ -46,12 +44,10 @@ impl Animated {
     }
 }
 
-/// An animation indexed and ready to draw.
 struct Indexed<D> {
     width: u32,
     height: u32,
     durations: Vec<Duration>,
-    /// The bytes `decoder` holds.
     decoder_bytes: u64,
     decoder: D,
     plays: Option<u32>,

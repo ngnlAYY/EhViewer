@@ -56,7 +56,6 @@ impl Progress {
     }
 }
 
-/// What the tasks work on.
 pub(in crate::services) struct Job {
     pub settings: SharedPreferences,
     pub identity: Arc<dyn Identity>,
@@ -69,11 +68,9 @@ pub(in crate::services) struct Job {
     pub progress: Arc<Progress>,
     /// Whether this process runs the daily check.
     pub check_events: bool,
-    /// Where the check's notice goes.
     pub notices: Option<Arc<dyn EventNotices>>,
 }
 
-/// Runs the tasks and returns when the last one ends.
 pub(in crate::services) async fn run(job: Job) {
     let job = Arc::new(job);
     let mut tasks = JoinSet::new();
@@ -128,7 +125,6 @@ impl Job {
         Ok(())
     }
 
-    /// Deletes the oldest crash reports and saved pages.
     fn trim_reports(&self) {
         for directory in [&self.layout.crash, &self.layout.parse_error]
             .into_iter()
@@ -140,8 +136,6 @@ impl Job {
         }
     }
 
-    /// Sets the media marker of the download location, then empties the
-    /// scratch directories.
     fn clean_downloads(&self) {
         match self.flag(catalog::MEDIA_SCAN) {
             Ok(media_scan) => {
@@ -156,7 +150,6 @@ impl Job {
         }
     }
 
-    /// Runs the daily event check while the setting asks for it.
     async fn check_events(&self) {
         match self.flag(catalog::REQUEST_NEWS) {
             Ok(false) => {}
@@ -173,7 +166,6 @@ impl Job {
         }
     }
 
-    /// The switch `setting` as stored now.
     fn flag(&self, setting: Setting) -> Result<bool, Error> {
         Ok(self
             .settings

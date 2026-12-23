@@ -1,5 +1,4 @@
-//! What the filter screen needs of the host: the stored filters and their
-//! three changes.
+//! What the filter screen needs of the host.
 
 use ehviewer_screen_rules::filter::{Mode, StoredFilter};
 

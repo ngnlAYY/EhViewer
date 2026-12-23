@@ -16,8 +16,8 @@ pub(crate) fn unescape(raw: &str) -> Result<Cow<'_, str>, EscapeError> {
     unescape_with(raw, resolve_entity)
 }
 
-/// Decodes the seven entities the site uses (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#039;`, `&nbsp;`, `&times;`)
-/// in one pass, borrowing when no `&` is present.
+/// Decodes the entities the site uses ([`ENTITIES`]) in one pass, borrowing
+/// when no `&` is present.
 ///
 /// Unknown entities stay unchanged, and replacement output is never scanned again.
 pub(crate) fn unescape_site_entities(input: &str) -> Cow<'_, str> {

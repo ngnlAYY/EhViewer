@@ -67,7 +67,6 @@ impl From<GalleryRequestPlan> for ApiRequest {
 }
 
 impl ApiRequest {
-    /// The plan that carries the request: a `POST` that follows redirects.
     pub(crate) fn plan(&self) -> Plan {
         Plan {
             origin: self.origin.clone(),

@@ -6,11 +6,11 @@
 //! rolls back.
 //!
 //! - Creation: the tables are created, the schema is validated when the file
-//!   already held tables other than `android_metadata`, then the identity is
-//!   written.
-//! - Migration: `room_fts_content_sync_` triggers are dropped, each migration's
-//!   steps run, then validation, the post-migration statements and the identity
-//!   follow. A missing path is an error: there is no destructive migration.
+//!   already held anything but `android_metadata`, then the identity is written.
+//! - Migration: `room_fts_content_sync_` triggers are dropped when the delegate
+//!   asks for it, each migration's steps run, then validation, the
+//!   post-migration statements and the identity follow. A missing path is an
+//!   error: there is no destructive migration.
 //! - A current version without `room_master_table` is validated, post-migrated
 //!   and given its identity in its own exclusive transaction.
 //!
@@ -24,19 +24,16 @@ use ehviewer_database::{
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 
-/// Whether `room_master_table` exists.
 const MASTER_TABLE_PRESENT: &str =
     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'room_master_table'";
-/// Creates `room_master_table`.
 const CREATE_MASTER_TABLE: &str =
     "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)";
-/// Whether the file holds no table other than `android_metadata`.
+/// Counts the schema objects other than `android_metadata`.
 const NON_EMPTY: &str = "SELECT count(*) FROM sqlite_master WHERE name != 'android_metadata'";
-/// Drops the `room_fts_content_sync_` triggers.
 const TRIGGERS: &str = "SELECT name FROM sqlite_master WHERE type = 'trigger'";
 const FTS_SYNC_PREFIX: &str = "room_fts_content_sync_";
 
-/// What opening must write before `onOpen`.
+/// What opening must write.
 pub(crate) enum Plan {
     /// The current version with its identity.
     Open,
@@ -91,7 +88,6 @@ pub(crate) fn plan(connection: &Connection, database: Database) -> Result<Plan, 
         .ok_or(OpenError::NoMigrationPath)
 }
 
-/// Runs `plan`, each kind in one `BEGIN EXCLUSIVE` transaction.
 pub(crate) fn run(
     connection: &Connection,
     database: Database,
@@ -144,7 +140,6 @@ fn exclusive(
     transaction.commit().map_err(unwritable)
 }
 
-/// Writes `PRAGMA user_version` inside the open transaction.
 fn version(connection: &Connection, expected: &Delegate) -> Result<(), OpenError> {
     connection
         .execute_batch(&format!("PRAGMA user_version = {}", expected.version))
@@ -157,7 +152,6 @@ fn validated(connection: &Connection, database: Database) -> Result<(), OpenErro
         .map_err(OpenError::InvalidSchema)
 }
 
-/// Runs the post-migration statements, then writes the identity.
 fn post_migrate(connection: &Connection, expected: &Delegate) -> Result<(), OpenError> {
     for statement in expected.post_migrate {
         connection.execute_batch(statement).map_err(unwritable)?;
@@ -165,7 +159,6 @@ fn post_migrate(connection: &Connection, expected: &Delegate) -> Result<(), Open
     identity(connection, expected)
 }
 
-/// Writes the identity row.
 fn identity(connection: &Connection, expected: &Delegate) -> Result<(), OpenError> {
     connection
         .execute_batch(CREATE_MASTER_TABLE)
@@ -178,8 +171,7 @@ fn identity(connection: &Connection, expected: &Delegate) -> Result<(), OpenErro
         .map_err(unwritable)
 }
 
-/// Drops one trigger name spliced unquoted, as one
-/// statement.
+/// Each trigger name is spliced unquoted into its own `DROP TRIGGER`.
 fn drop_fts_sync_triggers(connection: &Connection) -> Result<(), OpenError> {
     let names: Vec<String> = connection
         .prepare(TRIGGERS)

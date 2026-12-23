@@ -7,7 +7,7 @@ use super::location::parse_url;
 use crate::config::Route;
 use crate::error::Error;
 
-/// Parses the origins of `routes`, keeping each host as written in lower case.
+/// Parses the origins of `routes` and lowercases their hosts.
 pub(super) fn parse(routes: &[Route]) -> Result<Vec<(String, Url)>, Error> {
     routes
         .iter()

@@ -21,7 +21,6 @@ use crate::screens::Facts;
 use crate::services::Services;
 use crate::services::testing::{closed_origin, start_at};
 
-/// What the listener was told.
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum Notice {
     Changed,
@@ -48,7 +47,6 @@ impl ShellListener for Notices {
 /// How long an expected notice may take: far longer than any test needs.
 pub(super) const PATIENCE: Duration = Duration::from_secs(300);
 
-/// A platform that keeps no page.
 struct NoPages;
 
 impl PageRenderer for NoPages {
@@ -125,7 +123,6 @@ pub(super) fn signed_in(services: &Services) {
         .unwrap();
 }
 
-/// Waits for notices until `done` accepts the snapshot.
 pub(super) fn until(
     shell: &Shell,
     notices: &Receiver<Notice>,
@@ -145,7 +142,6 @@ pub(super) fn deliver(shell: &Shell, intent: Intent) {
     shell.inner.act(|navigator| navigator.deliver(intent));
 }
 
-/// The intent that views the address `text`.
 fn view(text: &str) -> Intent {
     Intent::View(Uri::Other {
         text: text.to_owned(),

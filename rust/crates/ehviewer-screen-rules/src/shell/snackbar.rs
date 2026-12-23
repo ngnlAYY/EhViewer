@@ -114,8 +114,7 @@ impl Queue {
         Some((owner, self.showing().cloned()))
     }
 
-    /// Removes every snackbar of `owner`. Returns whether the showing one went
-    /// and the snackbar that shows next in that case.
+    /// Removes every snackbar of `owner`.
     pub fn remove(&mut self, owner: Owner) -> Removal {
         let showing_removed = self
             .entries

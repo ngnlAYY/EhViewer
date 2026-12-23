@@ -28,7 +28,6 @@ import uniffi.ehviewer.ReaderMove
 import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.ReaderSettingsPage
 
-/** A baseline for each state of the reader screen and its sheets and dialogs. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

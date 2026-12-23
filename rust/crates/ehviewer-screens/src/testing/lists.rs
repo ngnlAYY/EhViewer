@@ -1,5 +1,3 @@
-//! The lists' side of the host over memory.
-
 use std::sync::Mutex;
 
 use ehviewer_domain::contracts::GalleryPage;
@@ -9,8 +7,6 @@ use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 use super::Queue;
 use crate::env::{ListDisplay, Lists, LoadError, SearchOptions, Work};
 
-/// The lists of the host: the pages a test releases one by one, the queries
-/// asked for, and the settings the lists read and write.
 pub(crate) struct ScriptedLists {
     pub pages: Queue<Result<GalleryPage, LoadError>>,
     queries: Mutex<Vec<GalleryListUrlState>>,
@@ -40,12 +36,10 @@ impl Default for ScriptedLists {
 }
 
 impl ScriptedLists {
-    /// The search options now stored.
     pub(crate) fn search_options_now(&self) -> SearchOptions {
         *self.options.locked()
     }
 
-    /// The queries the lists loaded, in order.
     pub(crate) fn queries(&self) -> Vec<GalleryListUrlState> {
         self.queries.locked().clone()
     }

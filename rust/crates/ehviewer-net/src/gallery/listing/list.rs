@@ -16,7 +16,7 @@ use crate::html::{
 };
 use crate::text::unescape;
 
-/// Parses one gallery-list HTML response into the stable domain contract.
+/// Parses one gallery-list HTML response.
 ///
 /// # Errors
 ///
@@ -32,11 +32,12 @@ pub fn parse(html: &str) -> Result<GalleryPage, Error> {
     parse_dom(&dom, dom.parser())
 }
 
-/// Parses a pre-built HTML DOM so callers parse the document once.
+/// Parses the gallery list of an already parsed document.
 ///
 /// # Errors
 ///
-/// Returns the same typed failures as [`parse`].
+/// Returns [`Error::NoWatched`], [`Error::NoHits`] and [`Error::Other`] as
+/// [`parse`] does.
 pub fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryPage, Error> {
     if let Some(warning) = first_by_class(dom, "searchwarn") {
         let text = warning.inner_text(parser);

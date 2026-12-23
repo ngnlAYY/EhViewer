@@ -42,7 +42,6 @@ impl<M: Send + 'static> Base<M> {
         self.changes.bump();
     }
 
-    /// The counter of the view data.
     #[cfg(test)]
     pub(crate) const fn changes(&self) -> &Changes {
         &self.changes

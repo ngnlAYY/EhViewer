@@ -1,8 +1,5 @@
-//! Canonical gallery category and similar-title rules.
-//!
-//! The caller owns localized presentation, category colors, settings and
-//! navigation. This module owns the category taxonomy used by parsers and URL
-//! planners plus the title cleanup used by similar search.
+//! Gallery categories with their names and colors, the title a gallery shows
+//! and the title cleanup of similar search.
 
 use std::sync::LazyLock;
 
@@ -122,9 +119,8 @@ pub fn suitable_title<'a>(
         .unwrap_or("")
 }
 
-/// Resolves any canonical or alternate category alias without trimming.
-///
-/// Matching is ASCII case-insensitive because every defined alias is ASCII.
+/// The category any of its names stands for, matched without trimming and
+/// ASCII case-insensitively (every name is ASCII).
 #[must_use]
 pub fn category_from_alias(category: &str) -> Option<i32> {
     CATEGORY_DEFINITIONS.iter().find_map(|definition| {
@@ -136,18 +132,13 @@ pub fn category_from_alias(category: &str) -> Option<i32> {
     })
 }
 
-/// Converts a category label to its bit, defaulting to unknown.
-///
-/// The input is not trimmed; HTML and JSON callers do their own exact
-/// preprocessing before entering this shared rule.
+/// [`category_from_alias`], with [`CATEGORY_UNKNOWN`] for any other text.
 #[must_use]
 pub fn category_value(category: &str) -> i32 {
     category_from_alias(category).unwrap_or(CATEGORY_UNKNOWN)
 }
 
-/// Returns the canonical display label for a category bit.
-///
-/// Unknown masks and sentinels use the `unknown` label.
+/// The canonical name of a category bit; `unknown` for any other value.
 #[must_use]
 pub fn category_name(category: i32) -> &'static str {
     CATEGORY_DEFINITIONS
@@ -156,8 +147,7 @@ pub fn category_name(category: i32) -> &'static str {
         .map_or("unknown", |definition| definition.names[0])
 }
 
-/// Converts a remote exclusion mask to the selectable category mask,
-/// or performs the inverse conversion.
+/// Converts between a selectable category mask and the site's exclusion mask.
 #[must_use]
 pub const fn invert_category(category: i32) -> i32 {
     !category & ALL_CATEGORIES
@@ -182,11 +172,11 @@ pub const fn category_color(category: i32) -> u32 {
     }
 }
 
-/// Applies the similar-gallery title cleanup.
+/// The title similar search looks for, `None` when nothing is left of it.
 ///
-/// Prefix and suffix delimiter groups are removed first. The suffix preserves
-/// the case-insensitive `ch.` wildcard grammar, then the substring before the
-/// final pipe is trimmed. Empty output becomes `None`.
+/// Leading and trailing bracketed groups are removed; the trailing match also
+/// takes a case-insensitive chapter marker (`ch`, any character, digits).
+/// Then the text from the last `|` on is dropped and the rest trimmed.
 #[must_use]
 pub fn extract_gallery_title(full_title: Option<&str>) -> Option<String> {
     let title = full_title?;

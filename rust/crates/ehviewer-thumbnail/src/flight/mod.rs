@@ -16,7 +16,6 @@ struct Line {
     loads: usize,
 }
 
-/// The loads in progress by key.
 #[derive(Default)]
 pub(crate) struct Flights {
     lines: Mutex<HashMap<String, Line>>,
@@ -41,7 +40,6 @@ impl Drop for Registration {
     }
 }
 
-/// The turn of one load at its key.
 pub(crate) struct Place {
     _turn: OwnedMutexGuard<()>,
     _registration: Registration,
@@ -56,7 +54,6 @@ impl Place {
 }
 
 impl Flights {
-    /// Waits for the turn of `key`.
     pub(crate) async fn enter(self: &Arc<Self>, key: &str) -> Place {
         let turn = {
             let mut lines = self.lines.locked();
@@ -82,7 +79,6 @@ impl Flights {
         }
     }
 
-    /// The keys with a load in progress.
     #[cfg(test)]
     fn keys(&self) -> usize {
         self.lines.locked().len()

@@ -72,7 +72,7 @@ fn noise(bytes: usize) -> Vec<u8> {
         .collect()
 }
 
-/// A JPEG of noise in `color`: three bytes a pixel, or one gray level.
+/// A JPEG of noise.
 fn jpeg(width: u32, height: u32, color: ExtendedColorType) -> Vec<u8> {
     let pixels = noise((width * height) as usize * usize::from(color.channel_count()));
     let mut file = Vec::new();
@@ -82,7 +82,7 @@ fn jpeg(width: u32, height: u32, color: ExtendedColorType) -> Vec<u8> {
     file
 }
 
-/// A PNG of noise in `color`.
+/// A PNG of noise, and the pixels it is made from.
 fn png(width: u32, height: u32, color: ExtendedColorType) -> (Vec<u8>, Vec<u8>) {
     let bytes = usize::from(color.bits_per_pixel()) / 8;
     let pixels = noise((width * height) as usize * bytes);
@@ -351,7 +351,7 @@ fn a_uniform_border_is_cropped_and_cropped_images_need_the_hardware_crop() {
     crop.hardware_crop_supported = false;
     let content = decode(bytes("bordered.png"), &crop).unwrap();
     assert_eq!(content.residency, Residency::Software);
-    // A crop under a quarter of the image is not accepted.
+    // A crop has to keep more than three quarters of each side.
     let plain = decode(bytes("sample.jpg"), &crop).unwrap();
     assert!(plain.width >= 12 && plain.height >= 12);
 }

@@ -8,7 +8,6 @@ use super::rows::{Id, Kind, Row};
 use crate::base::Base;
 use crate::navigator::{Command, Context, Model, Saved};
 
-/// The pages the hub lists, in order.
 const PAGES: [Id; 5] = [Id::Eh, Id::Download, Id::Privacy, Id::Advanced, Id::About];
 
 /// The model of the settings hub.

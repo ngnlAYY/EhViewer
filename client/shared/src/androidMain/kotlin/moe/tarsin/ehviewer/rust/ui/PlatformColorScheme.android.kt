@@ -35,7 +35,6 @@ internal actual fun platformColorScheme(dark: Boolean, amoled: Boolean): ColorSc
   }
 }
 
-/** The colors the system extracts from the wallpaper. */
 private class WallpaperPalette(val primary: Color, val secondary: Color?, val tertiary: Color?)
 
 /** The system wallpaper's palette; Android 8.1 and later extract one. */

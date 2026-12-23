@@ -27,7 +27,6 @@ private const val LIGHT_TONE = 70.0
  */
 private val harmonized = HashMap<Long, Color>()
 
-/** Whether each color a badge was drawn on reads as light. */
 private val lightBadges = HashMap<Int, Boolean>()
 
 /**
@@ -61,7 +60,6 @@ fun categoryTextColor(color: Color): Color {
   }
 }
 
-/** The category's label on its badge color, as the gallery lists show it. */
 @Composable
 fun CategoryChip(badge: CategoryColor, modifier: Modifier = Modifier) {
   val color = categoryColor(badge)

@@ -96,8 +96,7 @@ pub struct TagMenuRow {
 /// The first comments below the tags.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct CommentsPreview {
-    /// The previewed comments, each its author, time and text without the score or the time of
-    /// the last edit, as the original's preview shows them.
+    /// The previewed comments, without their score and edit time.
     pub comments: Vec<CommentCard>,
     /// What the card's footer says.
     pub footer: String,

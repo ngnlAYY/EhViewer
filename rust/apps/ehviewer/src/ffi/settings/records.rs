@@ -92,7 +92,7 @@ pub enum RowControl {
         /// The stored value.
         selected: i32,
     },
-    /// A slider over `min..=max` with `steps` positions between its ends.
+    /// A slider.
     Slider {
         /// The least value.
         min: i32,
@@ -195,7 +195,7 @@ pub enum SettingsDialog {
 pub struct SettingsSnapshot {
     /// The rows, top to bottom.
     pub rows: Vec<SettingsRow>,
-    /// The text of the progress dialog while a step runs that the page shows as progress.
+    /// The text of the progress dialog, while a step that shows one runs.
     pub busy: Option<String>,
     /// The dialog.
     pub dialog: Option<SettingsDialog>,
@@ -293,7 +293,7 @@ pub struct FilterSnapshot {
     pub loaded: bool,
     /// The modes that hold a filter, in their order.
     pub groups: Vec<FilterGroup>,
-    /// The list loaded empty, so it shows the tip.
+    /// The loaded list is empty, so it shows the tip.
     pub show_tip: bool,
     /// The add dialog.
     pub add: Option<AddFilterDialog>,

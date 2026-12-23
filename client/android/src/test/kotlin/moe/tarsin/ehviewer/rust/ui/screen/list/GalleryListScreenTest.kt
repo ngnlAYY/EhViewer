@@ -72,11 +72,6 @@ import uniffi.ehviewer.ListFooter
 import uniffi.ehviewer.ToplistChoice
 import uniffi.ehviewer.ToplistSheet
 
-/**
- * The gallery list screen over a fake surface and fake thumbnails: a baseline for each mode and
- * overlay, and every input the screen sends.
- */
-
 /** The site's first day, 2007-03-21, as its UTC midnight in milliseconds. */
 private const val FIRST_DAY = 1_174_435_200_000L
 

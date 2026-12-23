@@ -1,4 +1,5 @@
-//! The session operations the sign-in screens run.
+//! The session operations, and the [`Failure`] and [`Work`] that the host's
+//! operations answer with.
 
 use std::fmt;
 use std::future::Future;
@@ -7,11 +8,11 @@ use std::pin::Pin;
 use ehviewer_i18n::{Catalog, Locale, Str};
 use ehviewer_screen_rules::image_limits::{Funds, Limits};
 
-/// The work of one session operation, which runs on the host's runtime.
+/// The work of one host operation, which runs on the host's runtime.
 pub type Work<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
-/// Why a session operation failed: the text the screen shows the user. It
-/// never carries what the user typed.
+/// Why a host operation failed: the text the screen shows the user. A session
+/// operation's failure never carries what the user typed.
 ///
 /// The text is a catalog string, shown in the locale of the catalog it is
 /// rendered with, or a message the site, the transfer or the storage gave.

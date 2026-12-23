@@ -1,5 +1,4 @@
-//! What the reader screen needs of the host: the page loaders, the stored
-//! settings, the images a page action writes and the reading progress.
+//! What the reader screen needs of the host.
 
 use std::sync::Arc;
 

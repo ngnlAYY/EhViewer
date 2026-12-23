@@ -21,7 +21,6 @@ use crate::runtime::{Error, Runtime};
 /// `NotificationManager.IMPORTANCE_LOW`.
 const IMPORTANCE_LOW: jint = 2;
 
-/// The runtime permission to post notifications.
 const POST_NOTIFICATIONS: &str = "android.permission.POST_NOTIFICATIONS";
 
 type Reference = Global<JObject<'static>>;
@@ -34,7 +33,6 @@ pub struct System {
     service: Mutex<Option<Reference>>,
 }
 
-/// An intent for `class` in this application.
 pub(super) fn intent_for<'local>(
     env: &mut Env<'local>,
     context: &JObject<'_>,
@@ -73,12 +71,10 @@ impl System {
         }
     }
 
-    /// Remembers the `Service` instance that was created.
     pub(super) fn bind(&self, service: Reference) {
         *self.service.locked() = Some(service);
     }
 
-    /// Forgets the destroyed `Service` instance.
     pub(super) fn unbind(&self) {
         *self.service.locked() = None;
     }

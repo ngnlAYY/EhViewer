@@ -41,25 +41,19 @@ import moe.tarsin.ehviewer.rust.ui.component.RollingNumber
 import uniffi.ehviewer.StyledText
 import uniffi.ehviewer.TextStyle as RustTextStyle
 
-/** The padding of a preference's content and the space between its parts. */
 private val PreferencePadding = 16.dp
 
-/** The widest the icon container is at least. */
 private val IconContainerMinWidth = 56.dp
 
-/** The opacity of a disabled preference. */
 private const val DISABLED_OPACITY = 0.38f
 
 /** The digits the value of a slider reserves room for. */
 private const val VALUE_DIGITS = 5
 
-/** The test tag of the preference of [id]. */
 fun preferenceTag(id: String): String = "preference-$id"
 
-/** The test tag of the dropdown entry with [label]. */
 fun entryTag(label: String): String = "entry-$label"
 
-/** The text of [this] with its styled ranges. */
 fun StyledText.toAnnotated(): AnnotatedString = buildAnnotatedString {
   append(text)
   for (span in spans) {
@@ -72,10 +66,6 @@ fun StyledText.toAnnotated(): AnnotatedString = buildAnnotatedString {
   }
 }
 
-/**
- * A row of a settings page: an optional [icon], the [title] and an optional [summary] under it, an
- * optional [widget] at the end. It reacts to taps when [onClick] is set and [enabled].
- */
 @Composable
 fun Preference(
   title: String,
@@ -144,7 +134,6 @@ fun Preference(
 private fun Color.dimmed(enabled: Boolean): Color =
   if (enabled) this else copy(alpha = DISABLED_OPACITY)
 
-/** A preference that shows [summary] as text under its [title]. */
 @Composable
 fun TextPreference(
   title: String,
@@ -164,7 +153,6 @@ fun TextPreference(
   )
 }
 
-/** A preference with a switch: the whole row toggles it. */
 @Composable
 fun SwitchPreference(
   title: String,
@@ -191,9 +179,9 @@ fun SwitchPreference(
 }
 
 /**
- * A preference with a slider over `min..max` with `steps` positions between its ends; the number at
- * its end shows [shown] while the slider is idle and the position under the thumb while it moves.
- * The value is stored when the thumb is released.
+ * A preference with a slider over `min..max` with `steps` positions between its ends. The number at
+ * its end is [shown] while the slider is idle and follows the thumb while it moves; the value is
+ * reported when the thumb is released.
  */
 @Composable
 fun SliderPreference(
@@ -265,10 +253,6 @@ private fun shownAt(
   return shownPositions.getOrNull(step) ?: position.roundToInt()
 }
 
-/**
- * A preference whose tap opens a menu of [entries]; the entry whose value is [selected] is
- * highlighted.
- */
 @Composable
 fun <T> DropdownPreference(
   title: String,

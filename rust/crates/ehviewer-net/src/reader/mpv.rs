@@ -1,7 +1,7 @@
 //! Gallery multi-page-viewer token parsing.
 //!
-//! This module owns only the source response grammar. Tokens are sensitive
-//! path capabilities and are never copied into errors or logs.
+//! Tokens are sensitive path capabilities: they are never copied into errors
+//! or logs.
 
 use crate::error::invalid;
 use ehviewer_domain::contracts::MpvTokens;
@@ -14,15 +14,14 @@ const INVALID_IMAGE_LIST: &str = "MPV image list is invalid";
 
 /// Extracts the first MPV image-list assignment and returns its page tokens.
 ///
-/// Source order, duplicate tokens, empty strings, and unknown item fields are
-/// preserved. The exact case-sensitive marker is required; markerless input is
-/// rejected.
+/// Source order, duplicate tokens and empty strings are preserved; other item
+/// fields are ignored.
 ///
 /// # Errors
 ///
-/// Returns a sanitized [`Error::Other`] when the marker or terminating
+/// Returns [`Error::Other`] when the case-sensitive marker or the terminating
 /// semicolon is missing, the JSON shape is invalid, or any item lacks a string
-/// `k` field. Response text and tokens are never included in the error.
+/// `k` field.
 pub fn parse(input: &str) -> Result<MpvTokens, Error> {
     let json_start = input
         .find(IMAGE_LIST_MARKER)

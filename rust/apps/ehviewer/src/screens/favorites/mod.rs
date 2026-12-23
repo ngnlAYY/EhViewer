@@ -16,7 +16,6 @@ use super::blocking::{offload, try_blocking};
 use super::failure::{failure, logged};
 use super::settings_read;
 
-/// The favorites lists, categories and batches over the services.
 pub(super) struct Shelf {
     pub data: Arc<Data>,
     pub session: Arc<SessionController>,

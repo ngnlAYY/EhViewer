@@ -9,10 +9,8 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import uniffi.ehviewer.ThumbnailKey
 
-/** The narrowest picture, as its width over its height, that a card crops to fill itself. */
 private const val CROP_RATIO_MIN = 0.5f
 
-/** The widest picture, as its width over its height, that a card crops to fill itself. */
 private const val CROP_RATIO_MAX = 0.8f
 
 /**
@@ -25,9 +23,8 @@ fun cardScale(width: Int, height: Int): ContentScale =
   else ContentScale.Fit
 
 /**
- * The thumbnail [key]: nothing while it loads, the image scaled as [cardScale] says and fading in
- * over 300 ms unless the memory cache had it, and the failure icon when it did not load. [onLoaded]
- * gets the image once it is known, for a grid that shapes its card after it.
+ * The thumbnail [key], scaled as [cardScale] says. [onLoaded] gets the image once it is known, for
+ * a grid that shapes its card after it.
  */
 @Composable
 fun ThumbnailImage(

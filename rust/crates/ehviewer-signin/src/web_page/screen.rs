@@ -5,8 +5,8 @@ use ehviewer_screen_rules::web_view_sign_in::{Action, Effect, Outcome, State};
 
 use super::page::{Area, Event, Page, SIGN_IN_URL, Settings};
 
-/// The platform's `WebView`, owned by the activity and drawn over the native
-/// surface. Every call may be queued for the UI thread.
+/// The platform's `WebView`, owned by the activity and drawn over the
+/// composition. Every call may be queued for the UI thread.
 pub trait Surface {
     /// Creates the `WebView` with `settings` in `area` and loads `url`.
     fn show(&mut self, area: Area, settings: &Settings, url: &str);
@@ -94,9 +94,8 @@ impl<S: Surface, C: Cookies> Screen<S, C> {
         self.act(Action::SignInFinished(outcome))
     }
 
-    /// The rectangle the UI gives the page, below the app bar and inside the
-    /// insets. The first area shows the `WebView` when the attempt began;
-    /// every later area moves it.
+    /// The rectangle the UI gives the page. The first area shows the `WebView`
+    /// when the attempt began; every later area moves it.
     pub fn place(&mut self, area: Area) {
         self.area = Some(area);
         if self.shown {

@@ -20,12 +20,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** The theme hands its settings to the content and skips when nothing it takes changed. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class EhThemeTest {
-  // The compose rule starts Compose's own host activity, which the package manager of the test
-  // application learns first.
+  // The compose rule launches ComponentActivity, which the application manifest lacks: the package
+  // manager of the test application learns it first.
   private val hostActivity = TestRule { base, _ ->
     val application = ApplicationProvider.getApplicationContext<Application>()
     shadowOf(application.packageManager)

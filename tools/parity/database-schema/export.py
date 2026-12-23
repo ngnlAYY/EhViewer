@@ -334,8 +334,8 @@ def verify_intent(connection: sqlite3.Connection, database: dict[str, Any]) -> N
         expected = []
         pk = entity['primaryKey']['columnNames']
         for cid, field in enumerate(entity['fields']):
-            # FTS4 strips declared types and null constraints in SQLite's virtual
-            # table metadata. Preserve source flags in Rust, do not invent parity.
+            # SQLite's metadata of an FTS4 table carries no declared types or null
+            # constraints, though the schema declares them.
             fts = 'ftsVersion' in entity
             expected.append([cid, field['columnName'], '' if fts else field['affinity'],
                              0 if fts else int(field.get('notNull', False)), field.get('defaultValue'),
@@ -499,8 +499,7 @@ def check(root=ROOT):
         keys = ('name', 'version', 'identity', 'legacy_identity', 'source_sha256')
         require({k: rust[k] for k in keys} == {k: source[k] for k in keys})
         require(rust['database'] == normalized_database(source['database']))
-        # No equality shortcut on SQL hashes: execute actual Rust-emitted DDL
-        # and compare complete catalog and seeded logical behavior.
+        # Compares the catalog and seeded behaviour the DDL produces, not its text.
         require(replay(source, rust['ddl'], rust['version']) == replay(source))
 
 
@@ -532,7 +531,7 @@ def main(argv=None, root=ROOT):
             candidate.mkdir(parents=True, exist_ok=True)
             for name, raw in artifacts(sources(root)).items():
                 target = candidate / name
-                # Explicit candidates never overwrite even earlier candidates.
+                # A candidate never overwrites an earlier one.
                 with target.open('xb') as output:
                     output.write(raw)
             print('Schema candidates generated; frozen evidence unchanged')

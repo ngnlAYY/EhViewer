@@ -1,8 +1,6 @@
 use super::*;
 use crate::decode::Error;
 
-/// A renderer that takes the images it is set to and records what it is
-/// told.
 #[derive(Debug, Default)]
 struct Recorder {
     refuses: bool,

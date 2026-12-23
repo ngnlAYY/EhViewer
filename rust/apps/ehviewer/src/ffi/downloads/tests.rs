@@ -187,7 +187,6 @@ fn downloads_screen_covers_cards_labels_dialogs_filters_and_search() {
             .any(|r| r.kind == DownloadsGroupKind::Named)
     );
 
-    // Toggle grid, selection, fab actions, start/stop, dialogs, filters, search, delete.
     exercise_downloads_selection_and_move(&screen, &services, &notices);
     exercise_downloads_dialogs_and_labels(&screen);
     let search = EntrySearch::open(&shell, entry);
@@ -380,7 +379,6 @@ fn exercise_downloads_filters_search_and_delete(
     }
     screen.dismiss_dialog();
     screen.dismiss_notice();
-    // Delete all downloads to cover empty body snapshot.
     screen.long_press(1);
     screen.fab(DownloadsFabAction::SelectAll);
     screen.fab(DownloadsFabAction::Delete);

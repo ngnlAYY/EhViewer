@@ -79,7 +79,6 @@ fn string_array<'local>(
     Ok(array)
 }
 
-/// `ContentResolver.query` with a projection and nothing else.
 fn query<'local>(
     env: &mut Env<'local>,
     resolver: &JObject<'_>,
@@ -129,7 +128,6 @@ fn close(env: &mut Env<'_>, cursor: &JObject<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The first column of the first row of `cursor`, when it has a row.
 fn first_value(env: &mut Env<'_>, cursor: &JObject<'_>) -> Result<Option<String>, Error> {
     let found = env
         .call_method(
@@ -160,9 +158,8 @@ fn document_prefix(env: &mut Env<'_>, parent: &JObject<'_>) -> Result<String, Er
     Ok(prefix)
 }
 
-/// Reads the rows of a children cursor: identifier, display name, MIME type.
-/// The entry of a row is the address `prefix` starts, ending in its
-/// identifier.
+/// The entries of a children cursor with the columns identifier, display name
+/// and MIME type. An entry's address is `prefix` and its encoded identifier.
 fn rows(env: &mut Env<'_>, cursor: &JObject<'_>, prefix: &str) -> Result<Vec<Entry>, Error> {
     let mut entries = Vec::new();
     while env
@@ -333,7 +330,6 @@ impl DocumentStore for ContentStore {
     }
 }
 
-/// `DocumentsContract.createDocument`.
 fn create(runtime: &Runtime, directory: &str, name: &str, mime: &str) -> io::Result<String> {
     with_resolver(runtime, |env, resolver| {
         let parent = parse(env, directory)?;

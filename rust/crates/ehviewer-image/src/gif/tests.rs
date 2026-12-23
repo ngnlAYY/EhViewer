@@ -2,7 +2,6 @@ use image::AnimationDecoder as _;
 
 use super::*;
 
-/// Red, green, blue and white.
 const PALETTE: [u8; 12] = [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255];
 
 /// A frame of `colors`, row by row, with the disposal code `dispose` and

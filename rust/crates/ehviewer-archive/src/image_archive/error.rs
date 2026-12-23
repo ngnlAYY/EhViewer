@@ -1,5 +1,3 @@
-//! Failures of the image archive reader.
-
 use std::io;
 
 use thiserror::Error;

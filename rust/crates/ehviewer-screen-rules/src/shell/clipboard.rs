@@ -22,8 +22,8 @@ pub enum ClipboardTarget {
     Page(PageRef),
 }
 
-/// The hash of a text as the text-hash setting stores it: the sum over
-/// UTF-16 code units of `31 * hash + unit`, wrapping in 32 bits.
+/// The hash of a text as the text-hash setting stores it: `31 * hash + unit`
+/// folded over its UTF-16 code units, wrapping in 32 bits.
 #[must_use]
 pub fn text_hash(text: &str) -> i32 {
     text.encode_utf16().fold(0_i32, |hash, unit| {

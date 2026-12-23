@@ -103,7 +103,6 @@ impl GalleryDetailModel {
     }
 }
 
-/// The message of an event of the download manager.
 pub(super) fn downloaded(feed: Box<dyn DownloadFeed>, event: Option<DownloadEvent>) -> Message {
     Message::Download(feed, event.map(Box::new))
 }

@@ -26,7 +26,6 @@ import uniffi.ehviewer.LicensesSnapshot
 /** Longer than the tip of a notice stays. */
 private const val NOTICE_MILLIS = 6_000L
 
-/** The licenses page lists the libraries and opens the web page of one with a tap. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

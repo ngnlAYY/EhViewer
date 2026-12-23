@@ -5,7 +5,6 @@
 
 pub use ehviewer_domain::session::Failure as Error;
 
-/// A response or request that is malformed, with its diagnostic `message`.
 pub(crate) fn invalid(message: &str) -> Error {
     Error::Other(message.to_owned())
 }

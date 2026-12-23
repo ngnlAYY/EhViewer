@@ -178,7 +178,6 @@ fn reopening_loads_in_memory_index_deduplicates_keys_and_preserves_lru_order() {
         .set_modified(SystemTime::now() - Duration::from_secs(50))
         .unwrap();
 
-    // Another older key "a" and newer key "b".
     let a_path = dir.join(format!(
         "{}.{}",
         ehviewer_net::hex(b"a"),
@@ -204,7 +203,7 @@ fn reopening_loads_in_memory_index_deduplicates_keys_and_preserves_lru_order() {
         .set_modified(SystemTime::now() - Duration::from_secs(10))
         .unwrap();
 
-    // Reopen with capacity 12 (all 3 entries: dup=4, a=4, b=4 fit).
+    // Capacity 12 holds "dup", "a" and "b", 4 bytes each.
     let cache = DiskCache::new(dir, 12).unwrap();
     assert!(!old_path.exists());
     assert!(new_path.exists());
@@ -218,7 +217,6 @@ fn reopening_loads_in_memory_index_deduplicates_keys_and_preserves_lru_order() {
     assert!(!cache.contains("b"));
     assert!(cache.contains("c"));
 
-    // External deletion prunes the in-memory index on read().
     std::fs::remove_file(&a_path).unwrap();
     assert!(!cache.contains("a"));
     assert_eq!(cache.read("a").unwrap(), None);

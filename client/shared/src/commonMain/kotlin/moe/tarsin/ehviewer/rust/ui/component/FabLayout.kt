@@ -45,13 +45,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import moe.tarsin.ehviewer.rust.ui.backProgress
 
-/** How long the buttons take to open, close, show and hide, in milliseconds. */
 private const val FAB_MILLIS = 300
 
-/** The rotation of the main button's icon while the buttons are closed, in degrees. */
 private const val CLOSED_ROTATION = -135f
 
-/** The easing of the predictive back gesture's progress. */
 internal val BackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
 /** The space one small button takes in the column above the main button: its height and 16 dp. */
@@ -60,13 +57,10 @@ private val FabInterval = 56.dp
 /** The gap between the main button and the nearest small one: half the difference in height. */
 private val FabGap = 8.dp
 
-/** The test tag of the main button. */
 const val FAB_MAIN_TAG = "fab-main"
 
-/** The test tag of a small button. */
 fun fabTag(index: Int): String = "fab-$index"
 
-/** The test tag of the area whose tap closes the open buttons. */
 const val FAB_OUTSIDE_TAG = "fab-outside"
 
 /**
@@ -159,8 +153,8 @@ fun delayedFabHidden(hidden: Boolean, pinned: Boolean = false): Boolean {
 }
 
 /**
- * Remembers a [NestedScrollConnection] that hides the FAB when the user scrolls down past touch
- * slop and shows it again on an upward scroll.
+ * Hides the action buttons on a downward scroll step of at least the touch slop and shows them on
+ * an upward step of at least half of it.
  */
 @Composable
 fun rememberFabHideConnection(

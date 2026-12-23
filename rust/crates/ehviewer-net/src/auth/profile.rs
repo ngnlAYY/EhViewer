@@ -12,7 +12,8 @@ use ehviewer_domain::contracts::AccountProfile;
 /// # Errors
 ///
 /// Returns [`Error::NeedLogin`] when the authenticated user-links section or
-/// its first link is absent. Malformed HTML syntax returns [`Error::Other`].
+/// its first link is absent, and [`Error::Other`] for HTML too long or too deeply
+/// nested to parse.
 pub fn parse_url(html: &str) -> Result<String, Error> {
     let dom = parse_html(html, false)?;
     let parser = dom.parser();

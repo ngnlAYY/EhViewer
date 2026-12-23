@@ -49,7 +49,6 @@ type GalleryValues<'a> = (
     i64,
 );
 
-/// Binds a gallery: `rating` as a double and `SIMPLE_TAGS` joined with `", "`.
 fn gallery_values(gallery: &Gallery) -> GalleryValues<'_> {
     (
         gallery.gid,
@@ -86,8 +85,7 @@ fn eh<T>(
     writer.write(Database::Eh, body)
 }
 
-/// Inserts galleries, skipping existing `GID`s;
-/// any other failure writes nothing.
+/// Inserts galleries, skipping existing `GID`s.
 ///
 /// # Errors
 ///
@@ -210,8 +208,8 @@ pub(crate) fn try_delete_galleries(writer: &mut Writer, gids: impl IntoIterator<
     });
 }
 
-/// Sets the favorite slot of a gallery: loads it, then updates it with the new
-/// slot when it exists.
+/// Sets the favorite slot of a stored gallery: loads it, then updates it. A
+/// missing gallery changes nothing.
 ///
 /// # Errors
 ///
@@ -294,7 +292,8 @@ pub fn put_history(writer: &mut Writer, gallery: &Gallery, time: i64) -> Result<
     )
 }
 
-/// Deletes the history row of `gid`, then its gallery (a gallery that is still referenced stays).
+/// Deletes the history row of `gid`, then its gallery (a gallery that is still
+/// referenced stays).
 ///
 /// # Errors
 ///

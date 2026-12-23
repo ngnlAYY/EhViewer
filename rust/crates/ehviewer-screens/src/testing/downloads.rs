@@ -1,5 +1,3 @@
-//! The downloads screen's side of the host over memory.
-
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
@@ -15,7 +13,6 @@ use crate::env::{
     Failure, FilterMode, SortMode, Work,
 };
 
-/// What the screen asked of the host, in order.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Call {
     Grid(bool),
@@ -47,7 +44,6 @@ struct Inner {
     calls: Vec<Call>,
 }
 
-/// A download list in memory.
 pub(crate) struct ScriptedDownloads {
     inner: Mutex<Inner>,
     ready: watch::Sender<bool>,
@@ -58,13 +54,11 @@ pub(crate) struct ScriptedDownloads {
     pub completed: Arc<Mutex<Vec<Call>>>,
     /// The failure the next operations answer with.
     pub failure: Mutex<Option<Failure>>,
-    /// Whether the platform asks for the notification permission.
     pub asks_notifications: Mutex<bool>,
     /// How many times the list was read.
     pub reads: Mutex<usize>,
 }
 
-/// The download of gallery `gid` in `state` under `label`.
 pub(crate) fn item(gid: i64, state: DownloadState, label: Option<&str>) -> DownloadItem {
     let summary: GalleryItemSummary = gallery(gid);
     let mut item = DownloadItem::new(
@@ -118,49 +112,40 @@ impl DownloadFeed for Events {
 }
 
 impl ScriptedDownloads {
-    /// The list holds `items`.
     pub(crate) fn fill(&self, items: Vec<DownloadItem>) {
         self.inner.locked().items = items;
     }
 
-    /// The labels the list has.
     pub(crate) fn set_labels(&self, labels: &[&str]) {
         self.inner.locked().labels = labels.iter().map(|label| (*label).to_owned()).collect();
     }
 
-    /// Changes the stored settings.
     pub(crate) fn configure(&self, change: impl FnOnce(&mut DownloadOptions)) {
         change(&mut self.inner.locked().options);
     }
 
-    /// Changes the downloads in the list.
     pub(crate) fn edit(&self, change: impl FnOnce(&mut Vec<DownloadItem>)) {
         change(&mut self.inner.locked().items);
     }
 
-    /// Whether the list is prepared.
     pub(crate) fn prepare(&self, ready: bool) {
         self.ready.send_replace(ready);
     }
 
-    /// An event of the manager.
     pub(crate) fn emit(&self, event: &DownloadEvent) {
         for sender in self.senders.locked().iter() {
             sender.send(event.clone()).expect("a subscriber");
         }
     }
 
-    /// What the screen asked so far.
     pub(crate) fn calls(&self) -> Vec<Call> {
         self.inner.locked().calls.clone()
     }
 
-    /// The labels now.
     pub(crate) fn label_names(&self) -> Vec<String> {
         self.inner.locked().labels.clone()
     }
 
-    /// The options now.
     pub(crate) fn current(&self) -> DownloadOptions {
         self.inner.locked().options.clone()
     }

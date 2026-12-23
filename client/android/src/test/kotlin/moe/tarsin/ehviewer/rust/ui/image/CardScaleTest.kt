@@ -4,7 +4,6 @@ import androidx.compose.ui.layout.ContentScale
 import kotlin.test.assertEquals
 import org.junit.Test
 
-/** How a card scales a picture of each shape. */
 class CardScaleTest {
   @Test
   fun aPictureAboutAsUprightAsTheCardFillsIt() {

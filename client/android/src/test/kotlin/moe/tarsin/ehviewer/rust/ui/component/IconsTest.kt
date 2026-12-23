@@ -46,7 +46,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The icons the components draw themselves are pixel-identical to Material's extended icons. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)
@@ -55,7 +54,7 @@ class IconsTest {
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
-  /** Draws both icons alone in the same place against the one baseline [name]. */
+  /** Draws both icons in the same place against the one baseline [name], so a difference fails. */
   private fun assertSame(name: String, mine: ImageVector, material: ImageVector) {
     var shown by mutableStateOf(mine)
     composeRule.setContent {

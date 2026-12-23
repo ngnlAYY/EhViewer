@@ -1,10 +1,9 @@
 //! What the foreground service of the downloads decides, as data.
 //!
-//! A [`Service`] receives the commands the platform delivers (intents of
-//! notifications, screens and the download buttons), runs them on the manager,
-//! turns the manager's events into notification operations and answers after
-//! each step whether the process must stay alive. The platform adapter owns
-//! the foreground service and the notifications; it stops the service when
+//! A [`Service`] receives the commands the platform delivers, runs them on the
+//! manager, turns the manager's events into notification operations and answers
+//! after each step whether the process must stay alive. The platform adapter
+//! owns the foreground service and the notifications; it stops the service when
 //! the answer is [`Keep::Release`].
 
 use std::sync::{Arc, Mutex};
@@ -78,8 +77,7 @@ impl Service {
         &self.manager
     }
 
-    /// Whether to stay alive now: while a download runs or waits, or a stopped
-    /// one still writes its files.
+    /// The [`Keep`] that holds now.
     #[must_use]
     pub fn keep(&self) -> Keep {
         if self.manager.is_idle() && !self.manager.is_stopping() {

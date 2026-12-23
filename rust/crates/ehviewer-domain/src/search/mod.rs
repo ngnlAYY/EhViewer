@@ -1,8 +1,4 @@
 //! Search-query normalization and tag-keyword formatting.
-//!
-//! The caller owns text-field state, search history, tag suggestions and the
-//! translation database. This module receives resolved strings and returns one
-//! formatted value without effects.
 
 /// Trims the query and collapses runs of ASCII whitespace (space, tab, line
 /// feed, vertical tab, form feed, carriage return) to one space.
@@ -27,10 +23,11 @@ pub fn normalize_query(input: &str) -> String {
     output
 }
 
-/// Formats one tag keyword for remote gallery search.
+/// A tag keyword as remote search takes it: ending in `$`, the tag quoted when
+/// it holds a space.
 ///
-/// `translation` is the resolved namespace and tag translation, when the
-/// translated form is wanted.
+/// Given `translation`, the translated namespace and tag, the result is instead
+/// the text a title shows: `namespace：tag`.
 #[must_use]
 pub fn wrap_tag_keyword(input: &str, translation: Option<(&str, &str)>) -> String {
     if let Some((prefix, tag)) = translation {

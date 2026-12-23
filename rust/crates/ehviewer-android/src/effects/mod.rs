@@ -2,10 +2,10 @@
 //! [`Effects`].
 //!
 //! Intents, the clipboard and the media store run on the calling thread;
-//! window changes, pickers, permission requests and the authentication prompt
-//! run on the Java main thread. The answers of the last three arrive as
-//! [`Event`](ehviewer_effects::event::Event)s through the [`Sink`] given to
-//! [`install`], from the Java classes `EffectResult` and
+//! window and language changes, pickers, permission requests and the
+//! authentication prompt run on the Java main thread. The answers of the last
+//! three arrive as [`Event`](ehviewer_effects::event::Event)s through the
+//! [`Sink`] given to [`install`], from the Java classes `EffectResult` and
 //! `AuthenticationResult`.
 
 mod app_links;
@@ -81,8 +81,6 @@ pub fn install(runtime: &'static Runtime, sink: Sink) -> Result<Arc<Android>, Er
     Ok(Arc::clone(INSTALLED.get_or_init(|| android)))
 }
 
-/// Maps a failed call to the port's error: no activity to handle an intent is
-/// `NoHandler`, anything else is logged and `Failed`.
 fn failure(what: &str, error: &Error) -> EffectError {
     if error
         .exception()

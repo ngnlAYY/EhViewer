@@ -25,7 +25,7 @@ pub(super) async fn offload<T: Send + 'static>(
         .unwrap_or_else(|error| Err(failure(error)))
 }
 
-/// Returns a [`Work`] running a fallible blocking call off Tokio worker threads.
+/// [`offload`] as a [`Work`].
 pub(super) fn try_blocking<T: Send + 'static>(
     call: impl FnOnce() -> Result<T, Failure> + Send + 'static,
 ) -> Work<Result<T, Failure>> {

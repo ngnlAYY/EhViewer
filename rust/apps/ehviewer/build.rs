@@ -1,6 +1,6 @@
 //! Embeds the commit the application is built from.
 //!
-//! `EHVIEWER_COMMIT_SHA` (seven hexadecimal digits) and `EHVIEWER_COMMIT_TIME`
+//! `EHVIEWER_COMMIT_SHA` (the abbreviated hash) and `EHVIEWER_COMMIT_TIME`
 //! (epoch seconds) come from the environment when it sets them and from the
 //! checkout's `HEAD` commit otherwise; a build outside a checkout embeds
 //! neither.

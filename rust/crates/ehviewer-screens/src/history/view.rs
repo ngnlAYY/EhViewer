@@ -26,7 +26,7 @@ pub struct Pages {
     /// The number of pages of the gallery.
     pub total: i32,
     /// The page the reader stopped at, counted from one, when the setting
-    /// shows the progress and the gallery was read.
+    /// shows the progress and the gallery was read past its first page.
     pub read: Option<i32>,
 }
 

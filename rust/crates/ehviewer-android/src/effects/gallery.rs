@@ -99,7 +99,6 @@ pub(super) fn insert(android: &Android, image: &NewImage) -> Result<Uri, EffectE
     }
 }
 
-/// The name the document's provider shows it by.
 pub(super) fn display_name(android: &Android, uri: &Uri) -> Option<String> {
     ContentStore::new(android.runtime)
         .display_name(uri.as_str())
@@ -109,7 +108,6 @@ pub(super) fn display_name(android: &Android, uri: &Uri) -> Option<String> {
         })
 }
 
-/// Opens the document for reading.
 pub(super) fn open_for_read(android: &Android, source: &Uri) -> io::Result<File> {
     ContentStore::new(android.runtime).open(source.as_str(), "r")
 }
@@ -119,7 +117,6 @@ pub(super) fn open_for_write(android: &Android, target: &Uri) -> io::Result<File
     ContentStore::new(android.runtime).open(target.as_str(), "wt")
 }
 
-/// `DocumentsContract.deleteDocument` of the document.
 pub(super) fn delete_document(android: &Android, target: &Uri) -> io::Result<()> {
     ContentStore::new(android.runtime).delete(target.as_str())
 }
@@ -151,7 +148,6 @@ pub(super) fn publish(android: &Android, image: &Uri) -> Result<(), EffectError>
     .map_err(|error| refused("publish image", &error))
 }
 
-/// `ContentResolver.delete` of the image.
 pub(super) fn delete(android: &Android, image: &Uri) -> Result<(), EffectError> {
     with_resolver(android.runtime, |env, resolver| {
         let uri = parse(env, image.as_str())?;
@@ -176,7 +172,6 @@ fn refused(what: &str, error: &io::Error) -> EffectError {
     EffectError::Failed
 }
 
-/// `ContentValues.put(String, String)`.
 fn put_text(env: &mut Env<'_>, values: &JObject<'_>, key: &str, value: &str) -> Result<(), Error> {
     let key = env.new_string(key)?;
     let value = env.new_string(value)?;
@@ -189,7 +184,6 @@ fn put_text(env: &mut Env<'_>, values: &JObject<'_>, key: &str, value: &str) -> 
     Ok(())
 }
 
-/// `ContentValues.put(String, Long)`.
 fn put_long(env: &mut Env<'_>, values: &JObject<'_>, key: &str, value: i64) -> Result<(), Error> {
     let key = env.new_string(key)?;
     let boxed = env
@@ -209,7 +203,6 @@ fn put_long(env: &mut Env<'_>, values: &JObject<'_>, key: &str, value: i64) -> R
     Ok(())
 }
 
-/// `ContentValues.put(String, Integer)`.
 fn put_int(env: &mut Env<'_>, values: &JObject<'_>, key: &str, value: i32) -> Result<(), Error> {
     let key = env.new_string(key)?;
     let boxed = env

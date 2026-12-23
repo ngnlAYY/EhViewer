@@ -18,7 +18,6 @@ use ehviewer_testing::{Recorded, Reply, Server, scratch};
 
 /// 2023-11-14 22:13:20 UTC, UTC day 19675.
 pub const NOW_MILLIS: i64 = 1_700_000_000_000;
-/// The UTC day of [`NOW_MILLIS`].
 pub const TODAY: i32 = 19_675;
 
 const HOSTS: [&str; 5] = [
@@ -67,7 +66,6 @@ pub fn fixture(name: &str) -> String {
     std::fs::read_to_string(path).expect("fixture")
 }
 
-/// The pages of the site: the fixtures by path.
 pub fn site(request: &Recorded) -> Reply {
     match request.path() {
         "/api.php" => Reply::ok(fixture("gallery_metadata.json")),
@@ -170,14 +168,10 @@ pub fn listed() -> Vec<GalleryItemSummary> {
         .items
 }
 
-/// The list fixture without its rated mark.
 pub fn unrated_list() -> String {
     fixture("gallery_list.html").replace("ir irr", "ir")
 }
 
-/// The site's list URL as the application builds it.
 pub const LIST_URL: &str = "https://e-hentai.org/";
-/// The site's favorites URL.
 pub const FAVORITES_URL: &str = "https://e-hentai.org/favorites.php";
-/// The detail URL of the detail fixture.
 pub const DETAIL_URL: &str = "https://e-hentai.org/g/42/0123456789/";

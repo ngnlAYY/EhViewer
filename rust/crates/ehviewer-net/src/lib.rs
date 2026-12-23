@@ -2,9 +2,7 @@
 //!
 //! This crate owns remote-protocol knowledge: URL shapes, request plans, the
 //! HTTP decisions around an exchange, cookies and HTML/JSON response parsing.
-//! It depends on [`ehviewer_domain`] for the page types it produces. Parsers
-//! accept response bytes or text and run on the host against checked-in
-//! offline fixtures.
+//! It depends on [`ehviewer_domain`] for the page types it produces.
 
 macro_rules! regex {
     ($pattern:literal $(,)?) => {{

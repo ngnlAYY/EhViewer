@@ -3,8 +3,8 @@
 //!
 //! An archive is `<gid>.cbz` in the download directory: the pages in order,
 //! named `00000001.<ext>` and so on, then `ComicInfo.xml`. A finished download
-//! with archives enabled is archived and validated; the page files and the
-//! metadata file are deleted once the gallery's queen is released.
+//! with archives enabled is archived and validated; the page files and
+//! [`SPIDER_INFO_FILE`] are deleted once the gallery's queen is released.
 
 mod cbz;
 mod comic;
@@ -216,7 +216,6 @@ fn page_file_index(name: &str) -> Option<usize> {
     number.checked_sub(1)
 }
 
-/// An opened archive of a download directory.
 type Archive = OpenZip<Box<dyn ReadSeek>>;
 
 /// The pages of an archive: index from zero, extension and member.
@@ -268,7 +267,7 @@ fn page_members(members: &[ZipMember]) -> Result<Pages, Error> {
 
 /// Archives the stored pages of `gallery` into `<gid>.cbz`. The archive is
 /// written beside its name, validated and then renamed, so `<gid>.cbz` is
-/// always complete; a failed attempt leaves nothing behind.
+/// always complete; a failed attempt leaves no partial archive.
 ///
 /// `gallery` is the gallery as its queen resolved it; its page count and
 /// metadata are refreshed on the way.
@@ -322,9 +321,8 @@ pub fn write_comic_info(
     comic::write_file(downloads, site, gallery)
 }
 
-/// Deletes the page files and the metadata file of a download directory when
-/// the archive exists and archives are enabled. Returns whether the directory
-/// was archived.
+/// Deletes the page files and [`SPIDER_INFO_FILE`] of a download directory when
+/// `<gid>.cbz` exists and archives are enabled. Returns whether it did.
 ///
 /// # Errors
 /// [`Error::TooManyFiles`] and any failure to list or delete.
@@ -348,8 +346,8 @@ pub fn post_archive(
     Ok(true)
 }
 
-/// Writes the gallery as a CBZ to `out`: a copy of its archive when it has
-/// one, else the stored pages archived on the way. The page count comes from
+/// Writes the gallery as a CBZ to `out`: a copy of `<gid>.cbz` when it
+/// exists, else the stored pages archived on the way. The page count comes from
 /// the gallery, else from its `ComicInfo.xml`.
 ///
 /// The archive is read and written synchronously; call it where blocking is

@@ -60,7 +60,7 @@ impl Settings {
     }
 
     /// The days between two checks; zero never checks unless forced (default
-    /// 7). A negative value is kept as stored.
+    /// [`DEFAULT_INTERVAL_DAYS`]). A negative value is kept as stored.
     ///
     /// # Errors
     /// As [`Self::ci_channel`].
@@ -96,8 +96,9 @@ impl Settings {
         self.write(LAST_UPDATE_TIME, Value::Long(seconds))
     }
 
-    /// The speed exponent below which a transfer times out (default 6); the
-    /// download settings own it.
+    /// The speed exponent of the slowest acceptable transfer, as
+    /// [`ehviewer_http::pace::min_speed`] reads it (default
+    /// [`DEFAULT_TIMEOUT_SPEED_LEVEL`]); the download settings own it.
     ///
     /// # Errors
     /// As [`Self::ci_channel`].

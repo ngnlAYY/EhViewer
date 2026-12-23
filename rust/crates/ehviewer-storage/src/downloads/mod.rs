@@ -1,10 +1,4 @@
-//! Download records.
-//!
-//! Rows map by column name. [`download_infos`] runs in one read transaction: the
-//! downloads joined with their directory names and galleries, then every
-//! `DOWNLOAD_ARTISTS` row in key order. Queries run only on the current
-//! `EhDatabase` version; writes are in `writes`. Errors and `Debug` never carry
-//! stored values.
+//! Download records. Rows map by column name.
 
 use crate::{
     library::{Gallery, GalleryColumns},
@@ -41,9 +35,9 @@ pub struct Download {
 pub struct DownloadInfo {
     /// The `GALLERIES` row; a missing row is [`Error::Corrupt`].
     pub gallery: Gallery,
-    /// `DIRNAME` from the `LEFT JOIN`.
+    /// `DOWNLOAD_DIRNAME.DIRNAME`, if stored.
     pub dirname: Option<String>,
-    /// `DOWNLOAD_ARTISTS` values, in the relation query's row order.
+    /// `DOWNLOAD_ARTISTS` values, sorted.
     pub artists: Vec<String>,
     /// The `DOWNLOADS` row.
     pub download: Download,
@@ -68,7 +62,6 @@ pub use writes::{
     remove_download_infos, update_downloads, upsert_download,
 };
 
-/// Where a statement holds the `DOWNLOADS` columns.
 #[derive(Clone, Copy)]
 struct DownloadColumns {
     gid: usize,
@@ -101,7 +94,6 @@ impl DownloadColumns {
     }
 }
 
-/// Where the joined statement of [`download_infos`] holds its columns.
 #[derive(Clone, Copy)]
 struct InfoColumns {
     gallery: GalleryColumns,
@@ -151,7 +143,8 @@ pub fn downloads(store: &Store) -> Result<Vec<Download>, Error> {
     })
 }
 
-/// Downloads newest first, with gallery, directory name and artists.
+/// Downloads newest first, with gallery, directory name and artists, read in one
+/// transaction.
 ///
 /// # Errors
 ///

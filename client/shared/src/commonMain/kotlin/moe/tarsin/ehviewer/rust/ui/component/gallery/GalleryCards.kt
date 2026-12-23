@@ -74,20 +74,16 @@ data class GalleryCardData(
   val posted: String = "",
 )
 
-/** The color of the favourite icon on a thumbnail. */
 val FavoriteIconColor = Color(0xffff3040)
 
-/** How much of its opacity the name of a disowned uploader keeps. */
 private const val DISOWNED_ALPHA = 0.5f
 
-/** The color of an uploader's name on a card: faint for a disowned one. */
 @Composable
 @ReadOnlyComposable
 internal fun uploaderColor(disowned: Boolean): Color =
   if (disowned) LocalContentColor.current.let { it.copy(alpha = it.alpha * DISOWNED_ALPHA) }
   else Color.Unspecified
 
-/** A card's tap and its long press, which the device answers with haptics. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.cardClick(
@@ -107,10 +103,6 @@ internal fun Modifier.cardClick(
   )
 }
 
-/**
- * The card of the list's detail mode: the thumbnail on a card of its own, then title, uploader,
- * rating and badges.
- */
 @Composable
 fun GalleryListItem(
   data: GalleryCardData,
@@ -214,11 +206,9 @@ fun GalleryGridThumbnail(
   )
 }
 
-/** The width over the height a grid card gives this picture. */
 private fun ImageBitmap.gridRatio(): Float =
   (width.toFloat() / height).coerceIn(RATIO_MIN, RATIO_MAX)
 
-/** The card of the list's thumbnail mode: the thumbnail with the badge and the favourite mark. */
 @Composable
 fun GalleryGridItem(
   data: GalleryCardData,

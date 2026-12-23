@@ -4,9 +4,8 @@ import androidx.activity.result.ActivityResultCallback;
 import androidx.activity.result.ActivityResultLauncher;
 
 /**
- * Platform callback bridge only: reports the end of an activity result request (a picker or a
- * permission request) to Rust. A picker answers with a {@code Uri} or null, a permission request
- * with a {@code Boolean}.
+ * Reports the end of an activity result request (a picker or a permission request) to Rust. A
+ * picker answers with a {@code Uri} or null, a permission request with a {@code Boolean}.
  */
 final class EffectResult implements ActivityResultCallback<Object> {
     private final long ticket;
@@ -16,7 +15,6 @@ final class EffectResult implements ActivityResultCallback<Object> {
         this.ticket = ticket;
     }
 
-    /** The launcher to unregister once the result arrived. */
     void bind(ActivityResultLauncher<?> launcher) {
         this.launcher = launcher;
     }

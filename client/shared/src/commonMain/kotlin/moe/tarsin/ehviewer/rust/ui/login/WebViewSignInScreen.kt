@@ -10,8 +10,8 @@ import uniffi.ehviewer.WebViewSignInSnapshot
 
 /**
  * The sign-in through the site's own page. The platform's WebView belongs to Rust, whose page rules
- * read its events and cookies and decide when the sign-in is complete; this screen gives it the
- * window area it fills, as soon as the area is known and whenever it changes. Nothing else shows.
+ * read its events and cookies and decide when the sign-in is complete; this screen only gives it
+ * the window area it fills.
  */
 @Composable
 fun WebViewSignInScreen(view: EntryView<WebViewSignInScreenInterface, WebViewSignInSnapshot>) {

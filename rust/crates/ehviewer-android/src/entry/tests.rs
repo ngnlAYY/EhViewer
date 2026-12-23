@@ -201,7 +201,6 @@ fn shortcuts_start_their_commands_and_leave_the_other_entries() {
     entries.apply_shortcuts(|_| unreachable!("no shortcut waits"));
 }
 
-/// The effects the shell returns for an entry's intent.
 fn opened(entry: Option<Entry>) -> Vec<Effect<GalleryListUrlState>> {
     let Some(Entry::Shell(intent)) = entry else {
         panic!("a shell entry")

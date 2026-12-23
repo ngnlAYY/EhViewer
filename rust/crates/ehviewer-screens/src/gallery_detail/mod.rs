@@ -13,37 +13,32 @@
 //!   cached and recorded in the history. A failed load shows its text; a tap
 //!   retries.
 //! - **Previews.** [`preview_shown`](GalleryDetailModel::preview_shown) loads
-//!   the preview pages around a position, as many at a time as the download
-//!   thread setting says, and
+//!   the preview pages a position needs,
 //!   [`previews_in_view`](GalleryDetailModel::previews_in_view) drops the
-//!   waiting pages far from the positions on screen; with the aggressive preload
-//!   setting every loaded preview also goes to the disk cache.
+//!   waiting pages far from the positions on screen and
 //!   [`preview_changes`](GalleryDetailModel::preview_changes) tells which
-//!   positions got their image, and
-//!   [`page_revision`](GalleryDetailModel::page_revision) when the tags and
-//!   the comments preview may read differently.
+//!   positions got their image.
 //! - **Reading position.** The read button shows the page the reader stopped
 //!   at, kept up to date by the stored reading positions.
 //! - **Toolbar.** Share, add tag, refresh, clear the image cache, open in the
 //!   browser and export as an archive; the screen waits while the archive is
-//!   written. A platform request (the share sheet, the
-//!   browser, the document picker) goes out as a `Command` and its answer comes
-//!   back by tag.
+//!   written. A platform request (the share sheet, the browser, the document
+//!   picker) goes out as a `Command` and its answer comes back by tag.
 //! - **Body.** Read and download, the category and uploader chips, the uploader
-//!   filter, the information sheet and the rating. Read navigates to the
-//!   reader destination.
+//!   filter, the information sheet and the rating.
 //! - **Favorites.** The favorite changes of the host update the shown gallery;
 //!   the favorite button changes the status as the gallery action sheet does
 //!   ([`GalleryActions`]).
 //! - **Downloads.** The download button follows the events of the download
-//!   manager. It downloads the gallery, and the button of a downloaded gallery
-//!   asks to remove the download, both as the gallery action sheet does.
+//!   manager. It downloads the gallery or updates an outdated download; for any
+//!   other downloaded gallery it asks to remove the download. Both happen as in
+//!   the gallery action sheet.
 //! - **Comments.** The body previews the first comments and opens the comments
 //!   destination.
 //! - **Torrents and archives.** The torrent button lists the torrents and a
 //!   pick opens the magnet link; the archive button lists the options with the
-//!   funds and a pick requests the archive (every pick is delivered), which opens as a zip, else goes
-//!   to the download manager; with the metadata setting the gallery's metadata
+//!   funds and a pick requests the archive, which opens as a zip, else goes to
+//!   the download manager; with the metadata setting the gallery's metadata
 //!   file is written to its download directory once the address was delivered.
 //!
 //! The model keeps the text of a shown error across a restart; the page is read
@@ -108,14 +103,12 @@ enum Message {
 /// download.
 type Drawn = Option<(ehviewer_domain::download::DownloadState, i32)>;
 
-/// What the screen shows of the gallery.
 enum Shown {
     Nothing,
     Listed(Box<GalleryItemSummary>),
     Detail(Arc<GalleryDetailPage>),
 }
 
-/// The slots of the screen's requests.
 #[derive(Default)]
 struct Slots {
     loads: Slot,
@@ -149,8 +142,8 @@ pub struct GalleryDetailModel {
     voting: String,
     /// The stars of the rating being sent.
     stars: f32,
-    /// Whether the load was asked for with these facts: a page shows, an error
-    /// shows.
+    /// The facts the load was last asked for with: whether a page shows and
+    /// whether an error shows.
     asked: Option<(bool, bool)>,
     content_shown: bool,
     previews: Previews,
@@ -159,17 +152,14 @@ pub struct GalleryDetailModel {
     dialog: Option<Dialog>,
     notice: Option<Notice>,
     picking: Option<Tag>,
-    /// The tag of the link the browser was asked to open.
     browsing: Option<Tag>,
     transfer: Transfer,
-    /// Whether an archive is being exported.
     exporting: bool,
     actions: GalleryActions,
     /// The gallery's download as the manager's events last told it.
     download: Drawn,
     /// The page the reader stopped at.
     read_page: i32,
-    /// Moves when the tags or the comments of the page may read differently.
     page_revision: u64,
 }
 
@@ -422,7 +412,6 @@ impl GalleryDetailModel {
         self.base.bump();
     }
 
-    /// Opens `url` in the browser.
     fn browse(&mut self, url: String) {
         self.browsing = Some(self.base.ask(Platform::OpenUrl(url)));
     }

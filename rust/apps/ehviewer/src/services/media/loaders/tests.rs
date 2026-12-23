@@ -19,8 +19,6 @@ use crate::services::testing::closed_origin;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 
-/// A settings file in `directory` that stores the reader settings the tests
-/// use.
 fn startup(directory: &std::path::Path) -> SharedPreferences {
     let settings = SharedPreferences::deferred(directory.join("settings.preferences_pb"));
     settings
@@ -122,7 +120,6 @@ fn the_renderer_set_last_reaches_the_next_loaders_of_every_clone() {
     set.discard(1);
 }
 
-/// One transparent pixel.
 fn content() -> Content {
     Content {
         width: 1,

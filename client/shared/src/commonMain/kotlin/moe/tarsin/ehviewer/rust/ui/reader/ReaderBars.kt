@@ -67,31 +67,23 @@ import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 import uniffi.ehviewer.ReadingSnapshot
 
-/** The test tag of the reader's top bar. */
 const val READER_TOP_BAR_TAG = "reader-top-bar"
 
-/** The test tag of the reader's bottom bar. */
 const val READER_BOTTOM_BAR_TAG = "reader-bottom-bar"
 
-/** The test tag of the reader's slider. */
 const val READER_SLIDER_TAG = "reader-slider"
 
-/** The test tag of the bottom bar's settings button. */
 const val READER_SETTINGS_TAG = "reader-settings"
 
-/** The test tag of the bottom bar's border cropping button. */
 const val READER_CROP_TAG = "reader-crop"
 
-/** The test tag of the top bar's back button. */
 const val READER_BACK_TAG = "reader-back"
 
-/** How long the bars slide in or out. */
 private const val SLIDE_MILLIS = 200
 
-/** The ticks the slider draws at most; more pages than that go without ticks. */
+/** A slider with this many steps between its ends, or more, has no ticks, drawn or felt. */
 private const val MAX_TICKS = 60
 
-/** The reading-mode values and their icons. */
 private fun modeIcon(value: Int): ImageVector =
   when (value) {
     1 -> ReaderIcons.LeftToRight
@@ -102,7 +94,6 @@ private fun modeIcon(value: Int): ImageVector =
     else -> ReaderIcons.Default
   }
 
-/** The orientation values and their icons. */
 private fun orientationIcon(value: Int): ImageVector =
   when (value) {
     2,
@@ -113,11 +104,6 @@ private fun orientationIcon(value: Int): ImageVector =
     else -> ReaderIcons.ScreenRotation
   }
 
-/**
- * The reader's bars: the top bar with the title and back, and at the bottom the slider over the
- * [count] pages and the bar of the reading mode, the orientation, the border cropping and the
- * settings. They slide in from their edges and sit on a translucent container.
- */
 @OptIn(
   ExperimentalMaterial3Api::class,
   ExperimentalMaterial3ExpressiveApi::class,
@@ -167,10 +153,6 @@ internal fun BoxScope.ReaderAppBars(
   }
 }
 
-/**
- * The pill of the current page, the slider and the count of the [total] pages; it runs backwards
- * when [ReadingSnapshot.reversed].
- */
 @Composable
 private fun PageSlider(
   reader: ReaderInterface,
@@ -211,7 +193,6 @@ private fun PageSlider(
   }
 }
 
-/** The bar of the viewer and orientation menus, the border cropping switch and the settings. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BottomReaderBar(

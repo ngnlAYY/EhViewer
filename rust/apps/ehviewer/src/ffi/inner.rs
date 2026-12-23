@@ -33,7 +33,6 @@ struct Seen {
     entries: HashMap<u64, u64>,
 }
 
-/// What a change moved.
 pub(super) struct Notices {
     changed: bool,
     entries: Vec<u64>,
@@ -87,7 +86,6 @@ impl State {
                     notices.entries.push(number);
                 }
             }
-            // An entry that left the stack is forgotten.
             if self.seen.entries.len() > revisions.len() {
                 self.seen
                     .entries

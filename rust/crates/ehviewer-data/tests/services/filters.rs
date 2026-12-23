@@ -1,5 +1,3 @@
-//! The stored filters and the comment filtering.
-
 use ehviewer_data::Error;
 use ehviewer_domain::contracts::GalleryComment;
 use ehviewer_domain::gallery_filter::Mode;

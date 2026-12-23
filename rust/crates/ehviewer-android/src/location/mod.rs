@@ -8,7 +8,6 @@ use crate::documents::DocumentStore;
 
 pub mod display;
 
-/// The name of the file that proves a location is writable.
 const PROBE: &str = ".ehviewer-probe";
 
 /// A document tree the user granted, with the directory document at its root.

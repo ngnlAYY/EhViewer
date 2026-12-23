@@ -59,7 +59,7 @@ pub fn expected_image_hash(url: &str) -> Option<String> {
 
 /// Selects the page slots whose file name matched, in slot order.
 ///
-/// The caller reports one flag per slot; deleting the files stays with it.
+/// `matches` holds one flag per slot.
 #[must_use]
 pub fn post_archive_pages(matches: &[bool]) -> Vec<usize> {
     matches

@@ -1,7 +1,6 @@
 //! `BBCode` export, text-edit classification and the styled text of a draft.
 //!
-//! Text offsets are byte offsets on character boundaries. Text lives only for
-//! one operation; nothing is logged or stored.
+//! Text offsets are byte offsets on character boundaries.
 
 use crate::InvalidInput;
 use crate::text_spans::{TextSpan, validate};
@@ -17,13 +16,13 @@ pub use styled::{Format, StyledText};
 /// have equal target bounds.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TextEdit {
-    /// Original prefix end and changed source start.
+    /// Start of the replaced range of the original text.
     pub source_start: usize,
-    /// Original suffix start and changed source end.
+    /// End of the replaced range of the original text.
     pub source_end: usize,
-    /// New inserted range start.
+    /// Start of the inserted range of the new text.
     pub target_start: usize,
-    /// New inserted range end.
+    /// End of the inserted range of the new text.
     pub target_end: usize,
 }
 
@@ -40,7 +39,7 @@ pub struct TextEdit {
 pub fn export_bbcode(text: &str, spans: &[TextSpan]) -> Result<String, InvalidInput> {
     validate(text, spans)?;
     let mut order = (0..spans.len()).collect::<Vec<_>>();
-    // Stable sort preserves source order for same-start/same-end observations.
+    // Stable: spans with equal bounds keep their source order.
     order.sort_by_key(|&index| (spans[index].start, Reverse(spans[index].end)));
     let mut stack: Vec<usize> = Vec::new();
     let mut next = 0;

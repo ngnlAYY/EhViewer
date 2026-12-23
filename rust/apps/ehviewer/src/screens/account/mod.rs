@@ -1,4 +1,4 @@
-//! The session operations of the sign-in screens over the services.
+//! The account operations of the screens over the services.
 
 use std::sync::Arc;
 
@@ -15,7 +15,6 @@ use super::failure::failure;
 const DESKTOP_SITE: &str = catalog::DESKTOP_SITE.key;
 const AVATAR: &str = catalog::AVATAR.key;
 
-/// The session, the data services and the settings the screens use.
 pub(super) struct Sessions {
     pub data: Arc<Data>,
     pub session: Arc<SessionController>,

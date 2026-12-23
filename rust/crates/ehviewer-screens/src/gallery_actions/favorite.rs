@@ -7,8 +7,6 @@ use super::{GalleryActions, Message, NOT_FAVORITED, Notice, Sheet};
 use crate::env::Failure;
 
 impl GalleryActions {
-    /// Adds the gallery to the favorites where the settings decide the slot,
-    /// else asks.
     pub(super) fn add_favorite(&mut self) {
         let Some(gallery) = self.gallery.clone() else {
             return;
@@ -103,8 +101,7 @@ impl GalleryActions {
         }
     }
 
-    /// The note of the cloud favorite arrived; a dismissed question ignores
-    /// it.
+    /// A dismissed question ignores the note.
     pub(super) fn note_fetched(&mut self, result: Result<String, Failure>) {
         let Some(remove_row) = self.favoring.take() else {
             return;
@@ -121,7 +118,6 @@ impl GalleryActions {
         }
     }
 
-    /// A favorite change ended.
     pub(super) fn favorite_ended(&mut self, adding: bool, failed: bool) {
         let effects = update(Step::FavouriteChanged { adding, failed });
         self.notice = match effects.first() {

@@ -61,7 +61,6 @@ impl Library {
     /// # Errors
     /// The error of the database write.
     pub fn read_metadata_from_local(&self) -> Result<(), Error> {
-        // Only the downloads that need a read are copied out of the list.
         let pinned: Vec<Pinned> = self
             .lists()
             .items

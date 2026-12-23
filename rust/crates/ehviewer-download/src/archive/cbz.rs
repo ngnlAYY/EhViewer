@@ -43,7 +43,6 @@ pub fn page_files(directory: &dyn Directory, pages: usize) -> Result<Vec<String>
         .collect()
 }
 
-/// Writes the CBZ of the first `pages` pages and `ComicInfo.xml` to `output`.
 pub(super) fn write(
     directory: &dyn Directory,
     output: impl Write,
@@ -68,7 +67,6 @@ pub(super) fn write(
     Ok(())
 }
 
-/// Checks the archive `name` against the `pages` it must hold.
 pub(super) fn validate(directory: &dyn Directory, name: &str, pages: usize) -> Result<(), Error> {
     validate_generated_cbz(directory.open_seekable(name)?, pages).map_err(Error::Validate)
 }
@@ -83,7 +81,6 @@ pub(super) fn split_page_name(name: &str) -> Option<(usize, &str)> {
     Some((number.parse().ok()?, extension))
 }
 
-/// Whether `extension` is one to sixteen word characters.
 pub(crate) fn is_extension(extension: &str) -> bool {
     !extension.is_empty() && extension.len() <= 16 && is_word(extension)
 }
@@ -93,8 +90,6 @@ fn is_word(text: &str) -> bool {
         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
-/// Whether a file name is a stored page: a page name with an extension of
-/// three or four word characters.
 pub(super) fn is_page_file(name: &str) -> bool {
     split_page_name(name)
         .is_some_and(|(_, extension)| (3..=4).contains(&extension.len()) && is_word(extension))

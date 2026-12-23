@@ -39,27 +39,17 @@ import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.QuickChoice
 import uniffi.ehviewer.QuickSnapshot
 
-/** The test tag of the quick search sheet's help button. */
 const val QUICK_HELP_TAG = "quick-help"
 
-/** The test tag of the quick search sheet's add button. */
 const val QUICK_ADD_TAG = "quick-add"
 
-/** The test tag of the quick search sheet's empty tip. */
 const val QUICK_TIP_TAG = "quick-tip"
 
-/** The test tag of the quick search at [index]. */
 fun quickTag(index: Int): String = "quick-$index"
 
-/** The test tag of the drag handle of the quick search at [index]. */
 fun quickHandleTag(index: Int): String = "quick-handle-$index"
 
-/**
- * The side sheet of the quick searches: a bar with the help and add buttons over the saved
- * searches, which a tap opens, a swipe to the start deletes after a question and a drag on the
- * handle reorders. [firstVisible] is the index of the first gallery the list shows, which the add
- * button passes on.
- */
+/** The side sheet of the quick searches. [firstVisible] is the index of the first gallery shown. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun QuickSearchSheet(
@@ -110,7 +100,6 @@ internal fun QuickSearchSheet(
   }
 }
 
-/** The rows of the sheet; a row dragged by its handle moves by whole rows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickRows(

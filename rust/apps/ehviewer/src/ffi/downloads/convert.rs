@@ -312,7 +312,6 @@ fn notice(catalog: Catalog, notice: &Notice) -> String {
     }
 }
 
-/// The snapshot of `model` in the texts of `catalog`.
 pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog, held: Held) -> DownloadsSnapshot {
     let shown = model.cards();
     let (patch, cards) = held.patch(model.row_changes(), shown.len(), |index| {

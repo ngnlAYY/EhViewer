@@ -34,23 +34,15 @@ import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.ImageSearchScreenInterface
 import uniffi.ehviewer.ImageSearchSnapshot
 
-/** The test tag of the select image button. */
 const val SELECT_IMAGE_TAG = "image-search-select"
 
-/** The test tag of the search button. */
 const val IMAGE_SEARCH_TAG = "image-search-search"
 
-/** The test tag of the preview card of the picked image. */
 const val IMAGE_PREVIEW_TAG = "image-search-preview"
 
-/** The longest side of the preview of the picked image. */
 private val PreviewSize = 240.dp
 
-/**
- * The image search screen: a card that names the search, previews the picked image and has the
- * button that picks one, and the button that searches with it. The screen's top bar is the
- * navigation host's.
- */
+/** The image search screen. The navigation host draws its top bar. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ImageSearchScreen(view: EntryView<ImageSearchScreenInterface, ImageSearchSnapshot>) {

@@ -22,23 +22,20 @@ use ehviewer_locks::Locked;
 enum ArchiveStart {
     /// The archive holds every page; finish without a request.
     Archived,
-    /// The archive lacks new pages; they were restored and the download runs
-    /// to add the missing pages and archive them.
+    /// The archive holds another number of pages: those still wanted were
+    /// restored, and the download runs to add missing pages and archive again.
     Update,
     /// The archive could not be read or restored; fail the download.
     Failed,
     /// No archive exists; the download archives on completion when `save_as_cbz`.
-    Download {
-        /// Whether to archive when the download finishes.
-        save_as_cbz: bool,
-    },
+    Download { save_as_cbz: bool },
 }
 
 impl Manager {
     /// Applies `plan` while the caller holds the gate.
     ///
-    /// A failed database write does not stop the rest of the plan; the first
-    /// failure is returned at the end.
+    /// A failed write of the states does not stop the plan: it is returned after
+    /// the next download has started.
     pub(super) async fn apply(
         self: &Arc<Self>,
         plan: DownloadQueuePlan,
@@ -101,8 +98,8 @@ impl Manager {
         persisted
     }
 
-    /// Ends the running download with `result`: its counters and state are
-    /// the finished ones and its worker is released. Returns its gallery.
+    /// Ends the running download with `result`: releases its queen reference and
+    /// sets the finished counters and state. Returns its gallery.
     pub(super) fn complete(
         self: &Arc<Self>,
         plan: &DownloadQueuePlan,
@@ -145,8 +142,8 @@ impl Manager {
         }
     }
 
-    /// Lets go of the running download `expected`: its worker stops (unless it
-    /// is the caller) and its queen reference is released.
+    /// Lets go of the running download `expected`: releases its queen reference
+    /// and, with `abort`, stops its task, which must not be the caller.
     pub(super) fn detach(self: &Arc<Self>, expected: i64, abort: bool) -> Result<(), Error> {
         let Current { task, held, .. } = {
             let mut queue = self.queue.locked();
@@ -212,7 +209,6 @@ impl Manager {
         })
     }
 
-    /// Runs the download of `item` as run `token`.
     async fn begin(self: &Arc<Self>, token: u64, item: Arc<Item>) -> Result<(), Error> {
         let gallery_id = item.gid();
         let library = Arc::clone(&self.library);

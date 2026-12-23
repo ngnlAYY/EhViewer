@@ -19,7 +19,7 @@ impl Engine {
     /// # Errors
     /// [`Error::InsufficientGp`] when the location is the login bounce or
     /// the answer has none and no other fact explains it, and the errors of
-    /// an empty or challenged answer.
+    /// an empty, challenged or non-2xx answer without one.
     pub async fn original_image_url(
         &self,
         url: &str,

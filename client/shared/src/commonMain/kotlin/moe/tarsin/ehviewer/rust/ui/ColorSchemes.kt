@@ -14,12 +14,10 @@ import androidx.compose.ui.graphics.Color
  */
 @Composable internal expect fun platformColorScheme(dark: Boolean, amoled: Boolean): ColorScheme
 
-/** The baseline dark scheme, or the expressive light one. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun baselineColorScheme(dark: Boolean, amoled: Boolean): ColorScheme =
   if (dark) darkColorScheme().amoled(amoled) else expressiveLightColorScheme()
 
-/** The scheme with black surfaces and white text on them when [amoled]. */
 internal fun ColorScheme.amoled(amoled: Boolean): ColorScheme =
   if (amoled) {
     copy(
@@ -32,7 +30,6 @@ internal fun ColorScheme.amoled(amoled: Boolean): ColorScheme =
     this
   }
 
-/** The expressive motion scheme, with its default spatial spring replaced by the effects spring. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 object EhMotionScheme : MotionScheme by MotionScheme.expressive() {
   override fun <T> defaultSpatialSpec() = defaultEffectsSpec<T>()

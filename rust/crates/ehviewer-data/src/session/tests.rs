@@ -60,7 +60,6 @@ impl Fake {
         Self::with(false, false, true, None)
     }
 
-    /// A signed-in account with its cookies.
     fn signed_in() -> Arc<Self> {
         Self::with(true, true, false, Some("reader"))
     }

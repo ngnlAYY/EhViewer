@@ -10,7 +10,6 @@ use ehviewer_spider::storage::ReadSeek;
 
 use super::{DocumentStore, Entry, Kind};
 
-/// The identifier of the root directory.
 pub(crate) const ROOT: &str = "root";
 
 struct Node {
@@ -26,7 +25,7 @@ struct Node {
 pub(crate) struct MemoryStore {
     nodes: Mutex<HashMap<String, Node>>,
     next: AtomicUsize,
-    /// Every call fails with a permission error.
+    /// Every call that returns a `Result` fails with a permission error.
     pub(crate) revoked: AtomicBool,
     /// A rename changes the document, then reports a failure.
     pub(crate) rename_fails_after: AtomicBool,
@@ -38,11 +37,9 @@ pub(crate) struct MemoryStore {
     pub(crate) delete_fails_after: AtomicBool,
     /// A delete fails and changes nothing.
     pub(crate) delete_fails: AtomicBool,
-    /// Listings made.
     pub(crate) listings: AtomicUsize,
 }
 
-/// A writer that appends to a document.
 struct Appender(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Appender {
@@ -103,17 +100,14 @@ impl MemoryStore {
         Ok(id)
     }
 
-    /// The content of a document.
     pub(crate) fn content(&self, id: &str) -> Vec<u8> {
         self.nodes.locked()[id].data.locked().clone()
     }
 
-    /// The MIME type a document was created with.
     pub(crate) fn mime(&self, id: &str) -> String {
         self.nodes.locked()[id].mime.clone()
     }
 
-    /// The identifier of the child of `parent` called `name`.
     pub(crate) fn find(&self, parent: &str, name: &str) -> Option<String> {
         self.nodes
             .locked()

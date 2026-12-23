@@ -8,7 +8,7 @@ use super::super::images::buffer;
 
 /// What keeps the pixels of the reader's still pages on the platform, so the
 /// viewer draws a page without asking Rust for its pixels. The decoder's
-/// thread calls it as a decode ends.
+/// thread calls [`upload`](Self::upload) as a decode ends.
 #[uniffi::export(callback_interface)]
 pub trait PageRenderer: Send + Sync {
     /// Takes the pixels of image `image`: `width` by `height` pixels of four
@@ -43,7 +43,6 @@ impl fmt::Debug for Platform {
 
 impl Renderer for Platform {
     fn upload(&self, id: u64, content: &Content) -> bool {
-        // An animation's frames stay in Rust.
         let Some(pixels) = buffer(content, 0).filter(|_| content.frames.len() == 1) else {
             return false;
         };
@@ -70,7 +69,6 @@ mod tests {
 
     use super::*;
 
-    /// What the platform was told.
     #[derive(Debug, Eq, PartialEq)]
     enum Call {
         Upload {

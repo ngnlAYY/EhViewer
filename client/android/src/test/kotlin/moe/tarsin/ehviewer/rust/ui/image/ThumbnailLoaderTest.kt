@@ -20,7 +20,6 @@ import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.PreviewClip
 import uniffi.ehviewer.PreviewKey
 
-/** The memory cache of decoded thumbnails and the loader over it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])

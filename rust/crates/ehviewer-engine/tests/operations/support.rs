@@ -23,7 +23,6 @@ const HOSTS: [&str; 5] = [
 pub const PUBLIC: GallerySite = GallerySite::Public;
 pub const EX: GallerySite = GallerySite::ExHentai;
 
-/// The configuration that serves every site host from `server`.
 pub fn routed(server: &Server) -> Config {
     let mut config = Config::new(CHROME);
     config.routes = HOSTS
@@ -36,7 +35,6 @@ pub fn routed(server: &Server) -> Config {
     config
 }
 
-/// An engine whose every site host is served by `server`, and its cookie jar.
 pub fn engine_for(server: &Server) -> (Engine, Arc<MemoryJar>) {
     let config = routed(server);
     let jar = Arc::new(MemoryJar::new());
@@ -44,7 +42,6 @@ pub fn engine_for(server: &Server) -> (Engine, Arc<MemoryJar>) {
     (engine, jar)
 }
 
-/// A server that answers every request with `body`, and an engine for it.
 pub async fn serving(body: impl AsRef<[u8]> + Send + Sync + 'static) -> (Engine, Server) {
     answering(move |_| Reply::ok(&body)).await
 }
@@ -56,7 +53,6 @@ pub async fn serving_without_timeouts(
     answering_without_timeouts(move |_| Reply::ok(&body)).await
 }
 
-/// A server running `handler`, and an engine for it.
 pub async fn answering(
     handler: impl Fn(&Recorded) -> Reply + Send + Sync + 'static,
 ) -> (Engine, Server) {
@@ -76,7 +72,6 @@ pub async fn answering_without_timeouts(
     (engine, server)
 }
 
-/// An engine whose hosts are routed to a port nothing listens on.
 pub fn unreachable_engine() -> Engine {
     let mut config = Config::new(CHROME);
     config.routes = HOSTS
@@ -89,7 +84,6 @@ pub fn unreachable_engine() -> Engine {
     Engine::new(config, Arc::new(MemoryJar::new())).expect("engine")
 }
 
-/// The business failure of an error, which the test expects to be one.
 pub fn failure<T: std::fmt::Debug>(result: Result<T, Error>) -> Failure {
     match result {
         Err(Error::Failure(failure)) => failure,
@@ -101,12 +95,10 @@ fn directory(relative: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(relative)
 }
 
-/// A fixture of `ehviewer-net`.
 pub fn fixture(name: &str) -> String {
     std::fs::read_to_string(directory("../ehviewer-net/test_data").join(name)).expect("fixture")
 }
 
-/// A fixture shared by several crates.
 pub fn shared_fixture(name: &str) -> String {
     std::fs::read_to_string(directory("../../test_data").join(name)).expect("shared fixture")
 }

@@ -27,10 +27,8 @@ import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.StackEntry
 
-/** The test tag of the row of the library at [index]. */
 fun libraryTag(index: Int): String = "library-$index"
 
-/** The libraries the application is built from, with their versions and licenses. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LicensesScreen(entry: StackEntry, session: ShellSession) {

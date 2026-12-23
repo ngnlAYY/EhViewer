@@ -21,13 +21,14 @@ use crate::filters::filtered_fields;
 impl Data {
     /// The request URL of the gallery list `query` describes, for the stored
     /// gallery site. `session_signed_in` answers while the signed-in setting
-    /// is absent; a guest's home list is limited to non-H galleries. The
-    /// query's language index selects its `language:` tag; an index outside
-    /// the table, such as -1, selects none.
+    /// is absent; a guest's home and watched lists without a category are
+    /// limited to non-H galleries. The query's language index selects its
+    /// `language:` tag; an index outside the table, such as -1, selects none.
     ///
     /// # Errors
-    /// The error of reading the settings, and [`Error::Engine`] for a mode
-    /// without its keyword or image hash or a mode outside the list modes.
+    /// The error of reading the settings, [`Error::InvalidInput`] for a mode
+    /// outside the list modes and [`Error::Engine`] for a mode without its
+    /// keyword or image hash.
     pub fn list_url(
         &self,
         query: &GalleryListUrlState,
@@ -81,8 +82,7 @@ impl Data {
     /// Reads the gallery list at `url` and prepares it for display.
     ///
     /// Galleries are filtered by the stored filters before and after the
-    /// metadata fill. A list the filters empty has no
-    /// previous or next page.
+    /// metadata fill. A list the filters empty has no previous or next page.
     ///
     /// # Errors
     /// The errors of the engine read, of the metadata fill, of the filters
@@ -146,8 +146,8 @@ impl Data {
     /// gallery has one, or when a gallery is rated; `url` is its referer.
     /// With `filter`, uploader, tag and namespace filters then drop galleries
     /// again. A gallery the site does not list as a favorite becomes a local
-    /// favorite (slot -1) when it is one, and the language of galleries the
-    /// metadata request did not fill is inferred from title and tags.
+    /// favorite (slot -1) when it is one. Without a metadata request, the
+    /// language of each gallery is inferred from its title and tags.
     ///
     /// # Errors
     /// The errors of the metadata fill and of the database and settings reads.
@@ -204,8 +204,6 @@ impl Data {
 }
 
 impl Handles {
-    /// Marks local favorites among galleries the site lists as no favorite and
-    /// infers the language of each gallery when `infer` is set.
     fn overlay_local_favorites(
         &self,
         galleries: &mut [GalleryItemSummary],

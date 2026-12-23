@@ -23,7 +23,6 @@ pub(super) fn context(host: &Arc<Host>) -> Context {
     }
 }
 
-/// A host with 45 local favorites.
 pub(super) fn host() -> Arc<Host> {
     let host = Host::new();
     host.favorites.fill_local(1..46);
@@ -609,7 +608,6 @@ async fn accessors_search_bar_and_pull_retry_cover_remaining_favorites_paths() {
     model.tap(1);
     assert!(!model.is_selected(1));
 
-    // Search bar expand, text change, tap, delete confirm/cancel.
     model.set_search_expanded(true);
     pumped(&mut model).await;
     assert!(model.view().search.bar.expanded);
@@ -633,7 +631,6 @@ async fn accessors_search_bar_and_pull_retry_cover_remaining_favorites_paths() {
     pumped(&mut model).await;
     model.set_search_expanded(false);
 
-    // Pull refresh with failed page triggers RetryFailed and then HideRefreshing.
     let fail = host.favorites.cloud.expect();
     model.pull();
     fail.send(Err(offline())).unwrap();
@@ -644,7 +641,6 @@ async fn accessors_search_bar_and_pull_retry_cover_remaining_favorites_paths() {
     pumped(&mut model).await;
     assert!(!model.view().refreshing);
 
-    // Cover handles_back / back for search bar, expanded FAB, and default false, plus read_pages on_resume.
     assert!(!model.handles_back());
     assert!(!model.back());
     model.set_search_expanded(true);

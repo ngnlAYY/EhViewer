@@ -22,10 +22,8 @@ const FLAG_UPDATE_CURRENT: jint = 0x0800_0000;
 /// `PendingIntent.FLAG_IMMUTABLE`.
 const FLAG_IMMUTABLE: jint = 0x0400_0000;
 
-/// The application drawable of the stop action.
 const STOP_ACTION_ICON: &str = "v_pause_x24";
 
-/// The identifier of a drawable of `package`, looked up once per process.
 fn drawable(
     env: &mut Env<'_>,
     context: &JObject<'_>,
@@ -40,7 +38,6 @@ fn drawable(
     Ok(*found.get_or_init(|| id))
 }
 
-/// The drawable of `icon`: a system drawable or one of the application.
 fn icon_identifier(env: &mut Env<'_>, context: &JObject<'_>, icon: Icon) -> Result<jint, Error> {
     static DOWNLOADING: OnceLock<jint> = OnceLock::new();
     static DOWNLOADED: OnceLock<jint> = OnceLock::new();
@@ -61,7 +58,6 @@ fn icon_identifier(env: &mut Env<'_>, context: &JObject<'_>, icon: Icon) -> Resu
     }
 }
 
-/// `text` rendered, as a Java string.
 fn java_text<'local>(
     env: &mut Env<'local>,
     catalog: Catalog,
@@ -78,7 +74,6 @@ const fn category_name(category: Category) -> Option<&'static str> {
     }
 }
 
-/// Builds `notification` for the channel of the application.
 pub(super) fn build<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,
@@ -151,7 +146,6 @@ pub(super) fn build<'local>(
         .l()?)
 }
 
-/// The flags, the time, the number and the category of `notification`.
 fn settings(
     env: &mut Env<'_>,
     builder: &JObject<'_>,
@@ -202,8 +196,6 @@ fn set_text(
     method: &'static str,
     text: &JString<'_>,
 ) -> Result<(), Error> {
-    // The method names are fixed; each is looked up with the CharSequence
-    // signature the builder declares.
     let name = jni::strings::JNIString::new(method);
     env.call_method(
         builder,
@@ -333,8 +325,6 @@ fn add_action(
     Ok(())
 }
 
-/// The pending intent of a notification intent: a service request or the
-/// downloads screen.
 fn pending_intent<'local>(
     env: &mut Env<'local>,
     context: &JObject<'_>,

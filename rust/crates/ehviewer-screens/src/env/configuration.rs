@@ -1,6 +1,4 @@
-//! What the settings screens need of the host: the stored settings, the
-//! account's controls, the maintenance steps, the updater and the download
-//! location.
+//! What the settings screens need of the host.
 
 use ehviewer_domain::settings::catalog::Setting;
 use ehviewer_effects::request::Uri;
@@ -100,7 +98,8 @@ pub trait Configuration: Send + Sync {
     /// The names of the cloud favorite slots, in order.
     fn favorite_names(&self) -> Vec<String>;
 
-    /// Stores the gallery site and reads the new site's settings page.
+    /// Stores the gallery site; a change while signed in also reads the new
+    /// site's settings page.
     fn set_gallery_site(&self, site: i32) -> Work<Result<(), Failure>>;
 
     /// Stores whether the daily event check runs and at which second of the

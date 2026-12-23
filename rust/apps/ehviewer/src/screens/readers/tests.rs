@@ -38,7 +38,6 @@ fn rig() -> Rig {
     rig_posting(None)
 }
 
-/// A rig whose event panes go to `notices`.
 fn rig_posting(notices: Option<Arc<Posted>>) -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|request| {
@@ -62,7 +61,6 @@ fn rig_posting(notices: Option<Arc<Posted>>) -> Rig {
 }
 
 impl Rig {
-    /// The reader's side of the host over `effects`.
     fn viewers(&self, effects: Arc<dyn Effects>) -> super::Viewers {
         super::Viewers {
             data: Arc::clone(&self.services.data),
@@ -595,7 +593,7 @@ fn unlock_open_now_save_progress_and_provide_image_work() {
         page: 1,
     });
 
-    // Open a downloaded gallery when neither detail cache nor history contains it.
+    // Only the download list knows this gallery.
     let dl_gid = 777_777;
     rig.services
         .downloads

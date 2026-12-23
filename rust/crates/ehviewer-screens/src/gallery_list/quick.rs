@@ -18,12 +18,12 @@ use super::{GalleryListModel, Message, query};
 use crate::env::QuickSearch;
 use crate::navigator::{Command, Query};
 
-/// The sheet's rows and the steps in flight.
 #[derive(Default)]
 pub(super) struct Quick {
     rows: Vec<QuickSearch>,
     loaded: bool,
-    /// The gallery the list resumes after, from the last duplicate check.
+    /// The cursor a saved quick search resumes from: one past the first
+    /// gallery shown at the last duplicate check.
     next: i64,
     adding: bool,
     swiped: Option<usize>,
@@ -212,8 +212,9 @@ impl GalleryListModel {
         self.search.quick.loaded = true;
     }
 
-    /// A quick search was stored: it joins the sheet, the dialog's
-    /// save-progress choice is remembered and the dialog closes.
+    /// The store answered an add. A stored quick search joins the sheet, the
+    /// dialog's save-progress choice is remembered and the dialog closes; a
+    /// refusal leaves the dialog open.
     pub(super) fn quick_added(&mut self, added: Option<QuickSearch>, save_progress: bool) {
         self.search.quick.adding = false;
         if let Some(added) = added {
@@ -404,7 +405,6 @@ impl GalleryListModel {
         });
     }
 
-    /// The query fields a quick search keeps of the list.
     fn snapshot(&self) -> QuickSearchSnapshot {
         QuickSearchSnapshot {
             mode: self.query.mode,
@@ -417,8 +417,8 @@ impl GalleryListModel {
         }
     }
 
-    /// The list the quick search at `index` opens, resuming after the
-    /// gallery its name ends with.
+    /// The list the quick search at `index` opens, resuming from the cursor
+    /// its name ends with.
     fn quick_query(&self, index: Option<usize>) -> Option<Query> {
         let row = self.search.quick.rows.get(index?)?;
         Some(Query {

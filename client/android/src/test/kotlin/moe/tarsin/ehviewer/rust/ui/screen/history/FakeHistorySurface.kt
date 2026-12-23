@@ -15,7 +15,6 @@ import uniffi.ehviewer.HistorySnapshot
 import uniffi.ehviewer.ListLayout
 import uniffi.ehviewer.SuggestionRow
 
-/** A fake history snapshot with [count] items. */
 fun fakeHistorySnapshot(
   count: Int = 6,
   body: HistoryBody = if (count == 0) HistoryBody.Empty("No history") else HistoryBody.Rows,
@@ -44,7 +43,6 @@ fun fakeHistorySnapshot(
     actions = actions,
   )
 
-/** A history screen whose snapshot a test sets and whose inputs it records. */
 class FakeHistorySurface(initial: HistorySnapshot? = fakeHistorySnapshot()) :
   HistoryScreenInterface {
   val state = MutableStateFlow(initial)

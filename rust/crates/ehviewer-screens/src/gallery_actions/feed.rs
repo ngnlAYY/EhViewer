@@ -6,7 +6,6 @@ use crate::env::{Borrowed, DownloadEvent, DownloadFeed, FavoriteChange, Favorite
 
 /// A subscription of the host whose values arrive one at a time.
 pub(crate) trait Subscription: Send + 'static {
-    /// What arrives.
     type Value: Send;
 
     /// The next value, waiting for it; `None` once none can come.

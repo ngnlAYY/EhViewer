@@ -44,7 +44,6 @@ import uniffi.ehviewer.HistorySnapshot
 import uniffi.ehviewer.SuggestionRow
 import uniffi.ehviewer.SuggestionSource
 
-/** Behavior and interaction tests for [HistoryScreen]. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

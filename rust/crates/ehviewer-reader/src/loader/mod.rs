@@ -6,16 +6,14 @@
 //! viewer until the request is cancelled, asks the source to fetch it and
 //! plans the preload window with
 //! [`plan_reader_schedule`](ehviewer_domain::reader::plan_reader_schedule).
-//! A page whose bytes are stored is decoded when the reader needs it: a held
-//! page first, the one nearest the shown page before the others, then the
-//! pages ahead of the held ones in the direction of reading and half as many
-//! behind, while the cache has room for them. At most
+//! A page whose bytes are stored is decoded when the reader needs it: held
+//! pages first, then the window around them, while the cache has room. At most
 //! [`MemoryPolicy::decode_concurrency`] decodes run at a time, one per page.
-//! The cache keeps the images of the held pages and
-//! [`MemoryPolicy::cache_size`] bytes of decoded pages, those the reader
-//! needs soonest, and releases the others. The pixels of a still page go to
-//! the [`Renderer`] of [`Config::renderer`] as its decode ends, on the
-//! decoder's thread, so a viewer draws the page without copying it.
+//! The cache keeps the images of the held pages, and of the others those the
+//! reader needs soonest, up to [`MemoryPolicy::cache_size`] bytes. The pixels
+//! of a still page go to the [`Renderer`] of [`Config::renderer`] as its
+//! decode ends, on the decoder's thread, so a viewer draws the page without
+//! copying it.
 
 mod desk;
 mod job;
@@ -250,7 +248,7 @@ impl PageLoader {
     }
 
     /// The pages whose status or size changed since the last call, for the one
-    /// viewer that follows the loader: each change costs it that page only.
+    /// viewer that follows the loader.
     #[must_use]
     pub fn take_changed(&self) -> BTreeSet<usize> {
         std::mem::take(&mut self.inner.changes.changed.locked())

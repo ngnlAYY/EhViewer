@@ -47,9 +47,7 @@ impl Permission {
     }
 }
 
-/// One effect. A request that needs the user answers later: its
-/// [`Outcome`](crate::port::Outcome) is a [`Ticket`](crate::event::Ticket)
-/// and the answer is an [`Event`](crate::event::Event) with the same ticket.
+/// One effect.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
     /// Put text on the clipboard; `sensitive` keeps it out of the system's

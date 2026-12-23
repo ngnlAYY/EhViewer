@@ -30,8 +30,8 @@ impl Library {
     /// # Errors
     /// [`Error::InvalidInput`] for a `scratch` that is the library database or
     /// labels that do not fit, [`Error::Io`] when the copy cannot be read or
-    /// opened as a library database or the database refuses a merge; the first
-    /// failure is the one returned.
+    /// opened as a library database or the database refuses a merge, and the
+    /// error of reading the settings.
     pub fn import_database(
         &self,
         source: &mut impl Read,

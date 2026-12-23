@@ -31,8 +31,8 @@ pub struct Settings {
     pub sort_mode: SortMode,
     /// The grouping of the download list (default by artist).
     pub filter_mode: FilterMode,
-    /// The speed exponent below which a transfer times out (default 6): the
-    /// speed is 2^level KiB/s, and level 3 disables the watchdog.
+    /// The exponent of the minimum transfer speed (default 6): a transfer below
+    /// 2^level KiB/s times out, and level 3 disables the watchdog.
     pub timeout_speed_level: i32,
     /// Whether the Japanese title is shown where there is one (default
     /// `false`).

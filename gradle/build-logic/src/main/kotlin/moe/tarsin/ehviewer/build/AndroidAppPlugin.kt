@@ -12,9 +12,8 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
 
 /**
- * Configures the Android application's verification gates: framework artifact origin recording,
- * original screenshot baseline extraction for unit tests, debug APK verification/publication and
- * release APK verification.
+ * Configures the Android application's release signing, the original screenshot baselines of its
+ * unit tests and the verification of its APKs.
  */
 class AndroidAppPlugin : Plugin<Project> {
   override fun apply(project: Project) {

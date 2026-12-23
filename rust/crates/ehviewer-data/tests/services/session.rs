@@ -96,7 +96,6 @@ fn shared(name: &str) -> String {
     .expect("shared fixture")
 }
 
-/// Whether the request is for the restricted site's page.
 fn restricted(request: &Recorded) -> bool {
     // The jar adds the content-warning cookie to the public site's requests only.
     request

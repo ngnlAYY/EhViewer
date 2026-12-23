@@ -17,9 +17,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The site's pages once the page is shown. The platform's WebView draws over the window, outside
- * Compose, and Robolectric draws no page, so the baselines show the bar and the window the page
- * fills.
+ * The platform's WebView draws over the window, outside Compose, and Robolectric draws no page, so
+ * the baselines show the bar and the window the page fills.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

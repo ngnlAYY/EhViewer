@@ -80,7 +80,7 @@ pub enum Notice {
     Unfavorited,
     /// It could not be removed from the favorites.
     UnfavoriteFailed,
-    /// A download, a removal, a move or the opening of the reader failed.
+    /// A download, a removal or a move failed.
     Failed(Failure),
 }
 

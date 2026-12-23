@@ -1,11 +1,10 @@
 //! The settings screens: the hub and its pages, with the rows they show.
 //!
-//! A row is typed view data (`Row`): an id the renderer maps to its text, a
-//! summary, and a kind (switch, list choice, slider, action, link). Rows
-//! backed by a stored setting read and write it through
-//! [`Configuration`](crate::env::Configuration); what a change does beyond
-//! the stored value (the gallery site, the daily event check, the crash log
-//! switch) runs through the same port.
+//! A row is typed view data ([`Row`]): an id the renderer maps to its text, a
+//! summary, and a [`Kind`]. Rows backed by a stored setting read and write it
+//! through [`Configuration`](crate::env::Configuration); what a change does
+//! beyond the stored value (the gallery site, the daily event check, the crash
+//! log switch) runs through the same port.
 
 pub mod about;
 pub mod advanced;

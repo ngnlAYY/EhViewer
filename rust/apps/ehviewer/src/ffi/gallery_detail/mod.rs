@@ -34,7 +34,6 @@ pub use records::{
 #[derive(uniffi::Object)]
 pub struct GalleryDetailScreen {
     access: Access,
-    /// What the last snapshots made of the page's tags and comments.
     converted: Mutex<Converted>,
 }
 
@@ -330,13 +329,13 @@ impl GalleryDetailScreen {
         }
     }
 
-    /// The text of an information row was copied: copies it to the clipboard.
+    /// Copies `text`, the value of an information row, to the clipboard.
     pub fn copy(&self, text: &str) {
         self.write(|model| model.copy_text(text));
     }
 
-    /// The gallery link of an information row was copied: copies it to the
-    /// clipboard, which does not offer it back.
+    /// Copies the gallery link `url`; the clipboard check does not offer it
+    /// back.
     pub fn copy_link(&self, url: &str) {
         self.write(|model| model.copy_link(url));
     }

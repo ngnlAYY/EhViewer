@@ -1,8 +1,8 @@
 //! Android platform adapter for the full Rust application.
 //!
-//! The document, location, entry and service rules run on every target and are
-//! tested on the host; the modules that call the platform are `cfg(target_os =
-//! "android")` and are exempt from host coverage.
+//! The platform-independent rules run on every target and are tested on the
+//! host; the code that calls the platform is `cfg(target_os = "android")` and is
+//! exempt from host coverage.
 
 #[cfg(target_os = "android")]
 pub mod cookies;

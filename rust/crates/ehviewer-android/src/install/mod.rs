@@ -2,8 +2,8 @@
 //! installer intent, the install permission and its settings screen.
 //!
 //! The platform effects decide which call to make, with the intents of
-//! `ehviewer_updater::install`; this module only makes them. The intents start from the application context in a
-//! new task.
+//! `ehviewer_updater::install`; this module only makes them. The intents start
+//! from the application context in a new task.
 
 use ehviewer_updater::install::{UnknownSources, View};
 use jni::objects::JObject;
@@ -61,9 +61,7 @@ impl Installer {
         })
     }
 
-    /// Starts the installer on the package of `view`: the file's content URI
-    /// from the application's `FileProvider`, the view action, the type of a
-    /// package and the flags of the view.
+    /// Starts the installer on the package of `view`.
     ///
     /// # Errors
     /// [`Error`] when a call fails, such as a file outside the provider's
@@ -113,7 +111,6 @@ impl Installer {
     }
 }
 
-/// `Intent.addFlags`.
 fn add_flags(env: &mut Env<'_>, intent: &JObject<'_>, flags: u32) -> Result<(), Error> {
     env.call_method(
         intent,

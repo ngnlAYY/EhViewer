@@ -228,7 +228,6 @@ fn reader(rig: &Rig) -> Arc<Queen> {
         .expect("read")
 }
 
-/// Waits until `GID` has lost its loose pages and no cleanup is at work.
 async fn cleaned(rig: &Rig) {
     prompt(async {
         while rig.dir(GID).join("00000001.jpg").exists() || rig.manager.is_stopping() {
@@ -288,7 +287,6 @@ async fn the_cleanup_of_a_removed_download_announces_nothing() {
     assert!(events.try_recv().is_err(), "no event of a removed download");
 }
 
-/// The archive of a two-page version of a gallery.
 fn two_page_archive() -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
     for (index, name) in ["00000001.jpg", "00000002.jpg"].into_iter().enumerate() {

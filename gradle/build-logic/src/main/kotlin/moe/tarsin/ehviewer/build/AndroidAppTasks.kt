@@ -27,8 +27,8 @@ import org.gradle.process.CommandLineArgumentProvider
 import org.gradle.process.ExecOperations
 
 /**
- * Records the origin of every JVM class the APK may hold: the resolved runtime artifacts, by
- * coordinate, path and SHA-256, for [VerifyApkTask].
+ * Records the external runtime artifacts by coordinate, path and SHA-256: the libraries
+ * [VerifyApkTask] accepts classes from.
  */
 abstract class RecordFrameworkOriginsTask : DefaultTask() {
   @get:InputFiles
@@ -100,10 +100,7 @@ constructor(private val execOperations: ExecOperations) : DefaultTask() {
   }
 }
 
-/**
- * Verifies the assembled debug APK against the repository contract in pure Kotlin via [ApkVerifier]
- * and publishes `build/android/ehviewer-rust.apk`.
- */
+/** Verifies the debug APK with [ApkVerifier] and publishes `build/android/ehviewer-rust.apk`. */
 abstract class VerifyApkTask : DefaultTask() {
   @get:InputDirectory
   @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -147,7 +144,6 @@ abstract class VerifyApkTask : DefaultTask() {
   }
 }
 
-/** Verifies the shrunk release APK via [ApkVerifier.verifyRelease]. */
 abstract class VerifyReleaseApkTask : DefaultTask() {
   @get:InputDirectory
   @get:PathSensitive(PathSensitivity.RELATIVE)

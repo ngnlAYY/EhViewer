@@ -1,9 +1,5 @@
-//! Entity statements inside one write transaction.
-//!
-//! An insert prepares once and binds, steps and resets per entity; the id of an
-//! insert is `-1` when `SELECT changes()` is 0 and `SELECT last_insert_rowid()`
-//! otherwise. Updates, upserts (`ON CONFLICT DO UPDATE`) and deletes step one
-//! statement per entity. A failure the write passes on rolls its transaction back.
+//! Entity statements inside one write transaction. A failure the write passes on
+//! rolls its transaction back.
 
 use crate::query::Error;
 use rusqlite::{Connection, ErrorCode, Params, ffi};
@@ -26,7 +22,6 @@ pub(crate) fn failure(error: rusqlite::Error) -> Error {
     }
 }
 
-/// One prepared statement stepped once per entity.
 pub(crate) fn each<P: Params>(
     connection: &Connection,
     sql: &str,
@@ -39,7 +34,6 @@ pub(crate) fn each<P: Params>(
     Ok(())
 }
 
-/// One entity or one query write.
 pub(crate) fn one<P: Params>(connection: &Connection, sql: &str, params: P) -> Result<(), Error> {
     each(connection, sql, [params])
 }

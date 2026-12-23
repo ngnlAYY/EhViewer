@@ -20,8 +20,8 @@
 //!   empty, collapses the bar and applies as the keyword; the list is read
 //!   again after every search.
 //! - **Deleting.** A swiped row leaves the history and the list is read again;
-//!   the clear button asks first (`Dialog::ConfirmClear`). A failed
-//!   deletion is a `Notice`.
+//!   the clear button asks first (`Dialog::ConfirmClear`). A failed deletion
+//!   or clearing is a `Notice`.
 //! - **Rows.** A tap opens the gallery's detail destination; a long press
 //!   opens the gallery action sheet ([`GalleryActions`]).
 //!
@@ -237,7 +237,6 @@ impl HistoryModel {
         self.base.bump();
     }
 
-    /// Reads `size` galleries from the start of the list.
     fn refresh(&mut self, size: i32) {
         self.refreshing = true;
         self.appending = false;
@@ -253,7 +252,6 @@ impl HistoryModel {
         });
     }
 
-    /// The row of `gallery` as the settings show it.
     fn row(
         gallery: ehviewer_domain::contracts::GalleryItemSummary,
         options: HistoryOptions,
@@ -431,8 +429,6 @@ impl HistoryModel {
     }
 }
 
-/// The page a row says the reader stopped at, counted from one, when the
-/// progress shows and the gallery was read past its first page.
 fn read_page(options: HistoryOptions, reads: &HashMap<i64, i32>, gallery_id: i64) -> Option<i32> {
     reads
         .get(&gallery_id)

@@ -1,5 +1,4 @@
-//! What the search screens need of the host: recorded searches, tag
-//! suggestions, the quick searches and the fingerprint of a picked image.
+//! What the search screens need of the host.
 
 use ehviewer_domain::library::QuickSearchSnapshot;
 use ehviewer_screen_rules::search_bar::LoadedTag;

@@ -1,5 +1,3 @@
-//! Gallery lists and favorites pages.
-
 use ehviewer_data::Error;
 use ehviewer_domain::gallery_filter::Mode;
 use ehviewer_preferences::preferences::Value;

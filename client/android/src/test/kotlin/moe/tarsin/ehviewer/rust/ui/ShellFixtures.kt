@@ -79,7 +79,6 @@ import uniffi.ehviewer.UrlPrompt
 import uniffi.ehviewer.WebViewSignInScreenInterface
 import uniffi.ehviewer.WebViewSignInSnapshot
 
-/** A session whose snapshot a test sets and whose inputs it records. */
 internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override val snapshot: MutableStateFlow<ShellSnapshot> = MutableStateFlow(initial)
   val selected = mutableListOf<DrawerDestination>()
@@ -229,7 +228,6 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override fun licensesPage(entry: ULong): EntryView<LicensesPageInterface, LicensesSnapshot> =
     view(entry, licenses, licenses::snapshot)
 
-  /** The view of a page of [entry]: it reads again when [changes] names the entry. */
   private fun <H, S : Any> view(entry: ULong, page: H, read: () -> S?): EntryView<H, S> =
     EntryView(page, read, changes.filter { it == entry }, read, EmptyCoroutineContext)
 
@@ -338,7 +336,6 @@ internal fun snapshot(
 
 internal val dialogLabels = DialogLabels("OK", "Cancel")
 
-/** A platform whose toasts and assistant page a test reads and whose resumed state it sets. */
 internal class FakePlatform : RootPlatform {
   val toasts = mutableListOf<String>()
   var assistUrl: String? = null

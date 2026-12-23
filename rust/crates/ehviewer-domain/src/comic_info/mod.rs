@@ -1,8 +1,4 @@
-//! `ComicInfo` projection and XML encoding.
-//!
-//! The caller owns paths and gallery URLs. This module owns gallery-tag
-//! projection, simple-tag projection, stable rating formatting, and bounded
-//! `ComicInfo` XML.
+//! `ComicInfo`: projection of gallery metadata and bounded XML encoding and decoding.
 
 use std::fmt;
 
@@ -14,7 +10,7 @@ pub use decode::decode_xml;
 
 /// Maximum accepted or produced `ComicInfo` XML length.
 pub const MAX_COMIC_INFO_BYTES: usize = 512 * 1024;
-/// `ComicInfo` 2.0 XML Schema instance namespace.
+/// The XML Schema instance namespace declared on the XML root.
 pub const XML_SCHEMA_INSTANCE: &str = "http://www.w3.org/2001/XMLSchema-instance";
 /// `ComicInfo` 2.0 schema location written into the XML root.
 pub const XML_SCHEMA_LOCATION: &str =
@@ -32,7 +28,7 @@ impl fmt::Display for InvalidXml {
 
 impl std::error::Error for InvalidXml {}
 
-/// Portable `ComicInfo` fields used by archive metadata.
+/// The `ComicInfo` fields the application reads and writes.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ComicInfo {
     /// Primary gallery title.
@@ -49,15 +45,15 @@ pub struct ComicInfo {
     pub web: Option<String>,
     /// Declared image-page count.
     pub page_count: i32,
-    /// Lowercase simple language label.
+    /// Language; [`from_gallery`] writes the simple language label in lower case.
     pub language_iso: Option<String>,
     /// Character tags.
     pub characters: Option<Vec<String>>,
     /// Parody tags.
     pub teams: Option<Vec<String>>,
-    /// Locale-independent one-decimal rating text.
+    /// Rating text; [`from_gallery`] writes one decimal, independent of the locale.
     pub community_rating: Option<String>,
-    /// Flattened tags in writer-to-team field order.
+    /// The tag fields flattened by [`to_simple_tags`].
     pub simple_tags: Option<Vec<String>>,
 }
 
@@ -66,7 +62,7 @@ pub struct ComicInfo {
 pub struct GalleryInfo {
     /// Primary gallery title.
     pub title: Option<String>,
-    /// Optional alternate title.
+    /// Alternate title.
     pub title_jpn: Option<String>,
     /// Gallery URL.
     pub web: String,
@@ -74,7 +70,7 @@ pub struct GalleryInfo {
     pub rating: f32,
     /// Source page count.
     pub pages: i32,
-    /// Optional derived language label.
+    /// Derived language label.
     pub simple_language: Option<String>,
     /// Listing-style namespace-prefixed tags.
     pub simple_tags: Option<Vec<String>>,

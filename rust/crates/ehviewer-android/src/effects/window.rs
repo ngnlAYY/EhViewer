@@ -23,17 +23,14 @@ const SECURE: i32 = 0x2000;
 /// The orientation the first hold replaced.
 static HELD: Mutex<Option<i32>> = Mutex::new(None);
 
-/// Keeps the screen on with the window flag, or clears the flag.
 pub(super) fn keep_screen_on(android: &Android, on: bool) -> Outcome {
     flag(android, "keep screen on", KEEP_SCREEN_ON, on)
 }
 
-/// Marks the window secure with its flag, or clears the flag.
 pub(super) fn secure(android: &Android, secure: bool) -> Outcome {
     flag(android, "secure screen", SECURE, secure)
 }
 
-/// Sends the activity's task to the background with `moveTaskToBack`.
 pub(super) fn to_back(android: &Android) -> Outcome {
     android.on_main(
         "move task to back",
@@ -78,7 +75,6 @@ fn flag(android: &Android, what: &'static str, flag: i32, set: bool) -> Outcome 
     Outcome::Done
 }
 
-/// Sets `screenBrightness` of the window's attributes.
 pub(super) fn set_brightness(android: &Android, brightness: Brightness) -> Outcome {
     android.on_main(
         "set brightness",
@@ -111,8 +107,6 @@ pub(super) fn set_brightness(android: &Android, brightness: Brightness) -> Outco
     Outcome::Done
 }
 
-/// Forces `orientation` when it differs from the current one; the first hold
-/// remembers the orientation to restore.
 pub(super) fn hold_orientation(android: &Android, orientation: Orientation) -> Outcome {
     android.on_main(
         "hold orientation",
@@ -126,7 +120,6 @@ pub(super) fn hold_orientation(android: &Android, orientation: Orientation) -> O
     Outcome::Done
 }
 
-/// Restores the orientation the first hold replaced.
 pub(super) fn release_orientation(android: &Android) -> Outcome {
     android.on_main(
         "release orientation",
@@ -171,7 +164,6 @@ fn request_orientation(
     Ok(())
 }
 
-/// Changes the system bars through the window's insets controller.
 pub(super) fn bars(android: &Android, effect: BarsEffect) -> Outcome {
     let runtime = android.runtime;
     android.on_main(
@@ -227,7 +219,6 @@ enum Bar {
     Navigation,
 }
 
-/// `WindowInsetsCompat.Type.statusBars()` or `navigationBars()`.
 fn bar_type(env: &mut Env<'_>, runtime: &Runtime, bar: Bar) -> Result<i32, Error> {
     let class = runtime.load_class(env, jni_str!("androidx.core.view.WindowInsetsCompat$Type"))?;
     let name = match bar {
@@ -261,7 +252,6 @@ fn show_or_hide(
     Ok(())
 }
 
-/// `WindowCompat.getInsetsController` of the activity's window.
 fn controller<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,

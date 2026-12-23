@@ -35,7 +35,6 @@ impl Entries {
         waiting.push_back(entry);
     }
 
-    /// Takes every waiting entry, oldest first.
     #[cfg(test)]
     pub(super) fn take(&self) -> Vec<Entry> {
         self.lock().drain(..).collect()

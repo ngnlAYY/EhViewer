@@ -3,10 +3,7 @@ package moe.tarsin.ehviewer.rust.ui.reader
 import androidx.compose.ui.graphics.vector.ImageVector
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 
-/**
- * The icons of the reader: the reading modes, the orientations, the border cropping and the actions
- * of a page that Material's core icon set lacks.
- */
+/** The reader's icons that Material's core icon set lacks. */
 internal object ReaderIcons {
   val ContinuousVertical: ImageVector by lazy {
     EhIcons.icon(

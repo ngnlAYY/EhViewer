@@ -4,8 +4,7 @@ use ehviewer_screens::settings::Id;
 
 macro_rules! row_ids {
     ($($variant:ident),* $(,)?) => {
-        /// Which row of a settings page: the row's identity, which the
-        /// inputs name. The variants are those of
+        /// The identity of a settings row; the variants are those of
         /// `ehviewer_screens::settings::Id`, where each is documented.
         #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, uniffi::Enum)]
         #[allow(

@@ -28,10 +28,6 @@ import uniffi.ehviewer.DraftSpan
 import uniffi.ehviewer.DraftStyle
 import uniffi.ehviewer.VoterRow
 
-/**
- * The comments screen in the states of the original's baselines of the directory
- * `gallery_comments`.
- */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK])

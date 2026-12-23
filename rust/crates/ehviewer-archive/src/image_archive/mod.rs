@@ -4,9 +4,9 @@
 //! [`ImageArchive`] opens a file, indexes its image members (regular files with
 //! a known image extension) and extracts them one at a time into a writer or a
 //! buffer. An archive with an encrypted member opens locked until
-//! [`ImageArchive::provide_password`] accepts a password. Every decoder runs
-//! under the dictionary and index limits of `ehviewer-codec-limits`, and an
-//! image is at most [`MAX_IMAGE_BYTES`].
+//! [`ImageArchive::provide_password`] accepts a password. The ZIP, 7z and XZ
+//! decoders run under the dictionary and index limits of
+//! `ehviewer-codec-limits`, and an image is at most [`MAX_IMAGE_BYTES`].
 
 mod copy;
 mod error;
@@ -54,7 +54,6 @@ pub struct ImageEntry {
 
 #[derive(Clone, Debug)]
 enum Locator {
-    /// A ZIP or TAR member.
     Container(Member),
     /// The position among every member of the archive.
     Rar(usize),
@@ -78,7 +77,6 @@ enum Kind {
     SevenZip,
 }
 
-/// What a scan found.
 enum Scan {
     Complete {
         entries: Vec<ImageEntry>,
@@ -235,8 +233,9 @@ impl ImageArchive {
     /// accepts every password.
     ///
     /// # Errors
-    /// [`ImageArchiveError::InvalidPassword`] for a NUL byte, and decoder
-    /// failures other than a wrong password.
+    /// [`ImageArchiveError::InvalidPassword`] for a NUL byte,
+    /// [`ImageArchiveError::NoImages`] when the unlocked archive has none, and
+    /// decoder failures other than a wrong password.
     pub fn provide_password(&mut self, password: &[u8]) -> Result<bool, ImageArchiveError> {
         if !self.locked {
             return Ok(true);
@@ -345,7 +344,6 @@ impl ImageArchive {
     }
 }
 
-/// Extracts the member of `entry` from the retained archive state.
 fn extract_member(
     file: &File,
     cache: &mut ContainerCache,

@@ -8,7 +8,6 @@ const PAD: u8 = b'=';
 const BITS_PER_BYTE: i32 = 8;
 const BITS_PER_SYMBOL: i32 = 6;
 
-/// `Base64.encode(bytes)`.
 pub(super) fn encode(bytes: &[u8]) -> String {
     let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for group in bytes.chunks(3) {
@@ -45,7 +44,7 @@ fn illegal(message: String) -> CookieError {
     CookieError::new(CookieErrorKind::IllegalArgument, message)
 }
 
-/// Decodes `text`. The text reaches the decoder through ISO-8859-1, so every
+/// The text reaches the decoder through ISO-8859-1, so every
 /// code point above U+00FF becomes one `?`.
 pub(super) fn decode(text: &str) -> Result<Vec<u8>, CookieError> {
     let source: Vec<u8> = text
@@ -58,8 +57,6 @@ pub(super) fn decode(text: &str) -> Result<Vec<u8>, CookieError> {
                 .to_owned(),
         ));
     }
-    // `decodeSize` sizes the array exactly; decoding without an error always
-    // fills it, so the stdlib's closing size check cannot fail.
     let mut destination = Vec::new();
     let mut payload: i32 = 0;
     let mut byte_start = -BITS_PER_BYTE;
@@ -123,7 +120,6 @@ pub(super) fn decode(text: &str) -> Result<Vec<u8>, CookieError> {
     Ok(destination)
 }
 
-/// `handlePaddingSymbol`: the index after the padding, or the refusal.
 fn padding(source: &[u8], pad_index: usize, byte_start: i32) -> Result<usize, CookieError> {
     match byte_start {
         -8 => Err(illegal(format!(

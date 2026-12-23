@@ -58,7 +58,6 @@ enum Message {
     Updated(Result<(), Failure>),
 }
 
-/// A step of the update, in the order it runs.
 #[derive(Clone, Copy)]
 enum Step {
     Backup,

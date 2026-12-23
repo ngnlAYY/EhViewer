@@ -65,21 +65,12 @@ import uniffi.ehviewer.HistoryDialog
 import uniffi.ehviewer.HistoryScreenInterface
 import uniffi.ehviewer.HistorySnapshot
 
-/** The test tag of the search bar's clear all button. */
 const val HISTORY_CLEAR_TAG = "history-clear"
 
-/** The test tag of the progress under the last gallery. */
 const val HISTORY_FOOTER_TAG = "history-footer"
 
-/** The test tag of the confirm button of the history's questions. */
 const val HISTORY_CONFIRM_TAG = "history-confirm"
 
-/**
- * The history of an entry: the search bar over the visited galleries, newest first, each a card of
- * the gallery list that a swipe to the left deletes, with the clear all button, its question and
- * the empty state. The state is the snapshot of [view]; the search bar's inputs go to [bar] and the
- * action sheet's to [actions]. [onMenu] opens the drawer.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
@@ -134,7 +125,6 @@ fun HistoryScreen(
   state.actions.sheet?.let { ActionSheetDialog(it, actions, labels) }
 }
 
-/** The galleries, or what stands in their place, under the search bar's frame. */
 @Composable
 private fun HistoryContent(
   state: HistorySnapshot,
@@ -208,10 +198,8 @@ private fun HistoryContent(
   }
 }
 
-/** The test tag of the gallery [gid] of the history. */
 fun historyTag(gid: Long): String = "history-$gid"
 
-/** The question the history asks. */
 @Composable
 private fun HistoryDialogs(
   dialog: HistoryDialog,
@@ -227,7 +215,6 @@ private fun HistoryDialogs(
   }
 }
 
-/** A question with [confirm] and the dismiss button; [answer] gets whether it was confirmed. */
 @Composable
 private fun HistoryQuestion(
   message: String,

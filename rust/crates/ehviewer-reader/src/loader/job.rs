@@ -14,7 +14,6 @@ use crate::memory::{Removal, retry_after_trim};
 use crate::picture::{Content, Image, Pin};
 use ehviewer_locks::Locked;
 
-/// Why a page could not be loaded from its bytes.
 #[derive(Debug)]
 enum LoadError {
     Open(io::Error),
@@ -56,7 +55,6 @@ impl Inner {
         }
     }
 
-    /// Starts the decodes the desk asks for while a decoder is free.
     pub(super) fn dispatch(self: &Arc<Self>) {
         loop {
             let index = {
@@ -81,9 +79,6 @@ impl Inner {
         }
     }
 
-    /// Reads and decodes one page, trimming the cached images nobody holds
-    /// or draws between attempts that ran out of memory. The loader's
-    /// renderer keeps the pixels of a still page when it takes them.
     fn decode(&self, index: usize) -> Result<Arc<Image>, LoadError> {
         let content = self.read(index)?;
         Ok(match &self.renderer {
@@ -92,6 +87,8 @@ impl Inner {
         })
     }
 
+    /// Trims the cached images nobody holds or draws between attempts that
+    /// run out of memory.
     fn read(&self, index: usize) -> Result<Content, LoadError> {
         retry_after_trim(
             self.policy.decode_attempts,
@@ -160,9 +157,8 @@ impl PageLoader {
         }
     }
 
-    /// Gives back a user of page `index`'s image; a page whose image nobody
-    /// else uses goes back to waiting, and is decoded again when the reader
-    /// needs it.
+    /// Gives back a user of page `index`'s image, then does
+    /// [`PageLoader::reset_released`] when it was the last.
     pub fn release_pin(&self, index: usize, pin: Pin) {
         let image = Arc::clone(pin.image());
         if pin.release() {

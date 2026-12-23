@@ -1,4 +1,4 @@
-//! The services of the application as it is built for release, seen from
+//! The services of the application built without `cfg(test)`, seen from
 //! outside the crate.
 
 use std::future::Future;

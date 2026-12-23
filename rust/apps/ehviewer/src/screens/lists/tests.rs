@@ -178,7 +178,7 @@ fn the_category_and_the_page_range_outlive_the_process_but_the_flags_do_not() {
     rig.services.lists().set_search_options(options);
     rig.services.flush();
 
-    // Another process reads the file the screens' state is kept in.
+    // A second handle on the file stands for the next process.
     let file = ehviewer_data::remembered::Remembered::new(
         ehviewer_preferences::shared::SharedPreferences::deferred(&rig.services.layout.remembered),
     );

@@ -8,7 +8,6 @@ use ehviewer_preferences::store::PreferencesFile;
 use super::testing::{closed_origin, desktop, download, layout, start, store};
 use super::{Desktop, Error, Host, Services, Startup};
 
-/// The start-up steps' view of the settings the services opened.
 fn startup(services: &Services) -> Startup {
     services
         .settings

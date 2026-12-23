@@ -1,10 +1,8 @@
 //! Reader memory budgets, page completion counters and quota rules.
-//!
-//! Every function is pure; the caller performs the effects the results describe.
 
 use crate::InvalidInput;
 
-/// Closed page states.
+/// Download state of a page.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PageState {
     /// Not requested.
@@ -63,7 +61,8 @@ pub struct PageTransition {
     pub completion: PageCompletion,
 }
 
-/// Saturates one image's accounting without overflow, retaining oversized pages.
+/// The cache weight of an image: its allocation size clamped to
+/// `1..=cache_size`, so an oversized page is still retained.
 ///
 /// # Errors
 /// Returns [`InvalidInput`] for a non-positive cache size.
@@ -81,7 +80,8 @@ pub fn image_entry_size(allocation_size: i64, cache_size: i32) -> Result<i32, In
     )
 }
 
-/// Plans budgets once, before decoding can exhaust the heap.
+/// The budgets: the cache takes a quarter of the heap, at most an eighth of the
+/// device RAM and at most 128 MiB.
 ///
 /// `app_max_memory` is the heap limit in bytes; `total_memory` is the device
 /// RAM, or non-positive when unknown.
@@ -160,7 +160,8 @@ pub fn is_quota_placeholder(url: &str) -> bool {
     .contains(&url)
 }
 
-/// Converts the stored speed exponent to KiB/second, rounding halves up. Level three disables the low-speed watchdog and yields zero.
+/// Converts the stored speed exponent to KiB/second, rounding halves up. Level
+/// three disables the low-speed watchdog and yields zero.
 #[must_use]
 #[allow(
     clippy::cast_possible_truncation,

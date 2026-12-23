@@ -21,9 +21,8 @@
 //! pages, and any other list for a date. Last page loads a toplist's last
 //! page, or the oldest galleries of any other list.
 //!
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads. The query, its text and the list stay with the caller; the toplist
-//! bounds are `ehviewer_domain::catalog_state`'s.
+//! The query, its text and the list stay with the caller; the toplist bounds
+//! are `ehviewer_domain::catalog_state`'s.
 
 use std::fmt;
 
@@ -31,9 +30,7 @@ use ehviewer_domain::catalog_state::valid_toplist_page;
 
 pub use ehviewer_domain::catalog_state::GalleryListMode as Mode;
 
-/// A query without a category.
 const NO_CATEGORY: i32 = -1;
-/// The advanced search bits when it is off.
 const NO_ADVANCED_SEARCH: i32 = -1;
 
 /// A query's keyword: a missing keyword and an empty one differ.
@@ -277,7 +274,6 @@ pub fn update(action: &Action) -> Result<Vec<Effect>, Error> {
     })
 }
 
-/// The search field's text, after the category when the query has one.
 fn query_shown(mode: Mode, keyword: Option<&Keyword>, category: i32) -> Vec<Effect> {
     use Effect::{
         ClearSearchField, RememberCategory, ShowKeyword, ShowTagKeyword, ShowUploaderKeyword,
@@ -295,7 +291,6 @@ fn query_shown(mode: Mode, keyword: Option<&Keyword>, category: i32) -> Vec<Effe
     effects
 }
 
-/// The list's title, checked in this order.
 fn title_effect(title: &Title) -> Effect {
     use Effect::{
         NoTitle, TitleAllTime, TitleAppName, TitleCategory, TitleHomepage, TitleKeyword,
@@ -334,7 +329,6 @@ fn title_effect(title: &Title) -> Effect {
     }
 }
 
-/// A search from a list in `mode`.
 fn search_applied(mode: Mode) -> Vec<Effect> {
     use Effect::{
         AwaitSearchBarClosed, NewQuery, NewSubscriptionQuery, OpenList, RefreshList, ReplaceQuery,
@@ -351,7 +345,6 @@ fn search_applied(mode: Mode) -> Vec<Effect> {
     }
 }
 
-/// The action buttons of a list in `mode`.
 fn fab_shown(mode: Mode) -> Vec<Effect> {
     use Effect::{OfferGoTo, OfferLastPage, OfferRefresh, OfferShuffle};
     let mut effects = Vec::with_capacity(4);

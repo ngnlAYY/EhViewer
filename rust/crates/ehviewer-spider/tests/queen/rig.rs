@@ -101,7 +101,6 @@ impl Rig {
         Registry::new(self.services(), self.config.clone().fixed())
     }
 
-    /// The download directory of the test gallery.
     pub fn directory(&self) -> PathBuf {
         self.temp
             .path()
@@ -110,7 +109,6 @@ impl Rig {
     }
 }
 
-/// Waits for the completion of the gallery.
 pub async fn finished(events: &mut UnboundedReceiver<Event>) -> (usize, usize, bool) {
     until(events, |event| match event {
         Event::Finished {
@@ -124,7 +122,6 @@ pub async fn finished(events: &mut UnboundedReceiver<Event>) -> (usize, usize, b
     .await
 }
 
-/// Waits until page `index` is announced as stored.
 pub async fn ready(events: &mut UnboundedReceiver<Event>, index: usize) {
     until(events, |event| match event {
         Event::PageReady { index: ready } if *ready == index => Some(()),
@@ -145,7 +142,6 @@ pub async fn all_ready(events: &mut UnboundedReceiver<Event>, pages: &[usize]) {
     .await;
 }
 
-/// Waits for the failure of page `index` and returns its message.
 pub async fn failure(events: &mut UnboundedReceiver<Event>, index: usize) -> Option<String> {
     until(events, |event| match event {
         Event::PageFailure {

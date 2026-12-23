@@ -32,7 +32,6 @@ struct Rig {
 }
 
 impl Rig {
-    /// The session answers the completion.
     fn complete(&mut self, result: Result<bool, Failure>) {
         let sender = self.complete.take().expect("one completion");
         assert!(sender.send(result).is_ok());

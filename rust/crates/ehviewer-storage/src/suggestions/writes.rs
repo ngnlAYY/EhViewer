@@ -28,7 +28,7 @@ pub struct Search {
 
 redacted_debug!(Search);
 
-/// Inserts one search with `INSERT OR ABORT`.
+/// Inserts one search.
 ///
 /// # Errors
 ///
@@ -43,7 +43,7 @@ pub fn insert_search(writer: &mut Writer, search: &Search) -> Result<(), Error> 
     })
 }
 
-/// Deletes every search (the privacy setting "clear search history").
+/// Deletes every search.
 ///
 /// # Errors
 ///

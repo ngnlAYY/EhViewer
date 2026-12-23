@@ -47,11 +47,12 @@ pub struct Placeholder {
 /// Why a template is outside the supported subset.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ParseError {
-    /// The template ends inside a conversion.
+    /// The template ends inside a conversion, or a `.` has no digits after it.
     Truncated,
     /// The conversion character is not `s`, `d`, `f`, `%` or `n`.
     Conversion(char),
-    /// The flag is not `-` or `0`, or does not fit the conversion.
+    /// The flag is not `-` or `0` or does not fit the conversion, or `%%` or
+    /// `%n` has a modifier.
     Flag(char),
     /// The argument index is zero or too large.
     Index,
@@ -231,8 +232,6 @@ fn conversion(
     }))
 }
 
-/// The pieces of a template in order, read as they are asked for; the
-/// literals borrow from the template.
 struct Pieces<'a> {
     rest: &'a str,
     ordinary: usize,

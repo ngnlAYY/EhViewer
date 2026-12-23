@@ -25,7 +25,6 @@ const fn page((finished, cloudflare_bypassed, signed_in): Page) -> Action {
     }
 }
 
-/// The state once the attempt began and the pages are watched.
 fn watching() -> State {
     let mut state = State::new();
     state.update(Launched);
@@ -33,7 +32,6 @@ fn watching() -> State {
     state
 }
 
-/// The state once a signed-in page started the completion.
 fn completing() -> State {
     let mut state = watching();
     state.update(page((true, false, true)));
@@ -66,7 +64,6 @@ fn a_finished_page_acts_on_the_cookie_store_once() {
         effects((true, true, true)),
         vec![DisableDesktopSite, CompleteSignIn]
     );
-    // While the completion runs, and after it ended, pages do nothing.
     let mut state = completing();
     assert_eq!(state.update(page((true, true, true))), [] as [_; 0]);
     state.update(SignInFinished(Committed));

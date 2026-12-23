@@ -1,4 +1,4 @@
-//! Comment/API request shapes and complete gallery/navigation URL construction.
+//! Comment/API request shapes and gallery/navigation URL construction.
 //!
 //! The caller attaches credentials and performs HTTP; plans never contain
 //! `apiuid`/`apikey` values or cookies.
@@ -20,7 +20,7 @@ pub struct RequestIdentity {
     pub token: String,
 }
 
-/// One API request with exactly the data it needs.
+/// One API request.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GalleryRequest {
     /// Reader page API.
@@ -85,7 +85,7 @@ pub enum GalleryRequest {
     },
 }
 
-/// Navigation URL to build, with exactly the data each needs.
+/// A navigation URL to build.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Navigation {
     /// Gallery Detail navigation URL.
@@ -163,7 +163,7 @@ pub fn comment_post(site: GallerySite, url: &str, comment: &str, comment_id: Opt
     Plan::post(url, Some(url), Some(&origin), form)
 }
 
-/// Builds one complete immutable API plan for `request` on `site`.
+/// The API plan for `request` on `site`.
 #[must_use]
 pub fn build(site: GallerySite, request: &GalleryRequest) -> GalleryRequestPlan {
     let origin = format!("https://{}", site.host());
@@ -300,7 +300,6 @@ pub fn navigation_url(site: GallerySite, navigation: &Navigation) -> String {
     }
 }
 
-/// The add-favorites popup of a gallery.
 pub(crate) fn add_favorites_url(origin: &str, gid: i64, token: &str) -> String {
     format!(
         "{origin}/gallerypopups.php?gid={gid}&t={}&act=addfav",
@@ -308,7 +307,6 @@ pub(crate) fn add_favorites_url(origin: &str, gid: i64, token: &str) -> String {
     )
 }
 
-/// The torrent popup of a gallery.
 pub(crate) fn torrent_url(origin: &str, gid: i64, token: &str) -> String {
     format!(
         "{origin}/gallerytorrents.php?gid={gid}&t={}",
@@ -316,7 +314,6 @@ pub(crate) fn torrent_url(origin: &str, gid: i64, token: &str) -> String {
     )
 }
 
-/// The multi-page viewer of a gallery.
 pub(crate) fn mpv_url(origin: &str, gid: i64, token: &str) -> String {
     format!("{origin}/mpv/{gid}/{}", encode(token, true))
 }
@@ -329,7 +326,6 @@ fn rating_steps(rating: f32) -> i32 {
     f64::from(rating * 2.0).ceil() as i32
 }
 
-/// The detail page of a gallery.
 pub(crate) fn detail_url(
     origin: &str,
     gid: i64,

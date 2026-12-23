@@ -1,13 +1,11 @@
-//! Filename rules: FAT-safe sanitizing, extension and basename.
-//!
-//! Names are limited to 200 UTF-8 bytes; longer names lose their middle.
+//! File names: FAT-safe sanitizing, archive names, extension and basename.
 
 use crate::InvalidInput;
 
 const MAX_FILENAME_BYTES: usize = 200;
 
 /// Replaces FAT-invalid characters, trims trailing spaces and dots, and
-/// shortens long names through their middle with `...`.
+/// shortens names over 200 UTF-8 bytes through their middle with `...`.
 ///
 /// # Errors
 /// Returns [`InvalidInput`] when nothing remains after trimming.

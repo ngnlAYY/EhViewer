@@ -1,5 +1,4 @@
-//! What the comments screen needs of the host: loading every comment, posting
-//! and editing one, voting on one and filtering a commenter.
+//! What the comments screen needs of the host.
 
 use std::sync::Arc;
 

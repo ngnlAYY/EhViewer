@@ -5,23 +5,20 @@ use std::collections::BTreeSet;
 use ehviewer_reader::page::Page;
 use ehviewer_reader::picture::Size;
 
-/// The stand-in size of every page: the size of its image as last decoded, or
-/// that of the nearest page that has one, the earlier of two as near. The
-/// pages of a gallery mostly share their proportions, so a page keeps its
-/// place when its first image comes. `None` while no page was decoded.
+/// The stand-ins behind
+/// [`ReaderModel::page_size`](super::ReaderModel::page_size). The pages of a
+/// gallery mostly share their proportions, so a page keeps its place when its
+/// first image comes.
 ///
 /// A new size is taken in time proportional to the pages it lends it to, so a
 /// page whose size stays costs nothing.
 pub(super) struct Sizes {
-    /// The size of each page's image as last decoded.
     decoded: Vec<Option<Size>>,
-    /// The pages that have a decoded size.
     known: BTreeSet<usize>,
     stand_ins: Vec<Option<Size>>,
 }
 
 impl Sizes {
-    /// The stand-ins of `pages` as they are now.
     pub(super) fn new(pages: &[Page]) -> Self {
         Self::of(pages.iter().map(Page::size).collect())
     }
@@ -40,7 +37,6 @@ impl Sizes {
         sizes
     }
 
-    /// The stand-in of page `index`.
     pub(super) fn get(&self, index: usize) -> Option<Size> {
         self.stand_ins.get(index).copied().flatten()
     }
@@ -77,7 +73,6 @@ impl Sizes {
         }
     }
 
-    /// The decoded size nearest to page `index`.
     fn nearest(&self, index: usize) -> Option<Size> {
         let before = self.known.range(..=index).next_back().copied();
         let after = self.known.range(index..).next().copied();

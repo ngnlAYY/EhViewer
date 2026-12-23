@@ -5,7 +5,6 @@ use std::fmt;
 use serde::de::{self, Deserialize, Deserializer, Visitor};
 use serde_json::Value;
 
-/// A signed integer from a JSON number or its quoted form.
 pub(super) struct LenientI64(pub(super) i64);
 
 impl<'de> Deserialize<'de> for LenientI64 {
@@ -35,7 +34,6 @@ impl<'de> Deserialize<'de> for LenientI64 {
     }
 }
 
-/// A floating-point value from a JSON number or its quoted form.
 pub(super) struct LenientF64(pub(super) f64);
 
 impl<'de> Deserialize<'de> for LenientF64 {
@@ -74,12 +72,10 @@ impl<'de> Deserialize<'de> for LenientF64 {
     }
 }
 
-/// The [`LenientI64`] of a decoded JSON value.
 pub(super) fn lenient_i64(value: &Value) -> Option<i64> {
     LenientI64::deserialize(value).ok().map(|number| number.0)
 }
 
-/// The [`LenientF64`] of a decoded JSON value.
 pub(super) fn lenient_f64(value: &Value) -> Option<f64> {
     LenientF64::deserialize(value).ok().map(|number| number.0)
 }

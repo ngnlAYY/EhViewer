@@ -11,7 +11,6 @@ use ehviewer_spider::{Directory, Downloads, Gallery};
 
 use super::{COMIC_INFO_FILE, Context, Error};
 
-/// The stored `ComicInfo.xml`, when there is a readable one.
 fn observe(directory: &dyn Directory) -> Option<ComicInfo> {
     let bytes = directory.read_file(COMIC_INFO_FILE).ok()?;
     decode_xml(&bytes).ok()
@@ -84,10 +83,10 @@ async fn plan_and_encode(
     }
 }
 
-/// Brings `ComicInfo.xml` in line with an archive of `expected_pages` pages:
-/// an existing file keeps its content and gets the page count, a missing one is
-/// made from the gallery after a metadata refresh that may fail. The file is
-/// read and written off the async thread.
+/// Brings `ComicInfo.xml` in line with an archive of `expected_pages` pages: a
+/// readable file keeps its content and gets the page count, else one is made
+/// from the gallery, after a metadata refresh that may fail when it has no tag
+/// groups. The file is read and written off the async thread.
 pub(super) async fn prepare_file(
     context: Context<'_>,
     directory: &Arc<dyn Directory>,
@@ -147,10 +146,6 @@ pub(super) fn resolve_export_pages(
     Ok(usize::try_from(resolved).unwrap_or_default())
 }
 
-/// Writes `ComicInfo.xml` into the download directory of `gallery`, which is
-/// made when it is missing. A gallery without its tag groups would need its
-/// metadata refreshed first, which this does not do: it is written from what
-/// the gallery holds.
 pub(super) fn write_file(
     downloads: &dyn Downloads,
     site: GallerySite,

@@ -5,7 +5,6 @@ use std::collections::{HashMap, HashSet};
 
 use crate::env::Details;
 
-/// Cached download membership and reading progress keyed by gallery ID.
 #[derive(Default)]
 pub(crate) struct RowMeta {
     downloaded: HashSet<i64>,
@@ -13,8 +12,6 @@ pub(crate) struct RowMeta {
 }
 
 impl RowMeta {
-    /// Refreshes cached download membership and reading progress for `gids`
-    /// in two batched lookups.
     pub(crate) fn refresh(
         &mut self,
         details: &dyn Details,

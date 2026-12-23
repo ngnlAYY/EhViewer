@@ -1,7 +1,7 @@
-//! The application lock over the stack: it covers the application once
-//! the content composed, where the device can authenticate, until the user
-//! authenticates, and sends the application to the background when an
-//! authentication fails.
+//! The application lock over the stack: with the lock setting on, it covers
+//! the application once the content composed, where the device can
+//! authenticate, until the user authenticates, and sends the application to
+//! the background when an authentication fails.
 
 use super::{Answer, Command, EntryId, Model, Navigator, Tag};
 use crate::settings::Lock;
@@ -31,8 +31,6 @@ impl Navigator {
         i64::try_from(self.epoch.elapsed().as_nanos()).unwrap_or(i64::MAX)
     }
 
-    /// The activity resumed or, when not `resumed`, paused: the lock notes
-    /// when the application was left and closes after the delay away.
     pub(super) fn lock_lifecycle(&mut self, resumed: bool) {
         let now = self.monotonic();
         if let Some(lock) = &mut self.lock {
@@ -62,7 +60,6 @@ impl Navigator {
         moved
     }
 
-    /// Hands the lock the platform's answer to its request `tag`.
     pub(super) fn lock_answered(&mut self, tag: Tag, answer: Answer) {
         if let Some(lock) = &mut self.lock {
             lock.answered(tag, answer);

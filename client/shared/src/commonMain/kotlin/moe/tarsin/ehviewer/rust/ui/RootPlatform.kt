@@ -6,12 +6,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.Flow
 import uniffi.ehviewer.DarkMode
 
-/**
- * What the application root asks of the platform besides the buttons' texts: the short text outside
- * the window's content, the page the assistant sees and the activity's resumed state.
- */
+/** What the application root asks of the platform besides [DialogLabels]. */
 interface RootPlatform {
-  /** Shows [text] briefly outside the window's content. */
   fun showToast(text: String)
 
   /** Tells the assistant which web page the screen shows; null when it shows none. */
@@ -20,11 +16,9 @@ interface RootPlatform {
   /** Makes [mode] the night mode of the application's windows and resources. */
   fun applyDarkMode(mode: DarkMode)
 
-  /** Whether the activity is resumed, with each change. */
   val resumed: Flow<Boolean>
 }
 
-/** The platform of the application root. */
 val LocalRootPlatform =
   staticCompositionLocalOf<RootPlatform> {
     error("CompositionLocal LocalRootPlatform not present!")

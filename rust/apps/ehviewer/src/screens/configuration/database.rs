@@ -96,7 +96,6 @@ pub(super) fn import(
         .map_err(failure)
 }
 
-/// Writes the library database to the file `name` of `directory`.
 pub(super) fn backup(
     library: &Library,
     directory: &dyn Directory,

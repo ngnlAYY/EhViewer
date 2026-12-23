@@ -2,30 +2,26 @@
 //!
 //! The [`Navigator`] owns the shell's [`State`] and one [`Model`] per entry
 //! of the back stack. The shell decides what a drawer click, a back press or
-//! an intent does; the navigator applies the navigation effects it returns,
-//! builds a model for each destination through its [`Factory`] and drops the
-//! model, and with it the work in flight, when the entry leaves the stack.
+//! an intent does; the navigator applies the navigation effects it returns
+//! and builds a model for each destination through its [`Factory`].
 //!
 //! **Start.** A fresh launch starts at the shell's start destination. A
 //! restored launch rebuilds the saved entries with their identities, so what
-//! the renderer saved under them is theirs again; a [`SavedStack`] of another
-//! version or without entries is not restored.
+//! the renderer saved under them is theirs again; a [`SavedStack`] that is not
+//! [`usable`](SavedStack::usable) is not restored.
 //!
-//! **Activities.** The navigator outlives an activity. A new one has a window
-//! with nothing set on it, so [`attached`](Navigator::attached) sets the
-//! window's state again.
-//!
-//! **Links.** A URL delivered as an intent opens as the shell's rules do: a
-//! gallery list, then a gallery detail, then a reader page.
+//! **Activities.** The navigator outlives an activity; call
+//! [`attached`](Navigator::attached) for each new one.
 //!
 //! **Work.** [`pump`](Navigator::pump) hands the platform's answers to the
 //! screens that asked, collects what every model asks for and performs it:
 //! platform effects through the host's `Effects`, navigation on the stack.
-//! A renderer calls it each frame or when the [`Changes`] revision moves.
+//! The host calls it after each input, when the [`Changes`] revision moves and
+//! on a [`scope::wake`](crate::scope::wake).
 //!
 //! **Lock.** Where the device can authenticate, the application lock
-//! ([`Lock`]) covers the stack: it follows the activity's lifecycle and the
-//! window's focus beside the entries.
+//! ([`Lock`]) covers the stack while its setting asks for it: it follows the
+//! activity's lifecycle and the window's focus beside the entries.
 
 mod entry;
 mod host;
@@ -221,8 +217,9 @@ impl Navigator {
         rest
     }
 
-    /// Opens `destination`; `single_top` keeps the top entry when it shows
-    /// the same screen and replaces its model only when the arguments differ.
+    /// Opens `destination`. With `single_top`, a top entry of the same screen
+    /// is not covered: it stays when its arguments are equal and is replaced
+    /// otherwise.
     pub fn navigate(&mut self, destination: Target, single_top: bool) {
         if single_top && self.top_screen() == Some(destination.screen()) {
             if self
@@ -362,8 +359,8 @@ impl Navigator {
         }
     }
 
-    /// The session signed in: the gate lifts, any sign-in screens leave the
-    /// stack, and an empty stack becomes the start destination. A duplicate
+    /// The session signed in: the gate lifts, the sign-in screens on top leave
+    /// the stack, and an emptied stack becomes the start destination. A duplicate
     /// signal away from a sign-in screen does nothing.
     fn signed_in(&mut self) {
         let sign_in = |screen: Screen| matches!(screen, Screen::SignIn | Screen::WebViewSignIn);
@@ -394,7 +391,7 @@ impl Navigator {
         self.arrived();
     }
 
-    /// Tells the shell which screen is on top.
+    /// Resumes the top model and tells the shell which screen is on top.
     fn arrived(&mut self) {
         if let Some(top) = self.stack.last_mut() {
             top.model.on_resume();

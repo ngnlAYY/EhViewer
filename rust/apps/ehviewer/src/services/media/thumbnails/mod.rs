@@ -119,7 +119,6 @@ impl Application {
         }
     }
 
-    /// The stored address of the account's avatar.
     fn avatar(&self) -> Option<String> {
         self.settings
             .with(|preferences| preferences.text(catalog::AVATAR).map(str::to_owned))
@@ -128,7 +127,6 @@ impl Application {
     }
 }
 
-/// The download directories of the library.
 struct Downloaded {
     library: Arc<Library>,
 }

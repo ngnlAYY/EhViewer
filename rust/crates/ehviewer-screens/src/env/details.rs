@@ -1,6 +1,4 @@
-//! What the gallery detail and progress screens need of the host: the detail
-//! page and its cache, the previews, the votes and ratings, the downloads and
-//! the favorite changes.
+//! What the gallery detail and progress screens need of the host.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;

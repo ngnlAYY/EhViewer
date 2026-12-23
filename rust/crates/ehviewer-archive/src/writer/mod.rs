@@ -1,9 +1,7 @@
 //! Deterministic application-generated CBZ writing over sequential streams.
 //!
-//! The writer accepts no paths or platform handles. Callers retain ownership of
-//! storage and lifecycle decisions while this module enforces the generated-CBZ
-//! entry count, ordering, naming, permissions, compression, and non-empty data
-//! contract before reporting success.
+//! The writer accepts no paths or platform handles; callers own storage and
+//! lifecycle.
 
 use std::io::{self, Read, Write};
 
@@ -23,7 +21,7 @@ pub struct CbzEntry<R> {
 }
 
 impl<R> CbzEntry<R> {
-    /// Creates an entry without reading or taking platform-specific ownership.
+    /// An entry named `name`; `source` is not read here.
     pub fn new(name: impl Into<String>, source: R) -> Self {
         Self {
             name: name.into(),

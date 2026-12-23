@@ -82,7 +82,6 @@ impl Playback {
         true
     }
 
-    /// The cursor with frame `index` on its canvas.
     fn drawn(&self, index: usize) -> Option<MutexGuard<'_, Cursor>> {
         if index >= self.durations.len() {
             return None;
@@ -119,7 +118,6 @@ fn draw(decoder: &mut dyn Forward, drawn: Option<usize>, index: usize) -> Result
     Ok(())
 }
 
-/// Two playbacks are equal when they are the same one.
 impl PartialEq for Playback {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self, other)

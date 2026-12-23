@@ -1,4 +1,4 @@
-//! Clean RFC 8259 JSON parser (`std`-only).
+//! RFC 8259 JSON parser (`std`-only).
 
 use std::collections::BTreeMap;
 
@@ -231,7 +231,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_array(&mut self, depth: usize) -> Result<Json, String> {
-        self.pos += 1; // '['
+        self.pos += 1;
         self.skip_ws();
         let mut items = Vec::new();
         if self.peek() == Some(b']') {
@@ -250,7 +250,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_object(&mut self, depth: usize) -> Result<Json, String> {
-        self.pos += 1; // '{'
+        self.pos += 1;
         self.skip_ws();
         let mut map = BTreeMap::new();
         if self.peek() == Some(b'}') {

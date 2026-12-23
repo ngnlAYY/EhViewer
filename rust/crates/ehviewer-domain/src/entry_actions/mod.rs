@@ -128,9 +128,10 @@ pub enum FavoriteEntry {
 ///
 /// `current` is where the gallery is a favourite now (`None` when it is
 /// not) and `default` is the slot the user always picks (`None` to ask).
-/// Signed out, only the local favourites exist. A favourite is removed when
-/// the change is not asked about; otherwise the default slot applies. The
-/// note is loaded first for a cloud favourite whose note is missing.
+/// Signed out, only the local favourites exist. With a default slot nothing is
+/// asked: an existing favourite is removed, and any other gallery goes to that
+/// slot. When asking, the note is loaded first for a cloud favourite whose note
+/// is missing.
 #[must_use]
 pub fn favorite_entry(
     signed_in: bool,

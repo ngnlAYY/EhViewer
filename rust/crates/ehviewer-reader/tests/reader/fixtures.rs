@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use ehviewer_reader::decode::{DecodeOptions, Decoder, Error};
 use ehviewer_reader::picture::{Content, Format, Frame, Residency};
 
-/// The bytes of a fixture file.
 pub fn bytes(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../test_data/reader")
@@ -15,7 +14,6 @@ pub fn bytes(name: &str) -> Vec<u8> {
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-/// Options with no down-sampling, hardware bitmaps on and no crop.
 pub fn options() -> DecodeOptions {
     DecodeOptions {
         target_edge: 4096,
@@ -27,7 +25,6 @@ pub fn options() -> DecodeOptions {
     }
 }
 
-/// Content of one frame with `bytes` bytes of pixels.
 pub fn content(bytes: usize) -> Content {
     Content {
         width: 1,
@@ -43,20 +40,15 @@ pub fn content(bytes: usize) -> Content {
     }
 }
 
-/// How a [`Scripted`] decoder answers a page.
 #[derive(Debug)]
 pub enum Answer {
     /// Content of this many bytes.
     Pixels(usize),
-    /// A memory failure.
     Memory,
-    /// A corrupt-image failure.
     Corrupt,
-    /// A panic.
     Panic,
 }
 
-/// A decoder that answers from a script, one answer per call, and counts calls.
 #[derive(Debug)]
 pub struct Scripted {
     answers: Mutex<Vec<Answer>>,

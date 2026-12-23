@@ -133,8 +133,8 @@ impl Android {
     /// The platform of the installed JNI runtime.
     ///
     /// # Errors
-    /// [`Error::Platform`] before the runtime is installed or when a platform
-    /// call fails.
+    /// [`Error::Platform`] before the runtime is installed,
+    /// [`Error::PlatformCall`] when the device facts cannot be read.
     pub fn installed() -> Result<Self, Error> {
         let runtime = runtime::installed().ok_or(Error::Platform(io::ErrorKind::NotConnected))?;
         let facts = environment::read(runtime).map_err(|error| Error::PlatformCall {

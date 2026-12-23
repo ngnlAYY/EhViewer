@@ -16,16 +16,12 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.CommentCardView
 import uniffi.ehviewer.CommentsPreview
 import uniffi.ehviewer.GalleryDetailScreenInterface
 
-/** The test tag of the card of comments. */
 const val DETAIL_COMMENTS_TAG = "detail-comments"
 
-/** The test tag of the footer of the card of comments. */
 const val DETAIL_COMMENTS_FOOTER_TAG = "detail-comments-footer"
 
-/** The lines of a previewed comment's text. */
 private const val PREVIEW_COMMENT_LINES = 5
 
-/** The cards of the first comments and the footer that opens the comments screen. */
 @Composable
 internal fun DetailComments(
   comments: CommentsPreview,

@@ -108,7 +108,8 @@ impl Navigator {
         self.act(Action::UrlTextConfirmed(text));
     }
 
-    /// The URL prompt was dismissed; the intents that waited stay unhandled.
+    /// The dialog on screen was dismissed. After the URL prompt, the intents
+    /// behind it wait for the next intent.
     pub fn dismiss_dialog(&mut self) {
         self.root.close_prompt();
         self.act(Action::DialogDismissed);
@@ -174,8 +175,8 @@ impl Navigator {
         }
     }
 
-    /// Hands an answer to the lock or the entry that asked;
-    /// `false` when the entry left.
+    /// Hands an answer to the lock or the entry that asked; `false` when the
+    /// entry left.
     pub(super) fn answer(&mut self, owner: EntryId, tag: Tag, answer: Answer) -> bool {
         if owner == LOCK {
             self.lock_answered(tag, answer);

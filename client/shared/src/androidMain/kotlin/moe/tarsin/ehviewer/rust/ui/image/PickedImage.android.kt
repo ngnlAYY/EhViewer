@@ -21,10 +21,8 @@ import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The test tag of a picked image that was read. */
 const val PICKED_IMAGE_TAG = "picked-image"
 
-/** The longest edge, in pixels, the preview of a picked image is decoded to. */
 private const val PREVIEW_EDGE = 1024
 
 @Composable
@@ -68,7 +66,6 @@ private fun Context.decodeByDecoder(uri: Uri): Bitmap =
     }
   }
 
-/** [decodePreview] for the platforms without that decoder. */
 private fun Context.decodeByFactory(uri: Uri): Bitmap? {
   val bounds =
     BitmapFactory.Options().apply {
@@ -87,7 +84,6 @@ private fun Context.decodeByFactory(uri: Uri): Bitmap? {
   return Bitmap.createBitmap(stored, 0, 0, stored.width, stored.height, matrix, true)
 }
 
-/** How the stored pixels of the image at [uri] are turned and mirrored to be shown. */
 private fun Context.orientation(uri: Uri): Matrix {
   val stored =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

@@ -8,12 +8,12 @@
 
 use crate::InvalidInput;
 
-/// Immutable missing-field facts of one download row.
+/// Which fields of one download row are missing.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Snapshot {
     /// Current pages; zero alone means missing.
     pub pages: i32,
-    /// Null tags, not an empty list, mean missing.
+    /// Absent tags, not an empty list, mean missing.
     pub tags_missing: bool,
     /// Empty relation means missing artists.
     pub artists_missing: bool,
@@ -21,7 +21,7 @@ pub struct Snapshot {
     pub has_directory: bool,
 }
 
-/// Facts from the `ComicInfo` decoder, without URLs or titles.
+/// The decoded `ComicInfo` fields a patch uses.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ComicFacts {
     /// Decoded `PageCount`, including zero and negative counts.
@@ -63,9 +63,9 @@ pub struct Patch {
     pub pages: Option<i32>,
     /// Distinguishes clearing tags to null from not modifying tags.
     pub update_tags: bool,
-    /// New canonical tags, including null.
+    /// New tags; `None` clears them when [`Self::update_tags`] is set.
     pub simple_tags: Option<Vec<String>>,
-    /// New artist names; null means no relation update.
+    /// New artist names; `None` leaves the relation as it is.
     pub artists: Option<Vec<String>>,
     /// Persist the gallery row even if the assigned values are unchanged.
     pub persist_gallery: bool,

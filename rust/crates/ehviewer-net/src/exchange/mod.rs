@@ -1,8 +1,4 @@
-//! The plans of the exchanges the HTTP engine makes outside the gallery API:
-//! page reads by URL, the multi-page viewer, the torrent and favorite-note
-//! popups, the home, funds, news, forums, profile and settings pages,
-//! sign-in, the quota reset, the original-image request and the page read
-//! after a comment.
+//! The plans of the exchanges the HTTP engine makes outside the gallery API.
 //!
 //! The transport executes each [`Plan`] with the client that follows
 //! redirects or the one that does not, and fills the sign-in fields marked

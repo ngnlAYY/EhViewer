@@ -1,5 +1,3 @@
-//! Helpers of the settings tests.
-
 use std::sync::Arc;
 
 use ehviewer_effects::event::{Event, Ticket};
@@ -18,7 +16,6 @@ pub(super) fn context(host: &Arc<Host>) -> Context {
     }
 }
 
-/// The row `id`.
 pub(super) fn find(rows: &[Row], id: Id) -> &Row {
     rows.iter()
         .find(|row| row.id == id)
@@ -29,7 +26,6 @@ pub(super) fn ids(rows: &[Row]) -> Vec<Id> {
     rows.iter().map(|row| row.id).collect()
 }
 
-/// A picker's answer.
 pub(super) fn picked(uri: Option<&str>) -> Answer {
     Answer::Event(Event::Picked {
         ticket: Ticket::new(0),

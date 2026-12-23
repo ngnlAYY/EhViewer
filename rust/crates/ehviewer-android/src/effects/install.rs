@@ -1,5 +1,4 @@
-//! The package install: the installer intent once the application may install
-//! packages, the screen where the user allows it otherwise.
+//! The package install.
 
 use std::path::Path;
 

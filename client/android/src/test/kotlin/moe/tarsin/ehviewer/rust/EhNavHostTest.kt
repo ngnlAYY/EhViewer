@@ -90,16 +90,11 @@ import uniffi.ehviewer.SavedStack
 import uniffi.ehviewer.StackEntry
 import uniffi.ehviewer.UrlPrompt
 
-/**
- * The navigation host over snapshots as Rust shows them: the top entry's placeholder, the modal
- * drawer with the labels of the snapshot's locale, system back sent to the navigator and the stack
- * restored from the saved state.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class EhNavHostTest {
-  // The compose rule starts Compose's own host activity, which only debug builds of the test
-  // manifest declare; the package manager of the test application learns it first.
+  // The compose rule launches ComponentActivity, which the application manifest lacks: the package
+  // manager of the test application learns it first.
   private val hostActivity = TestRule { base, _ ->
     val application = ApplicationProvider.getApplicationContext<Application>()
     shadowOf(application.packageManager)

@@ -23,12 +23,7 @@ import moe.tarsin.ehviewer.rust.ui.RootPlatform
 import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.PlatformFacts
 
-/**
- * The application's activity: platform glue between Android and the Compose UI over the Rust core.
- *
- * The intent that starts the activity and every new intent go to Rust, which turns them into
- * entries.
- */
+/** Every intent that starts or reaches the activity goes to Rust, which turns it into entries. */
 class MainActivity : AppCompatActivity(), RootPlatform {
   @Volatile private var assistUrl: String? = null
 

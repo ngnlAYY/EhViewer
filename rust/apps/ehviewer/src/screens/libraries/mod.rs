@@ -5,7 +5,6 @@ use ehviewer_screens::env::{Libraries, Library};
 
 const LIST: &str = include_str!("../../../licenses.tsv");
 
-/// The embedded list of libraries.
 pub(super) struct Embedded;
 
 /// The library a line of the list names; `None` for a malformed line.

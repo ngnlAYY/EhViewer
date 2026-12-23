@@ -1,24 +1,12 @@
 //! The surface Kotlin binds through `UniFFI`.
 //!
 //! The boundary is coarse: the UI reads one snapshot per change, sends its
-//! inputs as calls and learns that something changed through a callback; it
-//! never calls per frame. Every value is a typed record or enum.
+//! inputs as calls and learns that something changed through a callback; only
+//! an animated page of the reader is read frame by frame. Every value is a
+//! typed record or enum.
 //!
-//! - [`Shell`] starts the application's services and the navigator over them.
-//!   It is the surface of the application root: its snapshot holds the back
-//!   stack (each entry's id, typed destination and title), the drawer with
-//!   its labels in the device's locale and the root's state, and its inputs
-//!   are the drawer, Back, intents, the saved stack and the locale.
-//! - [`ShellListener`] is told when the shell's snapshot differs from the one
-//!   it was last told about. The navigator is pumped on the services' runtime,
-//!   when its revision moves and when a screen's work delivers a result; every
-//!   input pumps it too.
-//! - [`Appearance`] reads the settings the theme takes (`ThemeSnapshot`).
-//! - [`SitePageScreen`] is the handle of my tags and of the user configuration
-//!   page: the page's state, the apply action and the area the `WebView`
-//!   fills.
-//! - [`ProgressScreen`] is the handle of the screen that resolves a link to a
-//!   page of a gallery: the spinner or the error a tap retries.
+//! - [`Shell`] is the surface of the application root and tells its
+//!   [`ShellListener`] what changed.
 //! - A screen's surface follows [`Access`]: a handle object for one entry
 //!   with a `snapshot` and its inputs, opened with the shell and the entry id
 //!   of the stack. [`EntryActions`], [`EntrySearch`] and [`EntryAccount`] are

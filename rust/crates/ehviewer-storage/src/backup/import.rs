@@ -2,16 +2,13 @@
 //!
 //! Import copies the chosen file to a scratch path beside the live database
 //! and opens it like the live one, so older schema versions migrate and an
-//! empty file is created. It then merges table by table. Every step is its own
-//! transaction; when one fails, the earlier ones stay. A download whose stored
-//! gallery cannot be read is left out, and the import reports that failure
-//! after the other steps. A copy carrying views, triggers other than Room's
-//! FTS sync triggers, other virtual tables or generated columns is refused
-//! before it is opened: its statements need not end. The copy is closed and
-//! its file deleted afterwards, also after any failure, including a failed
-//! copy. Labels and downloads are planned with
-//! [`ehviewer_domain::backup_import`] against the `DOWNLOAD_LABELS` and
-//! `DOWNLOADS` rows read here.
+//! empty file gets the schema. It then merges table by table. Every step is its
+//! own transaction; when one fails, the earlier ones stay. A download whose
+//! stored gallery cannot be read is left out, and the import reports that
+//! failure after the other steps. A copy carrying views, triggers other than
+//! Room's FTS sync triggers, other virtual tables or generated columns is
+//! refused before it is opened: its statements need not end. Labels and
+//! downloads are planned with [`ehviewer_domain::backup_import`].
 
 use crate::{
     downloads::{self, Artist, Download, DownloadInfo},
@@ -45,8 +42,8 @@ const UNEXPECTED_OBJECTS: &str = "
 pub struct Imported {
     /// Every label inserted, with its new `_id`, in order.
     pub labels: Vec<DownloadLabel>,
-    /// Every download whose `DOWNLOADS` row was written, with
-    /// its planned state, in order.
+    /// Every download whose `DOWNLOADS` row was written, with its planned state,
+    /// in order.
     pub downloads: Vec<DownloadInfo>,
 }
 
@@ -61,12 +58,13 @@ pub enum ImportError {
     Copy,
     /// The scratch copy could not be opened as the library database.
     Open(OpenError),
-    /// The current store is not the library database, a read of the copy failed, or a
-    /// write of the current database failed.
+    /// The current store is not the library database, or a read or write during
+    /// the merge failed.
     Store(Error),
     /// The new label positions would not fit in 32 bits.
     Plan,
-    /// Everything was merged, but the scratch copy could not be deleted.
+    /// A scratch file could not be deleted: a journal beside it before the
+    /// copy, or the copy itself after a complete merge.
     Cleanup,
 }
 
@@ -100,8 +98,8 @@ impl From<Error> for ImportError {
 /// (insert or ignore), quick searches with new names appended, local favorites
 /// (insert or ignore) and filters.
 ///
-/// Returns what was added to the in-memory download lists so far, together
-/// with the outcome; earlier steps stay written when a later one fails.
+/// Returns the labels and downloads added, also on failure, together with the
+/// outcome.
 ///
 /// # Errors
 ///
@@ -168,12 +166,11 @@ fn refuse_unexpected_objects(scratch: &Path) -> Result<(), ImportError> {
     }
 }
 
-/// Creates or truncates `scratch`, then copies every byte.
 fn copy(source: &mut impl io::Read, scratch: &Path) -> io::Result<u64> {
     io::copy(source, &mut fs::File::create(scratch)?)
 }
 
-/// Maps a delete of the scratch copy; a missing file is not an error.
+/// Maps a delete of a scratch file; a missing file is not an error.
 pub(super) fn removed(result: io::Result<()>) -> Result<(), ImportError> {
     match result {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(ImportError::Cleanup),
@@ -181,7 +178,6 @@ pub(super) fn removed(result: io::Result<()>) -> Result<(), ImportError> {
     }
 }
 
-/// Merges the opened copy into the current database.
 fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(), ImportError> {
     library::insert_or_ignore_galleries(writer, &library::galleries(old)?)?;
     library::insert_or_ignore_progress(writer, &library::progress(old)?)?;

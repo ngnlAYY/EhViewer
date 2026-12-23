@@ -17,14 +17,13 @@ use crate::gallery_actions::apply_favorite;
 use crate::view::RowChanges;
 
 /// How close to the first or last loaded item an item shows before the page
-/// beyond it loads. It is smaller than a page, so a jump does not load an
-/// additional page before it.
+/// beyond it loads.
 pub const PREFETCH_DISTANCE: usize = 20;
 
 /// Where one kind of load stands.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LoadState {
-    /// Nothing runs; `end_reached` says whether there is no page that way.
+    /// Nothing runs.
     NotLoading {
         /// Whether no page lies in this direction.
         end_reached: bool,
@@ -128,7 +127,6 @@ impl Paging {
         self.changes.changed_all();
     }
 
-    /// Marks the rows `differs` names.
     pub(crate) fn mark_where(&mut self, differs: impl Fn(&Row) -> bool) {
         for (index, row) in self.rows.iter().enumerate() {
             if differs(row) {

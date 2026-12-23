@@ -1,10 +1,7 @@
 //! How much memory the UI's cache of decoded images may use.
 
-/// The share of the application's memory class the cache may fill.
 const STANDARD_SHARE: f64 = 0.25;
-/// The share on a device that reports low RAM.
 const LOW_RAM_SHARE: f64 = 0.15;
-/// The memory class assumed when the device does not report one.
 const DEFAULT_MEMORY_CLASS: u64 = 256 * 1024 * 1024;
 
 /// How many bytes of decoded images the UI's cache holds.

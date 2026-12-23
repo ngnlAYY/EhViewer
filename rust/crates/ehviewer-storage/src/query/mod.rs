@@ -1,10 +1,9 @@
-//! Runs statements on identified stores of the current schema.
+//! Queries on identified stores of the current schema.
 //!
-//! A [`Store`] is the identified connection of a `writer`. Every query requires
-//! the store to be the database it targets. Multi-row queries return every mapped row or an
-//! error, never a partial list; single-row queries map the first row and leave
-//! the caller to pick the default for no row. Errors never carry stored values
-//! or paths.
+//! Every query requires the [`Store`] to be the database it targets. Multi-row
+//! queries return every mapped row or an error, never a partial list; single-row
+//! queries map the first row and leave the caller to pick the default for no row.
+//! Errors never carry stored values or paths.
 
 use crate::room_values::Corrupt;
 use ehviewer_database::schema::Database;
@@ -100,7 +99,6 @@ pub(crate) fn collect<T>(
     })
 }
 
-/// Every row of a multi-row query, mapped in `SQLite` order.
 pub(crate) fn rows<T>(
     store: &Store,
     database: Database,
@@ -160,7 +158,6 @@ pub(crate) fn single<T>(
     })
 }
 
-/// The first row of a single-row query; `None` when the query is empty.
 pub(crate) fn first<T>(
     store: &Store,
     database: Database,

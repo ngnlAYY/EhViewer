@@ -50,7 +50,6 @@ fn ticket_of(number: jlong) -> Ticket {
     Ticket::new(u64::try_from(number).unwrap_or_default())
 }
 
-/// Registers the natives of both callback classes.
 pub(super) fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
     let result = runtime.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.EffectResult"))?;
     register_natives(env, &result, &[PICKED, PERMISSION])?;

@@ -3,8 +3,8 @@
 /// The commit and the channel of the running build.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Build {
-    /// The abbreviated commit (seven hexadecimal digits); empty when the
-    /// build names none.
+    /// The abbreviated commit (seven or more hexadecimal digits); empty when
+    /// the build names none.
     pub commit_sha: &'static str,
     /// The commit time in epoch seconds; 0 when the build names none.
     pub commit_time: i64,

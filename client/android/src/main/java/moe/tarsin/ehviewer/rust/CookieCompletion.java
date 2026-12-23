@@ -2,9 +2,7 @@ package moe.tarsin.ehviewer.rust;
 
 import android.webkit.ValueCallback;
 
-/**
- * Platform callback bridge only: reports the end of {@code CookieManager.removeAllCookies} to Rust.
- */
+/** Reports the end of {@code CookieManager.removeAllCookies} to Rust. */
 final class CookieCompletion implements ValueCallback<Boolean> {
     private final long token;
 

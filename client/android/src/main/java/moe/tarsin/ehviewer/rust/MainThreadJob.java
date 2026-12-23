@@ -1,9 +1,6 @@
 package moe.tarsin.ehviewer.rust;
 
-/**
- * Platform queue bridge only: the job Rust posted to the main thread's {@code Looper}; it runs the
- * job behind its token.
- */
+/** A job Rust posted to the main thread's {@code Looper}, run by its token. */
 final class MainThreadJob implements Runnable {
     private final long token;
 

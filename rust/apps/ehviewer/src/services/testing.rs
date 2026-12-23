@@ -40,7 +40,6 @@ impl EventNotices for Posted {
     }
 }
 
-/// The hosts the application talks to.
 pub const HOSTS: [&str; 6] = [
     "e-hentai.org",
     "exhentai.org",
@@ -63,7 +62,6 @@ impl Services {
     }
 }
 
-/// Routes of every host to `origin`.
 pub fn routes(origin: &str) -> Vec<Route> {
     HOSTS
         .iter()
@@ -74,14 +72,12 @@ pub fn routes(origin: &str) -> Vec<Route> {
         .collect()
 }
 
-/// An engine whose hosts are served by `origin`.
 pub fn engine(origin: &str) -> Engine {
     let mut config = Config::new("140.0.0.0");
     config.routes = routes(origin);
     Engine::new(config, Arc::new(MemoryJar::new())).expect("engine")
 }
 
-/// The desktop platform whose hosts are served by `origin`.
 pub fn desktop(root: &Path, origin: &str) -> Desktop {
     Desktop::new(root).with_routes(routes(origin))
 }
@@ -208,7 +204,6 @@ impl Host for TestHost {
     }
 }
 
-/// The paths of the services below `root`.
 pub fn layout(root: &Path) -> Layout {
     Layout::of(Desktop::new(root).environment())
 }
@@ -226,7 +221,6 @@ pub fn store(root: &Path, entries: &[(&str, Value)]) {
         .unwrap();
 }
 
-/// A download row of the gallery `gid` in the state `state`.
 pub fn download(gid: i64, state: i32) -> DownloadInfo {
     DownloadInfo {
         gallery: Gallery {

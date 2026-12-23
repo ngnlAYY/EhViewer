@@ -1,15 +1,9 @@
-//! The sign-in flow's decisions around the session lifecycle:
-//! - the pages fetched after a sign-in, and which one probes `ExHentai`;
-//! - the account name and gallery site the sign-in commits;
-//! - when an avatar that fails to load refreshes the profile.
-//!
-//! Credentials and cookies never enter: the caller passes what its cookie store
-//! found and runs the fetches. The sign-in form's checks belong to the sign-in
-//! screen's state.
+//! The sign-in flow's decisions around the session lifecycle: the pages fetched
+//! after a sign-in, what the sign-in commits and when a failing avatar refreshes
+//! the profile.
 
 use super::GallerySite;
 
-/// The avatar status that means the stored avatar URL is stale.
 const AVATAR_MISSING_STATUS: i32 = 404;
 
 /// A page fetched after a sign-in.
@@ -94,7 +88,6 @@ pub fn authentication(
     probe_succeeded: bool,
 ) -> Authentication {
     Authentication {
-        // The profile's display name wins over the name the response gave.
         username: profile_name.or(username).map(str::to_owned),
         site: if probe_succeeded {
             GallerySite::ExHentai

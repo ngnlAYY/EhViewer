@@ -33,7 +33,6 @@ pub(super) fn set(android: &Android, language: &AppLanguage) -> Outcome {
     Outcome::Done
 }
 
-/// The language of the first application locale.
 pub(super) fn get(android: &Android) -> AppLanguage {
     let runtime = android.runtime;
     runtime
@@ -81,7 +80,6 @@ fn text(
     Ok(java_string(env, value)?)
 }
 
-/// `LocaleListCompat.forLanguageTags` of `tag`, or the empty list.
 fn locale_list<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,

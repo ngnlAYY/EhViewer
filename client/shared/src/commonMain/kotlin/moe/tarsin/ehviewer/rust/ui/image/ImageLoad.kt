@@ -24,33 +24,26 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 
-/** How long the crossfade into a loaded image lasts, in milliseconds. */
 private const val FADE_MILLIS = 300
 
-/** The test tag of a thumbnail's failure icon. */
 const val THUMBNAIL_FAILED_TAG = "thumbnail-failed"
 
-/** The test tag of a loaded thumbnail. */
 const val THUMBNAIL_IMAGE_TAG = "thumbnail-image"
 
-/** Where an image's load stands. */
 sealed interface ThumbnailState {
-  /** The image loads. */
   data object Loading : ThumbnailState
 
-  /** The image is [image]; [fresh] says it was not in the memory cache, so it fades in. */
+  /** [fresh]: the image was not in the memory cache, so it fades in. */
   data class Loaded(val image: ImageBitmap, val fresh: Boolean) : ThumbnailState
 
-  /** The image did not load. */
   data object Failed : ThumbnailState
 }
 
 /**
- * The state of the image [key] of [loader]: when [cached] has it, the answer is there at once and
- * no coroutine starts; otherwise [load] runs while the caller is in the composition and is
- * cancelled when it leaves, as a list item does when it scrolls off the screen. A new [attempt]
- * loads again. While the image of a new key loads, the one shown before stays, unless [clears] is
- * set.
+ * The state of the image [key] of [loader]. When [cached] has it on the first attempt, it is there
+ * at once and no coroutine starts; otherwise [load] runs while the caller is in the composition and
+ * is cancelled when it leaves. A new [attempt] loads again. While the image of a new key loads, the
+ * one shown before stays, unless [clears] is set.
  */
 @Composable
 internal fun rememberImageLoad(
@@ -81,10 +74,6 @@ internal fun rememberImageLoad(
   return state.value
 }
 
-/**
- * The box of an image in [state]: nothing while it loads, the failure icon when it did not load,
- * and what [loaded] draws of it once it is there.
- */
 @Composable
 internal fun ImageBox(
   state: ThumbnailState,
@@ -106,7 +95,6 @@ internal fun ImageBox(
   }
 }
 
-/** The loaded image of [state] drawn by [painter] over the box, fading in when it is fresh. */
 @Composable
 internal fun BoxScope.FadingImage(
   state: ThumbnailState.Loaded,

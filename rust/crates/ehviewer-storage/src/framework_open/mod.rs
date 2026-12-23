@@ -21,10 +21,9 @@ const METADATA_LOCALE: &str =
 const METADATA_DELETE: &str = "DELETE FROM android_metadata";
 const METADATA_INSERT: &str = "INSERT INTO android_metadata (locale) VALUES(?)";
 
-/// Sets the device's page size when it differs (effective only
-/// for a new file or a later `VACUUM` outside WAL). A file without pages then
-/// gets the platform build's auto-vacuum default before anything creates
-/// page 1.
+/// Sets the device's page size when it differs (effective only for a new file or
+/// a later `VACUUM` outside WAL). A file without pages then gets the platform
+/// build's auto-vacuum default before anything creates page 1.
 pub(crate) fn pages(connection: &Connection, page_size: i64) -> rusqlite::Result<()> {
     let current: i64 = connection.pragma_query_value(None, "page_size", |row| row.get(0))?;
     if current != page_size {
@@ -37,8 +36,6 @@ pub(crate) fn pages(connection: &Connection, page_size: i64) -> rusqlite::Result
     Ok(())
 }
 
-/// Sets the journal size limit and the auto-checkpoint interval, each when it
-/// differs.
 pub(crate) fn limits(connection: &Connection) -> rusqlite::Result<()> {
     for (name, wanted) in [
         ("journal_size_limit", JOURNAL_SIZE_LIMIT),
@@ -52,9 +49,8 @@ pub(crate) fn limits(connection: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Ensures `android_metadata`, then, unless its
-/// greatest `locale` already reads as `locale`, replaces
-/// its rows with `locale` in one transaction.
+/// Ensures `android_metadata`, then, unless its greatest `locale` already reads
+/// as `locale`, replaces its rows with `locale` in one transaction.
 pub(crate) fn locale(connection: &Connection, locale: &str) -> rusqlite::Result<()> {
     connection.execute_batch(METADATA_CREATE)?;
     let same = connection.query_row(METADATA_LOCALE, [], |row| {

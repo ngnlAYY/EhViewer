@@ -9,7 +9,6 @@ import uniffi.ehviewer.ReaderBody
 import uniffi.ehviewer.ReaderPage
 import uniffi.ehviewer.RowPatch
 
-/** The reader's snapshot as the screen composes it: the screen, and a state for each page. */
 class ReaderViewTest {
   private val pages = List(3) { ReaderPage(it.toUInt(), PageState.Wait, null) }
 

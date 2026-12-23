@@ -21,9 +21,7 @@ pub struct Registry {
 }
 
 impl Registry {
-    /// A registry whose every new queen reads its settings from `source`
-    /// when it is created and keeps following it as [`Queen::new`]
-    /// does.
+    /// A registry whose queens follow `source` as [`Queen::new`] describes.
     #[must_use]
     pub fn new(services: Services, source: Source) -> Self {
         Self {
@@ -87,9 +85,8 @@ impl Registry {
 
     /// Gives back a reference taken with [`Registry::obtain`]. The last
     /// reference stops the queen; a later `obtain` makes a new one. The
-    /// result tells whether the queen was stopped. `save_as_cbz` tells the
-    /// stopping queen that archives are enabled, so it leaves an archived
-    /// download directory as it is.
+    /// result tells whether the queen was stopped. `save_as_cbz` is passed to
+    /// [`Queen::stop`].
     ///
     /// # Errors
     /// [`Error::NotHeld`] when the queen holds no reference of `mode`.
@@ -122,7 +119,6 @@ impl Registry {
     }
 }
 
-/// Applies the references of `queen` in a task of its own.
 fn update_mode(queen: &Arc<Queen>) {
     let updating = Arc::clone(queen);
     tokio::spawn(async move { updating.update_mode().await });

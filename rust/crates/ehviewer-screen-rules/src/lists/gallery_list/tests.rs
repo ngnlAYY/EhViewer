@@ -151,7 +151,7 @@ fn otherwise_a_single_category_names_the_list() {
     assert_eq!(title(&category(DOUJINSHI | 0x4, -1)), NoTitle);
     assert_eq!(title(&category(ALL, -1)), NoTitle);
     assert_eq!(title(&category(0, -1)), NoTitle);
-    // Advanced search off a home list without a category: no name either.
+    // With an advanced search, a home list without a category has no name.
     assert_eq!(title(&category(NONE, 0x7)), NoTitle);
     assert_eq!(title(&category(i32::MIN, -1)), TitleCategory);
 }

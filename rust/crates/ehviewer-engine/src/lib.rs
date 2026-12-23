@@ -14,12 +14,6 @@
 //!   empty response (an IP ban, or the Sad Panda on `exhentai.org`), a business
 //!   [`Failure`](ehviewer_domain::session::Failure), an HTTP status or a parse
 //!   failure.
-//! - Operations that wait (favorites added one by one, archive retries,
-//!   metadata waves) sleep the planned intervals.
-//!
-//! An [`Engine`] is a cheap, cloneable handle; its operations are async, and
-//! clones share the transport with its connections and cookie jar, the
-//! parse-error sink and the source of the desktop `User-Agent` choice.
 
 pub mod account;
 pub mod catalog;

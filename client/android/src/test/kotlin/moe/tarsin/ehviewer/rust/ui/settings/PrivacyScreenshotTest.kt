@@ -17,7 +17,6 @@ import uniffi.ehviewer.OtherButton
 import uniffi.ehviewer.SettingsDialog
 import uniffi.ehviewer.SettingsKind
 
-/** The privacy page and its dialog in the states of the original's baselines. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK])

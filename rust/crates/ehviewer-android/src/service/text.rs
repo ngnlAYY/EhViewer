@@ -59,12 +59,10 @@ fn number(count: usize) -> Arg<'static> {
     Arg::Int(i64::try_from(count).unwrap_or(i64::MAX))
 }
 
-/// A transfer speed: the byte count with a binary prefix, then `/s`.
 fn speed(bytes_per_second: i64, catalog: Catalog) -> String {
     format!("{}/s", catalog.byte_count(bytes_per_second.max(0)))
 }
 
-/// `milliseconds` in the unit [`short_interval`] picks.
 fn interval(milliseconds: i64, catalog: Catalog) -> String {
     let interval = short_interval(milliseconds);
     let unit = match interval.unit {

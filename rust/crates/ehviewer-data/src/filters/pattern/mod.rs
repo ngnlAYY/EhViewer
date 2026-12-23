@@ -5,14 +5,9 @@ use fancy_regex::Regex;
 
 use crate::error::Error;
 
-/// A compiled user expression.
 pub(crate) struct Pattern(Regex);
 
 impl Pattern {
-    /// Compiles `pattern`.
-    ///
-    /// # Errors
-    /// [`Error::Pattern`] when the engine rejects the expression.
     pub(crate) fn new(pattern: &str) -> Result<Self, Error> {
         Regex::new(pattern).map(Self).map_err(|_| Error::Pattern)
     }

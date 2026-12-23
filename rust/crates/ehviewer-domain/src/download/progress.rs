@@ -1,11 +1,8 @@
 //! Runtime progress planning for one active download.
-//!
-//! The caller owns workers, transfer maps, persistence and listeners. This
-//! module projects immutable counters and transfer observations into a snapshot.
 
 use super::DownloadState;
 
-/// Immutable runtime download counters and estimates.
+/// Runtime counters and estimates of one download.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadProgressSnapshot {
     /// Current download lifecycle state.
@@ -20,7 +17,7 @@ pub struct DownloadProgressSnapshot {
     pub downloaded: i32,
     /// Total page count, or `-1` before page metadata arrives.
     pub total: i32,
-    /// Unfinished-page counter maintained with signed wrapping arithmetic.
+    /// `-1` after a reset, `total - finished` (wrapping) after a finish.
     pub page_counter: i32,
 }
 
@@ -117,8 +114,7 @@ pub fn plan_download_progress(
             } else if transfers.is_empty() {
                 snapshot.remaining_milliseconds
             } else {
-                // The transfer count is used as a 32-bit signed value; oversized
-                // vectors keep the low-bit conversion while ordinary sizes stay exact.
+                // The page count subtracts the transfer count as a signed 32-bit value.
                 let count = i64::try_from(transfers.len()).unwrap_or(i64::MAX);
                 let count_i32 = i32::from_ne_bytes(
                     u32::try_from(transfers.len())

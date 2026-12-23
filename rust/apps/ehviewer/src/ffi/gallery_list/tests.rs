@@ -79,7 +79,6 @@ pub(in crate::ffi) fn page_ok() -> Reply {
     Reply::ok(PAGE)
 }
 
-/// The entry on top of the stack once the shell shows it.
 fn top(rig: &Rig) -> (ShellSnapshot, u64) {
     let snapshot = until(&rig.shell, &rig.notices, |snapshot| {
         snapshot.phase == Phase::Ready && !snapshot.stack.is_empty()
@@ -147,7 +146,6 @@ fn a_list_the_site_refuses_shows_the_failure() {
     assert_eq!(snapshot.footer, super::ListFooter::Nothing);
 }
 
-/// The text of the Subscription list of a site that answers it with `html`.
 fn subscription_failure(html: &'static str) -> String {
     let rig = rig_site(None, move |target| {
         if target.starts_with("/watched") {
@@ -350,7 +348,6 @@ fn answers_to_a_sheet_that_is_not_open_change_nothing() {
     assert!(list.snapshot(0).unwrap().dialog.is_none());
 }
 
-/// The action sheet of the entry on top.
 fn actions(rig: &Rig) -> Arc<EntryActions> {
     EntryActions::open(&rig.shell, top(rig).1)
 }

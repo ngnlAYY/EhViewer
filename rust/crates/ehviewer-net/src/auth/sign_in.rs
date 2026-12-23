@@ -11,8 +11,7 @@ const INVALID_RESPONSE: &str = "unrecognized sign-in response";
 /// # Errors
 ///
 /// Returns [`Error::Other`] with the server-provided message when sign-in is
-/// rejected. An unrecognized response also returns [`Error::Other`] and must
-/// be presented without logging its HTML.
+/// rejected, or with a fixed message for an unrecognized response.
 pub fn parse(html: &str) -> Result<SignInIdentity, Error> {
     if let Some(captures) = regex!(r"<p>You are now logged in as: (.+?)<").captures(html) {
         return Ok(SignInIdentity {

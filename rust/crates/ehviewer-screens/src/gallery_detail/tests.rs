@@ -38,7 +38,6 @@ pub(super) fn fetched() -> Arc<GalleryDetailPage> {
     Arc::new(detail_page(5, previews(0, 4), 10))
 }
 
-/// A screen whose page loaded.
 pub(super) async fn loaded(host: &Arc<Host>) -> GalleryDetailModel {
     let answer = host.details.fetches.expect();
     let mut model = model(host);

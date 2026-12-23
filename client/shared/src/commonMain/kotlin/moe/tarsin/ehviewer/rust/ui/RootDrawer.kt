@@ -32,13 +32,10 @@ import org.jetbrains.compose.resources.painterResource
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.DrawerSnapshot
 
-/** The test tag of the drawer's entry for [destination]. */
 fun drawerEntryTag(destination: DrawerDestination): String = "drawer-entry-" + destination.name
 
-/** The test tag of the drawer's header image. */
 const val DRAWER_HEADER_TAG = "drawer-header"
 
-/** The drawer's sheet, at most [maxWidth] wide: the header image over the entries of [drawer]. */
 @Composable
 internal fun RootDrawerSheet(
   drawer: DrawerSnapshot,
@@ -76,7 +73,6 @@ internal fun RootDrawerSheet(
   }
 }
 
-/** The icon of a drawer entry. */
 internal fun DrawerDestination.icon(): ImageVector = icons.getValue(this)
 
 private val icons: Map<DrawerDestination, ImageVector> =

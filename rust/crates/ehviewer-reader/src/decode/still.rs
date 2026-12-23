@@ -11,7 +11,6 @@ use super::sampling::{buffer, downscale, is_opaque, premultiply, sample_size};
 use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, jpeg};
 use crate::picture::{Alpha, Content, Format, Frame, Residency};
 
-/// The formats the decoder reads, as the codec library names them.
 const FORMATS: [(ImageFormat, Format); 6] = [
     (ImageFormat::Png, Format::Png),
     (ImageFormat::Jpeg, Format::Jpeg),
@@ -21,7 +20,7 @@ const FORMATS: [(ImageFormat, Format); 6] = [
     (ImageFormat::Ico, Format::Ico),
 ];
 
-/// The format of `source`, when the decoder reads it.
+/// The format of `source`, when the codec library reads it.
 pub(super) fn detect(source: &[u8]) -> Option<(ImageFormat, Format)> {
     let guessed = image::guess_format(source).ok()?;
     FORMATS.into_iter().find(|(codec, _)| *codec == guessed)
@@ -69,7 +68,6 @@ pub(super) fn decode_rgba(
     Ok((rgba, width, height, alpha))
 }
 
-/// The pixels and size of the image turned and mirrored as `orientation` says.
 fn upright(
     rgba: Vec<u8>,
     width: u32,

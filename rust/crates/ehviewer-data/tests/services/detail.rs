@@ -1,5 +1,3 @@
-//! The gallery detail: preparation, comments, the event notice and the cache.
-
 use std::sync::{Arc, Mutex};
 
 use ehviewer_data::{Data, Error};
@@ -17,7 +15,6 @@ fn page() -> GalleryDetailPage {
     detail::parse(&fixture("gallery_detail.html")).expect("detail")
 }
 
-/// Reads the detail page and collects the notices of the read.
 async fn read(data: &Data) -> (Result<GalleryDetailPage, Error>, Vec<String>) {
     let notices = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&notices);

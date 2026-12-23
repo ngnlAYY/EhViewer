@@ -4,15 +4,14 @@
 //! comments by score, commenter or content. Galleries are filtered twice: before
 //! metadata enrichment on the title and uploader, and after it on the uploader
 //! and tags, so tag filters only need the extra metadata request when
-//! [`needs_tags`] says so. Regular-expression evaluation of comment content
-//! stays with the caller, which passes a matcher.
+//! [`needs_tags`] says so.
 
 use std::borrow::Cow;
 
 use crate::InvalidInput;
 
 /// What a stored filter matches against. The variant order is the stored mode
-/// number.
+/// number, counted from zero.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     /// A case-insensitive substring of the gallery title.
@@ -44,8 +43,6 @@ impl Mode {
 impl TryFrom<i32> for Mode {
     type Error = InvalidInput;
 
-    /// Reads the stored mode number, `0` for [`Mode::Title`] through `5` for
-    /// [`Mode::Comment`].
     fn try_from(value: i32) -> Result<Self, InvalidInput> {
         match value {
             0 => Ok(Self::Title),
@@ -121,8 +118,8 @@ pub fn keep_before_enrichment(filters: &[Filter], gallery: GalleryView<'_>) -> b
 /// enabled uploader filter equals its uploader, no tag filter matches one of
 /// its tags and no tag-namespace filter equals a tag's namespace.
 ///
-/// Filter text is compared in lower case; a tag without a namespace matches a
-/// namespaced filter by name, and the reverse.
+/// Tag and namespace filter text is lowered before comparison, tags are compared as they
+/// are; a tag without a namespace matches a namespaced filter by name, and the reverse.
 #[must_use]
 pub fn keep_after_enrichment(filters: &[Filter], gallery: GalleryView<'_>) -> bool {
     !filters.iter().any(|filter| {

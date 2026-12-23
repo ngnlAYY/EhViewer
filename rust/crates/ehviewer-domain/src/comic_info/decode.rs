@@ -5,7 +5,7 @@ use quick_xml::events::Event;
 
 use super::{ComicInfo, InvalidXml, MAX_COMIC_INFO_BYTES, is_xml_10_char, to_simple_tags};
 
-/// Decodes bounded `ComicInfo` XML.
+/// Decodes `ComicInfo` XML of at most [`MAX_COMIC_INFO_BYTES`].
 ///
 /// Unknown direct children, including their entire nested subtrees, are ignored.
 /// Missing nullable fields remain absent, missing `PageCount` defaults to zero,

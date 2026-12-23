@@ -22,8 +22,8 @@ pub struct TextSpan {
     pub flags: u8,
 }
 
-/// Checks that every span is ordered, lies within `text` on character
-/// boundaries and carries only the four recognized flag bits.
+/// Checks that no span ends before it starts, that each lies within `text` on
+/// character boundaries and that it carries only the four recognized flag bits.
 pub(crate) fn validate(text: &str, spans: &[TextSpan]) -> Result<(), InvalidInput> {
     let valid = spans.iter().all(|s| {
         s.start <= s.end
@@ -38,8 +38,7 @@ pub(crate) fn validate(text: &str, spans: &[TextSpan]) -> Result<(), InvalidInpu
 /// Normalizes each style independently, in the style order bold, italic,
 /// underline, strikethrough.
 ///
-/// `spans` are all spans of `text` in source order, including empty and
-/// unrecognized ones. Overlapping and touching spans of one style merge.
+/// Overlapping and touching spans of one style merge; empty spans are dropped.
 ///
 /// # Errors
 /// Returns [`InvalidInput`] for a reversed or out-of-text span, a span bound

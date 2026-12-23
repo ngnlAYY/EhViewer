@@ -2,50 +2,17 @@
 //! UI toolkit.
 //!
 //! [`Services::start`](Services::start) opens the application's state in a fixed
-//! order: the directories and the database file, the settings file with its
-//! repairs, the crash handler and the log switch, the cookie store of the
+//! order: the directories and the database file, the crash handler, the
+//! settings file with its repairs, the log switch, the cookie store of the
 //! [`Host`], the HTTP transport and the site engine, the database (created,
 //! migrated and validated on open), the data services in the time zone of the
 //! device, the download library (which restores the list from the database),
 //! the spider registry with its read cache, the download queue, the reader's
 //! loaders with the platform's image decoder, and the thumbnail cache. It then
-//! returns; the rest runs in the background (see [`background`]): the download
-//! list is prepared and reports and scratch directories are cleaned while the
-//! session is restored, and the tag dictionary refresh and the daily event
-//! check follow the restore. Starting reads and writes only the files under the
-//! host's [`Environment`]; a second start over the same directories finds the
-//! state the first one left.
+//! returns; the rest runs in the background (see [`background`]).
 //!
 //! Changed settings and visited galleries are in memory at once and written
 //! behind their callers; [`Services::flush`] waits for them.
-//!
-//! - `build`: the commit and the channel the application was built from.
-//! - `environment`: the [`Environment`] a [`Host`] reports.
-//! - `android`: the Android platform (Android builds only).
-//! - `layout`: the paths below the environment's directories.
-//! - `databases`: the opening of the database files.
-//! - `startup`: the settings read while starting and when a loader opens.
-//! - `changes`: the settings the screens change, with their effects on the
-//!   platform.
-//! - `live`: the settings read where they are used.
-//! - `repair`: the repairs of the stored settings.
-//! - `visits`: [`VisitLog`], the history visits on their way to the database.
-//! - `caches`: the disk caches, scanned at once.
-//! - `session`: the sign-in state reconciled with the cookies, kept in the
-//!   settings file for the session controller.
-//! - `tags`: the tag translation database and its refresh.
-//! - `cleanup`: the reports, the media marker and the scratch directories.
-//! - `crash`: the crash reports and the log capture.
-//! - `background`: the tasks that run after the services are returned.
-//! - `host`: [`Host`], the platform the services run on.
-//! - `location`: the download location the settings name.
-//! - `system_log`: [`SystemLog`], the log of the whole device.
-//! - `daily`: [`DailyScheduler`], the platform's scheduler of the daily event
-//!   check, and [`EventNotices`], its notification of an event pane.
-//! - `process`: [`Process`], the one set of services of the process.
-//! - `loaders`: the factory of the reader's page loaders.
-//! - `thumbnails`: [`Images`], the thumbnail and image loader.
-//! - `update`: the updater's release server and installed build.
 //!
 //! The [`Host`] also supplies the platform effects ([`Services::effects`]),
 //! whose later answers are read once with [`Services::take_events`].
@@ -124,7 +91,7 @@ enum Launch {
     Worker,
 }
 
-/// The running application's services; the UI layer holds one.
+/// The running application's services.
 pub struct Services {
     /// The site engine and its transport.
     pub engine: Engine,
@@ -147,7 +114,6 @@ pub struct Services {
     pub layout: Layout,
     /// The settings file every part of the application shares.
     pub settings: SharedPreferences,
-    /// The file of the state screens keep across launches.
     remembered_file: SharedPreferences,
     /// The history visits of the screens.
     pub visits: VisitLog,
@@ -160,13 +126,11 @@ pub struct Services {
     /// The platform effects the screens request.
     pub effects: Arc<dyn Effects>,
     pub(crate) web_pages: Option<Arc<dyn WebPages>>,
-    /// The download directory used while no location is set.
     pub(crate) default_downloads: PathBuf,
     pub(crate) sdk: u32,
     pub(crate) locations: Arc<dyn Locations>,
     /// The download location the download manager reads.
     pub(crate) moving: Arc<Moving>,
-    /// The log of the whole device, where the platform has one.
     pub(crate) system_log: Option<Arc<dyn SystemLog>>,
     /// The package and device facts the log dump lists.
     pub(crate) info: crash::Info,

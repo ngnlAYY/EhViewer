@@ -13,7 +13,6 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 impl Inner {
-    /// Plans `command` against the pages as they are now.
     fn plan(
         &self,
         command: ReaderScheduleCommand,
@@ -65,8 +64,6 @@ impl PageLoader {
         })?;
         self.apply(&plan, cached.as_ref());
         if let Some(pin) = cached {
-            // The last user of an image the cache does not hold frees it and
-            // sends the page showing it back to waiting.
             self.release_pin(index, pin);
         }
         self.inner.dispatch();

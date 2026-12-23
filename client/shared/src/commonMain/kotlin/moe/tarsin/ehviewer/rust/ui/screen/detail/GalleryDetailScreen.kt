@@ -50,22 +50,12 @@ import uniffi.ehviewer.DetailSnapshot
 import uniffi.ehviewer.EntryActionsInterface
 import uniffi.ehviewer.GalleryDetailScreenInterface
 
-/** The test tag of the gallery detail screen's error before the page exists. */
 const val DETAIL_FAILED_TAG = "detail-failed"
 
-/** The test tag of the more actions button of the toolbar. */
 const val DETAIL_MORE_TAG = "detail-more"
 
-/** The test tag of the indicator of the progress dialog. */
 const val DETAIL_BUSY_TAG = "detail-busy"
 
-/**
- * The detail page of a gallery. It loads on its own: a spinner, the error a tap asks again, then
- * the header, the actions, the rating, the tags, the comments and the previews. The toolbar holds
- * the share, add tag and refresh actions and the others in its overflow menu; the dialogs and the
- * offer to continue reading come from the snapshot, as does the progress dialog of a step the page
- * waits for. The questions of the download and favorite buttons are answered through [actions].
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GalleryDetailScreen(

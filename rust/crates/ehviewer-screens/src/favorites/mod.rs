@@ -13,33 +13,22 @@
 //!   ([`FavoritesModel::sheet_opened`]) or changes them. A pick loads the
 //!   category, remembers it for the next start, shows the action buttons and
 //!   closes the sheet.
-//! - **Search.** The bar (`crate::search_bar`) suggests the recorded
-//!   searches that start with the text, then the tags of its last word, as a
-//!   search of the device on the local favorites and of the site on the cloud.
-//!   A submitted search collapses the bar, is recorded unless it is empty and
-//!   loads the category with its keyword; a recorded search's delete button
-//!   asks first.
+//! - **Search.** The bar (`crate::search_bar`) searches the device on the
+//!   local favorites and the site on the cloud; a submitted search loads the
+//!   category with its keyword.
 //! - **Paging.** The local favorites page twenty at a time from the device,
 //!   narrowed by the keyword when it is not blank. A cloud category pages by
 //!   the site's links (`ehviewer_screen_rules::list_paging`), drops a gallery
 //!   an earlier page of the load listed, and remembers the categories' names
-//!   and counts each page shows. One load runs at a time. A favorite change
-//!   that touches the local list reloads it behind its rows.
-//! - **Action buttons.** Shuffle opens a random local favorite; go to asks for
-//!   a date and loads from it; refresh and a pull load from the start; last
-//!   page loads the oldest favorites. While anything is selected the buttons
-//!   are select all, download, delete and move.
-//! - **Selection.** A long press selects, a tap selects or deselects while
-//!   anything is selected and otherwise opens the gallery's detail screen.
-//!   Opening the search bar clears the selection.
+//!   and counts each page shows. One load runs at a time.
 //! - **Batches.** Download takes the selection and downloads it as the
 //!   gallery action sheet does ([`GalleryActions`]): the listed downloads
 //!   resume and the new ones start in one label. Delete takes the selection,
-//!   asks to confirm and runs the batch for the list's category; move asks where to (the local favorites
-//!   and, when signed in, the ten cloud categories), takes the selection and
-//!   runs the batch from the list's category to the pick. The list reloads
-//!   after a batch unless it changed nothing; a failure is a [`Notice`] and
-//!   the list reloads anyway.
+//!   asks to confirm and runs the batch for the list's category; move asks
+//!   where to (the local favorites and, when signed in, the ten cloud
+//!   categories), takes the selection and runs the batch from the list's
+//!   category to the pick. The list reloads after a batch unless it changed
+//!   nothing; a failure is a [`Notice`] and the list reloads anyway.
 //!
 //! The model keeps the category, the keyword, the cursors and the search
 //! field's text across a restart ([`FavoritesSaved`]); the loaded pages are
@@ -146,7 +135,6 @@ pub struct FavoritesModel {
     notice: Option<Notice>,
     actions: GalleryActions,
     account: AccountButton,
-    /// The names of the ten cloud categories, as last read.
     names: Vec<String>,
     /// The rows of the category sheet, as last read, none selected.
     sheet: Vec<SheetRow>,

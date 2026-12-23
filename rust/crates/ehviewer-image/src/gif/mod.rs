@@ -232,7 +232,6 @@ impl Decoder {
         Ok(())
     }
 
-    /// Decodes the pixels of the next frame alone.
     fn decode_raster(&mut self) -> Result<()> {
         let frame = &self.animation.frames[self.next];
         let bytes = frame.raster_bytes();
@@ -250,7 +249,6 @@ impl Decoder {
         Ok(())
     }
 
-    /// Clears the area of frame `index` as it asks, before the next one.
     fn dispose(&mut self, index: usize) {
         let (width, height) = self.animation.dimensions();
         let frame = &self.animation.frames[index];

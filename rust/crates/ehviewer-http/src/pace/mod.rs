@@ -55,7 +55,8 @@ pub enum Stopped {
     ConnectTimeout,
     /// The response has a status outside 2xx.
     Status(u16),
-    /// The speed of the last window is below the minimum.
+    /// The speed of the last window is below the minimum, or the first bytes
+    /// are late.
     LowSpeed,
     /// The transport failed.
     Http(Error),
@@ -68,7 +69,7 @@ struct SpeedTracker {
 }
 
 impl SpeedTracker {
-    /// A tracker over `window`, at least ten milliseconds.
+    /// A `window` shorter than [`MIN_WINDOW`] is raised to it.
     fn new(window: Duration) -> Self {
         let nanos = i64::try_from(window.max(MIN_WINDOW).as_nanos()).unwrap_or(i64::MAX);
         Self {
@@ -81,7 +82,6 @@ impl SpeedTracker {
         i64::try_from(self.start.elapsed().as_nanos()).unwrap_or(i64::MAX)
     }
 
-    /// Forgets every measurement.
     fn reset(&mut self) {
         self.window.reset();
     }

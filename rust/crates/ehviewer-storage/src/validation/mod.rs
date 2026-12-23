@@ -3,8 +3,7 @@
 //!
 //! Each expected table is read back with `PRAGMA` queries and compared by the
 //! rules of Room's schema validation (the `tools/parity/room-delegate` lane), in
-//! delegate order; the first mismatch is
-//! reported.
+//! delegate order; the first mismatch is reported.
 //!
 //! - Columns compare by name, primary-key membership (not position), `NOT NULL`,
 //!   the entity's default (only when it declares one, one layer of surrounding
@@ -29,7 +28,6 @@ use ehviewer_domain::text_spans::is_text_whitespace;
 use rusqlite::Connection;
 use std::fmt;
 
-/// The FTS option names read from the `CREATE` statement.
 const FTS_OPTIONS: [&str; 9] = [
     "tokenize=",
     "compress=",
@@ -65,7 +63,6 @@ impl fmt::Display for Mismatch {
 
 impl std::error::Error for Mismatch {}
 
-/// The affinity of a declared type.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Affinity {
     Numeric,
@@ -184,7 +181,6 @@ pub(crate) struct IndexInfo {
 }
 
 impl IndexInfo {
-    /// Index equality within a set: `index_` names are interchangeable.
     pub(crate) fn same(&self, other: &Self) -> bool {
         self.unique == other.unique
             && self.columns == other.columns

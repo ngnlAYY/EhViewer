@@ -5,7 +5,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import uniffi.ehviewer.PageArea
 
-/** Whether the application lock covers the window; the host of the screens provides it. */
+/** Whether the application lock covers the window. */
 val LocalApplicationLocked = compositionLocalOf { false }
 
 /**

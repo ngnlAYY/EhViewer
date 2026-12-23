@@ -1,6 +1,6 @@
 // The resource compiler's rules for the text of a <string> or plural <item>:
-// whitespace, quotes and escapes. The
-// build script includes this file to compile every resource.
+// whitespace, quotes and escapes. The build script includes this file to
+// compile every resource.
 
 use std::fmt;
 
@@ -9,7 +9,7 @@ use std::fmt;
 pub enum CompileError {
     /// An apostrophe outside double quotes without a backslash.
     UnescapedApostrophe,
-    /// A `\u` escape without four hexadecimal digits, or naming no character.
+    /// A `\u` escape with a non-hexadecimal digit, or naming no character.
     InvalidUnicodeEscape,
 }
 

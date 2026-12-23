@@ -29,8 +29,7 @@ pub struct Source {
     pub checksum_file: String,
     /// The URL of the published checksum.
     pub checksum_url: String,
-    /// The name of the file that keeps the dataset (a suffix names the
-    /// published form).
+    /// The name of the file that keeps the dataset, before the `.rust-v1` suffix.
     pub data_file: String,
     /// The URL of the published dataset.
     pub data_url: String,
@@ -178,13 +177,13 @@ impl TagDatabase {
             .map_or_else(Vec::new, |index| index.suggest(query))
     }
 
-    /// Loads the stored dictionary and replaces it when the published
-    /// checksum differs: a stored dictionary newer than a day is used as it
-    /// is; otherwise the checksum is fetched. When it is the stored one, the
-    /// stored dictionary counts as new for another day; when it differs, the
-    /// dataset is downloaded into a staging file, parsed, and moved into place
-    /// together with its checksum. One refresh runs at a time. A failure is
-    /// logged and leaves the loaded dictionary as it was.
+    /// Loads the stored dictionary and replaces it when the published checksum
+    /// differs. A stored dictionary that this call loads and that is newer than
+    /// a day is used without a request. An unchanged checksum makes the stored
+    /// dictionary count as new for another day; a changed one has the dataset
+    /// downloaded into a staging file, parsed, and moved into place together
+    /// with its checksum. One refresh runs at a time. A failure is logged and
+    /// leaves the loaded dictionary as it was.
     pub async fn refresh(&self, engine: &Engine) {
         let _running = self.update.lock().await;
         match self.update(engine).await {
@@ -295,7 +294,6 @@ impl TagDatabase {
         }
     }
 
-    /// Waits for one step of the download, at most the idle limit.
     async fn within_idle<T>(
         &self,
         step: impl Future<Output = Result<T, ehviewer_http::Error>>,
@@ -362,7 +360,6 @@ fn staging(path: &Path) -> PathBuf {
     name.into()
 }
 
-/// Sets the modification time of the file at `path` to now.
 fn touch(path: &Path) -> io::Result<()> {
     File::options()
         .write(true)

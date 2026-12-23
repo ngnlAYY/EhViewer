@@ -95,7 +95,6 @@ async fn a_followed_download_of_stored_pages_reports_its_end() {
     finished(&mut events).await;
 }
 
-/// Waits until a download that stored every page reports its end.
 async fn finished(events: &mut UnboundedReceiver<Event>) {
     let wait = async {
         loop {

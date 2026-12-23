@@ -72,28 +72,20 @@ import uniffi.ehviewer.ShellSnapshot
 import uniffi.ehviewer.StackEntry
 import uniffi.ehviewer.UrlPrompt
 
-/** The test tag of the top bar's title. */
 const val TITLE_TAG = "shell-title"
 
-/** The test tag of the services' failure message. */
 const val FAILURE_TAG = "shell-failure"
 
-/** The test tag of the top bar's menu button. */
 const val MENU_TAG = "shell-menu"
 
-/** The test tag of the top bar's back button. */
 const val UP_TAG = "shell-up"
 
-/** The test tag of the surface the application lock draws over the window. */
 const val LOCK_TAG = "shell-lock"
 
-/** The test tag of the URL prompt's text field. */
 const val PROMPT_FIELD_TAG = "shell-prompt-field"
 
-/** The test tag of the URL prompt's confirm button. */
 const val PROMPT_CONFIRM_TAG = "shell-prompt-confirm"
 
-/** How far the content scales while a back gesture is under way. */
 private const val BACK_SCALE = 0.1f
 
 /** The strongest blur of the content behind the open drawer, in dp. */
@@ -101,10 +93,9 @@ private const val MAX_BLUR = 10
 
 /**
  * The navigation host: the modal drawer and the top entry of the back stack over the snapshot Rust
- * shows. The snapshot is Rust's; the host keeps only the drawer's animation and the back gesture's
- * progress, and animates the drawer to where the snapshot shows it unless the drawer rests there
- * already. Each destination shows its own screen; the host draws the top bar of the screens that
- * draw none.
+ * shows. The host keeps only the drawer's animation and the back gesture's progress, and animates
+ * the drawer to where the snapshot shows it. Each destination shows its own screen; the host draws
+ * the top bar of the screens that draw none.
  */
 @Composable
 fun EhNavHost(
@@ -218,12 +209,6 @@ fun EhNavHost(
   }
 }
 
-/**
- * The screen of the top entry of the stack, with its state kept in [entries], under the root's
- * snackbar host and, where the screen draws none, the top bar. The bar's menu button, offered while
- * [drawerGestures] is set, calls [openDrawer]; before the services run, their progress or failure
- * stands in the screen's place.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RootScaffold(
@@ -286,11 +271,6 @@ private fun RootScaffold(
   }
 }
 
-/**
- * Whether the screen of [this] draws its own top bar or fills the window with none: the screens
- * that sign in, the site's pages, the settings pages, the gallery detail, its comments, the
- * progress screen and the reader; the host draws the bar of the others.
- */
 private fun Destination?.ownsTopBar(): Boolean =
   when (this) {
     Destination.SignIn,
@@ -313,7 +293,6 @@ private fun Destination?.ownsTopBar(): Boolean =
     else -> false
   }
 
-/** The screen of the top entry. */
 @Composable
 private fun EntryScreen(
   entry: StackEntry,
@@ -403,14 +382,12 @@ private fun EntryScreen(
   }
 }
 
-/** Whether the screen of this destination draws its own search bar in place of a top bar. */
 private fun Destination.showsSearchBar(): Boolean =
   showsGalleryList() ||
     this == Destination.Downloads ||
     this == Destination.Favourites ||
     this == Destination.History
 
-/** Whether the screen of this destination is the gallery list. */
 private fun Destination.showsGalleryList(): Boolean =
   when (this) {
     Destination.HomePage,

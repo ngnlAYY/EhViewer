@@ -11,7 +11,6 @@ use ehviewer_storage::lists::Filter;
 use super::blocking::try_blocking;
 use super::failure::failure;
 
-/// The stored filters and their changes over the services.
 pub(super) struct Stored {
     pub data: Arc<Data>,
 }

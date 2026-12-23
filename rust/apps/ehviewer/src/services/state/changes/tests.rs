@@ -45,7 +45,6 @@ fn signed_in(origin: &str, root: &Path) -> Services {
     services
 }
 
-/// How many times the settings page was read, not counting the startup tasks.
 fn settings_requests(server: &Server) -> usize {
     server
         .targets()

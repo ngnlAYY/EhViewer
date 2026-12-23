@@ -31,7 +31,6 @@ fn gallery() -> GalleryItemSummary {
     summary(5, "Title")
 }
 
-/// A writer that always fails.
 struct Broken;
 
 impl Write for Broken {
@@ -118,7 +117,6 @@ fn a_page_goes_through_a_temporary_file_into_the_directory() {
     f.den.finish(sink).unwrap();
     assert_eq!(directory.names().unwrap(), ["00000003.jpg"]);
     assert!(f.den.contains(2).unwrap());
-    // A later download of the page replaces the file.
     write_page(&f.den, 2, "jpg", b"new");
     let page = f.den.page_image(2).unwrap();
     assert_eq!(

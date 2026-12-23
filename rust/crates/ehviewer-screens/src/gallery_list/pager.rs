@@ -11,18 +11,15 @@ use super::row_meta::RowMeta;
 use super::view::{Body, Footer};
 use crate::env::{Details, ListDisplay, LoadError};
 
-/// The state of one paged list.
 #[derive(Default)]
 pub(crate) struct Pager {
     pub(crate) pages: Paging,
     meta: RowMeta,
     /// The display settings the rows were last read with.
     display: ListDisplay,
-    /// Whether the refresh indicator of a pull shows.
     pub(crate) refreshing: bool,
     /// What a pull does once the loads settle.
     waiting: Option<Vec<Effect>>,
-    /// How many times the list started over without a pull.
     pub(crate) scroll_resets: u64,
     /// Whether the rows stay in view while the reload in flight runs.
     pub(crate) kept: bool,
@@ -47,8 +44,8 @@ impl Pager {
         }
     }
 
-    /// A load started: a reload that is not a pull and does not keep its
-    /// place starts the list over.
+    /// A load started: a reload that does not keep its place starts the list
+    /// over.
     pub(crate) fn started(&mut self, load: Load, keeps_place: bool) {
         if matches!(load, Load::Refresh { .. }) && !keeps_place {
             self.scroll_resets += 1;
@@ -66,7 +63,6 @@ impl Pager {
         }
     }
 
-    /// A load ended.
     pub(crate) fn landed(&mut self, load: Load, result: Result<Page, LoadError>) {
         if matches!(load, Load::Refresh { .. }) {
             self.kept = false;
@@ -100,20 +96,14 @@ impl Pager {
         }
     }
 
-    /// Whether the gallery of a loaded row is in the download list.
     pub(crate) fn downloaded(&self, gallery_id: i64) -> bool {
         self.meta.is_downloaded(gallery_id)
     }
 
-    /// The page the reader stopped at in the gallery of a loaded row, counted
-    /// from one, when progress shows and it was read past its first page.
     pub(crate) fn read_progress(&self, gallery_id: i64) -> Option<i32> {
         self.meta.read_progress(gallery_id)
     }
 
-    /// The rows whose covers load while the row at `index` shows: the ones a
-    /// few places before and after it, ascending. The grid of thumbnails looks
-    /// further than the list with details.
     pub(crate) fn prefetch(&self, index: usize, grid: bool) -> Vec<usize> {
         let count = self.pages.rows().len();
         if index >= count {
@@ -150,7 +140,6 @@ pub(crate) trait PagedScreen {
     /// The screen's reload of a pull.
     fn reload_pulled(&mut self);
 
-    /// Reloads from the start.
     fn refresh(&mut self) {
         let pager = self.pager_mut();
         pager.kept = false;
@@ -158,7 +147,6 @@ pub(crate) trait PagedScreen {
         self.begin(&request);
     }
 
-    /// Starts the load that failed.
     fn retry_failed(&mut self) {
         if let Some(request) = self.pager_mut().pages.retry() {
             self.begin(&request);
@@ -174,7 +162,6 @@ pub(crate) trait PagedScreen {
         request.is_some()
     }
 
-    /// The list was pulled down.
     fn pulled(&mut self) {
         let at_start = self.pager_mut().pages.prepend_state().end_reached();
         let mut effects = list_pull::update(Action::Pulled { at_start }).into_iter();

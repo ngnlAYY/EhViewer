@@ -25,11 +25,6 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import uniffi.ehviewer.DarkMode
 
-/**
- * Which colors the theme takes on each Android level: dynamic color from Android 12, the scheme
- * seeded by the wallpaper from Android 8.1 to 11, the baseline schemes otherwise, and black
- * surfaces in the dark scheme.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

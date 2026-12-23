@@ -45,12 +45,11 @@ mod logs;
 const E_HENTAI: &str = GallerySite::Public.origin();
 const EX_HENTAI: &str = "https://exhentai.org";
 const CI_CHANNEL: &str = catalog::CI_UPDATE_CHANNEL.key;
-/// The first API level with the document picker for trees.
+/// Below this API level, Android 10, the app may ask for storage access instead of a picker.
 const SDK_DOCUMENT_TREES: u32 = 29;
 /// The first API level with hardware bitmaps.
 const SDK_HARDWARE_BITMAPS: u32 = 26;
 
-/// The services the settings screens use.
 pub(super) struct Configured {
     pub settings: SharedPreferences,
     pub changes: Changes,
@@ -79,7 +78,6 @@ pub(super) struct Configured {
     pub handle: Handle,
 }
 
-/// Applies a chosen download location, updating settings and moving state.
 fn apply_location(
     locations: &dyn Locations,
     settings: &SharedPreferences,
@@ -129,7 +127,6 @@ impl Configured {
         site_cookies(stored.as_deref())
     }
 
-    /// The directory the download location holds, to write a file into.
     fn download_root(&self) -> io::Result<Arc<dyn ehviewer_spider::Directory>> {
         self.moving.root()?.ok_or_else(|| {
             io::Error::new(

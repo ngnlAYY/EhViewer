@@ -26,7 +26,7 @@ use super::{GalleryDetailModel, Message};
 use crate::env::Failure;
 use crate::view::RowChanges;
 
-/// How many positions around a shown preview are loaded ahead.
+/// The most positions on each side of a shown preview searched for a missing one.
 const PREFETCH_LIMIT: i32 = 100;
 
 /// How many preview pages from those in view a waiting page stays wanted.
@@ -58,7 +58,6 @@ pub(super) struct Landed {
     pub(super) result: Result<Vec<GalleryPreview>, Failure>,
 }
 
-/// The previews of one detail page.
 pub(super) struct Previews {
     first: GalleryPreviewPage,
     cached: BTreeMap<i32, GalleryPreview>,
@@ -74,7 +73,6 @@ pub(super) struct Previews {
 }
 
 impl Previews {
-    /// The previews the detail page gave.
     pub(super) fn new(first: &GalleryPreviewPage) -> Self {
         let mut previews = Self {
             first: first.clone(),
@@ -104,7 +102,6 @@ impl Previews {
         self.rows.replaced(self.total());
     }
 
-    /// Whether the previews are those of `page`.
     pub(super) fn is_of(&self, page: &GalleryPreviewPage) -> bool {
         self.first == *page
     }
@@ -113,17 +110,14 @@ impl Previews {
         &self.state
     }
 
-    /// How many previews a page holds.
     fn page_size(&self) -> i32 {
         i32::try_from(self.first.previews.len()).unwrap_or(i32::MAX)
     }
 
-    /// How many positions the grid has.
     pub(super) fn total(&self) -> usize {
         usize::try_from(self.first.total).unwrap_or(0)
     }
 
-    /// The position of the gallery with its preview, when loaded.
     pub(super) fn item(&self, position: usize) -> Option<Item> {
         let position = i32::try_from(position)
             .ok()
@@ -137,8 +131,6 @@ impl Previews {
         &self.rows
     }
 
-    /// The images to load into the caches while the preview at `index`
-    /// shows.
     pub(super) fn prefetch(&self, index: usize) -> Vec<Request> {
         let sprites = self
             .first
@@ -218,7 +210,6 @@ impl Previews {
         added > moved
     }
 
-    /// Drops the waiting pages far from the positions `first` to `last`.
     fn keep_near(&mut self, first: i32, last: i32) {
         let size = self.page_size();
         let total = self.first.total;
@@ -263,8 +254,7 @@ impl Previews {
     }
 
     /// Stores what a load read; returns the previews that are new. A load of
-    /// a replaced grid is dropped. A failure stays until its pages are asked
-    /// for again.
+    /// a replaced grid is dropped.
     pub(super) fn landed(&mut self, landed: Landed) -> Vec<GalleryPreview> {
         if landed.grid != self.grid {
             return Vec::new();
@@ -348,7 +338,6 @@ impl GalleryDetailModel {
         self.load_previews(&pages);
     }
 
-    /// Queues the load of `pages` and starts what has a turn.
     fn load_previews(&mut self, pages: &[i32]) {
         if self.previews.enqueue(pages) {
             self.base.bump();

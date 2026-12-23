@@ -1,31 +1,28 @@
-//! Room schema descriptors, not a database engine or migration runner.
+//! Room schema descriptors.
 //!
 //! [`Database`] is always available. The per-version descriptors and their
 //! lookup (`schemas`, `schema`) are behind the `history` feature, which only
-//! tests and the parity harness enable. Only `EhDatabase` versions 4–25 and `SearchDatabase` versions 1–2 exist.
-//! Lookup never discovers paths, opens files, executes SQL, or accepts user SQL.
-//! Entity SQL retains whitespace and quoting; executable DDL substitutes
-//! only `${TABLE_NAME}`. Host fixtures prove fresh-schema `SQLite` behavior, not
-//! migration or platform execution.
+//! tests and the parity harness enable. The supported versions are 4–25 of
+//! `EhDatabase` and 1–2 of `SearchDatabase`.
 
 use std::fmt;
 
 #[cfg(feature = "history")]
 mod data;
 
-/// Independent Room database namespaces.
+/// The application's Room databases.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Database {
-    /// Gallery/download database; supported schemas start at version 4.
+    /// The gallery and download database.
     Eh,
-    /// Independent search-suggestion database.
+    /// The search-suggestion database.
     Search,
 }
 
-/// Fail-closed lookup failure; never includes caller input.
+/// Schema lookup failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
-    /// No exact supported schema; the nearest version is never used.
+    /// No schema has exactly this version.
     UnsupportedVersion,
 }
 
@@ -44,7 +41,7 @@ pub struct Column {
     pub name: &'static str,
     /// Exported type label; version 1 search includes `LONG`.
     pub affinity: &'static str,
-    /// Declaration; absent JSON flag means false.
+    /// `NOT NULL`.
     pub not_null: bool,
     /// Default SQL expression; absence is distinct from SQL NULL.
     pub default_value: Option<&'static str>,
@@ -52,13 +49,13 @@ pub struct Column {
 
 /// Primary-key declaration; ordering matters for composite keys.
 pub struct PrimaryKey {
-    /// Room's generated-key flag, not an inferred rowid policy.
+    /// Room's `autoGenerate` flag.
     pub auto_generate: bool,
     /// Ordered columns.
     pub columns: &'static [&'static str],
 }
 
-/// Foreign-key declaration; no additional constraints invented.
+/// Foreign-key declaration.
 pub struct ForeignKey {
     /// Referenced table name.
     pub table: &'static str,
@@ -82,7 +79,7 @@ pub struct Index {
     pub columns: &'static [&'static str],
     /// Orders; empty means `SQLite`'s default ascending order.
     pub orders: &'static [&'static str],
-    /// Untouched SQL with table placeholder.
+    /// SQL with the `${TABLE_NAME}` placeholder.
     pub create_sql: &'static str,
 }
 
@@ -90,7 +87,7 @@ pub struct Index {
 pub struct Entity {
     /// Exact table name.
     pub table: &'static str,
-    /// Untouched SQL with table placeholder.
+    /// SQL with the `${TABLE_NAME}` placeholder.
     pub create_sql: &'static str,
     /// Column order and declarations.
     pub columns: &'static [Column],
@@ -104,13 +101,13 @@ pub struct Entity {
     pub fts_version: Option<&'static str>,
     /// Canonical JSON representation of FTS options, when present.
     pub fts_options_json: Option<&'static str>,
-    /// Entity-level contentSyncTriggers, never read from ftsOptions.
+    /// The entity-level `contentSyncTriggers`.
     pub content_sync_triggers: &'static [&'static str],
 }
 
-/// Fixed fresh-schema descriptor; not a persistent adapter.
+/// The descriptor of one schema version.
 pub struct Schema {
-    /// Independent database namespace.
+    /// The database described.
     pub database: Database,
     /// Exact Room version.
     pub version: u32,
@@ -125,14 +122,12 @@ pub struct Schema {
     pub entities: &'static [Entity],
     /// Room setup queries, unchanged.
     pub setup_queries: &'static [&'static str],
-    /// Fixed executable statements: tables, indices, triggers, then setup.
-    /// Only `${TABLE_NAME}` substitution is performed; `user_version`
-    /// remains a separate explicit version contract, not generated SQL.
+    /// Executable statements: tables, indices, triggers, then setup, with
+    /// `${TABLE_NAME}` substituted. None of them sets `user_version`.
     pub ddl: &'static [&'static str],
 }
 
-// Descriptors may be inspected explicitly, but diagnostics must not serialize
-// SQL, names, or caller-created descriptor contents.
+// Diagnostics must not serialize SQL, names or descriptor contents.
 macro_rules! redacted_debug {
     ($($name:ident),+ $(,)?) => {$(
         impl fmt::Debug for $name {
@@ -144,7 +139,7 @@ macro_rules! redacted_debug {
 }
 redacted_debug!(Column, PrimaryKey, ForeignKey, Index, Entity, Schema);
 
-/// Supported versions in ascending order; does not imply migration support.
+/// The schemas of `database`, in ascending version order.
 #[cfg(feature = "history")]
 #[must_use]
 pub fn schemas(database: Database) -> &'static [Schema] {
@@ -154,10 +149,10 @@ pub fn schemas(database: Database) -> &'static [Schema] {
     }
 }
 
-/// Look up one exact version; missing and future versions reject.
+/// The schema of exactly `version`.
 ///
 /// # Errors
-/// Returns `UnsupportedVersion` when no exact version exists.
+/// Returns [`Error::UnsupportedVersion`] when `database` has no such version.
 #[cfg(feature = "history")]
 pub fn schema(database: Database, version: u32) -> Result<&'static Schema, Error> {
     schemas(database)

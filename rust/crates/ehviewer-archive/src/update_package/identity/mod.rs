@@ -9,9 +9,7 @@ use std::io::{Read, Seek};
 use super::UpdatePackageError;
 use crate::production_zip::{self, ZipScan};
 
-/// The member that holds the compiled manifest.
 const MANIFEST: &str = "AndroidManifest.xml";
-/// The largest manifest read, in bytes.
 const MAX_MANIFEST_BYTES: u64 = 8 * 1024 * 1024;
 
 const FILE_CHUNK: u16 = 0x0003;
@@ -145,7 +143,6 @@ fn package_of(element: &Cursor<'_>, pool: &Cursor<'_>) -> Option<String> {
     None
 }
 
-/// The string `number` of the pool chunk `pool`.
 fn string(pool: &Cursor<'_>, number: u32) -> Option<String> {
     let count = pool.u32(8)?;
     if number >= count {

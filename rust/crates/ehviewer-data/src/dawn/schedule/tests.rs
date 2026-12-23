@@ -5,7 +5,6 @@ use crate::clock::{Clock, LocalClock, Zone};
 
 const DAY: i64 = 86_400;
 
-/// A clock that stands still at `now_millis`, in a zone of fixed offset.
 struct Fixed {
     now_millis: i64,
     offset: i32,
@@ -103,7 +102,6 @@ impl Zone for NewYork {
     }
 }
 
-/// The local clock of `NewYork` standing still at `seconds`.
 struct Still(i64);
 
 impl Clock for Still {

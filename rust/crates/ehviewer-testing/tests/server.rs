@@ -17,7 +17,6 @@ async fn connect(server: &Server, request: &str) -> TcpStream {
     stream
 }
 
-/// Everything the server sends for `request`.
 async fn exchange(server: &Server, request: String) -> String {
     let mut answer = String::new();
     connect(server, &request)

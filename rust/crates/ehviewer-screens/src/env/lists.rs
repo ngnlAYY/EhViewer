@@ -1,5 +1,4 @@
-//! What the gallery lists need of the host: pages, the stored search
-//! options and the tag dictionary.
+//! What the gallery lists need of the host.
 
 use ehviewer_domain::contracts::GalleryPage;
 pub use ehviewer_domain::gallery_rules::ALL_CATEGORIES;

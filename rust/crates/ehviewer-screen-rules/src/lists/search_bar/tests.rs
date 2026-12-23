@@ -143,7 +143,7 @@ fn a_load_for_an_older_text_is_dropped() {
         [] as [_; 0]
     );
     assert_eq!(state.view().rows, [] as [_; 0]);
-    // Before any text, a load is out of its phase too.
+    // Before any text, no load is current.
     let mut early = State::new(true);
     assert_eq!(
         run(&mut early, loaded("", Vec::new(), &["alpha"], &[])),

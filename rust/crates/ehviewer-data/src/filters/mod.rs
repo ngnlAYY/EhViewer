@@ -142,7 +142,6 @@ impl Handles {
 #[cfg(test)]
 mod tests;
 
-/// The borrowed fields of a listed gallery that filters look at.
 pub(crate) fn filtered_fields(gallery: &GalleryItemSummary) -> GalleryView<'_> {
     GalleryView {
         title: Some(&gallery.title),

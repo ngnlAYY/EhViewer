@@ -73,13 +73,13 @@ pub enum Action {
     Range(i32),
     /// Set the next cursor to two and keep the supplied date verbatim.
     Seek(String),
-    /// Replace only the seek value with the one-based page, using wrapping
-    /// 32-bit arithmetic.
+    /// Replace only the seek value from a one-based page: the zero-based page as text, none
+    /// for the first, using wrapping 32-bit arithmetic.
     Page(i32),
 }
 
 impl Navigation {
-    /// Returns the state after `action`, with no URL building or side effects.
+    /// Returns the state after `action`.
     #[must_use]
     pub fn apply(&self, action: &Action) -> Self {
         let mut state = self.clone();
@@ -121,7 +121,7 @@ pub const fn valid_toplist_page(page: i32) -> bool {
     page >= 1 && page <= TOPLIST_PAGES
 }
 
-/// Toggles `bit` in a flag set: the bitwise exclusive or of both values.
+/// The bitwise exclusive or of `value` and `bit`.
 #[must_use]
 pub const fn toggle(value: i32, bit: i32) -> i32 {
     value ^ bit
@@ -157,14 +157,14 @@ pub fn maximum_pages(value: i32) -> i32 {
 /// Why an advanced-search page range is not accepted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageRangeError {
-    /// A maximum below ten pages is too small to search.
+    /// With no minimum, the maximum is below ten pages.
     MaximumTooSmall,
-    /// The minimum exceeds half of the maximum, or lies within twenty pages of it.
+    /// The minimum exceeds half of the maximum, or is less than twenty pages below it.
     MinimumTooLarge,
 }
 
-/// Checks an advanced-search page range; a zero maximum means no upper bound
-/// and a zero minimum no lower bound, so both are accepted.
+/// Checks an advanced-search page range. A zero maximum means no upper bound and accepts
+/// any minimum; a zero minimum means no lower bound.
 #[must_use]
 pub fn page_range_error(minimum: i32, maximum: i32) -> Option<PageRangeError> {
     if maximum == 0 {
@@ -186,8 +186,8 @@ pub struct Neighbors {
     pub next: Option<i32>,
 }
 
-/// Returns the pages around `page` that are real toplist pages, using
-/// wrapping 32-bit arithmetic for the neighbours.
+/// The page before `page` while it is positive and the page after it while it is at most
+/// [`TOPLIST_PAGES`], using wrapping 32-bit arithmetic.
 #[must_use]
 pub const fn toplist_neighbors(page: i32) -> Neighbors {
     let previous = page.wrapping_sub(1);
@@ -209,7 +209,6 @@ pub const fn display_page(zero_based: i32) -> i32 {
     zero_based.wrapping_add(1)
 }
 
-/// The milliseconds of a day.
 const DAY_MILLIS: i64 = 86_400_000;
 
 /// The day the site's first gallery was posted, 2007-03-21, as its UTC

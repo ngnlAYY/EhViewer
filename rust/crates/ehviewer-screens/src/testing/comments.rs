@@ -1,5 +1,3 @@
-//! The comments screen's side of the host over memory.
-
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::{
@@ -30,8 +28,6 @@ pub(crate) fn comment(id: i64, user: &str) -> GalleryComment {
     }
 }
 
-/// The comments of the host: the answers a test releases one by one and the
-/// calls it records.
 #[derive(Default)]
 pub(crate) struct ScriptedComments {
     pub loads: Queue<Result<GalleryCommentsPage, Failure>>,

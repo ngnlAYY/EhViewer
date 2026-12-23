@@ -88,7 +88,6 @@ class UniffiBindingsPlugin : Plugin<Project> {
   }
 
   private companion object {
-    /** The source sets the generator writes. */
     val GENERATED_SOURCE_SETS = setOf("commonMain", "androidMain", "nativeMain")
   }
 

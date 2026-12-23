@@ -44,22 +44,16 @@ import uniffi.ehviewer.EntrySearchInterface
 import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.SearchDialog
 
-/** The test tag of the page range dialog's minimum field. */
 const val RANGE_FROM_TAG = "range-from"
 
-/** The test tag of the page range dialog's maximum field. */
 const val RANGE_TO_TAG = "range-to"
 
-/** The test tag of the quick search name dialog's field. */
 const val QUICK_NAME_TAG = "quick-name"
 
-/** The test tag of the quick search name dialog's save-progress box. */
 const val QUICK_PROGRESS_TAG = "quick-progress"
 
-/** The test tag of the confirm button of a dialog of the search. */
 const val SEARCH_CONFIRM_TAG = "search-confirm"
 
-/** The test tag of the dismiss button of a dialog of the search. */
 const val SEARCH_DISMISS_TAG = "search-dismiss"
 
 private val DigitsOnly = InputTransformation {
@@ -68,10 +62,6 @@ private val DigitsOnly = InputTransformation {
 
 private fun Int.field(): String = if (this > 0) toString() else ""
 
-/**
- * The dialog the search asks: the page range, the quick search's help, name and deletion, and the
- * recorded search's deletion.
- */
 @Composable
 internal fun SearchDialogs(
   dialog: SearchDialog,
@@ -98,7 +88,6 @@ internal fun SearchDialogs(
   }
 }
 
-/** A question with [confirm] and the dismiss button; [answer] gets whether it was confirmed. */
 @Composable
 private fun SearchQuestion(
   message: String,

@@ -58,13 +58,10 @@ import uniffi.ehviewer.ReaderSettingsPage
 import uniffi.ehviewer.ReaderSettingsView
 import uniffi.ehviewer.ReaderTexts
 
-/** The test tag of the password dialog's field. */
 const val PASSWORD_FIELD_TAG = "reader-password-field"
 
-/** The test tag of the password dialog's confirm button. */
 const val PASSWORD_CONFIRM_TAG = "reader-password-confirm"
 
-/** The test tag of the page sheet's action named [name]. */
 fun pageActionTag(name: String): String = "reader-page-action-$name"
 
 /** The password dialog of a locked archive; leaving it leaves the reader. */
@@ -98,7 +95,6 @@ internal fun PasswordDialog(
   }
 }
 
-/** The sheet of the actions of page [index]; each action closes it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PageSheet(reader: ReaderInterface, index: Int, texts: ReaderTexts) {
@@ -150,9 +146,7 @@ private fun PageAction(icon: ImageVector, text: String, name: String, onClick: (
   }
 }
 
-/**
- * The settings sheet: three pages under tabs, the last without a scrim so the pages show through.
- */
+/** The settings sheet. Its color filter page has no scrim, so the pages show through. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsSheet(
@@ -214,5 +208,4 @@ internal fun SettingsSheet(
 private val SETTINGS_PAGES =
   listOf(ReaderSettingsPage.MODE, ReaderSettingsPage.GENERAL, ReaderSettingsPage.COLOR_FILTER)
 
-/** The test tag of the settings sheet's tab at [index]. */
 fun settingsTabTag(index: Int): String = "reader-settings-tab-$index"

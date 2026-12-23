@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded Myers-diff edit classification over characters.
 //!
-//! The classifier follows a fixed Myers path and tie-breaking order, so equal
-//! texts always yield the same positions. The search stops after
+//! The path and tie-breaking order of the search are fixed, which decides where an ambiguous
+//! insertion or deletion is placed. The search stops after
 //! `MAX_WORK` comparisons or `MAX_NODES` path nodes, which keeps the cost of
 //! heavily different texts bounded; an exhausted search keeps the new text.
 

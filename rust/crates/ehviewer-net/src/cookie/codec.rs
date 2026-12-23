@@ -13,7 +13,6 @@ pub fn trim(text: &str) -> &str {
     text.trim_matches(is_text_whitespace)
 }
 
-/// Removes one pair of surrounding double quotes.
 pub(crate) fn remove_quotes(text: &str) -> &str {
     if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
         &text[1..text.len() - 1]

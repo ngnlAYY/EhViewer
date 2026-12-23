@@ -6,17 +6,14 @@
 //! ([`open`](GalleryActions::open)) offers the gallery's actions; each answer
 //! is one input and the model asks the next question as a [`Sheet`]. A screen
 //! with its own buttons starts a flow without the menu:
+//! [`favorite`](GalleryActions::favorite),
+//! [`remove`](GalleryActions::remove) and
+//! [`download`](GalleryActions::download).
 //!
-//! - [`favorite`](GalleryActions::favorite) is a favorite button: it adds the
-//!   gallery to the favorites or changes where it is, as the settings say or as
-//!   [`Sheet::FavoriteSlot`] answers. The message says what the change did.
-//! - [`remove`](GalleryActions::remove) asks to remove the gallery's download
-//!   ([`Sheet::ConfirmRemove`]).
-//! - [`download`](GalleryActions::download) downloads galleries.
-//!
-//! The outcome of each is a [`Notice`] in the [`view`](GalleryActions::view).
-//! What is offered and the order of every step is decided by `ehviewer_screen_rules::common_operations`; the label of a
-//! new download and the favorite slot by `ehviewer_domain::entry_actions`.
+//! The outcome of a flow is a [`Notice`] in the [`view`](GalleryActions::view).
+//! What is offered and the order of every step is decided by
+//! `ehviewer_screen_rules::common_operations`; the label of a new download and
+//! the favorite slot by `ehviewer_domain::entry_actions`.
 //!
 //! - **Read.** The visit is recorded, then the reader opens at once on the
 //!   gallery the row holds (the reader finds its page through the history's
@@ -29,8 +26,7 @@
 //!   forgotten as the answer says.
 //! - **Favorite.** The favorite slot is applied at once where the settings
 //!   decide it, else [`Sheet::FavoriteSlot`] asks, after loading the note of a
-//!   cloud favorite. The result is a [`Notice`]; a dismissed question says
-//!   nothing.
+//!   cloud favorite. A dismissed question says nothing.
 //! - **Delete and move.** [`Sheet::ConfirmRemove`] remembers the state of its
 //!   box; [`Sheet::MoveLabel`] moves the download unless it left the list.
 //!
@@ -93,12 +89,12 @@ pub struct GalleryActions {
     sheet: Option<Sheet>,
     /// Whether the favorite question has a remove row, while the note loads.
     favoring: Option<bool>,
-    /// The galleries the download being asked about adds.
+    /// The galleries of the download being asked about; once sorted, the new
+    /// ones only.
     downloading: Vec<GalleryItemSummary>,
     /// Whether the download waits for the notification permission's answer.
     permission: bool,
     downloads_changed: bool,
-    /// The favorite note that arrived for a screen's button.
     fetched_note: Option<String>,
     notice: Option<Notice>,
 }
@@ -148,7 +144,9 @@ impl GalleryActions {
         &self.details
     }
 
-    /// The favorite button of a screen showing `gallery`.
+    /// The favorite button of a screen showing `gallery`: adds it to the
+    /// favorites or changes where it is, as the settings say or as
+    /// [`Sheet::FavoriteSlot`] answers. The message says what the change did.
     pub fn favorite(&mut self, gallery: GalleryItemSummary) {
         self.gallery = Some(gallery);
         self.direct = true;
@@ -337,7 +335,6 @@ impl GalleryActions {
         }
     }
 
-    /// The reader opens on the gallery the row holds, at the stored page.
     fn open_reader(&mut self) {
         if let Some(gallery) = &self.gallery {
             self.base.command(open_reader(gallery, CONTINUE));
@@ -380,8 +377,6 @@ impl GalleryActions {
     }
 }
 
-/// The label a row of a label question names: row `0` is the default group
-/// (`Some(None)`), a row beyond the labels names nothing.
 fn label_of(labels: &[String], row: usize) -> Result<Option<String>, InvalidInput> {
     label_selection(row, labels.len()).map(|index| index.map(|index| labels[index].clone()))
 }

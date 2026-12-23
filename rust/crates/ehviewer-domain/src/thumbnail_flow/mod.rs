@@ -2,9 +2,7 @@
 //!
 //! A downloaded thumbnail is read from the gallery's download directory when
 //! the file exists and otherwise fetched, then written to the cache. Each
-//! function decides the next [`Action`] after one completed effect, so a
-//! cache miss still reaches the cleanup of the old file and a failing effect
-//! never advances a phase.
+//! function decides what follows one completed effect.
 
 use crate::text_spans::is_text_whitespace;
 
@@ -57,8 +55,7 @@ pub fn is_local_cover_key(key: &str) -> bool {
 /// The thumbnail file extension of `key`: the text after the last `.`.
 ///
 /// The case is preserved. A key without a dot, or with an empty or blank
-/// extension, has none; blank means only whitespace, which includes the
-/// Unicode space separators.
+/// extension, has none; blank means only [whitespace](is_text_whitespace).
 #[must_use]
 pub fn file_suffix(key: &str) -> Option<&str> {
     let (_, suffix) = key.rsplit_once('.')?;

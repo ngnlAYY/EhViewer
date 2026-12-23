@@ -1,7 +1,8 @@
-//! Stateless screen decision rules and shell state machines of `EhViewer`.
+//! Screen decision rules and shell state machines of `EhViewer`.
 //!
-//! Each module owns one screen's decisions as typed actions in and effects or
-//! updated state out. [`shell`] is the activity around the screens.
+//! Each module takes typed actions and returns effects. One whose `update` is a
+//! free function keeps nothing between actions, so each action carries the facts
+//! its step reads. [`shell`] is the activity around the screens.
 
 mod gallery;
 mod lists;

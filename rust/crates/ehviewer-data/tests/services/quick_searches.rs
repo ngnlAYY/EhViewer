@@ -1,5 +1,3 @@
-//! The saved quick searches.
-
 use ehviewer_data::quick_searches::Added;
 use ehviewer_domain::library::QuickSearchSnapshot;
 use ehviewer_domain::quick_search::NameError;

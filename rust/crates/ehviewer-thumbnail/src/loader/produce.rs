@@ -14,11 +14,9 @@ use crate::error::Error;
 use crate::fetch;
 use crate::request::{Decode, Request};
 
-/// Where the bytes of a request come from.
 pub(super) enum Source {
     /// The disk cache, then the network.
     Remote,
-    /// A file of a download directory.
     File {
         directory: Arc<dyn Directory>,
         name: String,
@@ -63,7 +61,6 @@ impl Shared {
         Ok((image, data))
     }
 
-    /// Decodes `data` unless the request only warms the disk cache.
     async fn finish(&self, request: &Request, data: Arc<Vec<u8>>) -> Result<Loaded, Error> {
         match request.decode {
             Decode::Discard => Ok(None),
@@ -124,7 +121,6 @@ impl Shared {
         Ok(body)
     }
 
-    /// Decodes `data` into an image.
     async fn decode(&self, request: &Request, data: Arc<Vec<u8>>) -> Result<Arc<Image>, Error> {
         let options = options(self.config.device, request);
         let platform = self.platform.clone();
@@ -135,7 +131,6 @@ impl Shared {
         .await?
     }
 
-    /// Deletes `thumb.jpg` from `directory`.
     pub(super) async fn delete_old(&self, directory: &Arc<dyn Directory>) -> Result<(), Error> {
         let directory = Arc::clone(directory);
         blocking(move || directory.delete(OLD_NAME))

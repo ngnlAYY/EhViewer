@@ -10,12 +10,12 @@ use crate::text::grouped_i32;
 
 const INSUFFICIENT_FUNDS: &str = "Insufficient funds.";
 
-/// Detects the exact insufficient-funds marker in a reset response.
+/// Checks a reset response for the insufficient-funds marker.
 ///
 /// # Errors
 ///
 /// Returns [`Error::InsufficientFunds`] only when the case-sensitive marker
-/// occurs. Every other response is accepted.
+/// occurs.
 pub fn parse_reset_limits(html: &str) -> Result<(), Error> {
     if html.contains(INSUFFICIENT_FUNDS) {
         Err(Error::InsufficientFunds)
@@ -38,9 +38,9 @@ pub fn parse_torrent_key(html: &str) -> Result<TorrentKey, Error> {
     Ok(TorrentKey { key })
 }
 
-/// Parses source-ordered Credits and kGP balances with grouping commas ignored.
+/// Parses the Credits and kGP balances, ignoring grouping commas.
 ///
-/// Numeric overflow maps to zero independently for each capture. The returned field order remains `(gp, credit)`.
+/// A balance that does not fit is zero.
 ///
 /// # Errors
 ///
@@ -60,10 +60,10 @@ pub fn parse_funds(html: &str) -> Result<ArchiveFunds, Error> {
 
 /// Parses image-request quota values from the account home page.
 ///
-/// Three numeric `strong` values represent current usage, maximum quota, and
-/// reset cost. A single numeric value is a sentinel shape: exact
-/// `No restrictions` text maps to maximum zero, while every other shape maps to
-/// maximum `-1`. Grouping commas are ignored and non-numeric values are skipped.
+/// Three numeric `strong` values are the current usage, the maximum quota and
+/// the reset cost. With a single one, the maximum is zero when the panel says
+/// `No restrictions` and `-1` otherwise. Grouping commas are ignored and
+/// non-numeric values are skipped.
 ///
 /// # Errors
 ///

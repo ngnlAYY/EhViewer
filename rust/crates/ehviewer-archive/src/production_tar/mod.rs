@@ -29,7 +29,7 @@ const BUFFER: usize = 64 * 1024;
 /// Physical TAR member identity and optional sparse data layout.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TarMember {
-    /// Stable visible-member position; extension records do not become pages.
+    /// Stable visible-member position; extension records are not counted.
     pub index: usize,
     /// UTF-8 pathname with GNU/PAX overrides and C-style NUL termination.
     pub name: String,

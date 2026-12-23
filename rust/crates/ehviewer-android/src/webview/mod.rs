@@ -2,13 +2,11 @@
 //!
 //! `Listeners` routes the page events of each `WebView` to the sink its owner
 //! gave. On Android, `AndroidSurface` is the
-//! [`ehviewer_signin::web_page::Surface`]: it creates the `WebView` on the
-//! Java main thread, adds it to the activity's content over the native
-//! surface in the area Rust gives in pixels, moves, navigates and removes it.
-//! An empty area hides it, and a new activity gets a new `WebView` on the page
-//! the old one showed. `WebPageClient`, a Java class of the APK, reports the
-//! page callbacks through registered native methods, and `JarCookies` is the
-//! cookie store the sign-in reads.
+//! [`ehviewer_signin::web_page::Surface`]: its `WebView` lies over the native
+//! surface, in the activity's content, in the area Rust gives in pixels.
+//! `WebPageClient`, a Java class of the APK, reports the page callbacks through
+//! registered native methods, and `JarCookies` is the cookie store the sign-in
+//! reads.
 
 mod listeners;
 

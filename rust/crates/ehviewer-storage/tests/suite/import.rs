@@ -16,8 +16,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// A file `name` in `directory` holding `database` at `version` (its DDL
-/// and identity), then `rows`.
 fn copy(directory: &Path, name: &str, database: Database, version: u32, rows: &str) -> PathBuf {
     let path = directory.join(name);
     write_copy(&path, database, version, i64::from(version), rows, false);

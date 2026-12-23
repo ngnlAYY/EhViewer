@@ -40,9 +40,9 @@ pub enum Id {
     ListMode,
     /// The thumbnail size of detailed rows.
     ListThumbSize,
-    /// How much a detailed row shows.
+    /// The column width of detailed rows.
     DetailSize,
-    /// The columns of the preview grid.
+    /// The columns of the thumbnail grids.
     ThumbColumns,
     /// Showing a gallery's page count.
     ShowGalleryPages,
@@ -88,7 +88,7 @@ pub enum Id {
     ReadCacheSize,
     /// The application's language.
     AppLanguage,
-    /// The largest image kept as a hardware bitmap.
+    /// The longest image side kept as a hardware bitmap.
     HardwareBitmapThreshold,
     /// Loading thumbnails ahead of the list.
     PreloadThumbAggressively,
@@ -108,7 +108,7 @@ pub enum Id {
     DownloadLocation,
     /// Scanning downloaded images into the media store.
     MediaScan,
-    /// The downloads that run at once.
+    /// The images downloaded at once.
     MultiThreadDownload,
     /// The delay between downloaded pages.
     DownloadDelay,
@@ -200,8 +200,8 @@ pub enum Kind {
         value: i32,
         /// The number the value is shown as.
         shown: i32,
-        /// The number each position from `min` to `max` is shown as, for a
-        /// slider that moves; empty when a position shows its own value.
+        /// The number each position from `min` to `max` is shown as while the
+        /// slider moves; empty when a position shows its own value.
         shown_positions: Vec<i32>,
     },
     /// A choice of the application's language.

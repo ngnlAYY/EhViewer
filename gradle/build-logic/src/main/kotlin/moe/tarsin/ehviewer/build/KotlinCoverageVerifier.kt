@@ -9,8 +9,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
 /**
- * Enforces at least 95% line coverage on every production Kotlin and Java source file measured by
- * Kover.
+ * Requires [MINIMUM] percent line coverage, as Kover reports it, of every production Kotlin file
+ * that has code and is not in [EXEMPT]; Java files are exempt.
  */
 internal object KotlinCoverageVerifier {
   const val MINIMUM = 95.0

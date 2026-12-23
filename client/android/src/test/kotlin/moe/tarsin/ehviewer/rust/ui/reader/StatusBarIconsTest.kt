@@ -11,7 +11,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 
-/** Finding the activity of a view's context, wrapped or not. */
 @RunWith(RobolectricTestRunner::class)
 class StatusBarIconsTest {
   @Test

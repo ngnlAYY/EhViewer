@@ -14,12 +14,8 @@ use crate::html::{captures_from, first_element_child, is_document, parse as pars
 use crate::news;
 use crate::text::unescape;
 
-/// Parses one rich gallery-detail response, including tags, comments, previews,
-/// and optional event-pane HTML.
-///
-/// The HTML is parsed once. Immutable detail, tag, preview, and event data are
-/// extracted first; comment-body normalization then receives exclusive mutable
-/// access to the same DOM.
+/// Parses one gallery-detail response, including tags, comments, previews and
+/// optional event-pane HTML.
 ///
 /// # Errors
 ///
@@ -35,9 +31,8 @@ pub fn parse(html: &str) -> Result<GalleryDetailPage, Error> {
 
     let (detail, tag_groups, previews, event_html) = {
         let parser = dom.parser();
-        // Preview parsing owns the remote unavailable-panel classification.
-        // Run it before required detail metadata so a removed gallery retains
-        // its typed error even when the response omits normal detail markup.
+        // Previews first: a removed gallery's page lacks the detail markup, and
+        // the preview parser reports it as `Error::GalleryUnavailable`.
         let previews = preview::parse_dom(&dom, parser)?;
         let detail = parse_metadata(&dom, parser, html)?;
         let tag_groups = tags::parse_detail(&dom, parser)?;

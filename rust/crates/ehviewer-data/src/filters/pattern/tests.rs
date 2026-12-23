@@ -1,7 +1,7 @@
 use super::Pattern;
 use crate::error::Error;
 
-/// Reverses the lane's field escaping: `\\`, `\t`, `\n` and `\u{HEX}`.
+/// Reverses the field escaping of the corpus: `\\`, `\t`, `\n` and `\u{HEX}`.
 fn unescape(field: &str) -> String {
     let mut out = String::new();
     let mut chars = field.chars();

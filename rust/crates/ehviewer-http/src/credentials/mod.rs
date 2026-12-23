@@ -7,8 +7,7 @@ use std::fmt;
 ///
 /// The values never appear in `Debug` output and cannot be read back; the
 /// transport copies them into the form body or the `Authorization` header
-/// only. The header goes to the plan's host: a redirect to another host
-/// drops it.
+/// only. A redirect to another origin drops the header.
 pub struct Credentials {
     username: String,
     password: String,

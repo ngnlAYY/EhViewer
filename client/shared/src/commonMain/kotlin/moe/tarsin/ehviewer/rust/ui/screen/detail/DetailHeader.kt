@@ -32,28 +32,20 @@ import uniffi.ehviewer.DetailContent
 import uniffi.ehviewer.GalleryDetailScreenInterface
 import uniffi.ehviewer.InfoCard
 
-/** The test tag of the category chip. */
 const val DETAIL_CATEGORY_TAG = "detail-category"
 
-/** The test tag of the uploader chip's block icon. */
 const val DETAIL_BLOCK_UPLOADER_TAG = "detail-block-uploader"
 
-/** The test tag of the card of facts. */
 const val DETAIL_INFO_TAG = "detail-info"
 
-/** The height of the cover and of the card around it. */
 private val CoverHeight = 192.dp
 
-/** The width of the cover. */
 private val CoverWidth = 128.dp
 
-/** The width of the buttons beside the header card. */
 private val ButtonsWidth = 192.dp
 
-/** The width of the header card where the window is wide. */
 private val CardWidth = 480.dp
 
-/** The card with the cover and the facts, and where the window is wide the buttons beside it. */
 @Composable
 internal fun DetailHeader(
   content: DetailContent,
@@ -119,7 +111,6 @@ internal fun DetailHeader(
   }
 }
 
-/** The language, size, favorite count, page count and time of posting; a tap opens the details. */
 @Composable
 private fun Facts(info: InfoCard, onClick: () -> Unit) {
   Surface(

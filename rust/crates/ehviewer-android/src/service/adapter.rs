@@ -41,10 +41,8 @@ struct State {
 
 /// One run of the service: applies its steps to the platform.
 ///
-/// - Notification operations pass the [`Pacer`]: one per slot and
-///   [`POST_INTERVAL`](ehviewer_download::notification::POST_INTERVAL), the
-///   latest winning. A post needs the user's permission; the foreground
-///   notification and the removal do not.
+/// - Notification operations pass the [`Pacer`]. A post needs the user's
+///   permission; the foreground notification and the removal do not.
 /// - [`Keep::Release`] stops the service; [`Keep::Hold`] leaves it running.
 /// - After [`Adapter::close`] no call reaches the platform.
 pub struct Adapter<P> {
@@ -128,8 +126,8 @@ impl<P: Platform> Adapter<P> {
     }
 
     /// Ends the run: posts the notifications and removals that still wait,
-    /// whatever their interval. The foreground
-    /// notification that waits is dropped with the service.
+    /// whatever their interval. A waiting foreground notification is dropped
+    /// with the service.
     pub fn close(&self) {
         let mut state = self.state();
         if state.closed {

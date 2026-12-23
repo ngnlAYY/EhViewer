@@ -21,7 +21,6 @@ fn rejected(path: &Path) -> OpenError {
     open(path, Database::Eh).unwrap_err()
 }
 
-/// A database holding only the statements `master` and `row`, at version 25.
 fn empty_room(master: &str, row: Option<&str>) -> PathBuf {
     let path = scratch().join("room.db");
     let connection = Connection::open(&path).unwrap();

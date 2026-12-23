@@ -6,10 +6,7 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-/**
- * Platform callback bridge only: reports the page events of one {@code WebView} to Rust, which
- * decides what they mean. Links load in the {@code WebView}.
- */
+/** Reports the page events of one {@code WebView} to Rust. Links load in the {@code WebView}. */
 final class WebPageClient extends WebViewClient {
     private final long token;
 

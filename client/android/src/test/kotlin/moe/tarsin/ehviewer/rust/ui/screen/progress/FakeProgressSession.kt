@@ -8,7 +8,6 @@ import uniffi.ehviewer.ProgressSnapshot
 /** The error text Rust gives a broken link in en-US. */
 internal const val WRONG = "Something wrong happened"
 
-/** A progress screen whose snapshot a test sets; a retry moves it to [afterRetry]. */
 internal class FakeProgressSession(
   initial: ProgressSnapshot? = ProgressSnapshot(null),
   var afterRetry: ProgressSnapshot? = null,

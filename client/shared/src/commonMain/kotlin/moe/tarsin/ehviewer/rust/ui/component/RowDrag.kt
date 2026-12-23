@@ -36,13 +36,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/** How high a dragged row is lifted, as the shadow elevation of its card. */
 private val DraggedElevation = 8.dp
 
-/** How high a resting row is lifted. */
 val RestingElevation = 1.dp
 
-/** How many rows a second the list scrolls while the dragged row is at one of its edges. */
 private const val EDGE_ROWS_PER_SECOND = 8f
 
 private const val NANOS_PER_SECOND = 1e9f
@@ -120,7 +117,6 @@ class RowDrag(
     }
   }
 
-  /** Moves the dragged row by [by] pixels. */
   private fun move(by: Float) {
     val passed = target(rows)
     offset += by
@@ -129,7 +125,6 @@ class RowDrag(
     }
   }
 
-  /** Scrolls the list each frame while the dragged row is at one of its edges. */
   internal suspend fun scrollAtEdges() {
     snapshotFlow { edge() }
       .collectLatest { direction ->
@@ -177,7 +172,6 @@ class RowDrag(
     }
 }
 
-/** A [RowDrag] over the rows of [list] after its [leading] items, with the platform's haptics. */
 @Composable
 fun rememberRowDrag(list: LazyListState, leading: Int = 0): RowDrag {
   val haptics = LocalHapticFeedback.current

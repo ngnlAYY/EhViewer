@@ -9,15 +9,13 @@
 //! starts before it and one without loads the query as it is; the loaded
 //! page brings the links to the pages around it.
 //!
-//! Nothing is kept between loads: the plan depends only on the kind of load
-//! and on whether the list is paged by number. The key, the query and the
-//! galleries stay with the caller.
+//! The key, the query and the galleries stay with the caller.
 
 /// The kinds of load a list asks for. A load before or after a page always
 /// has a key: a page number, or the gallery the page starts or ends with.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Load {
-    /// The first load, or a reload; `keyed` says whether it has a key.
+    /// The first load, or a reload.
     Refresh {
         /// Whether the load has a key.
         keyed: bool,

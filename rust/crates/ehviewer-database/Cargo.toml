@@ -7,9 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# The descriptors of every supported schema version: test fixtures and the
-# schema parity lane read them; the application identifies databases through
-# `delegate` and links none of them.
+# Descriptors of every supported schema version, for tests and the schema parity
+# lane; the application identifies databases through `delegate` and links none.
 history = []
 
 [dev-dependencies]

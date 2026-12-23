@@ -31,13 +31,10 @@ import uniffi.ehviewer.GalleryListInterface
 import uniffi.ehviewer.ListDialog
 import uniffi.ehviewer.ToplistSheet
 
-/** The test tag of the page dialog's text field. */
 const val PAGE_FIELD_TAG = "list-page-field"
 
-/** The test tag of the toplist choice with [keyword]. */
 fun toplistTag(keyword: String): String = "toplist-$keyword"
 
-/** The page dialog or the date dialog of the list; the input goes to [list]. */
 @Composable
 internal fun ListDialogs(dialog: ListDialog, list: GalleryListInterface, labels: DialogLabels) {
   when (dialog) {
@@ -73,7 +70,6 @@ internal fun ListDialogs(dialog: ListDialog, list: GalleryListInterface, labels:
   }
 }
 
-/** The side sheet that picks the toplist; [visible] is the sheet's own state. */
 @Composable
 internal fun ToplistSideSheet(
   sheet: ToplistSheet,

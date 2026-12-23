@@ -117,7 +117,6 @@ fn first_link(
     Ok(Some(java_string(env, url)?))
 }
 
-/// The notification of `notice`.
 fn build<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,

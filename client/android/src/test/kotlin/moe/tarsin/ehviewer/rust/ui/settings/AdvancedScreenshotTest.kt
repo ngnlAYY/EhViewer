@@ -16,7 +16,6 @@ import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.RowId
 import uniffi.ehviewer.SettingsKind
 
-/** The advanced page and its notices in the states of the original's baselines. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK])

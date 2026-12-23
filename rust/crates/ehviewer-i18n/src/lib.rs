@@ -2,8 +2,7 @@
 //!
 //! [`Str`] and [`Plural`] name every string and plural resource of the
 //! application; [`Catalog`] gives their text for one [`Locale`]. The catalog
-//! knows no UI toolkit: a renderer holds a `Catalog` and maps its typed view
-//! data to keys. See the crate README.
+//! knows no UI toolkit.
 
 mod catalog;
 #[cfg(test)]

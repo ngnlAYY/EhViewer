@@ -1,12 +1,10 @@
-//! The bounded copy of one decoded member.
-
 use std::io::{Read, Write};
 
 use super::ImageArchiveError;
 use crate::bounded::{self, CopyError};
 
-/// Copies `reader` to `output` and checks that it holds exactly
-/// `expected_size` bytes, which the scan bounds by the image size limit.
+/// [`bounded::copy_exact`] with the image archive's errors. The scan bounds
+/// `expected_size` by the image size limit.
 pub(super) fn copy_exact(
     reader: &mut dyn Read,
     output: &mut dyn Write,

@@ -54,14 +54,16 @@ enum Body {
     Whole(Vec<u8>),
     /// The first `sent` of them under the whole length, then nothing while
     /// the connection stays open.
-    Stalled { bytes: Vec<u8>, sent: usize },
+    Stalled {
+        bytes: Vec<u8>,
+        sent: usize,
+    },
     /// These under the length `announced`, then a close after `pause`.
     Short {
         bytes: Vec<u8>,
         announced: usize,
         pause: Duration,
     },
-    /// A chunked transfer.
     Chunked(Vec<Chunk>),
     /// These bytes in place of a response, head included.
     Raw(Vec<u8>),
@@ -185,7 +187,6 @@ impl Reply {
         self.counted
     }
 
-    /// Waits for what the reply waits for, then writes it to `stream`.
     pub(crate) async fn send(&self, stream: &mut TcpStream) -> io::Result<()> {
         if let Some(gate) = &self.gate {
             gate.notified().await;
@@ -237,7 +238,6 @@ impl Reply {
         stream.shutdown().await
     }
 
-    /// The response head of a body of `length` bytes.
     fn sized(&self, length: usize) -> Vec<u8> {
         self.head(&format!("Content-Length: {length}"))
     }

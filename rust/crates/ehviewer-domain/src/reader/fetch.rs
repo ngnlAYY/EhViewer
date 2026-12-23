@@ -1,17 +1,15 @@
-//! Deterministic reader-image fetch control flow.
+//! Reader-image fetch control flow.
 //!
-//! This module owns only the pure state transitions from cache selection through
-//! token acquisition, page-source retries, original-image resolution, and the
-//! terminal page result. The caller retains every effect: cache and file access,
-//! locks, throttling, network calls, URLs and tokens, localized errors, events
-//! and task cancellation.
+//! Pure state transitions from cache selection through token acquisition,
+//! page-source retries and original-image resolution to the terminal page
+//! result. The caller performs every effect.
 
 use std::fmt;
 
 /// Largest zero-based image attempt accepted by the reducer.
 pub const MAX_READER_FETCH_ATTEMPT: u8 = 2;
 
-/// Closed phase of one reader-image fetch operation.
+/// Phase of one reader-image fetch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchPhase {
     /// No reducer event has been applied.
@@ -36,7 +34,7 @@ pub enum ReaderFetchPhase {
     Cancelled,
 }
 
-/// Closed page-metadata source selected for one attempt.
+/// Page-metadata source of one attempt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchPageSource {
     /// Fetch gallery page HTML.
@@ -45,7 +43,7 @@ pub enum ReaderFetchPageSource {
     Api,
 }
 
-/// Closed image target selected after page metadata is available.
+/// Image selected once page metadata is available.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchImageTarget {
     /// Resolve and download the original-resolution image.
@@ -74,14 +72,14 @@ pub enum ReaderFetchErrorSource {
     Retained,
 }
 
-/// Complete sanitized state for one deterministic reader-image fetch operation.
+/// State of one reader-image fetch.
 #[allow(
     clippy::struct_excessive_bools,
     reason = "independent fetch flags are separate facts, not interchangeable binary states"
 )]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReaderFetchState {
-    /// Current closed control-flow phase.
+    /// Current phase.
     pub phase: ReaderFetchPhase,
     /// Current zero-based attempt in the inclusive range `0..=2`.
     pub attempt: u8,
@@ -116,7 +114,7 @@ impl ReaderFetchState {
     }
 }
 
-/// One closed observation applied to a [`ReaderFetchState`].
+/// One observation applied to a [`ReaderFetchState`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderFetchEvent {
     /// Starts one operation before any cache evaluation.
@@ -159,7 +157,7 @@ pub enum ReaderFetchEvent {
     OriginalReady,
     /// Reports successful image download and storage.
     ImageSucceeded,
-    /// Reports one closed image-download failure kind.
+    /// Reports a failed image download.
     ImageFailed {
         /// Caller-classified failure without exception text.
         failure: ReaderFetchImageFailure,
@@ -209,7 +207,7 @@ pub enum ReaderFetchAction {
     RethrowCancellation,
 }
 
-/// Deterministic next state and exact ordered effects.
+/// Next state and the effects of a transition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReaderFetchPlan {
     /// Complete reducer state after the event.
@@ -255,11 +253,8 @@ impl fmt::Display for ReaderFetchError {
 
 impl std::error::Error for ReaderFetchError {}
 
-/// Applies one event to a sanitized reader-image fetch state.
-///
-/// The returned actions are in application order. The function performs no IO,
-/// retains no platform data, and never receives a page index, gallery identifier,
-/// URL, token, path, body, cookie, exception, or display string.
+/// Applies one event to a fetch state. The returned actions are in application
+/// order.
 ///
 /// # Errors
 ///

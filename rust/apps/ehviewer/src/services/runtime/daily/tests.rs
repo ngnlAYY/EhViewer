@@ -45,7 +45,6 @@ fn a_time_outside_one_day_is_an_unusable_setting() {
     }
 }
 
-/// A scheduler that records the jobs it is given.
 #[derive(Default)]
 struct Recorder(Mutex<Vec<Option<Schedule>>>);
 
@@ -56,7 +55,6 @@ impl DailyScheduler for Recorder {
     }
 }
 
-/// A scheduler the platform refuses to use.
 struct Refusing;
 
 impl DailyScheduler for Refusing {
@@ -65,7 +63,6 @@ impl DailyScheduler for Refusing {
     }
 }
 
-/// A desktop platform with a scheduler.
 fn scheduling(root: &Path, scheduler: Arc<dyn DailyScheduler>) -> TestHost {
     TestHost {
         scheduler: Some(scheduler),

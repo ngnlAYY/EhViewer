@@ -9,9 +9,8 @@ use ehviewer_storage::writer::{self, Writer};
 
 use crate::services::{Environment, Error, Layout};
 
-/// The recorded searches in the `SearchDatabase` file under `layout`. A
-/// database that cannot be opened is logged and leaves the search bar without
-/// history.
+/// The recorded searches in the search database under `layout`. A database
+/// that cannot be opened is logged and leaves the search bar without history.
 pub(in crate::services) fn open_search_history(
     layout: &Layout,
     environment: &Environment,
@@ -33,7 +32,6 @@ pub(in crate::services) fn open_search_history(
 #[cfg(test)]
 mod tests;
 
-/// A writer of the `EhDatabase` file under `layout`.
 pub(in crate::services) fn open_database(
     layout: &Layout,
     environment: &Environment,

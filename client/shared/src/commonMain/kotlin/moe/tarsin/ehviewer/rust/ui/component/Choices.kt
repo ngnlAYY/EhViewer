@@ -27,10 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.awaitCancellation
 
-/**
- * A check box followed by its [label]; the whole row toggles. [indication] is the row's tap
- * feedback.
- */
 @Composable
 fun LabeledCheckbox(
   checked: Boolean,
@@ -57,10 +53,6 @@ fun LabeledCheckbox(
   }
 }
 
-/**
- * A row of a list of choices: [text] in the title style, in the primary color with a check mark
- * when [checked].
- */
 @Composable
 fun CheckableItem(text: String, checked: Boolean, modifier: Modifier = Modifier) {
   val style = MaterialTheme.typography.titleMedium

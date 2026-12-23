@@ -42,8 +42,7 @@ pub(super) fn bar(searches: Arc<dyn Searches>, downloads: Arc<dyn Downloads>) ->
     })
 }
 
-/// Expanding hides the action button and clears the selection; a tapped label
-/// shows its group and the field names it; a search filters the list.
+/// Expanding hides the action button and clears the selection.
 impl Searching for DownloadsModel {
     fn search_input(&mut self, input: Input<'_>) {
         if let Input::Expanded(expanded) = input {

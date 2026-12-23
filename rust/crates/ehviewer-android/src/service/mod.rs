@@ -6,9 +6,8 @@
 //! - `intent`: the requests the service receives and the targets of the
 //!   notification intents.
 //! - `pacing`: one post per slot and interval, the latest winning.
-//! - `adapter`: [`Platform`], the calls the adapter makes, and [`Adapter`],
-//!   which applies the steps of the download service to a platform: paced
-//!   notifications and the stop.
+//! - `adapter`: [`Adapter`] applies the steps of the download service to a
+//!   [`Platform`].
 //! - `controller`: [`Controller`] follows the events through the life of
 //!   the service and queues the commands the screens send.
 //! - `text`: notification texts rendered from the string catalog.

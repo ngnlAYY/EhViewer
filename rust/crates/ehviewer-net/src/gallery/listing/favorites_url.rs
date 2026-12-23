@@ -1,8 +1,4 @@
 //! Pure favorites-list URL construction.
-//!
-//! This module owns the remote Favorites URL shape: selected gallery host,
-//! category mapping, ordered query parameters, and percent-encoding. Cookies,
-//! credentials, gallery tokens, and response bodies never enter it.
 
 use url::Url;
 
@@ -12,7 +8,7 @@ use crate::gallery::list_url::{append, append_non_blank};
 const FAVORITES_PATH: &str = "favorites.php";
 const FAVORITE_CATEGORY_ALL: i32 = -1;
 
-/// Complete sanitized state needed to construct one remote favorites-list URL.
+/// The inputs of one remote favorites-list URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FavoritesUrlRequest {
     /// Gallery host to query.
@@ -37,7 +33,7 @@ pub struct FavoritesUrlPlan {
     pub url: String,
 }
 
-/// Constructs one remote favorites-list URL without session access.
+/// Constructs one remote favorites-list URL.
 #[must_use]
 pub fn build(request: &FavoritesUrlRequest) -> FavoritesUrlPlan {
     let mut url = base_url(request.site.host());

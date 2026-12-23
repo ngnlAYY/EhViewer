@@ -159,7 +159,6 @@ pub fn installed() -> Option<&'static Runtime> {
     RUNTIME.get()
 }
 
-/// The application context of `context` and its class loader.
 fn application_of<'local>(
     env: &mut Env<'local>,
     context: &JObject<'_>,
@@ -190,7 +189,7 @@ impl Runtime {
     /// exception becomes the error.
     ///
     /// # Errors
-    /// The error `call` returns.
+    /// The error `call` returns, or that of attaching the thread.
     pub fn with_env<T, E>(
         &self,
         call: impl FnOnce(&mut Env<'_>, &Global<JObject<'static>>) -> Result<T, E>,
@@ -201,7 +200,6 @@ impl Runtime {
         JavaVM::singleton()?.attach_current_thread(|env| call(env, &self.context))
     }
 
-    /// The main activity, if there is one.
     fn activity(&self) -> Option<Arc<Global<JObject<'static>>>> {
         self.activity.locked().clone()
     }
@@ -226,9 +224,8 @@ impl Runtime {
             .l()?)
     }
 
-    /// Runs `call` with the main activity, which must be called on the Java
-    /// main thread for calls that touch views. Returns `None` without an
-    /// activity.
+    /// Runs `call` with the main activity; a `call` that touches views needs
+    /// the Java main thread. Returns `None` without an activity.
     ///
     /// # Errors
     /// The error `call` returns.
@@ -256,8 +253,8 @@ impl Runtime {
         Ok(LoaderContext::Loader(&self.loader).load_class(env, name, true)?)
     }
 
-    /// Queues `job` on the Java main thread, which has a `Looper`. A job
-    /// that cannot be queued is dropped and the drop is logged.
+    /// Queues `job` on the Java main thread. A job that cannot be queued is
+    /// dropped and the failure logged.
     pub fn run_on_main_thread(&self, job: impl FnOnce() + Send + 'static) {
         self.run_on_main_thread_after(Duration::ZERO, job);
     }
@@ -272,8 +269,6 @@ impl Runtime {
         }
     }
 
-    /// Posts the Java `MainThreadJob` of `token` to the main `Looper`, to run
-    /// after `delay`.
     fn post(&self, env: &mut Env<'_>, token: jlong, delay: Duration) -> Result<(), Error> {
         let class = self.load_class(env, jni_str!("moe.tarsin.ehviewer.rust.MainThreadJob"))?;
         jobs::register(env, &class)?;
@@ -302,7 +297,6 @@ impl Runtime {
     }
 }
 
-/// The `Handler` of the main `Looper`, made once per process.
 fn main_handler(env: &mut Env<'_>) -> Result<&'static Global<JObject<'static>>, Error> {
     static HANDLER: OnceLock<Global<JObject<'static>>> = OnceLock::new();
     if let Some(handler) = HANDLER.get() {
@@ -352,7 +346,6 @@ mod jobs {
     });
     static REGISTERED: OnceLock<()> = OnceLock::new();
 
-    /// Keeps `job` and returns its token.
     pub(super) fn store(job: Job) -> jlong {
         let mut queue = QUEUE.locked();
         let token = queue.next;
@@ -361,12 +354,10 @@ mod jobs {
         token
     }
 
-    /// Takes the job of `token` out of the queue.
     pub(super) fn take(token: jlong) -> Option<Job> {
         QUEUE.locked().pending.remove(&token)
     }
 
-    /// Registers the native method of `MainThreadJob` once.
     pub(super) fn register(env: &mut Env<'_>, class: &JClass<'_>) -> Result<(), Error> {
         if REGISTERED.get().is_some() {
             return Ok(());

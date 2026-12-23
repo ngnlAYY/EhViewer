@@ -57,7 +57,6 @@ pub(crate) enum Fetching {
     RequestsAfterDownload,
 }
 
-/// The mutable state of a queen.
 pub(crate) struct Core {
     states: Vec<PageState>,
     finished: usize,
@@ -66,8 +65,8 @@ pub(crate) struct Core {
     download_refs: u32,
     /// Whether the last mode update put the queen in download mode.
     download_mode: bool,
-    /// What the workers fetch. A queen that ever fetched every page leaves a
-    /// `ComicInfo.xml` when it stops.
+    /// A queen that ever fetched every page leaves a `ComicInfo.xml` when it
+    /// stops.
     fetching: Fetching,
     jobs: HashMap<usize, Job>,
     completed: bool,
@@ -81,10 +80,8 @@ pub(crate) struct Core {
 /// when they are requested, preloaded or, in download mode, all at once.
 pub struct Queen {
     services: Services,
-    /// The settings of the queen's creation: workers, delay, multi-page
-    /// viewer flag and clocks stay as they were then.
+    /// The settings at the queen's creation, see [`Queen::new`].
     config: Config,
-    /// The settings as stored now, read per page job, transfer and request.
     source: Source,
     gallery: Mutex<Gallery>,
     den: Arc<Den>,
@@ -107,10 +104,10 @@ pub struct Queen {
 }
 
 impl Queen {
-    /// A queen for `gallery` whose workers, delay and multi-page viewer flag
-    /// are `source()` at its creation; the image kind, the transfer speed
-    /// level and the site are read from `source` for every page job,
-    /// transfer and request.
+    /// A queen for `gallery` whose workers, delay, multi-page viewer flag and
+    /// clocks are `source()` at its creation; the image kind, the transfer speed
+    /// level and the site are read from `source` for every page job, transfer and
+    /// request.
     ///
     /// Must be called inside a Tokio runtime.
     #[must_use]
@@ -164,12 +161,10 @@ impl Queen {
         self.gallery.locked().clone()
     }
 
-    /// The settings as stored now.
     fn live(&self) -> Config {
         (self.source)()
     }
 
-    /// The gallery site as stored now.
     fn site(&self) -> GallerySite {
         self.live().site
     }
@@ -306,7 +301,8 @@ impl Queen {
     /// Requests page `index`. A stored page is announced as ready; otherwise
     /// the page is fetched and announced when it is stored. `force` fetches a
     /// stored or failed page again, replacing a running fetch; `original`
-    /// asks for the original image.
+    /// asks for the original image. In download mode no new fetch starts: the
+    /// request only waits for the page's job.
     ///
     /// # Errors
     /// [`Error::NotReady`] before the page count is resolved and
@@ -397,11 +393,6 @@ impl Queen {
         self.page_state(index) == PageState::Finished && self.den.save_to(index, out)
     }
 
-    /// Takes a reference; a queen has any number of read references and one
-    /// download reference.
-    ///
-    /// # Errors
-    /// [`Error::DownloadHeld`] for a second download reference.
     pub(crate) fn acquire(&self, mode: Mode) -> Result<(), Error> {
         let mut core = self.core.locked();
         match mode {
@@ -413,9 +404,6 @@ impl Queen {
     }
 
     /// Gives a reference back; the result tells whether none are left.
-    ///
-    /// # Errors
-    /// [`Error::NotHeld`] when the queen holds no such reference.
     pub(crate) fn release(&self, mode: Mode) -> Result<bool, Error> {
         let mut core = self.core.locked();
         let refs = match mode {

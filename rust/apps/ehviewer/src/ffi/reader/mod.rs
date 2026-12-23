@@ -11,9 +11,7 @@
 //! pixels with [`Reader::page_pixels`] and the other frames of an animation
 //! with [`Reader::page_frame`], and gives the image back with
 //! [`Reader::image_released`] or, when the page leaves the viewer, with
-//! [`Reader::page_released`]. The images the viewer holds are pinned, so the
-//! page cache cannot free them under the viewer. A page keeps the size of its
-//! last image, so the viewer lays it out the same while the pixels are away.
+//! [`Reader::page_released`].
 
 mod convert;
 mod records;
@@ -110,8 +108,8 @@ impl Reader {
     }
 
     /// Pins page `index`'s image `image` for the viewer without copying its
-    /// pixels. The image stays alive until [`image_released`](Self::image_released)
-    /// or [`page_released`](Self::page_released).
+    /// pixels. The page cache cannot free the image until
+    /// [`image_released`](Self::image_released) or [`page_released`](Self::page_released).
     #[must_use]
     pub fn pin_image(&self, index: u32, image: u64) -> bool {
         self.write(|model| model.pin_image(widen(index), image))

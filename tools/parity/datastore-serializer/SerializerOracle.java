@@ -21,7 +21,7 @@ import kotlin.coroutines.EmptyCoroutineContext;
  *
  * Each case reads an input (or starts empty), applies MutablePreferences edits and records what
  * PreferencesSerializer read, whether the edited map equals the read one (DataStore skips the
- * write when it does) and the bytes writeTo produces. No application paths or data.
+ * write when it does) and the bytes writeTo produces.
  */
 public final class SerializerOracle {
     private static final HexFormat HEX = HexFormat.of();

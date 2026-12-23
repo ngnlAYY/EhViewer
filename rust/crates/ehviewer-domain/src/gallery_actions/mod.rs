@@ -1,11 +1,5 @@
 //! Comment and tag action menus, vote feedback, vote-status rows and comment
 //! anchors.
-//!
-//! A comment offers copy, block, edit and voting depending on what the
-//! server allows the signed-in user. A tag offers search, copy, definition,
-//! filter and, for a signed-in user, voting. Every vote is followed by a
-//! server refresh, so the decisions here only say what to offer and what to
-//! tell the user afterwards.
 
 use crate::comment_display::parse_integer;
 use crate::text_spans::is_text_whitespace;
@@ -106,7 +100,7 @@ impl Direction {
     }
 }
 
-/// What a comment vote did, told once the vote and the refresh both succeed.
+/// What a comment vote did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoteFeedback {
     /// Voted up.
@@ -152,9 +146,8 @@ pub enum TagAction {
 
 /// A tag's menu, in order: search, copy, copy translation (only when the translation
 /// differs from the raw value, the tag after its first colon), definition and
-/// filter; a signed-in user
-/// also gets both votes when the tag has no vote of theirs, else a
-/// withdrawal of the vote `vote` names.
+/// filter; a signed-in user also gets both votes when the tag has no vote of theirs,
+/// else a withdrawal of the vote `vote` names.
 #[must_use]
 pub fn tag_menu(
     tag: &str,

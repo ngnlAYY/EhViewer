@@ -7,8 +7,7 @@ use super::model::Model;
 use crate::view::Changes;
 
 /// The list query a gallery-list destination carries: the state a gallery
-/// list URL describes, which the site's URL parser produces and the list
-/// builders consume.
+/// list URL describes.
 pub type Query = GalleryListUrlState;
 
 /// A destination with its arguments.

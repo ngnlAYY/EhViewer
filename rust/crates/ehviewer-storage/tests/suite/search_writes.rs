@@ -36,7 +36,7 @@ fn search_history_writes_and_the_search_bar_sequence() {
         Err(Error::Constraint)
     );
     // DISTINCT with ORDER BY on an unselected column orders duplicates by an
-    // unspecified row's date; the search bar never stores duplicates.
+    // unspecified row's date; `record_search` never stores duplicates.
     let mut distinct = recent(&writer);
     distinct.sort_unstable();
     assert_eq!(distinct, ["alpha", "beta"]);

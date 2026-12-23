@@ -8,10 +8,6 @@ use tokio::sync::watch;
 ///
 /// A renderer reads [`revision`](Self::revision) each frame, or waits on a
 /// [`subscribe`](Self::subscribe)d receiver, and rebuilds when it moved.
-///
-/// A [`child`](Self::child) counts the changes of one screen: its bumps move
-/// the parent too, so the parent's revision follows every screen while each
-/// screen's own revision tells which one changed.
 #[derive(Clone, Debug)]
 pub struct Changes {
     sender: Arc<watch::Sender<u64>>,
@@ -28,7 +24,8 @@ impl Changes {
         }
     }
 
-    /// A counter at revision 0 whose bumps also bump this one.
+    /// A counter at revision 0 for one screen, whose bumps also bump this one:
+    /// this revision follows every screen, each child's tells which changed.
     #[must_use]
     pub fn child(&self) -> Self {
         Self {

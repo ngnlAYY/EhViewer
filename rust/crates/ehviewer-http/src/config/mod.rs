@@ -25,8 +25,7 @@ pub struct Route {
 
 /// How a [`Transport`](crate::Transport) is built.
 ///
-/// [`Config::new`] holds the application's values; tests replace the timeouts
-/// and the limit, and route hosts to loopback servers.
+/// [`Config::new`] holds the application's values.
 #[derive(Clone, Debug)]
 pub struct Config {
     /// The installed Chrome's version, which the `User-Agent` carries.
@@ -36,7 +35,7 @@ pub struct Config {
     /// The timeouts of page reads; the connect and read timeouts apply to
     /// transfers too.
     pub timeouts: Timeouts,
-    /// The longest a speed-tracked transfer may take, body included.
+    /// The longest each request of a transfer may take, body included.
     pub transfer_timeout: Option<Duration>,
     /// The most bytes a page read buffers.
     pub body_limit: usize,

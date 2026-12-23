@@ -33,7 +33,6 @@ type DesktopSite = Arc<dyn Fn() -> bool + Send + Sync>;
 /// `deflate` and `br` bodies, and resolves names with the system resolver,
 /// which looks up both IPv4 and IPv6 addresses. Page reads and transfers share
 /// its connections; redirects are followed here, for the plans that ask for it.
-/// A `Transport` is cheap to share behind an `Arc`.
 ///
 /// Trust comes from the platform's verifier plus [`Config::extra_roots`]. On
 /// Android the platform verifier must be initialized first; see the crate
@@ -119,8 +118,7 @@ impl Transport {
     /// answer from the forums' login bounce, or a redirect to it that is not
     /// followed, is an error before its body is read.
     ///
-    /// The status is the caller's to judge. A plan with `attempts` above 1 is
-    /// sent again by the caller when the whole fetch-and-parse fails.
+    /// The status is the caller's to judge.
     ///
     /// # Errors
     /// Those of [`Transport::send`], and [`Error::NotLoggedIn`].
@@ -137,7 +135,7 @@ impl Transport {
     ///
     /// # Errors
     /// Those of [`Transport::fetch`], and [`Error::MissingCredentials`] when
-    /// the request is keyed and `key` is `None`.
+    /// the request is signed and `key` is `None`.
     pub async fn fetch_api(
         &self,
         request: &ApiRequest,
@@ -180,8 +178,8 @@ impl Transport {
     /// Sends the plan for a large transfer and returns the response whose body
     /// the caller drains.
     ///
-    /// The transfer timeout applies to each request, which is none for the
-    /// application: the caller's own watchdogs time the transfer out.
+    /// [`Config::transfer_timeout`] applies to each request. The application
+    /// sets none: the caller's own watchdogs time the transfer out.
     ///
     /// # Errors
     /// Request failures before the response head, and [`Error::Cookie`].
@@ -222,7 +220,6 @@ impl Transport {
         .await
     }
 
-    /// Runs `exchange` within the request timeout.
     async fn within<T>(
         &self,
         exchange: impl Future<Output = Result<T, Error>>,

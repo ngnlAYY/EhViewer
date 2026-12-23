@@ -20,8 +20,8 @@ const RAR4_SIGNATURE: &[u8] = b"Rar!\x1a\x07\x00";
 const RAR5_SIGNATURE: &[u8] = b"Rar!\x1a\x07\x01\x00";
 const SEVEN_ZIP_SIGNATURE: &[u8] = b"7z\xbc\xaf\x27\x1c";
 
-/// The kind of archive in `file`, read from its first bytes by content, never
-/// by name. The file's position is unchanged.
+/// The kind of archive in `file`, told by its content (the first bytes, or a
+/// ZIP footer), never by its name. The file's position is unchanged.
 pub(super) fn detect(file: &mut File) -> Result<Kind, ImageArchiveError> {
     bounded::with_position(file, |file| {
         let mut head = Vec::with_capacity(512);
@@ -172,7 +172,6 @@ fn scan_tar(
     ))
 }
 
-/// Fails when an archive lists more members than the reader indexes.
 pub(super) fn check_member_count(count: usize) -> Result<(), ImageArchiveError> {
     if count > MAX_ARCHIVE_ENTRIES {
         return Err(ImageArchiveError::TooManyEntries);
@@ -215,7 +214,6 @@ pub(super) fn image_entries(
     Ok(entries)
 }
 
-/// Orders image members by natural name when `sort` is set.
 pub(super) fn sort_entries(entries: &mut [ImageEntry], sort: bool) {
     if sort {
         entries.sort_by(|left, right| natural_compare(&left.name, &right.name));

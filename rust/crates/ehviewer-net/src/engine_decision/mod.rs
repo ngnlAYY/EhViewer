@@ -1,12 +1,4 @@
-//! The decisions the HTTP engine makes around its exchanges:
-//! - whether a response landed on the forums' login bounce;
-//! - what the original-image response's `Location` means;
-//! - whether the torrent key needs `home.php`, and its prefix;
-//! - whether the archive list needs the GP funds;
-//! - whether a favorites category is valid;
-//! - the pause between favorites added one by one;
-//! - how the gallery metadata of a list is batched;
-//! - when an archive download is asked for again.
+//! The decisions the HTTP engine makes around its exchanges.
 //!
 //! The caller passes the facts it read from the response, such as a URL's
 //! first path segment, and acts on the outcome.

@@ -88,7 +88,6 @@ enum Message {
     Loaded(Result<Option<FavoritesPage>, Failure>),
 }
 
-/// A step of one backup round.
 #[derive(Clone, Copy)]
 enum Round {
     Store,
@@ -103,7 +102,6 @@ pub struct AdvancedModel {
     effects: Arc<dyn Effects>,
     state: State,
     backup: Option<Arc<dyn Backup>>,
-    /// A step on a picked document runs.
     busy: bool,
     steps: Slot,
     rounds: Slot,
@@ -280,7 +278,6 @@ impl AdvancedModel {
     }
 }
 
-/// Runs the steps of one backup round; the last load's page, if any.
 async fn round(backup: &dyn Backup, steps: Vec<Round>) -> Result<Option<FavoritesPage>, Failure> {
     let mut page = None;
     for step in steps {
@@ -293,8 +290,6 @@ async fn round(backup: &dyn Backup, steps: Vec<Round>) -> Result<Option<Favorite
     Ok(page)
 }
 
-/// The message an effect shows; the log dump and the export name their
-/// `document`.
 fn notice_of(effect: Effect, document: Option<&Uri>) -> Option<Notice> {
     Some(match effect {
         Effect::ShowLogDumped => Notice::LogDumped(document?.clone()),

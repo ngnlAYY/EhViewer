@@ -18,8 +18,7 @@ pub enum Error {
     InvalidHeader,
     /// The plan has sign-in fields and no [`Credentials`](crate::Credentials).
     MissingCredentials,
-    /// The exchange ran past its request timeout, or the server stalled
-    /// longer than the read timeout.
+    /// A request, transfer, connect or read timeout ran out.
     Timeout,
     /// The connection could not be made.
     Connect(String),
@@ -32,7 +31,8 @@ pub enum Error {
         /// The limit, in bytes.
         limit: usize,
     },
-    /// The response landed on the forums' login bounce: the user is signed out.
+    /// The response is, or redirects to, the forums' login bounce: the user is
+    /// signed out.
     NotLoggedIn,
     /// The original-image `Location` is the login bounce: the funds do not
     /// cover the image.
@@ -40,8 +40,8 @@ pub enum Error {
     /// The original-image response has no `Location`; the response is the
     /// evidence for the caller's session-failure classification.
     MissingLocation(Box<Response>),
-    /// A `Set-Cookie` header could not be parsed or rendered; the cookies
-    /// before it are stored.
+    /// A `Set-Cookie` header could not be parsed, and none of the response's
+    /// cookies is stored, or rendered, and only those before it are.
     Cookie(ehviewer_net::cookie::CookieError),
 }
 

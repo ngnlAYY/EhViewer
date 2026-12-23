@@ -34,7 +34,6 @@ impl<S: DocumentStore> DocumentLocation<S> {
         }
     }
 
-    /// Lists the root, remembers its directories and returns their names.
     fn list(&self) -> io::Result<Vec<String>> {
         let mut listed = HashMap::new();
         for entry in self.store.children(&self.root)? {
@@ -47,7 +46,6 @@ impl<S: DocumentStore> DocumentLocation<S> {
         Ok(names)
     }
 
-    /// The identifier of the child directory called `dirname`.
     fn find(&self, dirname: &str) -> io::Result<Option<String>> {
         check_name(dirname)?;
         let remembered = self.seen.locked().get(dirname).cloned();

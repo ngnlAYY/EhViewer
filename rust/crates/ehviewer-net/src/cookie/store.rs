@@ -8,9 +8,7 @@
 use super::{Cookie, CookieError, client, codec, server};
 use crate::gallery::GallerySite;
 
-/// The `Set-Cookie` header that clears `igneous` for `https://exhentai.org`:
-/// the rendering of an empty URI-encoded `igneous` with `Max-Age=0`,
-/// `Domain=exhentai.org` and `Path=/`.
+/// The `Set-Cookie` header that clears `igneous` for `https://exhentai.org`.
 pub const CLEAR_IGNEOUS: &str =
     "igneous=; Max-Age=0; Domain=exhentai.org; Path=/; $x-enc=URI_ENCODING";
 
@@ -64,9 +62,9 @@ pub struct CookieWrites {
 /// The `Cookie` header for a request to `host`, or `None` to send none.
 /// `stored` is the stored cookie string for the request URL.
 ///
-/// Every stored cookie is sent URI-encoded as `name=value` (spaces as `+`,
-/// which cannot fail), and a request to e-hentai.org also sends `nw=1`, which
-/// skips the content warning.
+/// Every stored cookie whose name does not start with `$` is sent as
+/// `name=value` with the value URI-encoded (spaces as `+`), and a request to
+/// e-hentai.org also sends `nw=1`, which skips the content warning.
 #[must_use]
 pub fn request_header(host: &str, stored: Option<&str>) -> Option<String> {
     let mut cookies = stored.map_or_else(Vec::new, |stored| {
@@ -105,7 +103,6 @@ pub fn response_writes(set_cookie: &[String]) -> CookieWrites {
     }
 }
 
-/// Renders each cookie for the store, until a rendering fails.
 fn store(cookies: impl IntoIterator<Item = Cookie>) -> CookieWrites {
     let mut writes = CookieWrites::default();
     for cookie in cookies.into_iter().filter(|cookie| cookie.name != UTMP) {
@@ -120,8 +117,8 @@ fn store(cookies: impl IntoIterator<Item = Cookie>) -> CookieWrites {
     writes
 }
 
-/// The reads the store makes of one site's stored cookie string, or of none
-/// when the store has no cookie for the URL.
+/// Reads one site's stored cookie string; `None` when the store has no cookie
+/// for the URL.
 #[must_use]
 pub fn site_cookies(stored: Option<&str>) -> SiteCookies {
     let cookies = stored.map_or_else(Vec::new, |stored| {

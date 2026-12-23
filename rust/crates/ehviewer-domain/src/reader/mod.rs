@@ -1,10 +1,8 @@
 //! Reader-page scheduling and image-fetch decisions.
 //!
-//! The caller provides the current page states, previous visible page, cache hit
-//! and one reader command. This module validates that snapshot and emits ordered
-//! actions. [`fetch`] separately owns the event-driven image-fetch control flow.
-//! Neither path owns image objects, flows, locks, network requests, URLs, tokens,
-//! archive handles or cache storage.
+//! The caller provides the page states, the previously requested page and one
+//! reader command; this module validates them and emits ordered actions.
+//! [`fetch`] is the event-driven image-fetch control flow.
 
 pub mod fetch;
 
@@ -30,8 +28,8 @@ pub enum ReaderPageState {
     Error,
 }
 
-/// The platform-independent input of one scheduling decision, besides the page
-/// states, which the planner reads one at a time.
+/// The input of one scheduling decision, besides the page states, which the
+/// planner reads one at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReaderScheduleSnapshot {
     /// The number of pages.
@@ -110,7 +108,7 @@ pub enum ReaderScheduleAction {
     },
 }
 
-/// Deterministic ordered effects for one reader scheduling command.
+/// Effects of one reader command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReaderSchedulePlan {
     /// Actions to apply exactly once and in this order.
@@ -182,12 +180,12 @@ impl std::error::Error for ReaderScheduleError {}
 
 /// Validates and plans one reader command without performing effects.
 ///
-/// Request plans always record the new previous index before displaying/fetching
+/// Request plans record the new previous index before displaying or fetching
 /// the page, then emit one prefetch action even when its page list is empty.
-/// Retry and restart deliberately preserve the previous index. The returned actions
-/// must be applied exactly once and in order. `state_of` gives the state of the
-/// page at a zero-based index below the page count; only the prefetch candidates
-/// of a request are asked, so a decision costs the window, not the gallery.
+/// Retry and restart deliberately preserve the previous index. `state_of` gives
+/// the state of the page at a zero-based index below the page count; only the
+/// prefetch candidates of a request are asked, so a decision costs the window,
+/// not the gallery.
 ///
 /// # Errors
 ///

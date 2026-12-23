@@ -2,11 +2,10 @@
 //!
 //! The Rust core fetches, caches on disk and decodes every thumbnail; the UI
 //! asks for one by its key and the listener answers with the decoded pixels
-//! or the reason it failed. The pixels are lent, not copied: a
-//! [`PixelBuffer`] names them in the memory of the process until the call
-//! that carries it returns, and the UI builds its bitmap inside that call.
-//! The core keeps no decoded image: the UI keeps the bitmaps it shows in its
-//! own cache, of the size [`ImageLoader::memory_budget`] reports.
+//! or the reason it failed. The pixels are lent, not copied (see
+//! [`PixelBuffer`]). The core keeps no decoded image: the UI keeps the bitmaps
+//! it shows in its own cache, of the size [`ImageLoader::memory_budget`]
+//! reports.
 
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -53,7 +52,6 @@ pub struct PreviewKey {
 }
 
 impl PreviewKey {
-    /// The key of the preview `request` loads.
     pub(super) fn of(request: &ehviewer_thumbnail::request::Request) -> Self {
         Self {
             url: request.url.clone(),
@@ -138,7 +136,7 @@ pub struct ImageTicket {
 
 #[uniffi::export]
 impl ImageTicket {
-    /// Stops the request; its listener is not called.
+    /// Stops the request; a result that is not yet being delivered is dropped.
     pub fn cancel(&self) {
         if let Some(task) = self.task.locked().take() {
             task.abort();
@@ -226,7 +224,6 @@ impl ImageLoader {
         };
         for key in keys {
             let work = Arc::clone(&services);
-            // The task ends with the download; nothing waits for it.
             services.handle().spawn(async move {
                 let _ = work
                     .images
@@ -245,7 +242,6 @@ impl ImageLoader {
         };
         for key in keys {
             let work = Arc::clone(&services);
-            // The task ends with the download; nothing waits for it.
             services.handle().spawn(async move {
                 let request = cover(&work, &key).just_download();
                 let _ = work.images.loader().load(&request).await;
@@ -269,7 +265,6 @@ fn cover(services: &Services, key: &ThumbnailKey) -> ehviewer_thumbnail::request
     services.images.cover(&key.key, key.gid, ex_hentai)
 }
 
-/// Lends the pixels of a load to `listener`, or tells it why there are none.
 fn deliver(loaded: Result<Option<Arc<Image>>, Error>, listener: &dyn ImageListener) {
     let message = match loaded {
         Ok(Some(image)) if lend(&image, 0, |pixels| listener.loaded(pixels)) => return,

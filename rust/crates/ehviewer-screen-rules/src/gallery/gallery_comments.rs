@@ -28,8 +28,7 @@
 //! when it is one of this gallery's pages, else the app's screen for it,
 //! else the browser.
 //!
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads. The comments, the draft and the gallery stay with the caller.
+//! The comments, the draft and the gallery stay with the caller.
 
 /// What happened on the comments, or to an effect the caller ran.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,7 +62,7 @@ pub enum Action {
     CommentTapped,
     /// Copy was picked.
     CopyPicked,
-    /// Block was picked; `named` says whether the comment has an author.
+    /// Block was picked.
     BlockPicked {
         /// Whether the comment has an author.
         named: bool,
@@ -234,14 +233,11 @@ pub fn update(action: Action) -> Vec<Effect> {
         Action::LinkTapped(Link::Other) => vec![OpenInReader],
         Action::ReaderDeclined => vec![OpenInApp],
         Action::AppDeclined => vec![OpenInBrowser],
-        // A comment without an author has no one to block, and an anchor to
-        // a comment that is not listed goes nowhere.
         Action::BlockPicked { named: false }
         | Action::LinkTapped(Link::Anchor { found: false }) => Vec::new(),
     }
 }
 
-/// The reply button and the room below the comments.
 fn screen_shown(signed_in: bool, commenting: bool, has_more: bool) -> Vec<Effect> {
     use Effect::{OfferReply, PadForComposer, PadMinimum};
     let mut effects = Vec::with_capacity(2);

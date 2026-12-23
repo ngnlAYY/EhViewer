@@ -39,11 +39,9 @@ internal val DetailLabelTexts =
     exportArchive = "Export as archive",
   )
 
-/** A plain text run. */
 internal fun run(text: String, bold: Boolean = false, link: String? = null) =
   BodyRun.Text(text, bold, italic = false, underline = false, strike = false, link = link)
 
-/** A comment card. */
 internal fun card(
   id: Long,
   user: String,
@@ -53,7 +51,6 @@ internal fun card(
   edited: String = "",
 ) = CommentCard(id, user, time, body, score, edited)
 
-/** The page of the gallery with the comment of its uploader, as the detail screen shows it. */
 internal fun loadedPage(
   previews: List<PreviewCell> = emptyList(),
   state: PreviewState = PreviewState.Idle,
@@ -91,7 +88,6 @@ internal fun loadedPage(
     previewsState = state,
   )
 
-/** The content of the gallery in [state], its previews in [previewColumns] columns. */
 internal fun content(state: DetailState, previewColumns: UInt = 3u) =
   DetailContent(
     cover = ThumbnailKey("https://thumbs.test/cover.png", 4000001),
@@ -104,7 +100,6 @@ internal fun content(state: DetailState, previewColumns: UInt = 3u) =
     state = state,
   )
 
-/** The snapshot of the detail screen. */
 internal fun detail(
   body: DetailBody = DetailBody.Content(content(DetailState.Loaded(loadedPage()))),
   dialog: DetailDialog? = null,
@@ -136,7 +131,6 @@ internal fun previewCells(count: Int, clip: Boolean = false) =
     )
   }
 
-/** The address of the sprite [shapedPreviews] cuts its first three previews from. */
 private const val SHAPES_SPRITE = "https://previews.test/shapes.jpg"
 
 /**
@@ -197,7 +191,6 @@ internal fun favoriteSheet() =
     noteLimit = 200u,
   )
 
-/** A comments snapshot with two comments; the flags are the ones a test sets. */
 internal fun commentsSnapshot(): uniffi.ehviewer.CommentsSnapshot {
   val comments =
     listOf(

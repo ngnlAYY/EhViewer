@@ -1,5 +1,3 @@
-//! RAR 4 and 5 archives.
-
 use std::fs::File;
 use std::io::Write;
 use std::os::fd::AsRawFd;
@@ -76,7 +74,8 @@ fn rejected(
 /// Decodes member `position` into `output`. A member that stands alone is
 /// decoded without the others. The decoder writes to a socket pair on its own
 /// thread while this thread copies, so the output needs no `'static` lifetime
-/// and nothing is buffered. Decoding stops at the member after `position`.
+/// and no member is collected here. Decoding stops at the member after
+/// `position`.
 pub(super) fn extract(
     archive: &Archive,
     password: Option<&[u8]>,
@@ -131,8 +130,8 @@ pub(super) fn extract(
 }
 
 /// The archive holding only member `position`, when that member decodes without
-/// the ones before it: the archive is not solid and no member continues in
-/// another volume, which fails the extraction of the whole set.
+/// the ones before it: neither the archive nor the member is solid, and no
+/// member continues in another volume (such a set fails as a whole).
 pub(super) fn only_member(archive: &Archive, position: usize) -> Option<Archive> {
     if archive
         .members()
@@ -184,7 +183,6 @@ fn source_path(file: &File) -> String {
     format!("/proc/self/fd/{}", file.as_raw_fd())
 }
 
-/// Whether a failure means the password is missing or wrong.
 fn password_failure(error: &rars::Error) -> bool {
     match error {
         rars::Error::NeedPassword | rars::Error::WrongPasswordOrCorruptData => true,

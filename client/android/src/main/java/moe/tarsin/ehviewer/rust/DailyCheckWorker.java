@@ -6,9 +6,8 @@ import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
 /**
- * Platform job bridge only: WorkManager runs it for the daily check, and the native method decides
- * everything else. The process may have started for this job alone, so the class loads the native
- * library itself.
+ * WorkManager runs it for the daily check. The process may have started for this job alone, so the
+ * class loads the native library itself.
  */
 public final class DailyCheckWorker extends Worker {
     static {

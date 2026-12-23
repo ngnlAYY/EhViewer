@@ -26,9 +26,9 @@ private fun PixelBuffer.toImageBitmap(): ImageBitmap {
 }
 
 /**
- * The images Rust loads, one request per call. A request starts on the default dispatcher, so the
- * caller's thread makes no call into Rust. Rust lends the pixels for the length of its answer, so
- * the bitmap is made there, on the thread of Rust that answers.
+ * The images Rust loads. A request starts on the default dispatcher, off the caller's thread. Rust
+ * lends the pixels for the length of its answer, so the bitmap is made there, on the thread of Rust
+ * that answers.
  */
 internal class RustImageSource(private val loader: ImageLoaderInterface) : ImageSource {
   override suspend fun load(key: ThumbnailKey): ImageBitmap = requested { listener ->

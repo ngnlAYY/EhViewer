@@ -200,7 +200,7 @@ async fn a_toplist_pages_by_number_and_never_by_cursor() {
     toplist.seek = Some("2".to_owned());
     let mut list = list(&host, &Destination::GalleryList(toplist));
     settle().await;
-    // The site's own cursors are not the toplist's: the neighbours are.
+    // A toplist takes its neighbours from its page number, not the site's cursors.
     first.send(Ok(page(0..30, Some("x"), Some("y")))).unwrap();
     pumped(&mut list).await;
 

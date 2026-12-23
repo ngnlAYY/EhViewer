@@ -90,28 +90,20 @@ import uniffi.ehviewer.FavoritesSheetRow
 import uniffi.ehviewer.FavoritesSnapshot
 import uniffi.ehviewer.ListBody
 
-/** The test tag of the list's scrolling layout. */
 const val FAVORITES_LIST_TAG = "favorites-list"
 
-/** The test tag of the favorite at [index]. */
 fun favoriteTag(index: Int): String = "favorite-$index"
 
-/** The test tag of the button that opens the category sheet. */
 const val FAVORITES_SHEET_BUTTON_TAG = "favorites-sheet-button"
 
-/** The test tag of the row of the category [category] in the sheet. */
 fun favoritesCategoryTag(category: Int): String = "favorites-category-$category"
 
-/** The test tag of the confirm button of the delete question. */
 const val FAVORITES_DELETE_CONFIRM_TAG = "favorites-delete-confirm"
 
-/** The test tag of the selection mark of a favorite. */
 const val FAVORITE_CHECK_TAG = "favorite-check"
 
-/** The test tag of the list's spinner. */
 const val FAVORITES_SPINNER_TAG = "favorites-spinner"
 
-/** The test tag of the list's failure tip. */
 const val FAVORITES_FAILURE_TAG = "favorites-failure"
 
 private fun FavoritesFab.icon() =
@@ -126,16 +118,13 @@ private fun FavoritesFab.icon() =
     FavoritesFab.MOVE -> EhIcons.DriveFileMove
   }
 
-/** A favorite as the gallery card shows it: the note stands where a list shows the favorite. */
+/**
+ * A favorite's card: in detail mode its note, when it has one, stands in place of the favorite mark
+ * and name.
+ */
 private fun FavoritesItem.card(grid: Boolean) =
   item.card(grid).copy(favorite = !grid && note != null, favoriteText = note, favoriteNote = true)
 
-/**
- * The favorites of an entry: the search bar over the favorites in detail or thumbnail mode, with
- * the pull to refresh, the action buttons, the category sheet, the selection and the dialogs. The
- * state is the snapshot of [view]; the search bar's inputs go to [bar], the account button's to
- * [account] and the action sheet's to [actions]. [onMenu] opens the drawer.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FavoritesScreen(
@@ -223,7 +212,6 @@ fun FavoritesScreen(
   AccountDialogs(state.account, account)
 }
 
-/** The side sheet that picks the category: the local favorites and the cloud categories. */
 @Composable
 private fun CategorySheet(
   title: String,
@@ -254,7 +242,6 @@ private fun CategorySheet(
   }
 }
 
-/** The date, delete, move and search delete questions of the screen. */
 @Composable
 private fun FavoritesDialogs(
   dialog: FavoritesDialog,
@@ -301,7 +288,6 @@ private fun FavoritesDialogs(
   }
 }
 
-/** The body of the list under the search bar's frame. */
 @Composable
 private fun FavoritesContent(
   state: FavoritesSnapshot,
@@ -325,7 +311,6 @@ private fun FavoritesContent(
   }
 }
 
-/** The favorites in detail mode or in thumbnail mode. */
 @Composable
 private fun Favorites(
   state: FavoritesSnapshot,

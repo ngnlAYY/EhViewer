@@ -1,5 +1,3 @@
-//! The formats of the multi-format reader, from fixtures read by content.
-
 use std::fs::{File, OpenOptions};
 use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;

@@ -36,7 +36,6 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.FailureWidth
 import uniffi.ehviewer.ListBody
 import uniffi.ehviewer.ListFooter
 
-/** The screen of an empty list: a large [icon] over [text]. */
 @Composable
 fun EmptyState(
   text: String,
@@ -59,10 +58,7 @@ fun EmptyState(
   }
 }
 
-/**
- * The screen of a failed list: a large sad icon over [text]. [modifier] shapes the column of the
- * icon and the text, which the screen centers.
- */
+/** [modifier] shapes the column of the icon and the text, which the screen centers. */
 @Composable
 fun ErrorTip(text: String, modifier: Modifier = Modifier) {
   Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -78,14 +74,12 @@ fun ErrorTip(text: String, modifier: Modifier = Modifier) {
   }
 }
 
-/** The indicator of a list that is loading. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadingIndicator(modifier: Modifier = Modifier) {
   LinearWavyProgressIndicator(modifier = modifier.fillMaxWidth())
 }
 
-/** The indicator of a list whose load failed: the message and a retry button. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadFailure(
@@ -100,7 +94,6 @@ fun LoadFailure(
   }
 }
 
-/** What follows the last gallery: the progress or the failure of the next page. */
 @Composable
 fun Footer(footer: ListFooter, onRetry: () -> Unit) {
   Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -112,10 +105,6 @@ fun Footer(footer: ListFooter, onRetry: () -> Unit) {
   }
 }
 
-/**
- * Pull-to-refresh container over [rows] with spinner, retryable failure, and empty overlays driven
- * by [body].
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RefreshableListBody(

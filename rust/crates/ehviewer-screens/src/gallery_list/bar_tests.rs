@@ -222,7 +222,7 @@ async fn a_recorded_search_is_deleted_after_asking() {
         [history(SuggestionKind::History, "dogs")]
     );
 
-    // Nothing is asked without a question.
+    // An answer without a dialog does nothing.
     list.answer_search_delete(true);
     assert_eq!(host.searches.wrote().len(), 1);
 }

@@ -50,7 +50,7 @@ pub struct HostLocation {
 }
 
 impl HostLocation {
-    /// The download directories under `root`, which must exist.
+    /// The download directories under `root`.
     #[must_use]
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }

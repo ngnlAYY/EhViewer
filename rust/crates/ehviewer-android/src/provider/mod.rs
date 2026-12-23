@@ -1,8 +1,8 @@
 //! The addresses of the application's file provider.
 //!
-//! A file the application writes for another application to read (a page to
-//! share or copy) is handed out as a content address of the provider the
-//! manifest declares, never as a `file:` address.
+//! A file the application writes for another application to read is handed out
+//! as a content address of the provider the manifest declares, never as a
+//! `file:` address.
 
 use std::path::PathBuf;
 

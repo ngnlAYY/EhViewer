@@ -92,9 +92,8 @@ pub struct UrlPrompt {
 pub struct RootSnapshot {
     /// The navigation drawer.
     pub drawer: DrawerSnapshot,
-    /// The URL prompt, while it is open: a link the site does not read,
-    /// offered for editing. `confirm_url_text` and `dismiss_dialog` answer
-    /// it.
+    /// The URL prompt, while it is open; `confirm_url_text` and
+    /// `dismiss_dialog` answer it.
     pub url_prompt: Option<UrlPrompt>,
     /// Back closes the drawer, goes back inside a screen or pops the stack;
     /// without it the system handles Back.

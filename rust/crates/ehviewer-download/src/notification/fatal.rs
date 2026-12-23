@@ -4,7 +4,6 @@ use ehviewer_spider::Fatal;
 
 use super::{Category, Icon, Notification, Slot, Style, Text};
 
-/// The notification before any failure.
 pub(super) fn initial() -> Notification {
     Notification {
         slot: Slot::Fatal,
@@ -25,7 +24,6 @@ pub(super) fn initial() -> Notification {
     }
 }
 
-/// The title and text of `fatal`.
 pub(super) fn update(notification: &mut Notification, fatal: &Fatal) {
     let (title, text) = match fatal {
         // A ban with a catalog text is the one the application words itself.

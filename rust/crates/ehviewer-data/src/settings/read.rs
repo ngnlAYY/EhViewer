@@ -1,5 +1,5 @@
-//! Typed reads of catalog settings from loaded preferences, so one lock of the
-//! settings file answers any number of them and each default is the catalog's.
+//! Typed reads of catalog settings from loaded preferences; each default is the
+//! catalog's.
 //!
 //! The strict reads refuse a key that holds a value of another type; the
 //! lenient ones read it as the default, like an absent key. A setting whose

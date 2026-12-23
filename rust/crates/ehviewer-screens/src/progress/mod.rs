@@ -2,8 +2,7 @@
 //!
 //! It asks the site for the gallery's token through [`Details`], then replaces
 //! itself with the gallery's detail screen, or shows why it could not. The
-//! decisions are `ehviewer_screen_rules::progress`'s: it checks the link,
-//! runs one token request at a time and keeps the error text across a restart.
+//! decisions are `ehviewer_screen_rules::progress`'s.
 
 use std::sync::Arc;
 
@@ -15,7 +14,8 @@ use crate::env::{Details, Failure};
 use crate::navigator::{Command, Context, Model, Saved};
 use crate::scope::Slot;
 
-/// The text of the error a broken link shows; the renderer translates it.
+/// The error text the state keeps for a broken link; [`View`] reports it as
+/// [`Problem::InvalidLink`].
 pub const INVALID_LINK: &str = "invalid_link";
 
 /// Why the screen cannot open the gallery.

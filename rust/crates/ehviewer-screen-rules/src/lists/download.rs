@@ -4,14 +4,10 @@
 //! empty. When it is kept, as it holds files, a warning offers a new
 //! location, or a reset to the default directory if the location is
 //! elsewhere; otherwise the system picker opens. Without a picker, a platform
-//! older than Android 10 may ask for storage access and use the app directory
-//! on external storage; anything else says the location is unavailable. A
-//! picked tree becomes the location once it proves a writable directory,
-//! and says the location is unavailable if not; a dismissed picker changes
-//! nothing.
-//!
-//! The other rows are preferences that `Settings` backs. Nothing is kept
-//! between steps: each action carries the facts its step reads.
+//! older than Android 10 asks for storage access and uses the app directory on
+//! external storage; anything else says the location is unavailable. A picked
+//! tree becomes the location once it proves a writable directory, and says the
+//! location is unavailable if not; a dismissed picker changes nothing.
 
 /// What happened on the screen, or to an effect the caller ran.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -96,7 +92,6 @@ pub fn update(action: Action) -> Vec<Effect> {
         ClearDefaultDirectory, PickDirectory, ReleasePermissions, RequestStoragePermission,
         ShowCannotGetLocation, UseAppDirectory, UseDefaultDirectory, UseTree, WarnNotEmpty,
     };
-    // A step that did not work says the location is unavailable.
     let otherwise_unavailable = |worked: bool, next: Vec<Effect>| {
         if worked {
             next
@@ -106,7 +101,6 @@ pub fn update(action: Action) -> Vec<Effect> {
     };
     match action {
         Action::LocationTapped => vec![ClearDefaultDirectory],
-        // The reset is offered only away from the default.
         Action::DefaultDirectoryCleared {
             kept: true,
             at_default,
@@ -117,7 +111,6 @@ pub fn update(action: Action) -> Vec<Effect> {
         Action::WarningCancelled { at_default: false } => {
             vec![ReleasePermissions, UseDefaultDirectory]
         }
-        // Only an older platform falls back to the app directory.
         Action::PickerMissing { old_platform } => {
             otherwise_unavailable(old_platform, vec![RequestStoragePermission])
         }

@@ -34,13 +34,10 @@ mod downloaded;
 #[cfg(test)]
 mod tests;
 
-/// The reader's loaders, settings and progress over the services.
 pub(super) struct Viewers {
     pub data: Arc<Data>,
-    /// Where the event pane of a detail page is posted.
     pub notices: Option<Arc<dyn EventNotices>>,
-    /// The visits that may still be on their way into the history: a reading
-    /// position is stored after the gallery it belongs to.
+    /// A reading position is stored after the visit to its gallery.
     pub visits: VisitLog,
     pub downloads: Arc<Manager>,
     pub loaders: Loaders,

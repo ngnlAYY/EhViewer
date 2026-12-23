@@ -10,7 +10,6 @@ use super::{Bitmap, BitmapDecoder, Failure, PlatformImages};
 /// The sources and target edges a [`Fake`] was asked for.
 type Requests = Arc<Mutex<Vec<(Vec<u8>, u32)>>>;
 
-/// A bitmap decoder that answers from a script and records its requests.
 #[derive(Debug)]
 struct Fake {
     answer: Result<Bitmap, Failure>,

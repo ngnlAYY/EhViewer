@@ -8,7 +8,6 @@ use ehviewer_net::http_defaults::Timeouts;
 
 pub const CHROME: &str = "141.0.7390.122";
 
-/// A `GET` plan for `url`.
 pub fn get(url: &str, follow_redirects: bool) -> Plan {
     Plan {
         follow_redirects,
@@ -16,7 +15,6 @@ pub fn get(url: &str, follow_redirects: bool) -> Plan {
     }
 }
 
-/// Timeouts in milliseconds: request, connect, read.
 pub fn timeouts(request: Option<u64>, connect: Option<u64>, read: Option<u64>) -> Timeouts {
     Timeouts {
         request_millis: request,

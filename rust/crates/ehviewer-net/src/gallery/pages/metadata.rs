@@ -1,8 +1,4 @@
 //! Gallery List metadata API response parsing.
-//!
-//! The module takes only the response JSON and emits normalized metadata in
-//! source order; request construction, credentials, batching and HTTP stay with
-//! the caller.
 
 use std::fmt;
 
@@ -160,17 +156,15 @@ impl<'de> Deserialize<'de> for RawMetadataItem {
 
 /// Parses and normalizes a complete Gallery List metadata response.
 ///
-/// Unknown fields are ignored,
-/// duplicate JSON fields use their final value, API numeric strings are accepted, nullable
-/// or missing uploaders become `None`, item order and duplicate gallery identifiers are
-/// preserved, and all required fields must decode before any entry is produced.
-/// Only the seven entities recognized by `unescape_site_entities` are decoded.
+/// Unknown fields are ignored, a duplicated field takes its last value, numbers may
+/// be quoted and a null or missing uploader is `None`. Item order and repeated
+/// gallery identifiers are kept, and one bad item rejects the whole batch. Titles
+/// and uploaders have only the seven entities of `unescape_site_entities` decoded.
 ///
 /// # Errors
 ///
 /// Returns one fixed [`Error::Other`] for malformed JSON, an invalid root or item
-/// shape, integer overflow, or a rating not representable as a finite `f32`. Response
-/// text and gallery capabilities are never copied into the error.
+/// shape, integer overflow, or a rating not representable as a finite `f32`.
 pub fn parse(input: &str) -> Result<GalleryMetadataBatch, Error> {
     let response =
         serde_json::from_str::<MetadataResponse>(input).map_err(|_| invalid_response())?;

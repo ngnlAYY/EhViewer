@@ -8,8 +8,6 @@ use jni::{Env, JValue, jni_sig, jni_str};
 use super::Package;
 use crate::framework::{java_string, package_name};
 
-/// The application's package: its name from the context, its version from the
-/// package manager.
 pub(super) fn package(env: &mut Env<'_>, context: &JObject<'_>) -> Result<Package, JniError> {
     let name = package_name(env, context)?;
     let java_name = env.new_string(name)?;

@@ -23,7 +23,7 @@ pub enum Event {
         /// The number of pages.
         pages: usize,
     },
-    /// A failure the user must act on: no page request can succeed until then.
+    /// A failure the user must act on.
     Fatal(Fatal),
     /// Bytes of a page arrived.
     Download {
@@ -47,7 +47,7 @@ pub enum Event {
         /// The number of pages.
         total: usize,
     },
-    /// A page failed for good.
+    /// A page failed.
     PageFailure {
         /// The page index.
         index: usize,
@@ -60,7 +60,7 @@ pub enum Event {
         /// The number of pages.
         total: usize,
     },
-    /// Every page is stored or failed.
+    /// Every page is stored or failed, or the download could not start.
     Finished {
         /// The pages stored.
         finished: usize,

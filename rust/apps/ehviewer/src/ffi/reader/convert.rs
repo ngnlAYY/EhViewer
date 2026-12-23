@@ -185,7 +185,6 @@ pub(super) fn limit_filter_mode(snapshot: &mut ReaderSnapshot, sdk: u32) {
     }
 }
 
-/// The screen as `model` shows it on the platform of API level `sdk`.
 pub(super) fn snapshot(
     model: &ReaderModel,
     catalog: Catalog,

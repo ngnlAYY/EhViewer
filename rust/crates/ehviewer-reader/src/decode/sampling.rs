@@ -24,7 +24,6 @@ pub(super) fn allocate(width: u32, height: u32) -> Result<Vec<u8>, Error> {
     )
 }
 
-/// An empty buffer with room for `bytes` bytes.
 pub(super) fn buffer(bytes: u64) -> Result<Vec<u8>, Error> {
     let mut buffer = Vec::new();
     if buffer
@@ -36,7 +35,6 @@ pub(super) fn buffer(bytes: u64) -> Result<Vec<u8>, Error> {
     Ok(buffer)
 }
 
-/// Whether every pixel of `rgba` is opaque.
 pub(super) fn is_opaque(rgba: &[u8]) -> bool {
     rgba.chunks(OPAQUE_BLOCK).all(|block| {
         let pixels = block.as_chunks::<4>().0;
@@ -62,9 +60,8 @@ pub(super) fn premultiply(rgba: &mut [u8]) {
 
 /// Shrinks an RGBA image by `sample` in each direction, averaging each block.
 /// Straight colors are weighted by their alpha; premultiplied colors already
-/// are, and opaque ones need no weight. The rows of a block are added up
-/// column by column, then the columns of each block. A block is at most 32768
-/// rows high, so a column of weighted bytes fits 32 bits.
+/// are, and opaque ones need no weight. A block is at most 32768 rows high, so
+/// a column sum of weighted bytes fits 32 bits.
 pub(super) fn downscale(
     rgba: &[u8],
     width: u32,
@@ -143,7 +140,6 @@ fn weighted_mean([red, green, blue, total]: [u64; 4], count: u64) -> [u8; 4] {
     ]
 }
 
-/// A mean of bytes as a byte.
 fn byte(mean: u64) -> u8 {
     u8::try_from(mean).unwrap_or(u8::MAX)
 }

@@ -10,10 +10,7 @@ import moe.tarsin.ehviewer.rust.ui.component.LocalAnimateItems
 import uniffi.ehviewer.DarkMode
 import uniffi.ehviewer.ThemeSnapshot
 
-/**
- * The theme settings before Rust has answered: follow the system, no black surfaces, harmonized,
- * animated rows.
- */
+/** The theme settings before Rust has answered. */
 val DefaultThemeSnapshot =
   ThemeSnapshot(
     darkMode = DarkMode.FOLLOW_SYSTEM,
@@ -22,14 +19,8 @@ val DefaultThemeSnapshot =
     animateItems = true,
   )
 
-/** Whether the category badges take the hue of the theme's primary container. */
 val LocalHarmonizeCategoryColor = staticCompositionLocalOf { true }
 
-/**
- * The application's Material 3 theme: the platform's colors for the system and the settings in
- * [settings] ([platformColorScheme]), Material 3's typography and shapes, and the motion scheme of
- * [EhMotionScheme].
- */
 @Composable
 fun EhTheme(
   settings: ThemeSnapshot = DefaultThemeSnapshot,

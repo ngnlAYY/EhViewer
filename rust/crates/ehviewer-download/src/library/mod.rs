@@ -1,18 +1,9 @@
 //! The download list and the download labels, in memory and in the database.
 //!
-//! A [`Library`] holds every download and label the user sees. Its operations
-//! write the database first and change the lists afterwards, so a failed write
-//! leaves both as they were. It implements the spider's [`ehviewer_spider::Downloads`] over the
-//! download [`Location`]: the directory of a gallery is named `<gid>-<title>`
-//! (made safe for FAT) when it is first needed and the name is stored.
-//!
-//! - `backup`: exporting the database and importing a backup copy.
-//! - `import`: importing existing download directories under the location.
-//! - `labels`: adding, renaming, deleting, moving and assigning labels.
-//! - `ordering`: sorting, inserting and filtering the list.
-//! - `metadata`: filling missing pages, tags and artists from the files of the
-//!   download directories.
-//! - `removal`: removing downloads and their files.
+//! A [`Library`] holds every download and label the user sees. Label changes
+//! and removals write the database before the lists, so a failed write leaves
+//! both as they were. It implements the spider's [`ehviewer_spider::Downloads`]
+//! over the download [`Location`].
 
 mod backup;
 mod import;
@@ -41,7 +32,6 @@ use crate::location::Location;
 use crate::settings::Settings;
 use ehviewer_locks::Locked;
 
-/// The stored rows of the artists of gallery `gid`.
 fn artist_rows(gid: i64, artists: &[String]) -> Vec<Artist> {
     artists
         .iter()
@@ -52,11 +42,9 @@ fn artist_rows(gid: i64, artists: &[String]) -> Vec<Artist> {
         .collect()
 }
 
-/// The lists a library keeps in memory.
 pub(crate) struct Lists {
     /// Every download, in display order.
     pub(crate) items: Vec<Item>,
-    /// Maps each download's gallery id to its slot in `items`.
     index: HashMap<i64, usize>,
     /// Every label, in position order.
     pub(crate) labels: Vec<DownloadLabel>,
@@ -96,7 +84,6 @@ impl Lists {
         self.index.contains_key(&gid)
     }
 
-    /// Adds `item` at the end.
     pub(crate) fn push(&mut self, item: Item) {
         self.index.insert(item.gid(), self.items.len());
         self.items.push(item);
@@ -208,13 +195,15 @@ impl Library {
         self.lists.locked().contains(gallery_id)
     }
 
-    /// Whether the gallery has a non-invalid entry in the download list, without cloning its [`Item`].
+    /// Whether the gallery is listed with a state other than
+    /// [`DownloadState::Invalid`].
     #[must_use]
     pub fn has_download(&self, gallery_id: i64) -> bool {
         self.state(gallery_id) != DownloadState::Invalid
     }
 
-    /// The subset of `gallery_ids` currently in the download list with a non-invalid state.
+    /// Those of `gallery_ids` that are listed with a state other than
+    /// [`DownloadState::Invalid`].
     #[must_use]
     pub fn has_downloads(&self, gallery_ids: &[i64]) -> HashSet<i64> {
         let lists = self.lists.locked();
@@ -247,7 +236,6 @@ impl Library {
         self.write(ehviewer_storage::library::clear_progress)
     }
 
-    /// The download directory of `item`, when it exists.
     pub(crate) fn directory_of(
         &self,
         item: &Item,
@@ -270,7 +258,6 @@ impl Library {
         (self.clock)()
     }
 
-    /// One database operation.
     pub(crate) fn write<T>(
         &self,
         operation: impl FnOnce(&mut Writer) -> Result<T, ehviewer_storage::query::Error>,
@@ -303,7 +290,6 @@ impl Library {
         Ok(true)
     }
 
-    /// Records a visit to the gallery of `item` in the history, now.
     pub(crate) fn record_history(&self, item: &Item) -> Result<(), Error> {
         let now = self.now_millis();
         self.write(|database| ehviewer_storage::library::put_history(database, &item.gallery, now))

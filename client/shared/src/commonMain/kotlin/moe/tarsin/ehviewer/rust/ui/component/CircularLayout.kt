@@ -29,10 +29,8 @@ private const val FULL_TURN = (PI * 2).toFloat()
 private const val HALF_TURN = PI.toFloat()
 private const val QUARTER_TURN = (PI / 2).toFloat()
 
-/** The share of the width the items' circle takes as its radius. */
 private const val RADIUS_SHARE = 0.4f
 
-/** The rotation the last circle ended with, which the next one starts with. */
 private var lastTurn = 0f
 
 /** The angle from [from] to [to], the short way round, in radians. */

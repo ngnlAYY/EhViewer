@@ -14,7 +14,6 @@ use tokio::sync::{Barrier, Notify};
 
 use crate::rig::{Rig, fixture};
 
-/// A disk cache that counts the reads that reach it.
 struct Counting {
     inner: Arc<DiskCache>,
     reads: AtomicUsize,

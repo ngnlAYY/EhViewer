@@ -16,11 +16,9 @@ const ERROR_NEED_HATH_CLIENT: &str =
     "You must have a H@H client assigned to your account to use this feature.";
 const ERROR_INSUFFICIENT_FUNDS: &str = "You do not have enough funds to download this archive.";
 
-/// Parses available direct and H@H archive choices.
-///
-/// `include_funds` must be `false` when the caller already fetched the active
-/// account's balances from a separate endpoint. The returned option order and
-/// display strings are preserved.
+/// Parses the direct and then the H@H archive choices, each in page order, and
+/// with `include_funds` the account's GP and Credits balances. Commas are removed
+/// from a direct choice's cost.
 ///
 /// # Errors
 ///
@@ -37,10 +35,10 @@ pub fn parse_list(html: &str, include_funds: bool) -> Result<ArchiveListPage, Er
 
 /// Parses and validates the final archive download URL.
 ///
-/// A response without the `continue` element is a successful pending result so
-/// the caller may retry once. A present link must be an
-/// absolute HTTPS URL without credentials or a fragment. Query fields
-/// are preserved, and exactly one `start=1` field is required in the result.
+/// A response without the `continue` element is a successful pending result, with
+/// no URL. A present link must be an absolute HTTPS URL without credentials or a
+/// fragment. Its query fields are kept and `start=1` is added when there is no
+/// `start`; any other `start` is rejected.
 ///
 /// # Errors
 ///

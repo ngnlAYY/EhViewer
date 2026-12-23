@@ -11,11 +11,6 @@
 //! survives the cancellation of its caller, so the stored flags never disagree
 //! with cookies that are already removed.
 //!
-//! - `controller`: the [`SessionController`] and its attempts.
-//! - `post_login`: the requests that follow a sign-in, which
-//!   `ehviewer_domain::session::sign_in` plans, and the profile refresh.
-//! - `user_config`: the site's settings page, whose category names are stored.
-//!
 //! Credentials and cookies never enter this module: the sign-in's caller passes
 //! the name the site reported, and the store reads the cookies.
 
@@ -37,7 +32,7 @@ use crate::error::Error;
 /// The account presentation data: the name and the avatar address.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Profile {
-    /// The display name shown in the account UI.
+    /// The name shown for the account.
     pub display_name: String,
     /// The absolute avatar URL, or `None` when the account has no avatar.
     pub avatar: Option<String>,
@@ -55,7 +50,8 @@ impl From<AccountProfile> for Profile {
 /// What the follow-up requests of a sign-in found.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SessionAuthentication {
-    /// The account name to store, which the profile's display name decided.
+    /// The account name to store: the profile's display name, else the name the
+    /// site reported.
     pub username: Option<String>,
     /// The profile the follow-up read, when it did.
     pub profile: Option<Profile>,
@@ -66,8 +62,8 @@ pub struct SessionAuthentication {
 /// The stored session and the platform's cookies, which the controller reads
 /// and changes. Every method may be called from any thread.
 pub trait SessionStore: Send + Sync {
-    /// The stored flags, the account name and the site, with whether both
-    /// identity cookies are present.
+    /// The stored flags and site, with whether both identity cookies are
+    /// present.
     ///
     /// # Errors
     /// [`Error::Preferences`] or [`Error::SettingType`] when the settings

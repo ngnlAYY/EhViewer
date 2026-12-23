@@ -31,7 +31,6 @@ const NAMESPACE_NAMES: &str = "n";
 /// The range selector of a shuffle is one of this many values.
 const RANGES: u64 = 100;
 
-/// The lists' pages, settings and tag dictionary over the services.
 pub(super) struct Library {
     pub data: Arc<Data>,
     pub session: Arc<SessionController>,
@@ -53,7 +52,6 @@ impl Library {
     }
 }
 
-/// Why a page did not load.
 fn failed(error: Error) -> LoadError {
     match error {
         Error::Engine(ehviewer_engine::Error::Failure(Failure::NoHits)) => LoadError::NoHits,

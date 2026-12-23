@@ -18,8 +18,8 @@ std::thread_local! {
     static BUDGET: RefCell<Option<Arc<AllocationState>>> = const { RefCell::new(None) };
 }
 
-/// Run decoding with dictionary and XZ-index bounds, restoring prior limits on unwind.
-/// Limits are thread-local: independent archive readers and 7z operations are unaffected.
+/// Run decoding with dictionary and XZ-index bounds, restoring the prior limits on return and
+/// unwind. The limits are thread-local, and a nested call can only tighten them.
 pub fn with_decoder_limits<T>(
     dictionary_bytes: usize,
     index_records: u64,
@@ -78,7 +78,7 @@ struct AllocationState {
 pub struct AllocationBudget(Arc<AllocationState>);
 
 impl AllocationBudget {
-    /// Create a live-allocation budget; no memory is reserved until decoding.
+    /// A budget of `limit` bytes; nothing is allocated for it.
     #[must_use]
     pub fn new(limit: usize) -> Self {
         Self(Arc::new(AllocationState {
@@ -88,7 +88,7 @@ impl AllocationBudget {
     }
 
     /// Run with this budget. An existing outer budget remains authoritative.
-    /// Tickets retain their budget after this scope returns and release on drop.
+    /// A [`DictionaryReservation`] made inside keeps its charge until it is dropped.
     pub fn run<T>(&self, operation: impl FnOnce() -> T) -> T {
         struct Restore(Option<Arc<AllocationState>>);
         impl Drop for Restore {

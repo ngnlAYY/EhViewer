@@ -31,7 +31,7 @@ pub enum Locale {
     ZhTw,
 }
 
-/// A parsed language tag: lowercase language, script and region as written.
+/// A parsed language tag: lowercase language and script, uppercase region.
 struct Tag {
     language: String,
     script: Option<String>,
@@ -100,8 +100,8 @@ impl Locale {
     }
 
     /// The language tag the application's locale configuration lists for the
-    /// locale: the base is `en-US`, a qualified directory its language and
-    /// region.
+    /// locale: `en-US` for the base, else the directory's language, with its
+    /// region if the directory names one.
     #[must_use]
     pub const fn tag(self) -> &'static str {
         match self {
@@ -114,8 +114,8 @@ impl Locale {
         }
     }
 
-    /// The locale one language tag selects; `None` when no shipped locale has
-    /// the tag's language or the tag is malformed.
+    /// The locale one language tag selects; `None` when the language subtag is
+    /// malformed or no shipped locale has that language.
     ///
     /// The language decides: `en` selects the base, `nb` and `no` Norwegian
     /// Bokmål. Chinese goes by script, else by region: Hant and the regions TW,

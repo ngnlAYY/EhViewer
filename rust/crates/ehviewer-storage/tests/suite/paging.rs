@@ -14,7 +14,6 @@ use ehviewer_storage::{
 use rusqlite::Connection;
 use std::path::PathBuf;
 
-/// DDL (with the FTS content triggers) of `version` plus caller rows.
 fn copy_with(version: u32, rows: &str) -> PathBuf {
     eh_copy_with(Database::Eh, version, rows, false)
 }

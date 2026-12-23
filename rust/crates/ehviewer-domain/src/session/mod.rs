@@ -1,20 +1,16 @@
 //! Session decisions: lifecycle transitions, sign-in follow-up and the
 //! classification of failed responses.
 //!
-//! The caller owns HTTP clients, cookies, credentials, response bodies,
-//! localized messages, parse-error files and exception types. [`lifecycle`]
-//! plans startup, authentication and logout state, [`sign_in`] plans what
-//! follows a sign-in, and [`classify_failure`] applies the failed-response
-//! precedence and returns one action.
+//! [`lifecycle`] plans startup, authentication and logout state, [`sign_in`]
+//! plans what follows a sign-in, and [`classify_failure`] turns a failed
+//! response into one action.
 
 pub mod lifecycle;
 pub mod sign_in;
 
 use std::fmt;
 
-/// The public gallery host.
 const PUBLIC_HOST: &str = "e-hentai.org";
-/// The restricted gallery host, whose empty responses get the Sad Panda message.
 const EXHENTAI_HOST: &str = "exhentai.org";
 /// The `cf-mitigated` value Cloudflare sends with a challenge page.
 const CLOUDFLARE_CHALLENGE: &str = "challenge";
@@ -169,7 +165,7 @@ pub enum Action {
     Rethrow,
 }
 
-/// Classifies one failed response without receiving secrets or response bytes.
+/// Classifies one failed response.
 ///
 /// Precedence: Cloudflare, empty response, gallery-unavailable failure, HTTP
 /// status, remaining business failures, parser-specific handling, then the

@@ -1,4 +1,4 @@
-//! Focused schema regressions; no persistent engine or device claims.
+//! Tests of the schema descriptors.
 #![deny(missing_docs, unsafe_code, rust_2018_idioms, unused_lifetimes)]
 #![deny(clippy::all, clippy::pedantic)]
 

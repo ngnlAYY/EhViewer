@@ -28,7 +28,6 @@ import uniffi.ehviewer.PasswordIcon
 /** Longer than the tip of a notice stays. */
 private const val NOTICE_MILLIS = 6_000L
 
-/** The sign-in screen over a session whose snapshot the test sets and whose inputs it records. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

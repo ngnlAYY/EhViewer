@@ -36,8 +36,6 @@ pub struct Held {
 }
 
 impl Held {
-    /// The caller holds the rows at `revision`, and the locale of the shell
-    /// changed `locale_changes` times.
     pub(super) const fn new(revision: u64, locale_changes: u64) -> Self {
         Self {
             revision,

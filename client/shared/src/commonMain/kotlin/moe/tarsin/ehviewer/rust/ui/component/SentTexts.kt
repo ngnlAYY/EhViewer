@@ -11,7 +11,6 @@ internal class SentTexts {
   val latest: String?
     get() = pending.lastOrNull()
 
-  /** Records that [text] was sent. */
   fun add(text: String) {
     pending.addLast(text)
   }

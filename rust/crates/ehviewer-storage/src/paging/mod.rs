@@ -2,11 +2,9 @@
 //!
 //! The history and local favorites lists, with and without a `GALLERIES_FTS MATCH`
 //! title, page over verbatim SQL with room-paging's limit/offset arithmetic
-//! (`getLimit`, `getOffset` and the item count): the first load counts and reads
-//! in one deferred read transaction, and later loads reuse the count the caller
-//! kept. `i32` arithmetic wraps and `SQLite` applies `LIMIT`/`OFFSET` (a negative
-//! limit is unbounded, a negative offset is zero). The `tools/parity/room-paging`
-//! lane checks every case against the pinned jars.
+//! (`getLimit`, `getOffset` and the item count). Later loads reuse the count of
+//! the first. `i32` arithmetic wraps and `SQLite` applies `LIMIT`/`OFFSET` (a
+//! negative limit is unbounded, a negative offset is zero).
 //!
 //! A caller that writes must start a new initial load. Errors and `Debug` never
 //! carry stored values or the search text.
@@ -81,7 +79,7 @@ pub struct Page<T> {
     pub next_key: Option<i32>,
     /// The offset; `i32::MIN` means undefined.
     pub items_before: i32,
-    /// `itemsAfter`.
+    /// The items after this page, never negative.
     pub items_after: i32,
 }
 
@@ -100,7 +98,7 @@ impl<T> fmt::Debug for Page<T> {
 /// The first load of a paging source: its page and the count later loads reuse.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InitialPage<T> {
-    /// `SELECT COUNT(*)` of the source, read with `getInt`.
+    /// `SELECT COUNT(*)` of the source, keeping the low 32 bits.
     pub item_count: i32,
     /// The page.
     pub page: Page<T>,
@@ -144,14 +142,12 @@ fn window(load: Load, item_count: i32) -> (i32, i32) {
     }
 }
 
-/// The row count of the source: the first column of the first row, else 0.
 fn count(connection: &Connection, source: &str, params: impl Params) -> Result<i32, Error> {
     let sql = format!("SELECT COUNT(*) FROM ( {source} )");
     let count = query::single(connection, &sql, params, |row| room_values::int(row, 0))?;
     Ok(count.unwrap_or_default())
 }
 
-/// Reads one page, mapping each row through `map`.
 fn page<T>(
     connection: &Connection,
     source: &str,
@@ -194,8 +190,7 @@ pub fn item_count(store: &Store, list: GalleryList, title: Option<&str>) -> Resu
     count(connection, source, params_from_iter(title))
 }
 
-/// The first load of `list`: count and page
-/// in one deferred read transaction.
+/// The first load of `list`: count and page in one deferred read transaction.
 ///
 /// `title` is the whole `GALLERIES_FTS MATCH` argument the caller built, parsed
 /// with `SQLite`'s standard query syntax like Android's platform `SQLite`.
@@ -228,8 +223,7 @@ pub fn initial_load(
     Ok(InitialPage { item_count, page })
 }
 
-/// A later load of `list` with the
-/// `item_count` of its initial load.
+/// A later load of `list` with the `item_count` of its initial load.
 ///
 /// # Errors
 ///

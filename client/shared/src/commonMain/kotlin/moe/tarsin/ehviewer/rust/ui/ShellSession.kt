@@ -60,13 +60,11 @@ interface ShellSession {
   /** A side sheet of the screen opened or closed; while one is open the drawer takes no swipe. */
   fun sideSheetSettled(open: Boolean)
 
-  /** Back was pressed or swiped. */
   fun back()
 
-  /** The URL prompt was confirmed with the edited text. */
   fun confirmUrlText(text: String)
 
-  /** The URL prompt was dismissed. */
+  /** The URL prompt or the startup check's dialog was dismissed. */
   fun dismissDialog()
 
   /** The confirm button of the startup check's dialog was pressed. */
@@ -75,7 +73,6 @@ interface ShellSession {
   /** The cancel button of the startup check's dialog was pressed. */
   fun cancelDialog()
 
-  /** The box of the app-link dialog was set. */
   fun checkAppLinkBox(checked: Boolean)
 
   /** A screen shows [message] as a tip, in a snackbar. */
@@ -87,13 +84,10 @@ interface ShellSession {
   /** The snackbar host measured its height, in dp. */
   fun snackbarMeasured(height: Float)
 
-  /** The toast numbered [id] was shown. */
   fun toastShown(id: ULong)
 
-  /** The activity resumed. */
   fun resumed()
 
-  /** The activity paused. */
   fun paused()
 
   /** The window gained focus while the application lock covers the application. */
@@ -102,61 +96,46 @@ interface ShellSession {
   /** The back stack for the platform's saved state; null until the services run. */
   fun saveStack(): SavedStack?
 
-  /** The settings the theme takes, as Rust reads them. */
   val theme: StateFlow<ThemeSnapshot>
 
   /** Reads the theme's settings again; [theme] moves when they differ. */
   fun reloadTheme()
 
-  /** The loader of the thumbnails the lists show. */
   val thumbnails: ThumbnailLoader
 
-  /** The sign-in screen of the stack entry [entry]. */
   fun signIn(entry: ULong): EntryView<SignInScreenInterface, SignInSnapshot>
 
-  /** The WebView sign-in screen of the stack entry [entry]. */
   fun webViewSignIn(entry: ULong): EntryView<WebViewSignInScreenInterface, WebViewSignInSnapshot>
 
   /** The site page (my tags or the user configuration) of the stack entry [entry]. */
   fun sitePage(entry: ULong): EntryView<SitePageScreenInterface, SitePageSnapshot>
 
-  /** The gallery detail screen of the stack entry [entry]. */
   fun galleryDetail(entry: ULong): EntryView<GalleryDetailScreenInterface, DetailSnapshot>
 
-  /** The comments screen of the stack entry [entry]. */
   fun comments(entry: ULong): EntryView<CommentsScreenInterface, CommentsSnapshot>
 
-  /** The progress screen of the stack entry [entry]. */
   fun progress(entry: ULong): EntryView<ProgressScreenInterface, ProgressSnapshot>
 
-  /** The gallery list of the stack entry [entry]. */
   fun galleryList(entry: ULong): EntryView<GalleryListInterface, GalleryListSnapshot>
 
   /** The search of the gallery list of the stack entry [entry]. */
   fun listSearch(entry: ULong): EntryView<ListSearchInterface, ListSearchSnapshot>
 
-  /** The favorites of the stack entry [entry]. */
   fun favorites(entry: ULong): EntryView<FavoritesScreenInterface, FavoritesSnapshot>
 
-  /** The history of the stack entry [entry]. */
   fun history(entry: ULong): EntryView<HistoryScreenInterface, HistorySnapshot>
 
-  /** The downloads screen of the stack entry [entry]. */
   fun downloads(entry: ULong): EntryView<DownloadsScreenInterface, DownloadsSnapshot>
 
-  /** The image search of the stack entry [entry]. */
   fun imageSearch(entry: ULong): EntryView<ImageSearchScreenInterface, ImageSearchSnapshot>
 
-  /** The settings page [kind] of the stack entry [entry]. */
   fun settingsPage(
     entry: ULong,
     kind: SettingsKind,
   ): EntryView<SettingsPageInterface, SettingsSnapshot>
 
-  /** The filter page of the stack entry [entry]. */
   fun filterPage(entry: ULong): EntryView<FilterPageInterface, FilterSnapshot>
 
-  /** The licenses page of the stack entry [entry]. */
   fun licensesPage(entry: ULong): EntryView<LicensesPageInterface, LicensesSnapshot>
 
   /** The reader (a gallery or an archive) of the stack entry [entry]. */

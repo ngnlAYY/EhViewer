@@ -7,9 +7,7 @@
 //! one is rejected after, and dismissing the dialog leaves the reader.
 //!
 //! The password never reaches this module: an action says only whether it is
-//! blank and whether the archive accepted it. The reader's settings are
-//! preferences that `Settings` backs. Nothing is kept between steps: each action
-//! carries the facts its step reads.
+//! blank and whether the archive accepted it.
 
 /// What happened in the reader, or to an effect the caller ran.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

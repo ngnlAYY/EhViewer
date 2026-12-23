@@ -1,5 +1,3 @@
-//! The settings screens' side of the host over memory.
-
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -9,7 +7,6 @@ use ehviewer_locks::Locked;
 
 use crate::env::{Backup, Build, Cleared, Configuration, Failure, FavoritesPage, Offer, Work};
 
-/// What the screens asked of the host, in order.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Call {
     Flag(&'static str, bool),
@@ -60,8 +57,6 @@ struct Inner {
     notify: Option<fn()>,
 }
 
-/// The stored settings and the account in memory; an operation named with
-/// [`fail`](Self::fail) answers with a failure.
 pub(crate) struct ScriptedConfiguration(Arc<Mutex<Inner>>);
 
 impl std::default::Default for ScriptedConfiguration {

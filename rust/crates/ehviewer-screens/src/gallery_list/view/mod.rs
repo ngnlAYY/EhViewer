@@ -151,7 +151,8 @@ pub enum Dialog {
 /// What fills the list's area.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Body {
-    /// A first load or a reload that is not a pull runs.
+    /// A first load or a reload runs that is not a pull and does not keep the
+    /// rows in view.
     Spinner,
     /// The first load or the reload failed.
     Failed(LoadError),

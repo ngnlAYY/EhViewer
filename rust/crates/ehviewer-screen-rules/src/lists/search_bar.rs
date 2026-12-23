@@ -155,7 +155,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Where a row came from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Source {
     Provided(u32),
@@ -174,7 +173,6 @@ struct StoredRow {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct State {
     local: bool,
-    /// The text the last load was asked for.
     text: Option<String>,
     rows: Vec<StoredRow>,
 }
@@ -273,8 +271,6 @@ impl State {
     }
 }
 
-/// The merged rows of a load: the provided suggestions, the recorded
-/// searches, then the first tags.
 fn rows(provided: Vec<String>, history: Vec<String>, tags: Vec<LoadedTag>) -> Vec<StoredRow> {
     let provided = (0u32..).zip(provided).map(|(index, keyword)| StoredRow {
         source: Source::Provided(index),
@@ -311,8 +307,6 @@ fn load(text: &str, local: bool) -> Effect {
     }
 }
 
-/// Where the last word starts: after the last space in a local search,
-/// after the last tag's `"` or `$` in an online one.
 fn word_start(text: &str, local: bool) -> Option<usize> {
     if local {
         text.rfind(' ')
@@ -327,7 +321,7 @@ fn last_word(text: &str, local: bool) -> &str {
 }
 
 /// The text after a tap on `tag`: the last word becomes the tag's name in a
-/// local search, the wrapped tag in an online one, or the namespace itself.
+/// local search; in an online one the wrapped tag, or a namespace as it is.
 fn picked_tag(text: &str, tag: &str, local: bool) -> String {
     let keyword = if local {
         format!("{} ", tag.split_once(':').map_or(tag, |(_, name)| name))

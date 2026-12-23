@@ -31,8 +31,7 @@ pub struct Config {
 }
 
 impl Config {
-    /// The application's settings for `site`: three workers, a second between
-    /// requests, speed level 6, resized images and the application's clocks.
+    /// The default settings for `site`.
     #[must_use]
     pub fn new(site: GallerySite) -> Self {
         Self {

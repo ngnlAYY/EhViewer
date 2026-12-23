@@ -43,8 +43,6 @@ pub(super) fn millis(text: &str) -> Option<i64> {
         .then(|| (days * 1_440 + hour * 60 + minute) * 60_000)
 }
 
-/// The value of the one to `width` ASCII digits `text` starts with, and the
-/// rest.
 fn number(text: &str, width: usize) -> Option<(i64, &str)> {
     let length = text
         .bytes()
@@ -65,7 +63,6 @@ fn year(text: &str) -> Option<(i64, &str)> {
     }
 }
 
-/// The month (1 to 12) whose name `text` starts with, and the rest.
 fn month(text: &str) -> Option<(i64, &str)> {
     let starts = |text: &str, prefix: &str| {
         text.get(..prefix.len())

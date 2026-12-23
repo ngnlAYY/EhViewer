@@ -26,7 +26,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The circle of items turns with a drag; a list row of choices marks the checked one. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CircularLayoutTest {

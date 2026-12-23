@@ -8,8 +8,7 @@ use super::access::{Access, widen};
 use super::gallery_list::GalleryAction;
 use super::shell::Shell;
 
-/// The inputs of the gallery action sheet of one entry: the gallery list, the
-/// favorites, the history and the gallery detail have one. An entry without a
+/// The inputs of the gallery action sheet of one entry. An entry without a
 /// sheet ignores them.
 #[derive(uniffi::Object)]
 pub struct EntryActions {

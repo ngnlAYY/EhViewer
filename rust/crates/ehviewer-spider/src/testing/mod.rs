@@ -10,7 +10,6 @@ use ehviewer_domain::contracts::GalleryItemSummary;
 use crate::storage::{Blob, BlobCache, Directory, HostDirectory, ReadSeek};
 use ehviewer_locks::Locked;
 
-/// A gallery summary with the given id and title.
 pub(crate) fn summary(gid: i64, title: &str) -> GalleryItemSummary {
     GalleryItemSummary {
         title: title.to_owned(),
@@ -21,7 +20,6 @@ pub(crate) fn summary(gid: i64, title: &str) -> GalleryItemSummary {
     }
 }
 
-/// A cache in memory.
 #[derive(Default)]
 pub(crate) struct MemoryCache {
     entries: Mutex<HashMap<String, Blob>>,

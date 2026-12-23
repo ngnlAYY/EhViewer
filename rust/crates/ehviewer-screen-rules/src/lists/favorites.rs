@@ -17,8 +17,8 @@
 //! and a pulled list load from the start; last page loads the oldest
 //! favourites.
 //!
-//! While galleries are selected (`screen::list_selection`) the action
-//! buttons are select all, download, delete and move. Download takes the
+//! While galleries are selected ([`list_selection`](crate::list_selection)) the
+//! action buttons are select all, download, delete and move. Download takes the
 //! selection and downloads it. Delete takes the selection before it asks to
 //! confirm, so a cancelled delete leaves nothing selected; once confirmed the
 //! batch for the list's category is planned (`ehviewer_domain::favorite_batch`)
@@ -30,14 +30,12 @@
 //!
 //! The local favourites page twenty at a time from the device: all of them,
 //! or those matching a keyword that is not blank. A cloud category pages by
-//! the site's links (`screen::list_paging`) and drops a gallery an earlier
+//! the site's links ([`list_paging`](crate::list_paging)) and drops a gallery an earlier
 //! page listed, as the site lists one twice when the favourites move while
 //! they are paged; each page it loads remembers the categories' names and
 //! counts.
 //!
-//! Nothing is kept between steps: each action carries the facts its step
-//! reads. The names, the query, the favourites and the list stay with the
-//! caller.
+//! The names, the query, the favourites and the list stay with the caller.
 
 pub use ehviewer_domain::favorite_batch::Category;
 
@@ -268,7 +266,6 @@ pub fn update(action: Action) -> Vec<Effect> {
         }
         Action::MoveTapped { signed_in: false } => vec![ListLocal, PickDestination],
         Action::DestinationPicked => vec![TakeSelection, PlanMove],
-        // A move that changes nothing runs nothing.
         Action::MovePlanned { refresh: false } => Vec::new(),
         Action::PagerShown {
             category: Category::Local,
@@ -280,7 +277,6 @@ pub fn update(action: Action) -> Vec<Effect> {
     }
 }
 
-/// How a list in `category` shows its query, `keyed` or not.
 fn query_shown(category: Category, keyed: bool) -> Vec<Effect> {
     use Effect::{
         KeepPlaceOnRefresh, NameCategory, NameCloud, NameLocal, SearchLocally, ShowSearchBar,
@@ -300,7 +296,6 @@ fn query_shown(category: Category, keyed: bool) -> Vec<Effect> {
     }
 }
 
-/// The action buttons of a list in `category`, in order.
 fn fab_shown(category: Category) -> Vec<Effect> {
     use Effect::{OfferGoTo, OfferLastPage, OfferRefresh, OfferShuffle};
     let mut effects = Vec::with_capacity(4);

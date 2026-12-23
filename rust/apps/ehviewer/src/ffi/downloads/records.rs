@@ -185,7 +185,7 @@ pub enum DownloadsDialog {
     State {
         /// The dialog's title.
         title: String,
-        /// Every state, then each state in turn.
+        /// The entry for all states, then one per state.
         rows: Vec<String>,
         /// The state in use.
         selected: u32,

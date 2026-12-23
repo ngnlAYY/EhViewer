@@ -168,7 +168,6 @@ impl FavoritesModel {
     }
 }
 
-/// How the list shows its query.
 pub(super) struct Heading {
     pub(super) name: Name,
     pub(super) with_keyword: bool,

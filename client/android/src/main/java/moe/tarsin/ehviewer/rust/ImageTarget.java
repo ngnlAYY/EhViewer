@@ -5,8 +5,8 @@ import android.graphics.ImageDecoder;
 import android.util.Size;
 
 /**
- * Platform callback bridge only: sets the options of one {@code ImageDecoder.decodeBitmap} that
- * Rust starts, which has no setter outside this listener.
+ * Sets the options of one {@code ImageDecoder.decodeBitmap} that Rust starts, which has no setter
+ * outside this listener.
  */
 final class ImageTarget implements ImageDecoder.OnHeaderDecodedListener {
     private final int edge;

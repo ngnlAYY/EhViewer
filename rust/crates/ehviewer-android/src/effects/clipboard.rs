@@ -186,7 +186,6 @@ fn confidence(env: &mut Env<'_>, manager: &JObject<'_>) -> Result<Option<f32>, E
     Ok(Some(score))
 }
 
-/// `ClipDescription.setExtras` with the sensitive mark.
 fn mark_sensitive(env: &mut Env<'_>, clip: &JObject<'_>) -> Result<(), Error> {
     let description = env
         .call_method(
@@ -231,7 +230,6 @@ fn set_primary_clip(
     Ok(())
 }
 
-/// The `ClipboardManager` system service.
 fn manager<'local>(env: &mut Env<'local>, context: &JObject<'_>) -> Result<JObject<'local>, Error> {
     Ok(system_service(env, context, "clipboard")?)
 }

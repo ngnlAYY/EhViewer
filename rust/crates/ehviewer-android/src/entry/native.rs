@@ -71,8 +71,6 @@ fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error> {
     Ok(())
 }
 
-/// Queues the intent the main activity holds, unless it is the launcher's
-/// start intent.
 fn launch(env: &mut Env<'_>, runtime: &Runtime, entries: &Entries) -> Result<(), Error> {
     let intent = runtime.activity_intent(env)?;
     if !intent.is_null() {
@@ -82,7 +80,6 @@ fn launch(env: &mut Env<'_>, runtime: &Runtime, entries: &Entries) -> Result<(),
     Ok(())
 }
 
-/// Queues `entry`; false when there is none.
 fn deliver(entry: Option<Entry>, entries: &Entries) -> bool {
     let delivered = entry.is_some_and(|entry| {
         entries.push(entry);

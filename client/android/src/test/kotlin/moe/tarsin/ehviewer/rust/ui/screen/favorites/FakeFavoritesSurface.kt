@@ -22,7 +22,6 @@ import uniffi.ehviewer.ListLayout
 import uniffi.ehviewer.SuggestionRow
 import uniffi.ehviewer.ThumbnailKey
 
-/** A fake favorite item for [index]. */
 fun fakeFavoriteItem(
   index: Int,
   checked: Boolean = false,
@@ -33,7 +32,6 @@ fun fakeFavoriteItem(
     checked = checked,
   )
 
-/** A fake favorites snapshot with [count] items. */
 fun fakeFavoritesSnapshot(
   count: Int = 6,
   grid: Boolean = false,
@@ -83,7 +81,6 @@ fun fakeFavoritesSnapshot(
     account = account,
   )
 
-/** A favorites screen whose snapshot a test sets and whose inputs it records. */
 class FakeFavoritesSurface(initial: FavoritesSnapshot? = fakeFavoritesSnapshot()) :
   FavoritesScreenInterface {
   val state = MutableStateFlow(initial)

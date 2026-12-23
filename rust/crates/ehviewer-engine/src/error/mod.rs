@@ -10,7 +10,8 @@ pub const SAD_PANDA: &str = "Sad Panda\n(without panda)";
 
 /// Why an operation produced no result.
 ///
-/// Texts never carry request or response data.
+/// Apart from the site's own messages, texts carry no request or response
+/// data.
 #[derive(Debug)]
 pub enum Error {
     /// The request failed before a response was classified: a timeout, a
@@ -34,13 +35,8 @@ pub enum Error {
 }
 
 impl Error {
-    /// The catalog key of the text that shows this error, when the catalog
-    /// has one: a timeout, insufficient funds for an original image or an
-    /// archive, an archive download without an H@H client, a subscription
-    /// without watched tags, a page that needs a sign-in, a Cloudflare
-    /// challenge, an empty response from the public site (an IP ban) and an
-    /// unparsable response (a parse error). The other errors have no catalog
-    /// text; their own text is what a screen shows.
+    /// The catalog key of the text that shows this error; `None` when the
+    /// catalog has none and a screen shows the error's own text.
     #[must_use]
     pub const fn key(&self) -> Option<Str> {
         match self {
@@ -87,7 +83,6 @@ pub fn status_text(status: u16) -> String {
     }
 }
 
-/// The base locale's text of a catalog key.
 fn english(key: Str) -> &'static str {
     Catalog::new(Locale::Base).text(key)
 }

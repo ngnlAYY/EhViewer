@@ -1,8 +1,5 @@
-//! Remote Favorites-page response parsing.
-//!
-//! This module owns the category panel and Gallery List HTML grammar. HTTP,
-//! cookies, local favorites and paging state stay with the caller. The same
-//! parser reads a completed batch mutation response without replaying it.
+//! Remote Favorites-page response parsing: the category panel and the gallery
+//! list.
 
 use ehviewer_domain::contracts::GalleryFavoritesPage;
 
@@ -17,16 +14,15 @@ const INVALID_RESPONSE: &str = "Gallery favorites response is invalid";
 
 /// Parses category names/counts and the shared Gallery List page.
 ///
-/// Category rows follow the site's unusual layout: `.fp` rows are filtered in source order, ordinal 10 is always skipped, names
-/// are XML-unescaped then trimmed, counts use strict signed-`i32` parsing, and the
-/// filtered result must contain exactly ten pairs. Missing direct children are
-/// treated as an invalid response.
+/// A category row is an `.fp` element with the count in its second child node and
+/// the name, unescaped and trimmed, in its sixth. The element at index 10 is
+/// skipped, rows that do not parse are dropped, and exactly ten must remain.
 ///
 /// # Errors
 ///
 /// Returns a fixed [`Error::Other`] when the HTML or category panel is invalid.
-/// Non-HTML responses and Gallery List states preserve the typed errors
-/// from [`list::parse`]. Source HTML is never copied into the fixed category error.
+/// Non-HTML responses and Gallery List states give the typed errors of
+/// [`list::parse`].
 pub fn parse(html: &str) -> Result<GalleryFavoritesPage, Error> {
     let dom = parse_html(html, false)?;
     if !is_document(&dom) {

@@ -41,16 +41,12 @@ import uniffi.ehviewer.DownloadsButton
 import uniffi.ehviewer.DownloadsCard
 import uniffi.ehviewer.DownloadsProgress
 
-/** The test tag of the card of the download [gid]. */
 fun downloadTag(gid: Long): String = "download-$gid"
 
-/** The test tag of the button of the card of the download [gid]. */
 fun downloadButtonTag(gid: Long): String = "download-button-$gid"
 
-/** The test tag of the cover of the card of the download [gid]. */
 fun downloadCoverTag(gid: Long): String = "download-cover-$gid"
 
-/** The test tag of the mark of a selected card of the download [gid]. */
 fun downloadCheckTag(gid: Long): String = "download-check-$gid"
 
 private fun DownloadsButton.icon(): ImageVector =
@@ -60,11 +56,7 @@ private fun DownloadsButton.icon(): ImageVector =
     DownloadsButton.START -> Icons.Default.PlayArrow
   }
 
-/**
- * The card of a download: the cover, the title, the uploader and state or the progress of a running
- * download, the rating, the category and the button that starts or stops it. [selecting] turns the
- * cover and the button into plain pictures, as a tap then selects.
- */
+/** The card of a download. While [selecting], the cover and the button are not clickable. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DownloadCard(
@@ -124,7 +116,6 @@ internal fun DownloadCard(
   }
 }
 
-/** The line under the title: the uploader and the state, or the progress of a running download. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Progress(card: DownloadsCard) {

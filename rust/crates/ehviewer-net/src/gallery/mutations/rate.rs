@@ -1,7 +1,4 @@
 //! Gallery-rating API response parsing.
-//!
-//! The module takes only the response JSON and returns the two numeric fields;
-//! credentials, request conversion and HTTP stay with the caller.
 
 use ehviewer_domain::contracts::GalleryRating;
 
@@ -14,17 +11,14 @@ const INVALID_RESPONSE: &str = "Gallery rating response is invalid";
 
 /// Parses the updated average rating and rating count.
 ///
-/// Unknown fields are ignored,
-/// duplicate fields use the final JSON value, and numeric strings are accepted.
-/// The average accepts any finite value representable as `f32`, while the count
-/// accepts the complete signed 32-bit range. No gallery-specific rating or count
-/// range is imposed here.
+/// Unknown fields are ignored, a duplicated field takes its last value, and the
+/// numbers may be quoted.
 ///
 /// # Errors
 ///
 /// Returns a fixed [`Error::Other`] for malformed JSON, a non-object root,
 /// missing/null/wrong fields, a non-finite `f32` conversion, or a count outside the
-/// signed 32-bit range. Response text is never included in the error.
+/// signed 32-bit range.
 pub fn parse(input: &str) -> Result<GalleryRating, Error> {
     let Ok(value) = serde_json::from_str::<Value>(input) else {
         return Err(invalid_response());

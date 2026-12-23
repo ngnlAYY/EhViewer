@@ -89,7 +89,6 @@ impl EhPageLoader {
         prefer_japanese_title: bool,
         mut config: Config,
     ) -> Result<PageLoader, OpenError> {
-        // The title page file names derive from.
         let title = suitable_title(
             Some(&gallery.summary.title),
             gallery.summary.title_japanese.as_deref(),

@@ -1,4 +1,4 @@
-//! Deterministic sign-in interaction regressions and callback correlation guards.
+//! Sign-in interaction state and callback correlation.
 
 use ehviewer_signin::state::{
     FieldEmptiness, JobId, LoginAction, LoginEffect, LoginParts, LoginState, LoginView,
@@ -192,7 +192,6 @@ fn sign_in_screen_accepted_handoff_releases_job_but_keeps_spinner_and_allows_ret
     );
     assert!(!state.view().busy);
     assert!(state.view().progress_indicator_visible);
-    // No invented navigation or fake session success effect; host owns screen removal.
     assert_ignored(
         &mut state,
         LoginAction::SignInCompleted {
@@ -270,7 +269,6 @@ fn sign_in_screen_dialog_coroutine_cancellation_keeps_already_hidden_spinner() {
     let mut state = LoginState::new();
     let job = submit(&mut state, fields(false, false));
     let _ = complete(&mut state, job, SignInOutcome::Failed);
-    // Dialog confirmation and cancellation both terminate its await, not another auth outcome.
     assert_eq!(
         state.apply(LoginAction::FailureDialogCompleted { job }),
         [] as [_; 0]
@@ -426,7 +424,6 @@ fn rust_execution_actions_effects_and_state_debug_never_include_caller_credentia
     let debug = format!("{action:?} {effects:?} {state:?} {:?}", state.view());
     assert!(!debug.contains(caller_username.as_str()));
     assert!(!debug.contains(caller_password.as_str()));
-    // Public data types have only enums, booleans, and opaque local IDs, no String/&str payloads.
 }
 
 #[test]

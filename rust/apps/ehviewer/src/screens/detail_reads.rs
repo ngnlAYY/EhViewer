@@ -7,14 +7,10 @@ use ehviewer_domain::contracts::GalleryDetailPage;
 
 use crate::services::EventNotices;
 
-/// Reads the detail page at `url` and posts the notification of the event
-/// pane that comes with it. Every read goes through here: the read stores today
-/// as the day an event was seen, so the daily check does not report it again.
-/// The notification is posted even when the rest of the read fails or the
-/// returned future is dropped.
-///
-/// # Errors
-/// The errors of [`Data::gallery_detail`].
+/// Reads the detail page at `url` and posts the notification of the event pane
+/// that comes with it. The screens read every detail page through this:
+/// [`Data::gallery_detail`] counts the event as seen, so the notification is
+/// the only report of it.
 pub(super) async fn read(
     data: &Data,
     notices: Option<Arc<dyn EventNotices>>,

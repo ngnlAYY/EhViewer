@@ -1,9 +1,4 @@
-//! The defaults the application's HTTP client gives every exchange:
-//! - Request headers: Chrome's `Accept` unless the request has one,
-//!   `Accept-Language`, and the Chrome `User-Agent` for the installed
-//!   Chrome's major version (the desktop one when "Desktop site" is on).
-//! - Timeouts: 10 s for a whole exchange and none for connecting or reading. A
-//!   speed-tracked transfer has none at all; its own watchdogs time it out.
+//! The default request headers and timeouts of the application's HTTP client.
 
 /// Chrome's `Accept` for a navigation.
 pub const ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";

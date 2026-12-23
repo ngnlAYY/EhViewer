@@ -52,7 +52,6 @@ internal fun signInSnapshot(
     notice = notice,
   )
 
-/** The dialog Rust shows for a failed sign-in. */
 internal val FailureDialog =
   SignInDialog(
     title = "Sign in failed",
@@ -60,7 +59,6 @@ internal val FailureDialog =
     confirm = "Got it",
   )
 
-/** A sign-in session whose snapshot a test sets and whose inputs it records in order. */
 internal class FakeSignInSession(initial: SignInSnapshot? = signInSnapshot()) :
   SignInScreenInterface {
   val state = MutableStateFlow(initial)
@@ -106,11 +104,9 @@ internal class FakeSignInSession(initial: SignInSnapshot? = signInSnapshot()) :
   }
 }
 
-/** The WebView screen's snapshot with the page available. */
 internal fun webViewSnapshot(available: Boolean = true) =
   WebViewSignInSnapshot(available = available)
 
-/** A WebView sign-in session whose snapshot a test sets and whose areas it records. */
 internal class FakeWebViewSession(initial: WebViewSignInSnapshot? = webViewSnapshot()) :
   WebViewSignInScreenInterface {
   val state = MutableStateFlow(initial)

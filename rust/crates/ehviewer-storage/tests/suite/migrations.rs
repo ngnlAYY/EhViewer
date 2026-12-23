@@ -9,7 +9,6 @@ use ehviewer_storage::{
 use rusqlite::Connection;
 use std::{fs, path::Path};
 
-/// A copy of `database` at `version` (its DDL and identity), then `rows`.
 fn copy(database: Database, version: u32, rows: &str) -> std::path::PathBuf {
     copy_with(database, version, rows, true)
 }
@@ -100,7 +99,7 @@ fn rows_from_version_4_take_every_data_step() {
         query::<String>(&path, "SELECT LABEL FROM DOWNLOAD_LABELS ORDER BY POSITION"),
         [["first"], ["later"]]
     );
-    // Schema20to21 rebuilt the index; the post-migration statements keep it in sync.
+    // Schema21to22 creates the full-text index and fills it from GALLERIES.
     assert_eq!(
         query::<i64>(
             &path,

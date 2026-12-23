@@ -30,10 +30,8 @@ import org.robolectric.annotation.Config
 /** The height of the status bar the window reports, in pixels. */
 private const val STATUS_BAR = 48
 
-/** The test tag of the list's row. */
 private const val ROW_TAG = "row"
 
-/** The screen under a search bar while the window's status bar hides and returns. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SearchBarScreenTest {
@@ -80,7 +78,6 @@ class SearchBarScreenTest {
     return listOf(bounds(SEARCH_SCRIM_TAG).bottom, bounds(SEARCH_MENU_TAG).top, bounds(ROW_TAG).top)
   }
 
-  /** The window's insets with a status bar [STATUS_BAR] pixels high that is [shown] or hidden. */
   private fun statusBar(shown: Boolean): WindowInsets {
     val bar = Insets.of(0, STATUS_BAR, 0, 0)
     val type = WindowInsetsCompat.Type.statusBars()

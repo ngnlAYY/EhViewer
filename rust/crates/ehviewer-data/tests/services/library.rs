@@ -1,5 +1,3 @@
-//! The history and the local favorites.
-
 use ehviewer_storage::library;
 
 use crate::support::{Harness, NOW_MILLIS, listed};

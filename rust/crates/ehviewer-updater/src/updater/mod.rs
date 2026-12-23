@@ -54,8 +54,8 @@ impl Updater {
         &self.settings
     }
 
-    /// Checks for a newer release now, or when the interval since the last
-    /// check has passed. `force` checks whatever the interval. Returns
+    /// Checks for a newer release or build when the interval since the last
+    /// check has passed, or whatever the interval when `force` is set. Returns
     /// `None` when no check was due or the installed build is the latest.
     ///
     /// # Errors
@@ -120,7 +120,6 @@ impl Updater {
     }
 }
 
-/// The system clock as an update instant.
 fn now() -> Instant {
     let elapsed = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)

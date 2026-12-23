@@ -6,14 +6,6 @@
 //! gallery's queen from the registry, follows the queen's events, aggregates
 //! speed and progress, archives a finished gallery when the settings ask for
 //! it and finishes the task.
-//!
-//! - `commands`: the public commands and their serialisation.
-//! - `apply`: applying a reducer plan: cancelling, completing, persisting,
-//!   starting.
-//! - `release`: letting go of queen references and removing redundant page
-//!   files.
-//! - `worker`: the task that follows a queen and reports its progress.
-//! - `speed`: the speed and transfers of the running download.
 
 mod apply;
 mod commands;
@@ -36,7 +28,7 @@ use crate::library::Library;
 use crate::sort_mode;
 use ehviewer_locks::Locked;
 
-/// How often the speed is measured and reported.
+/// The timing of the speed measurement.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Pacing {
     /// The length of the rolling window the speed is measured over.
@@ -60,7 +52,6 @@ struct Held {
     save_as_cbz: bool,
 }
 
-/// The running download.
 struct Current {
     gallery_id: i64,
     /// Tells the callbacks of this run from those of an earlier one.
@@ -69,7 +60,6 @@ struct Current {
     held: Option<Held>,
 }
 
-/// The queue state: the waiting downloads and the running one.
 #[derive(Default)]
 struct Queue {
     waiting: VecDeque<i64>,
@@ -181,7 +171,7 @@ impl Manager {
     }
 }
 
-/// Returns once the queen behind `stop` has stopped.
+/// Returns once the task behind `stop` has ended.
 async fn stopped(mut stop: watch::Receiver<()>) {
     // Nothing is sent: the channel only closes.
     while stop.changed().await.is_ok() {}

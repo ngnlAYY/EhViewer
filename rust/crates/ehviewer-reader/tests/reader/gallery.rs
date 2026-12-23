@@ -202,7 +202,6 @@ async fn a_gallery_page_is_fetched_decoded_and_preloaded_around() {
     assert_eq!(loader.title(), "Title");
     loader.request(0).unwrap();
     assert_eq!(size(&until(&loader, 0, is_ready).await), (32, 48));
-    // A preloaded page is downloaded and decoded ahead of its request.
     for index in [1, 2] {
         assert_eq!(size(&until(&loader, index, is_ready).await), (32, 48));
     }
@@ -293,7 +292,6 @@ async fn download_progress_shows_while_a_page_arrives_and_a_stalled_page_fails()
         matches!(failed, PageStatus::Failed(Some(ref error)) if error.text() == "Timeout"),
         "{failed:?}"
     );
-    // The page loads once the site answers.
     stall.store(false, std::sync::atomic::Ordering::SeqCst);
     loader.retry_page(0, false).unwrap();
     assert_eq!(size(&until(&loader, 0, is_ready).await), (32, 48));

@@ -166,11 +166,9 @@ pub enum Destination {
 }
 
 impl Destination {
-    /// The title the top bar shows for the destination, in the locale of
-    /// `catalog`: the drawer label of a drawer destination, the title of
-    /// the screen otherwise. A gallery list, a gallery's detail, the page
-    /// resolver and the readers have no fixed title: their screens name
-    /// their own content, and the title is empty.
+    /// The top bar's title in the locale of `catalog`; empty for a gallery
+    /// list, a gallery's detail, the page resolver and the readers, whose
+    /// screens name their own content.
     #[must_use]
     pub fn title(&self, catalog: Catalog) -> String {
         let key = match self {

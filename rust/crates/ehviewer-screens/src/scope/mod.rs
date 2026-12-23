@@ -16,13 +16,11 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-/// Counts the wakes; every waiting host sees each of them.
 static WAKES: LazyLock<watch::Sender<u64>> = LazyLock::new(|| watch::Sender::new(0));
 
-/// A receiver that changes with every [`wake`] from now on: the result of a
-/// scope's work, or what else waits for a pump. A host that pumps the screens
-/// then waits on it. A wake that comes while the host is busy is kept until it
-/// waits again.
+/// A receiver that changes with every [`wake`] from now on. A host pumps the
+/// screens and then waits on it; a wake that comes while it is busy is kept
+/// until it waits again.
 #[must_use]
 pub fn wakes() -> watch::Receiver<u64> {
     WAKES.subscribe()
@@ -62,7 +60,6 @@ impl Slot {
     }
 }
 
-/// A result on its way to the screen.
 struct Delivery<M> {
     slot: Slot,
     token: Token,

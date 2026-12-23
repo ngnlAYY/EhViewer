@@ -1,9 +1,6 @@
 //! Pure parsing for gallery torrent-list responses.
 //!
-//! The table grammar and per-row skip behavior are strict: raw `onclick` URLs
-//! never leave this module. A row is returned only when its final path segment
-//! is exactly a 40-hex info hash followed by `.torrent`; the hash is
-//! canonicalized to lowercase.
+//! Raw `onclick` URLs never leave this module.
 
 use crate::Error;
 use crate::html::too_long;
@@ -12,6 +9,8 @@ use ehviewer_domain::contracts::{TorrentEntry, TorrentListPage};
 
 /// Parses torrent tables while omitting expunged, malformed, or unsafe rows.
 ///
+/// A row is kept only when the last path segment of its URL is a 40-hex info
+/// hash followed by `.torrent`; the hash is returned in lowercase.
 /// Empty and non-HTML text are successful empty lists.
 ///
 /// # Errors

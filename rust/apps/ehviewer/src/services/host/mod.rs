@@ -78,7 +78,7 @@ pub trait Host {
     /// one starts them on the manager.
     ///
     /// # Errors
-    /// [`Error::Platform`] when the platform refuses.
+    /// [`Error::PlatformCall`] when the platform refuses.
     fn attach_downloads(
         &self,
         _downloads: &Arc<Manager>,
@@ -116,10 +116,9 @@ pub trait Host {
         None
     }
 
-    /// The platform effects the screens request (clipboard, share, browser,
-    /// settings, pickers, permissions, authentication, window and language);
-    /// the answers that come later are sent to `sink`. A host without them
-    /// answers every request with `Unsupported`.
+    /// The platform effects the screens request; the answers that come later are
+    /// sent to `sink`. A host without them answers every request with
+    /// `Unsupported`.
     fn effects(&self, sink: Sink) -> Arc<dyn Effects> {
         drop(sink);
         Arc::new(Unsupported)

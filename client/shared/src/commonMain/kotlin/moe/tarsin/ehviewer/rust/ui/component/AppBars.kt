@@ -21,10 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 
-/** The test tag of the back button of a top bar. */
 const val BACK_TAG = "back-button"
 
-/** The back button of a top bar. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BackButton(onClick: () -> Unit) {
@@ -37,7 +35,6 @@ fun BackButton(onClick: () -> Unit) {
   }
 }
 
-/** The top bar of a screen: [title], a back button when [onBack] is set, and [actions]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EhTopAppBar(
@@ -56,7 +53,6 @@ fun EhTopAppBar(
   )
 }
 
-/** The top bar of a detail screen: the medium bar that collapses with the scrolled content. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EhCollapsingTopAppBar(
@@ -75,7 +71,6 @@ fun EhCollapsingTopAppBar(
   )
 }
 
-/** The colors of a top bar inside a drawer or a side sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun drawerTopAppBarColors(): TopAppBarColors =
@@ -84,7 +79,6 @@ fun drawerTopAppBarColors(): TopAppBarColors =
     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
   )
 
-/** The top bar of a drawer or a side sheet: no window insets, drawer colors. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EhDrawerTopAppBar(title: String, modifier: Modifier = Modifier) {

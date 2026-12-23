@@ -53,37 +53,27 @@ import moe.tarsin.ehviewer.rust.ui.component.itemAnimation
 /** The space the search bar's frame takes above the content, below the status bar. */
 private val SearchBarSpace = 72.dp
 
-/** The opacity of the status bar's scrim over a light background. */
 private const val LIGHT_SCRIM = 0.9f
 
-/** The opacity of the status bar's scrim over a dark background. */
 private const val DARK_SCRIM = 0.5f
 
-/** The test tag of the search bar's status bar scrim. */
 const val SEARCH_SCRIM_TAG = "search-scrim"
 
-/** The test tag of the search bar's clear button. */
 const val SEARCH_CLEAR_TAG = "search-clear"
 
-/** The test tag of the search bar's image search button. */
 const val SEARCH_IMAGE_TAG = "search-image"
 
-/** The test tag of the search bar's menu button. */
 const val SEARCH_MENU_TAG = "search-menu"
 
-/** The test tag of the suggestion at [row]. */
 fun suggestionTag(row: Int): String = "suggestion-$row"
 
-/** The test tag of the delete button of the suggestion at [row]. */
 fun suggestionDeleteTag(row: Int): String = "suggestion-delete-$row"
 
 /** One row under the expanded search bar. */
 data class SearchSuggestion(
-  /** The row's text. */
   val keyword: String,
-  /** The row's second line. */
   val hint: String?,
-  /** Whether the row opens the gallery of a typed link, which its icon says. */
+  /** Whether the row opens the gallery of a typed link. */
   val opensGallery: Boolean,
   /** Whether the row is a recorded search with a delete button. */
   val deletable: Boolean,
@@ -104,7 +94,6 @@ class SearchBarOffset {
   var value by mutableIntStateOf(0)
     private set
 
-  /** Watches the scroll of the content the bar sits over. */
   val connection =
     object : NestedScrollConnection {
       override fun onPostScroll(
@@ -123,16 +112,14 @@ class SearchBarOffset {
   }
 }
 
-/** A [SearchBarOffset] that lives as long as the screen. */
 @Composable fun rememberSearchBarOffset(): SearchBarOffset = remember { SearchBarOffset() }
 
 /**
- * A screen under a search bar, as every list screen has one: [content] fills the window, below the
- * padding the bar's frame takes; the bar floats over it with the status bar's scrim, follows the
- * content's scroll through [offset] and expands to the suggestions of the field [state] with
- * [filter] above them. [trailing] ends the collapsed bar; the expanded bar ends with a clear button
- * or, while the field is empty, the image search button. The frame and the scrim keep the status
- * bar's room while the bar is hidden ([stableStatusBars]).
+ * A screen under a search bar: [content] fills the window, below the padding the bar's frame takes;
+ * the bar floats over it with the status bar's scrim, follows the content's scroll through [offset]
+ * and expands to the suggestions of the field [state] with [filter] above them. [trailing] ends the
+ * collapsed bar; the expanded bar ends with a clear button or, while the field is empty, the image
+ * search button.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

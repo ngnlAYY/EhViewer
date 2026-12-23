@@ -47,30 +47,20 @@ import uniffi.ehviewer.EntryAccountInterface
 import uniffi.ehviewer.LimitsBody
 import uniffi.ehviewer.LimitsSummary
 
-/** The test tag of the account button. */
 const val ACCOUNT_BUTTON_TAG = "account-button"
 
-/** The test tag of the account avatar. */
 const val AVATAR_TAG = "account-avatar"
 
-/** The test tag of the limits dialog's reset button. */
 const val RESET_BUTTON_TAG = "limits-reset"
 
-/** The test tag of the limits dialog's spinner. */
 const val LIMITS_SPINNER_TAG = "limits-spinner"
 
-/** The test tag of the sign-in question's button. */
 const val SIGN_IN_BUTTON_TAG = "account-sign-in"
 
 private val Keyline = 16.dp
 
-/** How opaque the limits are while they load again. */
 private const val RELOADING_ALPHA = 0.5f
 
-/**
- * The account button of the search bar: the avatar of a signed-in account, a person without one,
- * and the crossed-out person of a guest.
- */
 @Composable
 fun AccountButton(account: AccountSnapshot, onClick: () -> Unit) {
   IconButton(
@@ -98,7 +88,6 @@ fun AccountButton(account: AccountSnapshot, onClick: () -> Unit) {
   }
 }
 
-/** The dialog the account button opened and the message of its last failure. */
 @Composable
 internal fun AccountDialogs(
   account: AccountSnapshot,

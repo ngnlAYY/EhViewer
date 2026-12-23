@@ -21,9 +21,8 @@ import org.robolectric.annotation.GraphicsMode
 import uniffi.ehviewer.ProgressSnapshot
 
 /**
- * The progress screen in the states and configurations of the original's baselines of the directory
- * `progress`: the spinner, a broken link and a failed request, each at the compact phone and, for
- * two of them, the expanded tablet; a tap on an error shows what the session answers.
+ * The baselines of the progress screen; a tap on an error must show the baseline of what the
+ * session answers.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

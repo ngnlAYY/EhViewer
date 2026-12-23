@@ -97,7 +97,6 @@ impl Engine {
     }
 }
 
-/// Checks the destination, then plans `mutation`.
 fn plan(site: GallerySite, destination: i32, mutation: &FavoriteMutation) -> Result<Plan, Error> {
     check_favorite_category(destination).map_err(|invalid| Failure::Other(invalid.to_string()))?;
     Ok(build(site, mutation)?)

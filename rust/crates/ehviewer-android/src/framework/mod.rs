@@ -55,7 +55,6 @@ pub(crate) fn optional_java_string(
     java_string(env, object).map(Some)
 }
 
-/// `Build.VERSION.SDK_INT`.
 pub(crate) fn sdk_int(env: &mut Env<'_>) -> Result<u32, JniError> {
     let level = env
         .get_static_field(
@@ -88,7 +87,6 @@ pub(crate) fn package_name(
     Ok(PACKAGE.get_or_init(|| name))
 }
 
-/// `Context.getSystemService`.
 pub(crate) fn system_service<'local>(
     env: &mut Env<'local>,
     context: &JObject<'_>,
@@ -104,7 +102,6 @@ pub(crate) fn system_service<'local>(
     .l()
 }
 
-/// `Context.getResources`.
 fn resources<'local>(
     env: &mut Env<'local>,
     context: &JObject<'_>,
@@ -209,7 +206,6 @@ pub(crate) fn catalog(env: &mut Env<'_>, context: &JObject<'_>) -> Result<Catalo
     Ok(Catalog::for_tags(&tags.split(',').collect::<Vec<_>>()))
 }
 
-/// Whether `ContextCompat.checkSelfPermission` reports `permission` as granted.
 pub(crate) fn permission_granted(
     env: &mut Env<'_>,
     runtime: &Runtime,
@@ -229,8 +225,6 @@ pub(crate) fn permission_granted(
     Ok(state == PERMISSION_GRANTED)
 }
 
-/// `FileProvider.getUriForFile`: the content address of the file at `path` over
-/// the provider `authority`.
 pub(crate) fn file_provider_uri<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,
@@ -263,7 +257,6 @@ pub(crate) fn file_provider_uri<'local>(
         .l()?)
 }
 
-/// `Context.startActivity`.
 pub(crate) fn start_activity(
     env: &mut Env<'_>,
     context: &JObject<'_>,
@@ -278,7 +271,6 @@ pub(crate) fn start_activity(
     Ok(())
 }
 
-/// `NotificationManagerCompat.from(context)`.
 pub(crate) fn notification_manager<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,
@@ -295,8 +287,8 @@ pub(crate) fn notification_manager<'local>(
         .l()?)
 }
 
-/// Creates a notification channel through `manager`; creating an existing
-/// channel changes nothing.
+/// Creates a notification channel through `manager`; creating it again with the
+/// same values changes nothing.
 pub(crate) fn create_channel(
     env: &mut Env<'_>,
     runtime: &Runtime,

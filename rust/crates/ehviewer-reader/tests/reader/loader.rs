@@ -19,7 +19,6 @@ use ehviewer_spider::PageError;
 
 use crate::fixtures::{Answer, Scripted, content};
 
-/// What the loader asked the fake source for.
 #[derive(Default)]
 struct Log {
     fetched: Vec<(usize, bool, bool)>,
@@ -29,7 +28,7 @@ struct Log {
 pub struct Fake {
     pages: usize,
     title: String,
-    /// The pages whose bytes are stored; a fetch stores its page.
+    /// A fetch stores its page here unless `fail_fetch` is set.
     stored: Mutex<BTreeSet<usize>>,
     log: Mutex<Log>,
     broken: Mutex<Vec<usize>>,
@@ -54,14 +53,12 @@ impl Fake {
         })
     }
 
-    /// A source whose pages are all stored.
     pub fn stored(pages: usize) -> Arc<Self> {
         let fake = Self::new(pages);
         fake.stored.lock().unwrap().extend(0..pages);
         fake
     }
 
-    /// Stores page `index` and tells the loader.
     pub fn store(&self, loader: &PageLoader, index: usize) {
         self.stored.lock().unwrap().insert(index);
         loader.notify_source_ready(index);
@@ -71,7 +68,6 @@ impl Fake {
         self.log.lock().unwrap().fetched.clone()
     }
 
-    /// How many fetches the loader asked for.
     pub fn fetched_count(&self) -> usize {
         self.fetched().len()
     }
@@ -150,7 +146,6 @@ fn policy(cache_size: usize) -> MemoryPolicy {
     }
 }
 
-/// A loader that preloads two pages.
 fn loader_at(fake: &Arc<Fake>, decoder: Arc<dyn Decoder>, memory: MemoryPolicy) -> PageLoader {
     let mut config = Config::new(memory, decoder);
     config.prefetch_pages = 2;
@@ -306,7 +301,6 @@ async fn the_loader_counts_each_change_of_a_page_once() {
     loader.retry_page(9, false).unwrap();
     assert!(is_wait(&loader.pages()[9].status()));
     assert_eq!(*changes.borrow(), 8);
-    // The changed pages are told once each.
     assert_eq!(loader.take_changed(), BTreeSet::from([3, 4, 5, 6]));
     assert_eq!(loader.take_changed(), BTreeSet::new());
 }
@@ -330,7 +324,6 @@ async fn a_page_decoded_while_it_is_asked_for_is_not_decoded_again() {
     }
 }
 
-/// A renderer that takes every still page and knows which it keeps.
 #[derive(Debug, Default)]
 struct Kept(Mutex<BTreeSet<u64>>);
 
@@ -365,7 +358,6 @@ async fn the_renderer_keeps_the_pixels_of_a_page_until_its_image_is_released() {
     assert_eq!(first.allocation_size(), 10);
     assert_eq!(kept.images(), BTreeSet::from([first.id(), second.id()]));
 
-    // A page decoded again has a new image, and the old one is discarded.
     loader.retry_page(0, false).unwrap();
     let again = ready_image(
         &until(
@@ -432,7 +424,6 @@ async fn a_loading_page_publishes_its_progress_in_steps() {
     }
     assert!(!receiver.has_changed().unwrap());
     assert!(progress(&page.status()).abs() < f32::EPSILON);
-    // A step is published.
     loader.notify_percent(0, 0.06);
     assert!(receiver.has_changed().unwrap());
     assert!((progress(&receiver.borrow_and_update()) - 0.06).abs() < f32::EPSILON);
@@ -676,7 +667,6 @@ async fn a_cancelled_request_lets_its_decode_finish() {
     entered.await.unwrap();
     loader.cancel_request(0);
     assert!(is_wait(&loader.pages()[0].status()));
-    // The decode that already started finishes and publishes the page.
     release.send(()).unwrap();
     until(&loader, 0, is_ready).await;
     // A page nobody holds is left alone.
@@ -973,7 +963,6 @@ async fn the_pages_around_the_shown_one_are_decoded_before_a_viewer_asks() {
     assert_eq!(decoder.calls.load(Ordering::SeqCst), 9);
 }
 
-/// A decoder that records the pages it decodes.
 #[derive(Debug, Default)]
 struct Order(Mutex<Vec<u8>>);
 

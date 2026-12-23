@@ -1,14 +1,7 @@
-//! The about screen's update steps and the new version dialog it shares
-//! with the startup check.
-//!
-//! The check for updates row checks now, whatever the interval; a found
-//! release is offered, otherwise a snackbar says the app is up to date. An
-//! accepted release backs the database up first when the preference says so,
-//! then downloads and installs the package. A failure anywhere in those steps
-//! shows the failure snackbar; a dismissed dialog ends them quietly. The check
-//! itself (`crate::update_policy`) and the other rows, which are preferences
-//! that `Settings` backs, are not this module's. The screen keeps nothing
-//! between steps, so each answer depends only on the facts its action carries.
+//! The about screen's update steps: a check, the offer of a found release
+//! and, once it is accepted, the database backup when the preference asks,
+//! the download and the installation. A failure in any step shows the failure
+//! snackbar; a dismissed offer ends the steps quietly.
 
 /// What happened on the screen, or to an effect the caller ran.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -22,7 +15,7 @@ pub enum Action {
     },
     /// The user accepted the release.
     UpdateConfirmed {
-        /// The backup preference: whether to back the database up first.
+        /// Whether to back the database up first, as the preference says.
         backup: bool,
     },
     /// A step failed.

@@ -32,7 +32,7 @@ struct Rig {
     _root: tempfile::TempDir,
 }
 
-/// Services over a site whose sign-in accepts any credentials.
+/// Services over a site whose sign-in accepts every password when `accepting`, and none otherwise.
 fn rig(accepting: bool) -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(move |request| {

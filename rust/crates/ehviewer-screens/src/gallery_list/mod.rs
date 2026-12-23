@@ -18,15 +18,8 @@
 //!   it loaded.
 //! - **Query steps.** The search, a picked toplist, the action buttons, the
 //!   page and date dialogs and the pull change the query and reload.
-//!   [`submit_page`](GalleryListModel::submit_page) keeps the page dialog open
-//!   with its [`PageRejection`] until the input is one of the toplist's pages.
 //! - **Long press.** [`long_pressed`](GalleryListModel::long_pressed) opens the
-//!   gallery action sheet ([`GalleryActions`]); the host's favorite changes
-//!   update the loaded rows.
-//! - **View.** [`View`] carries the title, the search field, the load states
-//!   as [`Body`] and [`Footer`], the action buttons, the dialog and the toplist
-//!   side sheet; the rows are [`rows`](GalleryListModel::rows), each with its
-//!   thumbnail request.
+//!   gallery action sheet ([`GalleryActions`]).
 //!
 //! The model keeps the query and the search field's text across a restart
 //! ([`ListSaved`]); the loaded pages are read again.
@@ -254,8 +247,9 @@ impl GalleryListModel {
     }
 
     /// The rows whose covers load into the caches while the row at `index`
-    /// shows, ascending: the ones a few places before and after it. `grid` is
-    /// the list of thumbnails, which looks further than the list with details.
+    /// shows, ascending: the one a fixed distance before it and the one as far
+    /// after it, held to the list's ends. `grid` is the list of thumbnails,
+    /// which looks further than the list with details.
     #[must_use]
     pub fn prefetch(&self, index: usize, grid: bool) -> Vec<usize> {
         self.pager.prefetch(index, grid)

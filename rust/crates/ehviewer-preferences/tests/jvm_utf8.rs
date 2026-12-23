@@ -1,4 +1,4 @@
-//! Std-only JDK decoder parity, bounds, and redaction tests.
+//! JDK decoder parity, bounds and redaction tests.
 #![deny(missing_docs, unsafe_code, clippy::all, clippy::pedantic)]
 
 use ehviewer_preferences::jvm_utf8::{Error, MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, decode};

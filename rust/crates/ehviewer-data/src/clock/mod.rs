@@ -35,8 +35,7 @@ pub trait Clock: Send + Sync {
     }
 }
 
-/// The time zone of the device: the offset of local time from UTC at an
-/// instant, daylight saving time included.
+/// The time zone of the device, daylight saving time included.
 pub trait Zone: Send + Sync {
     /// The offset of local time from UTC, in seconds, at the instant
     /// `epoch_seconds`.
@@ -91,8 +90,7 @@ impl Clock for UtcClock {
     }
 }
 
-/// Renders an instant as `yyyy-MM-dd HH:mm` in local time: the list's posted
-/// time and the time of a build.
+/// Renders an instant as `yyyy-MM-dd HH:mm` in local time.
 #[must_use]
 pub fn format_posted(clock: &dyn Clock, epoch_seconds: i64) -> String {
     let local = epoch_seconds.saturating_add(i64::from(clock.utc_offset_seconds(epoch_seconds)));

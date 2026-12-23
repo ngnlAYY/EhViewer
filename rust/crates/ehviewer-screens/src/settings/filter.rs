@@ -5,8 +5,7 @@
 //! which decides each step, and runs its effects through
 //! [`Filters`]: the store's reads and changes run on the
 //! screen's scope and their answers go back to the state. The add dialog,
-//! the delete confirmation and the help dialog are view data; the help
-//! dialog keeps nothing but whether it shows.
+//! the delete confirmation and the help dialog are view data.
 
 use std::sync::Arc;
 

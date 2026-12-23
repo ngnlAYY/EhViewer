@@ -22,7 +22,6 @@ use crate::env::{Configuration, Failure, Offer};
 use crate::root::Toast;
 use crate::scope::{self, Scope, Slot};
 
-/// What a task of the root delivers.
 enum Message {
     Location(bool),
     Checked(Result<Option<Offer>, Failure>),
@@ -31,7 +30,6 @@ enum Message {
     Hashed(Result<String, Failure>),
 }
 
-/// The state behind the root's effects.
 pub(super) struct Host {
     scope: Scope<Message>,
     location: Slot,
@@ -46,11 +44,9 @@ pub(super) struct Host {
     /// Why the last update check or install failed.
     update_failure: Option<Failure>,
     metered_warning: bool,
-    /// The settings the shell follows.
     config: Arc<dyn Configuration>,
     /// The settings revision they were last read at; `None` to read them.
     settings_read: Option<u64>,
-    /// The secure-screen setting is followed.
     observing_secure_screen: bool,
     /// The secure-screen value last reported.
     secure_screen: Option<bool>,
@@ -103,12 +99,10 @@ impl Host {
             .filter(|failure| failure.to_string() == *text)
     }
 
-    /// The toast to show.
     pub(super) fn toast(&self) -> Option<Toast> {
         self.toasts.front().cloned()
     }
 
-    /// The release the update check found.
     pub(super) const fn offer(&self) -> Option<&Offer> {
         self.offer.as_ref()
     }
@@ -250,8 +244,7 @@ impl Navigator {
         moved
     }
 
-    /// Reports the settings the shell follows when they changed; they are read
-    /// only after a setting was written.
+    /// Reports the followed settings that changed.
     fn sync_settings(&mut self) -> bool {
         let config = Arc::clone(&self.host.config);
         let revision = config.revision();
@@ -293,7 +286,6 @@ impl Navigator {
         }
     }
 
-    /// Reads the shared image behind `stream` and fingerprints it.
     fn hash_image(&mut self, stream: String) {
         let work = self.env.searches().image_hash(stream);
         self.host

@@ -68,7 +68,6 @@ object EhIcons {
     )
   }
 
-  /** The sad panda of the EH settings. */
   val SadPanda: ImageVector by lazy {
     icon(
       "SadPanda",
@@ -99,7 +98,6 @@ object EhIcons {
     )
   }
 
-  /** The empty history's book with a clock, drawn in a 24 by 24 box. */
   val HistoryBook: ImageVector by lazy {
     icon(
       "HistoryBook",
@@ -138,7 +136,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of a thumbnail that did not load. */
   val FileImage: ImageVector by lazy {
     icon(
       "FileImage",
@@ -147,7 +144,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of the button that goes to a page or a date. */
   val GoTo: ImageVector by lazy {
     icon(
       "GoTo",
@@ -155,7 +151,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of the button that loads from a random place. */
   val Shuffle: ImageVector by lazy {
     icon(
       "Shuffle",
@@ -163,7 +158,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of the button that goes to the last page. */
   val LastPage: ImageVector by lazy {
     icon(
       "LastPage",
@@ -172,7 +166,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of the action that reads a gallery. */
   val MenuBook: ImageVector by lazy {
     icon(
       "MenuBook",
@@ -184,7 +177,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of the action that removes a favorite. */
   val HeartBroken: ImageVector by lazy {
     icon(
       "HeartBroken",
@@ -192,7 +184,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of the action that moves a download. */
   val DriveFileMove: ImageVector by lazy {
     icon(
       "DriveFileMove",
@@ -201,7 +192,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of the button that opens a side sheet of the list. */
   val Bookmarks: ImageVector by lazy {
     icon(
       "Bookmarks",
@@ -237,7 +227,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of the button that opens the favorites' category sheet. */
   val FolderSpecial: ImageVector by lazy {
     icon(
       "FolderSpecial",
@@ -247,7 +236,6 @@ object EhIcons {
     )
   }
 
-  /** The icon of the button that selects every item. */
   val DoneAll: ImageVector by lazy {
     icon(
       "DoneAll",
@@ -264,7 +252,6 @@ object EhIcons {
     )
   }
 
-  /** The large icon of a failed screen: a sad android, 120dp. */
   val SadAndroid: ImageVector by lazy {
     ImageVector.Builder(
         name = "SadAndroid",
@@ -292,7 +279,6 @@ object EhIcons {
       .build()
   }
 
-  /** A reply arrow. */
   val Reply: ImageVector by lazy {
     icon(
       "Reply",
@@ -301,7 +287,6 @@ object EhIcons {
     )
   }
 
-  /** A tag, pointing right. */
   val Label: ImageVector by lazy {
     icon(
       "Label",
@@ -311,7 +296,6 @@ object EhIcons {
     )
   }
 
-  /** A tag with a plus. */
   val NewLabel: ImageVector by lazy {
     icon(
       "NewLabel",
@@ -320,7 +304,6 @@ object EhIcons {
     )
   }
 
-  /** A folder with a zipper. */
   val FolderZip: ImageVector by lazy {
     icon(
       "FolderZip",
@@ -329,7 +312,6 @@ object EhIcons {
     )
   }
 
-  /** A horseshoe magnet. */
   val Magnet: ImageVector by lazy {
     icon(
       "Magnet",

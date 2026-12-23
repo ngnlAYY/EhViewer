@@ -40,7 +40,6 @@ private const val SNACKBAR_MILLIS = 6_000L
 
 internal val LABELS = DialogLabels("OK", "Cancel")
 
-/** The settings pages send their inputs to the handle and follow its snapshot. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)

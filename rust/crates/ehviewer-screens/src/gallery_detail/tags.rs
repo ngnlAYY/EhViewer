@@ -11,7 +11,6 @@ use super::view::{Dialog, Notice, open_reader};
 use super::{GalleryDetailModel, Shown, list};
 use crate::navigator::query::{HOME, TAG, UPLOADER};
 
-/// The namespaces whose first tag names the artist of the gallery.
 const ARTISTS: [&str; 2] = ["artist", "cosplayer"];
 
 /// The first tag of the artist or cosplayer group, as `namespace:text`.
@@ -123,7 +122,6 @@ impl GalleryDetailModel {
         }
     }
 
-    /// The tag blocker was confirmed.
     pub(super) fn filter_tag_confirmed(&mut self, tag: &str) {
         match self.details.filter_tag(tag) {
             Ok(()) => self.notice = Some(Notice::FilterAdded),

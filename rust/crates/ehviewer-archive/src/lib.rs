@@ -1,10 +1,9 @@
 //! Safe, host-testable CBZ writing, validation, and bounded archive reading.
 //!
-//! This crate deliberately owns no platform, path, database, or download
-//! lifecycle behavior. [`writer`] emits the generated Stored-ZIP shape,
-//! this module validates it, and [`image_archive`] (backed by [`production_zip`],
-//! [`production_tar`], [`archive_filters`], 7z, and RAR decoders) indexes and
-//! extracts supported image archives behind bounded, host-testable APIs.
+//! The crate owns no database or download lifecycle. [`writer`] emits the
+//! generated Stored-ZIP shape, this module validates it, and [`image_archive`]
+//! (backed by [`production_zip`], [`production_tar`], [`archive_filters`], 7z,
+//! and RAR decoders) indexes and extracts supported image archives.
 //!
 //! # Example
 //!
@@ -19,17 +18,12 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
-/// Bounded seekable views over nested gzip/XZ streams.
 pub mod archive_filters;
 mod bounded;
 pub mod image_archive;
-/// TAR extended/sparse metadata and streamed member extraction.
 pub mod production_tar;
-/// Full production ZIP codecs, encryption, metadata and bounded extraction.
 pub mod production_zip;
-/// Update ZIP selection and bounded extraction, separate from comic archives.
 pub mod update_package;
-/// Deterministic, sequential application-generated CBZ writing.
 pub mod writer;
 
 use std::io::{self, Read, Seek};

@@ -4,14 +4,12 @@ use std::sync::{Arc, OnceLock};
 
 use crate::services::{Error, Services};
 
-/// The services of one process: the first caller starts them, every caller
-/// gets the same ones, and a start that failed stays failed.
+/// The services of one process, started at most once.
 #[derive(Default)]
 pub struct Process {
     services: OnceLock<Result<Arc<Services>, Error>>,
 }
 
-/// The process of the running application.
 static PROCESS: Process = Process::new();
 
 /// The services of the running application's process.

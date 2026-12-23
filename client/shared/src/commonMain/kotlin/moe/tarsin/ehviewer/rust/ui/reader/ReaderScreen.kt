@@ -68,21 +68,17 @@ import uniffi.ehviewer.ReaderTexts
 import uniffi.ehviewer.ReadingSnapshot
 import uniffi.ehviewer.ThemeSnapshot
 
-/** The test tag of the reader's root. */
 const val READER_TAG = "reader"
 
-/** The test tag of the text that says why the pages did not open. */
 const val READER_FAILURE_TAG = "reader-failure"
 
-/** The test tag of the spinner while the pages open. */
 const val READER_OPENING_TAG = "reader-opening"
 
-/** The gray background of the reader theme "gray". */
 private val GrayBackground = Color(0xFF202125)
 
 /**
- * The reader's page background for the stored theme: 0 white, 2 gray, 3 white or gray by the
- * system.
+ * The page background of the stored reader theme: 0 white, 2 gray, 3 gray in a dark system theme
+ * and white otherwise, any other value black.
  */
 @Composable
 internal fun readerBackground(theme: Int): Color {
@@ -96,11 +92,9 @@ internal fun readerBackground(theme: Int): Color {
 }
 
 /**
- * The reader of a gallery or an archive: the pages in the viewer of the reading mode, the bars and
- * their slider, the overlays the settings ask for, and the dialogs and sheets Rust says are open.
- * Everything the screen decides is Rust's; this draws it and reports the viewer's gestures. A page
- * that changes composes its own item, and the viewer takes its moves when Rust counts a new one.
- * [onBack] is the back button of the top bar.
+ * The reader of a gallery or an archive. Rust decides what it shows; it draws that and reports the
+ * viewer's gestures and keys. The viewer takes Rust's moves each time [ReadingSnapshot.moves]
+ * changes.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -302,7 +296,6 @@ private fun ReadingContent(
   }
 }
 
-/** Carries out what Rust asked the viewer to do. */
 private suspend fun perform(
   move: ReaderMove,
   count: Int,
@@ -331,7 +324,6 @@ private suspend fun perform(
   }
 }
 
-/** The reader's key for [key], or null for a key it does not read. */
 private fun keyOf(key: Key): ReaderKey? =
   when (key) {
     Key.DirectionUp,

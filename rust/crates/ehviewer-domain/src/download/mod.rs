@@ -1,11 +1,8 @@
 //! Download-queue state transitions.
 //!
-//! The caller supplies a complete queue snapshot and one command. This module
-//! validates the snapshot, applies the command deterministically, and returns
-//! state changes plus the task identifiers whose workers should start or
-//! cancel. Persisted entries first pass through [`recover_download_queue`] after
-//! a process restart. This module never opens a database, starts a service,
-//! accesses a destination path, or performs network or file IO.
+//! [`reduce_download_queue`] applies one command to a validated snapshot of the whole
+//! queue and reports the state changes and the workers to start or cancel. After a
+//! process restart, persisted entries first pass through [`recover_download_queue`].
 
 use std::fmt;
 
@@ -18,8 +15,6 @@ use queue::{
 pub mod progress;
 
 /// Persisted lifecycle state of one gallery download.
-///
-/// Each variant is a distinct scheduler state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum DownloadState {
     /// A corrupted state that bulk commands must ignore.
@@ -63,11 +58,11 @@ impl DownloadState {
 pub struct DownloadEntry {
     /// Positive remote gallery identifier used as the stable queue key.
     pub gallery_id: i64,
-    /// Current persisted/ephemeral lifecycle state.
+    /// Lifecycle state.
     pub state: DownloadState,
 }
 
-/// Complete platform-independent view of the download scheduler.
+/// The whole state of the download scheduler.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadQueueSnapshot {
     /// Downloads in the current stable display/start-all order.
@@ -125,7 +120,7 @@ pub struct DownloadStateChange {
     pub current: DownloadState,
 }
 
-/// Deterministic result of one download-queue command.
+/// Result of one download-queue command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadQueuePlan {
     /// Complete validated scheduler state after applying the command.
@@ -248,8 +243,7 @@ impl std::error::Error for DownloadQueueError {}
 /// active task also advances the next waiting task, except [`DownloadCommand::StopAll`].
 /// Missing identifiers in range and stop commands are ignored; a single start
 /// must reference an existing entry. Duplicate range identifiers are rejected.
-/// A finish command must use the active identifier; progress counters belong to
-/// the caller.
+/// A finish command must use the active identifier.
 ///
 /// # Errors
 ///
@@ -321,9 +315,8 @@ pub fn reduce_download_queue(
 
 /// Normalizes persisted entries before rebuilding an in-memory queue.
 ///
-/// Waiting and downloading states become [`DownloadState::None`] because neither
-/// the FIFO nor its worker survives process death. Entry order and
-/// terminal/invalid states are preserved; the recovered queue is idle and empty.
+/// Each state passes through [`DownloadState::after_process_restart`]. Entry order is
+/// preserved; the recovered queue is idle and empty.
 ///
 /// # Errors
 ///

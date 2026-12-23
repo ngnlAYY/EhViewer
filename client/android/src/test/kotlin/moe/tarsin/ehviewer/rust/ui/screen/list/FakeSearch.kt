@@ -61,7 +61,6 @@ internal fun searchFromTitle(
   assertTrue("submit:$word" in calls)
 }
 
-/** The ten categories of the filter, with the names the fake gives them. */
 private val Categories =
   listOf(
     2 to "DOUJINSHI",
@@ -76,7 +75,6 @@ private val Categories =
     1 to "MISC",
   )
 
-/** A search of a signed-in account with nothing typed, every part settled. */
 fun fakeSearch(
   expanded: Boolean = false,
   text: String = "",
@@ -131,7 +129,7 @@ fun fakeSearch(
     account = account,
   )
 
-/** The search field's inputs, recorded in [calls]; [prefix] starts the names of the field's own. */
+/** [prefix] starts the recorded names of [setExpanded] and [setText]. */
 class FakeEntrySearch(
   private val calls: MutableList<String>,
   private val prefix: String = "",
@@ -167,7 +165,7 @@ class FakeEntrySearch(
   }
 }
 
-/** The action sheet's inputs, recorded in [calls]; [notice] names the dismissal of its message. */
+/** [notice] is the name recorded for [dismissNotice]. */
 class FakeEntryActions(
   private val calls: MutableList<String>,
   private val notice: String = "dismiss-notice",
@@ -201,7 +199,6 @@ class FakeEntryActions(
   }
 }
 
-/** The account's inputs, recorded in [calls] under the given names. */
 class FakeEntryAccount(
   private val calls: MutableList<String>,
   private val reset: String = "reset",
@@ -228,7 +225,6 @@ class FakeEntryAccount(
   }
 }
 
-/** A list search whose snapshot a test sets and whose inputs it records, its field's too. */
 class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearchInterface {
   val state = MutableStateFlow(initial)
   val calls = mutableListOf<String>()
@@ -310,7 +306,6 @@ class FakeSearchSurface(initial: ListSearchSnapshot? = fakeSearch()) : ListSearc
   }
 }
 
-/** An image search whose snapshot a test sets and whose inputs it records. */
 class FakeImageSearchSurface(
   initial: ImageSearchSnapshot? = ImageSearchSnapshot("Image Search", null, "Select image", null)
 ) : ImageSearchScreenInterface {

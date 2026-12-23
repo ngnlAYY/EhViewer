@@ -2,10 +2,9 @@
 //!
 //! [`migrations`] lists every registered migration: the schema-version
 //! auto-migrations, with their post-migration statements expanded where a
-//! migration runs them, and the manual `Schema17to18`. [`path`] finds the
-//! migration path from a stored version to the current one, following the rules
-//! Room applies when it opens a database. The `tools/parity/room-migrations` lane
-//! generates the data and `--check` rejects drift. Nothing here runs SQL.
+//! migration runs them, and the manual `Schema17to18`. [`path`] finds a path
+//! between two versions. The `tools/parity/room-migrations` lane generates the
+//! data and `--check` rejects drift.
 
 use crate::schema::Database;
 use std::fmt;
@@ -16,8 +15,7 @@ mod data;
 pub enum Step {
     /// A SQL statement.
     Sql(&'static str),
-    /// `PRAGMA foreign_key_check` of one table, failing
-    /// on any row.
+    /// `PRAGMA foreign_key_check` of one table, failing on any row.
     ForeignKeyCheck(&'static str),
 }
 
@@ -53,7 +51,7 @@ pub fn migrations(database: Database) -> &'static [Migration] {
     }
 }
 
-/// The path from `from` to `to`: from each version, the
+/// The path from `from` to `to` by Room's rule: from each version, the
 /// migration reaching furthest without passing `to` (upgrades take the highest
 /// end version, downgrades the lowest). Empty when `from == to`; `None` when
 /// some version has no such migration.

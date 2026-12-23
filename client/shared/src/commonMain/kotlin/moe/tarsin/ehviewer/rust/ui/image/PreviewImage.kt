@@ -10,10 +10,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import uniffi.ehviewer.PreviewKey
 
-/**
- * The state of the preview [key], as [ThumbnailImage] loads a thumbnail; a new [attempt] loads it
- * again.
- */
+/** The load state of the preview [key]; a new [attempt] loads it again. */
 @Composable
 fun rememberPreview(key: PreviewKey, attempt: Int = 0): ThumbnailState {
   val loader = LocalThumbnailLoader.current
@@ -28,8 +25,8 @@ fun rememberPreview(key: PreviewKey, attempt: Int = 0): ThumbnailState {
 }
 
 /**
- * The preview [key] in [state]: the picture in the cell of the sprite its clip names, or the whole
- * image, scaled as [cardScale] says and fading in like a thumbnail does, or the failure icon.
+ * The preview [key] in [state]: the cell of the sprite its clip names, or the whole image, scaled
+ * as [cardScale] says.
  */
 @Composable
 fun PreviewImage(key: PreviewKey, state: ThumbnailState, modifier: Modifier = Modifier) {
@@ -42,7 +39,6 @@ fun PreviewImage(key: PreviewKey, state: ThumbnailState, modifier: Modifier = Mo
   }
 }
 
-/** How a card shows the preview [key] of [image]: by the shape of its cell, or of the image. */
 private fun previewScale(image: ImageBitmap, key: PreviewKey): ContentScale =
   key.clip?.let { cardScale(it.width, it.height) } ?: cardScale(image.width, image.height)
 

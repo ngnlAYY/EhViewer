@@ -1,4 +1,4 @@
-//! Small display rules: rating buckets and archive option labels.
+//! Display rules for ratings and archive options.
 
 use std::fmt;
 
@@ -52,7 +52,7 @@ pub fn rating_bucket(rating: f32) -> Result<Option<u8>, NotANumber> {
         .filter(|bucket| (1..=10).contains(bucket)))
 }
 
-/// The lowest selectable rating: values below one half become one half;
+/// Raises a rating below one half to one half, the lowest selectable one;
 /// `NaN` and larger values keep their bits.
 #[must_use]
 pub fn rating_at_least_half(rating: f32) -> f32 {

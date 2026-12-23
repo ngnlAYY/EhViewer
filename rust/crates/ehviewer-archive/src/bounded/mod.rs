@@ -7,11 +7,8 @@ const COPY_BUFFER_BYTES: usize = 64 * 1024;
 
 /// Why a member was not copied whole.
 pub(crate) enum CopyError {
-    /// Decoding the member failed.
     Read(io::Error),
-    /// The output failed.
     Write(io::Error),
-    /// The member holds more bytes than expected.
     Exceeded,
     /// The member holds fewer bytes than expected.
     Mismatch,

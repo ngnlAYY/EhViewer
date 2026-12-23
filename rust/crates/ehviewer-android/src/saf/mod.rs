@@ -43,8 +43,7 @@ pub(crate) fn io_error(error: Error) -> io::Error {
     io::Error::new(error.kind(), error)
 }
 
-/// The `ContentResolver` of the application context, run on an attached
-/// thread.
+/// Runs `call` with the application's `ContentResolver` on an attached thread.
 pub(crate) fn with_resolver<T>(
     runtime: &Runtime,
     call: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T, Error>,
@@ -64,7 +63,6 @@ pub(crate) fn with_resolver<T>(
         .map_err(io_error)
 }
 
-/// `Uri.parse`.
 pub(crate) fn parse<'local>(env: &mut Env<'local>, uri: &str) -> Result<JObject<'local>, Error> {
     let text = env.new_string(uri)?;
     Ok(env
@@ -77,7 +75,6 @@ pub(crate) fn parse<'local>(env: &mut Env<'local>, uri: &str) -> Result<JObject<
         .l()?)
 }
 
-/// `Uri.toString`.
 pub(crate) fn text(env: &mut Env<'_>, uri: &JObject<'_>) -> Result<String, Error> {
     let text = env
         .call_method(uri, jni_str!("toString"), jni_sig!(() -> JString), &[])?
@@ -85,8 +82,6 @@ pub(crate) fn text(env: &mut Env<'_>, uri: &JObject<'_>) -> Result<String, Error
     Ok(java_string(env, text)?)
 }
 
-/// `DocumentsContract.buildDocumentUriUsingTree` of the document `id` in the
-/// tree of `tree`.
 fn document_uri<'local>(
     env: &mut Env<'local>,
     tree: &JObject<'_>,

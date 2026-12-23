@@ -37,7 +37,6 @@ impl GalleryCommentsModel {
         }
     }
 
-    /// The actions the shown comment offers.
     fn menu(&self) -> Vec<CommentAction> {
         self.flow.comment.as_ref().map_or_else(Vec::new, |comment| {
             comment_menu(CommentFacts {
@@ -88,8 +87,7 @@ impl GalleryCommentsModel {
         }
     }
 
-    /// Runs an effect that changes the draft, the composer, the flags or the
-    /// commands and never waits.
+    /// Runs an effect that never waits.
     fn local(&mut self, effect: Effect) {
         match effect {
             Effect::ClearDraft => {
@@ -152,7 +150,6 @@ impl GalleryCommentsModel {
         }
     }
 
-    /// Runs an effect that says something or shows the vote details.
     fn say(&mut self, effect: Effect) {
         self.notice = match effect {
             Effect::SayPosted => Some(Notice::Posted),
@@ -205,7 +202,6 @@ impl GalleryCommentsModel {
             .and_then(|comment| comment.user.clone())
     }
 
-    /// Posts the draft; the answer reports whether it went through.
     fn post(&mut self) -> Step {
         let editing = self.draft.editing;
         let Some(token) = self.token() else {
@@ -247,7 +243,6 @@ impl GalleryCommentsModel {
             .map(|page| page.detail.gallery_info.token.clone())
     }
 
-    /// Loads every comment for the vote that was cast.
     fn reload_after_vote(&mut self) -> Step {
         let Some(token) = self.token() else {
             return Step::Report(Action::VoteReloaded { failed: true });
@@ -260,7 +255,6 @@ impl GalleryCommentsModel {
         Step::Wait
     }
 
-    /// Loads every comment for the more button or a pull.
     fn reload_all(&mut self) -> Step {
         let Some(token) = self.token() else {
             return Step::Go;
@@ -286,7 +280,6 @@ impl GalleryCommentsModel {
         Step::Report(Action::ReaderDeclined)
     }
 
-    /// Opens the screen of the application for the link.
     fn open_in_app(&mut self) -> Step {
         match url_destination(&SiteLinks, &self.flow.url) {
             Some(destination) => {

@@ -63,19 +63,14 @@ import uniffi.ehviewer.ListFab
 import uniffi.ehviewer.ListSearchInterface
 import uniffi.ehviewer.ListSearchSnapshot
 
-/** The test tag of the gallery at [index]. */
 fun galleryTag(index: Int): String = "gallery-$index"
 
-/** The test tag of the search bar's menu button. */
 const val MENU_BUTTON_TAG = "list-menu"
 
-/** The test tag of the button that opens the toplist sheet. */
 const val TOPLIST_BUTTON_TAG = "toplist-button"
 
-/** The test tag of the button that opens the quick search sheet. */
 const val QUICK_BUTTON_TAG = "quick-button"
 
-/** The test tag of the list's spinner. */
 const val LIST_SPINNER_TAG = "list-spinner"
 
 private fun ListFab.icon() =
@@ -86,12 +81,6 @@ private fun ListFab.icon() =
     ListFab.LAST_PAGE -> EhIcons.LastPage
   }
 
-/**
- * The gallery list of an entry: the search bar over the galleries in detail or thumbnail mode, with
- * the pull to refresh, the action buttons, the toplist sheet or the quick search sheet and the
- * dialogs. The state is the snapshots of [list] and [search]; the search bar's inputs go to [bar],
- * the account button's to [account] and the action sheet's to [actions]. [onMenu] opens the drawer.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GalleryListScreen(
@@ -194,7 +183,6 @@ fun GalleryListScreen(
   searching?.let { AccountDialogs(it.account, account) }
 }
 
-/** The body of the list under the search bar's frame. */
 @Composable
 private fun ListContent(
   state: GalleryListSnapshot,
@@ -217,7 +205,6 @@ private fun ListContent(
   }
 }
 
-/** The galleries in detail mode or in thumbnail mode. */
 @Composable
 private fun Rows(
   state: GalleryListSnapshot,
