@@ -50,7 +50,7 @@ N: android=http://schemas.android.com/apk/res/android (line=2)
         A: http://schemas.android.com/apk/res/android:icon(0x01010002)=@0x7f0d0000
         A: http://schemas.android.com/apk/res/android:debuggable(0x0101000f)=true
         A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=true
-        A: http://schemas.android.com/apk/res/android:largeHeap(0x0101035a)=@0x7f050005
+        A: http://schemas.android.com/apk/res/android:largeHeap(0x0101035a)=true
         A: http://schemas.android.com/apk/res/android:supportsRtl(0x010103af)=true
         A: http://schemas.android.com/apk/res/android:extractNativeLibs(0x010104ea)=false
         A: http://schemas.android.com/apk/res/android:fullBackupContent(0x010104eb)=@0x7f120001

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import moe.tarsin.ehviewer.rust.ui.FakeSession
 import moe.tarsin.ehviewer.rust.ui.capture
 import moe.tarsin.ehviewer.rust.ui.show
 import uniffi.ehviewer.FilterSnapshot
@@ -34,16 +35,16 @@ internal class SettingsShots(
   }
 
   /** Shows the settings page [kind] titled [title] over [snapshot]. */
-  fun settings(snapshot: SettingsSnapshot?, kind: SettingsKind, title: String): FakeShell {
-    val shell = FakeShell()
+  fun settings(snapshot: SettingsSnapshot?, kind: SettingsKind, title: String): FakeSession {
+    val shell = settingsSession()
     shell.settings = FakeSettingsPage(snapshot)
     show { SettingsScreen(stackEntry(title), kind, shell, LABELS) }
     return shell
   }
 
   /** Shows the filter page over [snapshot]. */
-  fun filter(snapshot: FilterSnapshot?): FakeShell {
-    val shell = FakeShell()
+  fun filter(snapshot: FilterSnapshot?): FakeSession {
+    val shell = settingsSession()
     shell.filter = FakeFilterPage(snapshot)
     show { FilterScreen(stackEntry("Blockers"), shell, LABELS) }
     return shell
@@ -61,7 +62,7 @@ internal class SettingsShots(
   }
 
   /** Gives the page of [shell] a new snapshot, as a change notice does. */
-  fun update(shell: FakeShell, snapshot: SettingsSnapshot) {
+  fun update(shell: FakeSession, snapshot: SettingsSnapshot) {
     shell.settings.current = snapshot
     shell.changes.tryEmit(ENTRY)
     rule.waitForIdle()

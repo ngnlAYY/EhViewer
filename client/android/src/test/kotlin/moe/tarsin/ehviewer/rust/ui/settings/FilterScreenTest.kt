@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import kotlin.test.assertEquals
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
+import moe.tarsin.ehviewer.rust.ui.FakeSession
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.show
@@ -30,8 +31,8 @@ class FilterScreenTest {
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(rule)
 
-  private fun show(snapshot: FilterSnapshot?, animate: Boolean = true): FakeShell {
-    val shell = FakeShell()
+  private fun show(snapshot: FilterSnapshot?, animate: Boolean = true): FakeSession {
+    val shell = settingsSession()
     shell.filter = FakeFilterPage(snapshot)
     rule.show(DefaultThemeSnapshot.copy(animateItems = animate)) {
       FilterScreen(stackEntry("Blockers"), shell, LABELS)

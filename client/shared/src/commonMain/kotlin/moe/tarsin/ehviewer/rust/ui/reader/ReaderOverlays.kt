@@ -34,9 +34,6 @@ import uniffi.ehviewer.ReaderTexts
 /** The test tag of the navigation overlay. */
 const val NAVIGATION_OVERLAY_TAG = "reader-navigation-overlay"
 
-/** The test tag of the page number. */
-const val PAGE_NUMBER_TAG = "reader-page-number"
-
 /** How long the navigation overlay fades. */
 private const val OVERLAY_FADE_MILLIS = 1000
 
@@ -129,7 +126,7 @@ internal fun PageIndicatorText(current: Int, total: Int, modifier: Modifier = Mo
     )
   val stroke = base.copy(color = Color(45, 45, 45), drawStyle = Stroke(width = 4f))
   val text = "$current / $total"
-  Box(modifier.testTag(PAGE_NUMBER_TAG), contentAlignment = Alignment.Center) {
+  Box(modifier, contentAlignment = Alignment.Center) {
     Text(text, style = stroke, modifier = Modifier.clearAndSetSemantics {})
     Text(text, style = base)
   }

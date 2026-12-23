@@ -98,13 +98,13 @@ class PageBitmap(val width: Int, val height: Int, tiles: List<ImageBitmap>) {
 }
 
 /**
- * These pixels as a page of strips of at most [rows] rows, in software bitmaps: Rust keeps the
+ * These pixels as a page of strips of at most [TILE_ROWS] rows, in software bitmaps: Rust keeps the
  * pages the graphics memory does not take. Called inside the call that lends the pixels.
  */
-fun PixelBuffer.toPageBitmap(rows: Int = TILE_ROWS): PageBitmap {
+fun PixelBuffer.toPageBitmap(): PageBitmap {
   val w = width.toInt()
   val h = height.toInt()
-  return PageBitmap(w, h, pixelTiles(address, w, h, hardware = false, rows))
+  return PageBitmap(w, h, pixelTiles(address, w, h, hardware = false, TILE_ROWS))
 }
 
 /** The page of the pixels [lend] hands to its sink, or null when it hands none. */
@@ -224,7 +224,6 @@ internal fun PageItem(
   pages: ReaderPages,
   page: ReaderPage,
   texts: ReaderTexts,
-  modifier: Modifier = Modifier,
   placeholder: (aspect: Float) -> Modifier = { Modifier.fillMaxWidth().aspectRatio(it) },
   ready: @Composable (PageBitmap) -> Unit,
 ) {
@@ -236,7 +235,7 @@ internal fun PageItem(
     snapshotFlow { waiting.value }.drop(1).filter { it }.collect { reader.pageVisible(page.index) }
   }
   DisposableEffect(index) { onDispose { reader.pageReleased(page.index) } }
-  val standIn = modifier.then(placeholder(page.aspect()))
+  val standIn = placeholder(page.aspect())
   val last = remember(index) { DrawnPage() }
   when (state) {
     is PageState.Wait,

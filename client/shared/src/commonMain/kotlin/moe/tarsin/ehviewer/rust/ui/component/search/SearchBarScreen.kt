@@ -148,7 +148,6 @@ fun SearchBarScreen(
   onSuggestion: (Int) -> Unit,
   onDeleteSuggestion: (Int) -> Unit,
   onImageSearch: () -> Unit,
-  modifier: Modifier = Modifier,
   offset: SearchBarOffset = rememberSearchBarOffset(),
   menuModifier: Modifier = Modifier.testTag(SEARCH_MENU_TAG),
   trailing: @Composable () -> Unit = {},
@@ -160,7 +159,7 @@ fun SearchBarScreen(
   val density = LocalDensity.current
   offset.limit = with(density) { top.toPx() }
   val scrim = MaterialTheme.colorScheme.background
-  Box(modifier.fillMaxSize()) {
+  Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().nestedScroll(offset.connection)) {
       content(PaddingValues(top = top))
     }

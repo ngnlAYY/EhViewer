@@ -30,9 +30,6 @@ import uniffi.ehviewer.SettingsPageInterface
 import uniffi.ehviewer.SettingsRow
 import uniffi.ehviewer.StackEntry
 
-/** The test tag of the scrolling content of a settings page. */
-const val SETTINGS_LIST_TAG = "settings-list"
-
 /** The test tag of the progress dialog that shows while a step runs. */
 const val SETTINGS_BUSY_TAG = "settings-busy"
 
@@ -74,7 +71,6 @@ fun SettingsScreen(
           .verticalScroll(rememberScrollState())
           .padding(padding)
           .animateContentSize()
-          .testTag(SETTINGS_LIST_TAG)
     ) {
       snapshot?.rows?.forEach { row -> key(row.id) { SettingRow(row, page, session) } }
     }

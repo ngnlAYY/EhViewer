@@ -115,7 +115,6 @@ class GalleryCommentsScreenshotTest {
     draft: String = "",
     draftSpans: List<DraftSpan> = emptyList(),
     dialog: CommentsDialog? = null,
-    reply: Boolean = !commenting,
   ) {
     val snapshot =
       CommentsSnapshot(
@@ -123,7 +122,7 @@ class GalleryCommentsScreenshotTest {
         wholeList(thread.size),
         false,
         "Click to load more comments",
-        reply,
+        !commenting,
         if (commenting) CommentsPadding.COMPOSER else CommentsPadding.MINIMUM,
         commenting,
         draft,

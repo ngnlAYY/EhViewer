@@ -45,9 +45,8 @@ fun advancedChipTag(option: AdvancedOption): String = "filter-advanced-${option.
 internal fun SearchFilter(
   filter: SearchFilterSnapshot,
   search: ListSearchInterface,
-  modifier: Modifier = Modifier,
 ) {
-  Column(modifier) {
+  Column(Modifier) {
     LazyRow(
       contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 16.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),

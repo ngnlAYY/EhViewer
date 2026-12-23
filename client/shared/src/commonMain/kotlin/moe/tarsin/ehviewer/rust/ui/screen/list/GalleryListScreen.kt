@@ -38,7 +38,6 @@ import moe.tarsin.ehviewer.rust.ui.component.RefreshableListBody
 import moe.tarsin.ehviewer.rust.ui.component.animatedBlur
 import moe.tarsin.ehviewer.rust.ui.component.delayedFabHidden
 import moe.tarsin.ehviewer.rust.ui.component.gallery.ActionSheetDialog
-import moe.tarsin.ehviewer.rust.ui.component.gallery.FailureWidth
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryItemsLayout
@@ -103,7 +102,6 @@ fun GalleryListScreen(
   actions: EntryActionsInterface,
   labels: DialogLabels,
   onMenu: () -> Unit,
-  modifier: Modifier = Modifier,
 ) {
   val searching = search.shown()
   val state = list.shown() ?: return
@@ -119,7 +117,7 @@ fun GalleryListScreen(
   }
   val grid = rememberLazyGridState()
   val staggered = rememberLazyStaggeredGridState()
-  Box(modifier.fillMaxSize().nestedScroll(hide)) {
+  Box(Modifier.fillMaxSize().nestedScroll(hide)) {
     Box(Modifier.fillMaxSize().animatedBlur(sheetOpen)) {
       BoundSearchBar(
         bar = bar,
@@ -212,7 +210,6 @@ private fun ListContent(
     onRefresh = list::pull,
     onRetry = list::retry,
     padding = padding,
-    failureWidth = FailureWidth,
     spinnerTag = LIST_SPINNER_TAG,
     failureTag = LIST_FAILURE_TAG,
   ) {

@@ -49,19 +49,12 @@ android {
       )
   }
 
-  buildFeatures {
-    buildConfig = false
-  }
-
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
   }
 
   buildTypes {
-    debug {
-      isDebuggable = true
-    }
     // Signing is configured by ehviewer.android-app; production identity and cutover remain manual.
     release {
       isMinifyEnabled = true
@@ -76,10 +69,6 @@ android {
 
   testOptions {
     unitTests.isIncludeAndroidResources = true
-  }
-
-  lint {
-    abortOnError = true
   }
 }
 

@@ -258,7 +258,7 @@ fun ConfirmRemoveDialog(
   labels: DialogLabels,
   onConfirm: (Boolean) -> Unit,
   onDismiss: () -> Unit,
-  confirmTag: String,
+  confirmModifier: Modifier = Modifier,
   filesTag: String,
 ) {
   var files by remember(key) { mutableStateOf(initialFiles) }
@@ -268,7 +268,7 @@ fun ConfirmRemoveDialog(
     confirmText = labels.confirm,
     dismissText = labels.dismiss,
     title = title,
-    confirmModifier = Modifier.testTag(confirmTag),
+    confirmModifier = confirmModifier,
   ) {
     Column {
       Text(message, style = MaterialTheme.typography.titleMedium)

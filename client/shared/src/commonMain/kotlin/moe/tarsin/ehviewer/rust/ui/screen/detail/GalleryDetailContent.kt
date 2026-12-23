@@ -49,7 +49,6 @@ internal fun GalleryDetailContent(
   screen: GalleryDetailScreenInterface,
   expanded: Boolean,
   padding: PaddingValues,
-  modifier: Modifier = Modifier,
 ) {
   val grid = rememberLazyGridState()
   val loader = LocalThumbnailLoader.current
@@ -85,7 +84,7 @@ internal fun GalleryDetailContent(
   }
   FastScrollLazyVerticalGrid(
     columns = GridCells.Fixed(content.previewColumns.toInt()),
-    modifier = modifier.fillMaxSize(),
+    modifier = Modifier.fillMaxSize(),
     state = grid,
     contentPadding = padding,
     verticalArrangement = Arrangement.spacedBy(8.dp),

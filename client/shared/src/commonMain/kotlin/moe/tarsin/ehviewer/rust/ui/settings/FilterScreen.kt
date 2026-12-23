@@ -79,9 +79,6 @@ const val FILTER_MODE_TAG = "filter-mode"
 /** The test tag of the empty tip. */
 const val FILTER_TIP_TAG = "filter-tip"
 
-/** The test tag of the row of filter [id]. */
-fun filterRowTag(id: Long): String = "filter-row-$id"
-
 /** The test tag of the delete button of filter [id]. */
 fun filterDeleteTag(id: Long): String = "filter-delete-$id"
 
@@ -138,10 +135,7 @@ fun FilterScreen(entry: StackEntry, session: ShellSession, labels: DialogLabels)
           items(group.filters, key = { it.id }, contentType = { "filter" }) { filter ->
             Row(
               modifier =
-                Modifier.fillMaxWidth()
-                  .animated(this)
-                  .clickable { page.toggle(filter.id) }
-                  .testTag(filterRowTag(filter.id)),
+                Modifier.fillMaxWidth().animated(this).clickable { page.toggle(filter.id) },
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Checkbox(checked = filter.enable, onCheckedChange = { page.toggle(filter.id) })

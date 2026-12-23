@@ -32,12 +32,9 @@ const val PROGRESS_TAG = "progress-screen"
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ProgressScreen(
-  view: EntryView<ProgressScreenInterface, ProgressSnapshot>,
-  modifier: Modifier = Modifier,
-) {
+fun ProgressScreen(view: EntryView<ProgressScreenInterface, ProgressSnapshot>) {
   val error = view.shown()?.error
-  Box(modifier.fillMaxSize().testTag(PROGRESS_TAG), contentAlignment = Alignment.Center) {
+  Box(Modifier.fillMaxSize().testTag(PROGRESS_TAG), contentAlignment = Alignment.Center) {
     if (error != null) {
       Column(
         Modifier.clickable(onClick = view.handle::retry),

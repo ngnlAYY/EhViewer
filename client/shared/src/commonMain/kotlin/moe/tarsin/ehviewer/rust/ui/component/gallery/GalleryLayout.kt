@@ -7,8 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import uniffi.ehviewer.GalleryItem
 
 /** The test tag of the list's scrolling layout. */
@@ -20,7 +22,6 @@ const val LIST_FAILURE_TAG = "list-failure"
 private val CompactMargin = 12.dp
 private val MediumMargin = 20.dp
 private val WideMargin = 76.dp
-private const val MEDIUM_WIDTH = 600
 private const val WIDE_WIDTH = 720
 val MarginVertical = 4.dp
 val DetailInterval = 12.dp
@@ -28,6 +29,13 @@ val GridInterval = 4.dp
 val WideColumn = 480.dp
 val NarrowColumn = 320.dp
 val FailureWidth = 228.dp
+
+/** The window width from which a screen takes the expanded layout. */
+internal val ExpandedWidth = 840.dp
+
+/** The smaller window side from which the larger dimensions apply. */
+internal val WideSide = 600.dp
+
 private val MinimumItemHeight = 120.dp
 private const val ITEM_HEIGHT_FACTOR = 9
 const val RATIO_MIN = 0.5f
@@ -49,18 +57,22 @@ fun GalleryItem.card(grid: Boolean) =
     posted = posted,
   )
 
+/** The size of the window. */
+@Composable
+internal fun windowSize(): DpSize =
+  with(LocalDensity.current) { LocalWindowInfo.current.containerSize.toSize().toDpSize() }
+
 /**
  * The space at the sides of the galleries: it grows with the smallest width of the window, and
  * grows more on a wide window in landscape.
  */
 @Composable
 fun listMarginHorizontal(): Dp {
-  val size = LocalWindowInfo.current.containerSize
-  val density = LocalDensity.current
-  val (width, height) = with(density) { size.width.toDp().value to size.height.toDp().value }
+  val window = windowSize()
+  val smallest = minOf(window.width, window.height)
   return when {
-    minOf(width, height) >= WIDE_WIDTH && width > height -> WideMargin
-    minOf(width, height) >= MEDIUM_WIDTH -> MediumMargin
+    smallest >= WIDE_WIDTH.dp && window.width > window.height -> WideMargin
+    smallest >= WideSide -> MediumMargin
     else -> CompactMargin
   }
 }

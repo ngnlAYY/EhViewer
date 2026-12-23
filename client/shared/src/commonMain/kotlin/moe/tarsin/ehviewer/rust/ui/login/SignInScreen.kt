@@ -41,9 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +57,9 @@ import moe.tarsin.ehviewer.rust.ui.EntryView
 import moe.tarsin.ehviewer.rust.ui.NoticeEffect
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
+import moe.tarsin.ehviewer.rust.ui.component.gallery.ExpandedWidth
+import moe.tarsin.ehviewer.rust.ui.component.gallery.WideSide
+import moe.tarsin.ehviewer.rust.ui.component.gallery.windowSize
 import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.PasswordIcon
 import uniffi.ehviewer.SignInScreenInterface
@@ -79,12 +80,6 @@ const val SPINNER_TAG = "sign-in-spinner"
 /** The test tag of the failure dialog's button. */
 const val FAILURE_CONFIRM_TAG = "sign-in-failure-confirm"
 
-/** The window width from which the screen splits into a caption and a form. */
-private val ExpandedWidth = 840.dp
-
-/** The smallest window side from which the larger dimensions apply. */
-private val WideSide = 600.dp
-
 /** The width of the buttons of the expanded form. */
 private val ExpandedButtonWidth = 128.dp
 
@@ -99,14 +94,12 @@ private class Measures(val keyline: Dp, val fieldWidth: Dp, val expanded: Boolea
 
 @Composable
 private fun measures(): Measures {
-  val size = LocalWindowInfo.current.containerSize
-  val density = LocalDensity.current
-  val (width, height) = with(density) { size.width.toDp() to size.height.toDp() }
-  val wide = minOf(width, height) >= WideSide
+  val window = windowSize()
+  val wide = minOf(window.width, window.height) >= WideSide
   return Measures(
     keyline = if (wide) 24.dp else 16.dp,
     fieldWidth = if (wide) 480.dp else 260.dp,
-    expanded = width >= ExpandedWidth,
+    expanded = window.width >= ExpandedWidth,
   )
 }
 
@@ -117,10 +110,7 @@ private fun measures(): Measures {
  * submitted.
  */
 @Composable
-fun SignInScreen(
-  view: EntryView<SignInScreenInterface, SignInSnapshot>,
-  modifier: Modifier = Modifier,
-) {
+fun SignInScreen(view: EntryView<SignInScreenInterface, SignInSnapshot>) {
   val form = view.shown() ?: return
   val screen = view.handle
   val focus = LocalFocusManager.current
@@ -134,7 +124,7 @@ fun SignInScreen(
     screen.setPassword(password.text.toString())
     screen.submit()
   }
-  Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     if (measures.expanded) {
       ExpandedForm(form, screen, username, password, measures, submit)
     } else {

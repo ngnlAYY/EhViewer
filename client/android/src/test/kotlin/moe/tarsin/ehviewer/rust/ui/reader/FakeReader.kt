@@ -266,8 +266,6 @@ internal fun reading(
   mode: ReaderMode = ReaderMode.RIGHT_TO_LEFT,
   bars: Boolean = false,
   overlay: Boolean = false,
-  seekbar: Boolean = true,
-  pageNumber: Boolean = true,
 ) =
   ReadingSnapshot(
     title = "Reader",
@@ -279,8 +277,8 @@ internal fun reading(
     bars = bars,
     overlay = overlay,
     regions = SideRegions,
-    pageNumber = pageNumber && !bars,
-    seekbar = seekbar,
+    pageNumber = !bars,
+    seekbar = true,
     dimming = null,
     color = null,
     moves = 0uL,

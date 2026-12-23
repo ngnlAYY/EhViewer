@@ -124,7 +124,6 @@ internal object ApkContract {
   const val FILE_PATHS_MEMBER = "res/xml/filepaths.xml"
   val FILE_PATHS =
     setOf(
-      Triple("external-cache-path", "temp", "."),
       Triple("cache-path", "temp", "."),
       Triple("external-cache-path", "copy", "."),
     )
@@ -177,6 +176,7 @@ internal object ApkContract {
       "appCategory" to CATEGORY_IMAGE,
       "enableOnBackInvokedCallback" to "true",
       "hasFragileUserData" to "true",
+      "largeHeap" to "true",
       "supportsRtl" to "true",
     )
   val APPLICATION_RESOURCES =
@@ -184,7 +184,6 @@ internal object ApkContract {
       "dataExtractionRules",
       "fullBackupContent",
       "icon",
-      "largeHeap",
       "localeConfig",
       "networkSecurityConfig",
       "roundIcon",

@@ -137,7 +137,7 @@ internal fun DownloadsDialogs(
         labels = labels,
         onConfirm = downloads::confirmRemove,
         onDismiss = dismiss,
-        confirmTag = DOWNLOADS_CONFIRM_TAG,
+        confirmModifier = Modifier.testTag(DOWNLOADS_CONFIRM_TAG),
         filesTag = REMOVE_FILES_TAG,
       )
     is DownloadsDialog.LabelName -> LabelNameDialog(dialog, downloads, labels)

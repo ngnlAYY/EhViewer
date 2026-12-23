@@ -38,18 +38,15 @@ class ImageCache(private val maxBytes: Long) {
     }
   }
 
-  /** Drops the least recently used images until at most [limit] bytes remain. */
-  fun trimTo(limit: Long) {
-    synchronized(lock) { evictLocked(limit) }
-  }
-
   /** Drops the least recently used images until at most half the current bytes remain. */
   fun trimHalf() {
     synchronized(lock) { evictLocked(totalBytes / 2) }
   }
 
   /** Drops every image. */
-  fun clear() = trimTo(0)
+  fun clear() {
+    synchronized(lock) { evictLocked(0) }
+  }
 
   private fun evictLocked(limit: Long) {
     val oldest = entries.entries.iterator()

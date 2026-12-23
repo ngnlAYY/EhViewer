@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -146,18 +147,6 @@ private fun decoration(underline: Boolean, strike: Boolean): TextDecoration? =
     strike -> TextDecoration.LineThrough
     else -> null
   }
-
-private inline fun <R : Any> AnnotatedString.Builder.withLink(
-  link: LinkAnnotation,
-  block: AnnotatedString.Builder.() -> R,
-): R {
-  val index = pushLink(link)
-  try {
-    return block()
-  } finally {
-    pop(index)
-  }
-}
 
 /**
  * A comment: the commenter and the time above the text, which ends with an ellipsis past

@@ -59,9 +59,6 @@ fun actionTag(action: GalleryAction): String = "action-" + action.name
 /** The test tag of the row [index] of a question's list. */
 fun choiceTag(index: Int): String = "choice-$index"
 
-/** The test tag of the confirm button of the removal question. */
-const val REMOVE_CONFIRM_TAG = "remove-confirm"
-
 /** The test tag of the note field of the favorite question. */
 const val NOTE_FIELD_TAG = "favorite-note"
 
@@ -145,7 +142,6 @@ internal fun SlotSheetDialog(
         labels = labels,
         onConfirm = onConfirmRemove,
         onDismiss = onDismiss,
-        confirmTag = REMOVE_CONFIRM_TAG,
         filesTag = FILES_TAG,
       )
     else -> Unit

@@ -32,11 +32,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.component.gallery.FailureWidth
 import uniffi.ehviewer.ListBody
 import uniffi.ehviewer.ListFooter
-
-/** The test tag of the footer's retry button area. */
-const val LIST_FOOTER_TAG = "list-footer"
 
 /** The screen of an empty list: a large [icon] over [text]. */
 @Composable
@@ -105,7 +103,7 @@ fun LoadFailure(
 /** What follows the last gallery: the progress or the failure of the next page. */
 @Composable
 fun Footer(footer: ListFooter, onRetry: () -> Unit) {
-  Box(Modifier.fillMaxWidth().testTag(LIST_FOOTER_TAG), contentAlignment = Alignment.Center) {
+  Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     when (footer) {
       ListFooter.Nothing -> Unit
       ListFooter.Loading -> LoadingIndicator()
@@ -127,7 +125,6 @@ fun RefreshableListBody(
   onRefresh: () -> Unit,
   onRetry: () -> Unit,
   padding: PaddingValues,
-  failureWidth: Dp,
   spinnerTag: String,
   failureTag: String,
   wrapEmptyInSurface: Boolean = false,
@@ -160,7 +157,7 @@ fun RefreshableListBody(
         Surface(Modifier.fillMaxSize()) {
           ErrorTip(
             body.message,
-            Modifier.widthIn(max = failureWidth)
+            Modifier.widthIn(max = FailureWidth)
               .clip(MaterialTheme.shapes.small)
               .clickable(onClick = onRetry)
               .testTag(failureTag),
@@ -168,7 +165,7 @@ fun RefreshableListBody(
         }
       is ListBody.Empty -> {
         val tip: @Composable () -> Unit = {
-          ErrorTip(body.message, Modifier.widthIn(max = failureWidth))
+          ErrorTip(body.message, Modifier.widthIn(max = FailureWidth))
         }
         if (wrapEmptyInSurface) Surface(Modifier.fillMaxSize()) { tip() } else tip()
       }

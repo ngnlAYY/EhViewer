@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.FakeSession
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.show
@@ -52,8 +53,8 @@ class SettingsScreenTest {
     snapshot: SettingsSnapshot?,
     kind: SettingsKind = SettingsKind.EH,
     root: Boolean = false,
-  ): FakeShell {
-    val shell = FakeShell()
+  ): FakeSession {
+    val shell = settingsSession()
     shell.settings = FakeSettingsPage(snapshot)
     rule.show { SettingsScreen(stackEntry("Settings", root), kind, shell, LABELS) }
     return shell
@@ -103,7 +104,7 @@ class SettingsScreenTest {
       ),
       shell.settings.calls,
     )
-    assertEquals(2, shell.themeReloads)
+    assertEquals(2, shell.reloads)
   }
 
   @Test
@@ -114,7 +115,7 @@ class SettingsScreenTest {
     tap(RowId.LAUNCH_PAGE)
     rule.onNodeWithTag(entryTag("Toplist")).performClick()
     assertEquals(listOf("choose DARK_THEME 2", "choose LAUNCH_PAGE 3"), shell.settings.calls)
-    assertEquals(1, shell.themeReloads)
+    assertEquals(1, shell.reloads)
   }
 
   @Test

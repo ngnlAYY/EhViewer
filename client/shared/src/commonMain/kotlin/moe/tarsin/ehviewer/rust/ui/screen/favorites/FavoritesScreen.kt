@@ -59,7 +59,6 @@ import moe.tarsin.ehviewer.rust.ui.component.SideSheetRow
 import moe.tarsin.ehviewer.rust.ui.component.animatedBlur
 import moe.tarsin.ehviewer.rust.ui.component.delayedFabHidden
 import moe.tarsin.ehviewer.rust.ui.component.gallery.DownloadLabelDialog
-import moe.tarsin.ehviewer.rust.ui.component.gallery.FailureWidth
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryItemsLayout
@@ -146,7 +145,6 @@ fun FavoritesScreen(
   actions: EntryActionsInterface,
   labels: DialogLabels,
   onMenu: () -> Unit,
-  modifier: Modifier = Modifier,
 ) {
   val state = view.shown() ?: return
   val handle = view.handle
@@ -163,7 +161,7 @@ fun FavoritesScreen(
   }
   val grid = rememberLazyGridState()
   val staggered = rememberLazyStaggeredGridState()
-  Box(modifier.fillMaxSize().nestedScroll(hide)) {
+  Box(Modifier.fillMaxSize().nestedScroll(hide)) {
     Box(Modifier.fillMaxSize().animatedBlur(sheetOpen)) {
       BoundSearchBar(
         bar = bar,
@@ -319,7 +317,6 @@ private fun FavoritesContent(
     onRefresh = favorites::pull,
     onRetry = favorites::retry,
     padding = padding,
-    failureWidth = FailureWidth,
     spinnerTag = FAVORITES_SPINNER_TAG,
     failureTag = FAVORITES_FAILURE_TAG,
     wrapEmptyInSurface = true,

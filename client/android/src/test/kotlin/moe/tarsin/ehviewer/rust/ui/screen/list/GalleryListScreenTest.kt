@@ -138,9 +138,9 @@ class GalleryListScreenTest {
       ),
     )
 
-  private fun menu(title: String = "Gallery number 3") =
+  private fun menu() =
     ActionSheet.Menu(
-      title,
+      "Gallery number 3",
       listOf(
         ActionRow(GalleryAction.READ, "Read"),
         ActionRow(GalleryAction.DOWNLOAD, "Download"),

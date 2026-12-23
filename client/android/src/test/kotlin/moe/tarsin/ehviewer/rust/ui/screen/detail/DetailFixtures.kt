@@ -198,14 +198,13 @@ internal fun favoriteSheet() =
   )
 
 /** A comments snapshot with two comments; the flags are the ones a test sets. */
-internal fun commentsSnapshot(
-  comments: List<CommentCard> =
+internal fun commentsSnapshot(): uniffi.ehviewer.CommentsSnapshot {
+  val comments =
     listOf(
       card(0, "Sample uploader (Uploader)", listOf(run("Thanks"))),
       card(1, "Reader one", listOf(run("Lovely art")), score = "+5"),
     )
-) =
-  uniffi.ehviewer.CommentsSnapshot(
+  return uniffi.ehviewer.CommentsSnapshot(
     comments,
     wholeList(comments.size),
     false,
@@ -221,3 +220,4 @@ internal fun commentsSnapshot(
     null,
     null,
   )
+}

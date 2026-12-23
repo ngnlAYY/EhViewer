@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import kotlin.test.assertEquals
+import moe.tarsin.ehviewer.rust.ui.FakeSession
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.show
@@ -35,15 +36,15 @@ class TextDialogTest {
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(rule)
 
-  private fun filter(snapshot: FilterSnapshot): FakeShell {
-    val shell = FakeShell()
+  private fun filter(snapshot: FilterSnapshot): FakeSession {
+    val shell = settingsSession()
     shell.filter = FakeFilterPage(snapshot)
     rule.show { FilterScreen(stackEntry("Blockers"), shell, LABELS) }
     return shell
   }
 
-  private fun settings(snapshot: SettingsSnapshot?): FakeShell {
-    val shell = FakeShell()
+  private fun settings(snapshot: SettingsSnapshot?): FakeSession {
+    val shell = settingsSession()
     shell.settings = FakeSettingsPage(snapshot)
     rule.show { SettingsScreen(stackEntry("EH"), SettingsKind.EH, shell, LABELS) }
     return shell

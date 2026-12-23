@@ -36,13 +36,11 @@ fun SitePageScreen(
   view: EntryView<SitePageScreenInterface, SitePageSnapshot>,
   title: String,
   onBack: () -> Unit,
-  modifier: Modifier = Modifier,
 ) {
   val current = view.shown() ?: return
   val page = view.handle
   NoticeEffect(current.notice, page::dismissNotice)
   Scaffold(
-    modifier = modifier,
     topBar = {
       EhTopAppBar(
         title = title,
@@ -59,7 +57,7 @@ fun SitePageScreen(
           }
         },
       )
-    },
+    }
   ) { padding ->
     if (current.available) WebViewArea(page::place, Modifier.padding(padding).fillMaxSize())
   }

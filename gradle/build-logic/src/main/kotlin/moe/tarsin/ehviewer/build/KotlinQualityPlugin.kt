@@ -35,8 +35,6 @@ class KotlinQualityPlugin : Plugin<Project> {
         "uniffi.*",
         "*.R",
         "*.R$*",
-        "*.BuildConfig",
-        "shared.generated.resources.*",
       )
     }
 

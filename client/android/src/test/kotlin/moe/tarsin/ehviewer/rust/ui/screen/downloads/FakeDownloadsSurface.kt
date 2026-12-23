@@ -34,17 +34,15 @@ fun fakeDownloadCard(
       else -> DownloadsButton.DONE
     },
   checked: Boolean = false,
-  disowned: Boolean = index % 4 == 3,
-  favorite: Boolean = index % 2 == 0,
 ) =
   DownloadsCard(
     gid = index.toLong(),
     title = "Download $index with a title long enough for two lines",
     uploader = "uploader $index",
-    disowned = disowned,
+    disowned = index % 4 == 3,
     rating = 0.5f * (index % 10),
     badge = CategoryColor("DOUJINSHI", 0xFFF44336u),
-    favorite = favorite,
+    favorite = index % 2 == 0,
     thumbnail = fakeKey(index),
     status = if (progress is DownloadsProgress.Idle) "${10 + index}P" else "",
     progress = progress,
@@ -59,13 +57,9 @@ fun fakeDownloadsSnapshot(
   grid: Boolean = false,
   body: DownloadsBody =
     if (count == 0) DownloadsBody.Empty("No downloads") else DownloadsBody.Cards,
-  selecting: Boolean = false,
   fabs: List<DownloadsFabAction> =
     listOf(DownloadsFabAction.SHUFFLE, DownloadsFabAction.SORT, DownloadsFabAction.FILTER),
-  fabsHidden: Boolean = false,
   fabsExpanded: Boolean = false,
-  expanded: Boolean = false,
-  searchText: String = "",
   suggestions: List<SuggestionRow> = emptyList(),
   editable: Boolean = true,
   sheetRows: List<DownloadsGroupRow> =
@@ -86,8 +80,8 @@ fun fakeDownloadsSnapshot(
     searchBarResets = 0uL,
     cards = List(count) { fakeDownloadCard(it) },
     patch = wholeList(count),
-    selecting = selecting,
-    fab = DownloadsFab(hidden = fabsHidden, expanded = fabsExpanded, actions = fabs),
+    selecting = false,
+    fab = DownloadsFab(hidden = false, expanded = fabsExpanded, actions = fabs),
     menu =
       DownloadsMenu(
         labels = "Labels",
@@ -98,8 +92,8 @@ fun fakeDownloadsSnapshot(
       ),
     bar =
       BarSnapshot(
-        expanded = expanded,
-        text = searchText,
+        expanded = false,
+        text = "",
         suggestions = suggestions,
       ),
     sheet = DownloadsSheet(title = "Labels", editable = editable, rows = sheetRows),

@@ -71,7 +71,6 @@ class ListSearchTest {
   private val light = DefaultThemeSnapshot.copy(darkMode = DarkMode.LIGHT)
   private val labels = DialogLabels(confirm = "OK", dismiss = "Cancel")
   private val images = FakeImages()
-  private var menus = 0
   private val haptics = mutableListOf<HapticFeedbackType>()
   private val recorder =
     object : HapticFeedback {
@@ -96,7 +95,7 @@ class ListSearchTest {
           search.account,
           list.actions,
           labels,
-          onMenu = { menus++ },
+          onMenu = {},
         )
       }
     }
@@ -120,7 +119,6 @@ class ListSearchTest {
     composeRule.onNodeWithText("Homepage").assertIsDisplayed()
     composeRule.onNodeWithTag(QUICK_BUTTON_TAG).assertIsDisplayed()
     composeRule.onNodeWithTag(ACCOUNT_BUTTON_TAG).assertIsDisplayed()
-    composeRule.capture("search_bar", "collapsed")
   }
 
   @Test

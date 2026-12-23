@@ -72,10 +72,10 @@ private const val RELOADING_ALPHA = 0.5f
  * and the crossed-out person of a guest.
  */
 @Composable
-fun AccountButton(account: AccountSnapshot, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun AccountButton(account: AccountSnapshot, onClick: () -> Unit) {
   IconButton(
     onClick = onClick,
-    modifier = modifier.testTag(ACCOUNT_BUTTON_TAG),
+    modifier = Modifier.testTag(ACCOUNT_BUTTON_TAG),
     shapes = IconButtonDefaults.shapes(),
   ) {
     if (!account.signedIn) {

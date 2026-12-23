@@ -150,7 +150,6 @@ fun ReaderScreen(
           shown.pages,
           settings,
           texts,
-          background,
           theme,
           onBack,
         )
@@ -177,7 +176,6 @@ private fun ReadingContent(
   pages: ReaderPages,
   settings: ReaderSettingsView,
   texts: ReaderTexts,
-  background: Color,
   theme: ThemeSnapshot,
   onBack: () -> Unit,
 ) {

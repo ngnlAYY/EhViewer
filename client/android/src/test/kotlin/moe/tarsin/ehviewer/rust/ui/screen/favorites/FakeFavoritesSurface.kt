@@ -25,9 +25,13 @@ import uniffi.ehviewer.ThumbnailKey
 /** A fake favorite item for [index]. */
 fun fakeFavoriteItem(
   index: Int,
-  note: String? = if (index % 2 == 0) "Note $index" else null,
   checked: Boolean = false,
-) = FavoritesItem(item = fakeGallery(index), note = note, checked = checked)
+) =
+  FavoritesItem(
+    item = fakeGallery(index),
+    note = if (index % 2 == 0) "Note $index" else null,
+    checked = checked,
+  )
 
 /** A fake favorites snapshot with [count] items. */
 fun fakeFavoritesSnapshot(
@@ -35,21 +39,11 @@ fun fakeFavoritesSnapshot(
   grid: Boolean = false,
   body: ListBody = if (count == 0) ListBody.Empty("No favorites") else ListBody.Rows,
   footer: ListFooter = ListFooter.Nothing,
-  refreshing: Boolean = false,
   selecting: Boolean = false,
   fabs: List<FavoritesFab> =
     listOf(FavoritesFab.SHUFFLE, FavoritesFab.GO_TO, FavoritesFab.REFRESH, FavoritesFab.LAST_PAGE),
-  fabsHidden: Boolean = false,
   fabsExpanded: Boolean = false,
-  expanded: Boolean = false,
-  searchText: String = "",
   suggestions: List<SuggestionRow> = emptyList(),
-  sheet: List<FavoritesSheetRow> =
-    listOf(
-      FavoritesSheetRow(-1, "Local Favorites", "6", true),
-      FavoritesSheetRow(0, "Favorites 0", "3", false),
-      FavoritesSheetRow(1, "Favorites 1", "0", false),
-    ),
   dialog: FavoritesDialog? = null,
   notice: String? = null,
   actions: ActionsSnapshot = ActionsSnapshot(null, null),
@@ -60,8 +54,8 @@ fun fakeFavoritesSnapshot(
     searchHint = "Search favorites",
     bar =
       BarSnapshot(
-        expanded = expanded,
-        text = searchText,
+        expanded = false,
+        text = "",
         suggestions = suggestions,
       ),
     layout = ListLayout(grid = grid, thumbColumns = 3u, wideColumns = true, thumbSize = 40u),
@@ -69,15 +63,20 @@ fun fakeFavoritesSnapshot(
     footer = footer,
     items = List(count) { fakeFavoriteItem(it) },
     patch = wholeList(count),
-    refreshing = refreshing,
+    refreshing = false,
     scrollResets = 0uL,
     searchBarResets = 0uL,
     selecting = selecting,
     fabs = fabs,
-    fabsHidden = fabsHidden,
+    fabsHidden = false,
     fabsExpanded = fabsExpanded,
     sheetTitle = "Collections",
-    sheet = sheet,
+    sheet =
+      listOf(
+        FavoritesSheetRow(-1, "Local Favorites", "6", true),
+        FavoritesSheetRow(0, "Favorites 0", "3", false),
+        FavoritesSheetRow(1, "Favorites 1", "0", false),
+      ),
     dialog = dialog,
     notice = notice,
     actions = actions,

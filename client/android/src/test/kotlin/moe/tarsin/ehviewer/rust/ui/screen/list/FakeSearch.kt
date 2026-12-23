@@ -1,6 +1,17 @@
 package moe.tarsin.ehviewer.rust.ui.screen.list
 
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.tarsin.ehviewer.rust.ui.component.search.SEARCH_IMAGE_TAG
+import moe.tarsin.ehviewer.rust.ui.component.search.suggestionDeleteTag
+import moe.tarsin.ehviewer.rust.ui.component.search.suggestionTag
 import moe.tarsin.ehviewer.rust.ui.viewOf
 import uniffi.ehviewer.AccountSnapshot
 import uniffi.ehviewer.AdvancedChoice
@@ -21,6 +32,34 @@ import uniffi.ehviewer.SearchBarSnapshot
 import uniffi.ehviewer.SearchDialog
 import uniffi.ehviewer.SearchFilterSnapshot
 import uniffi.ehviewer.SuggestionRow
+
+/**
+ * Drives the search field behind a screen's [title]: expands it, searches by image, picks and
+ * deletes the first suggestion and submits [word]. [calls] records the inputs, [expandedRecord]
+ * among them for the expansion, and [expand] shows the field expanded.
+ */
+internal fun searchFromTitle(
+  composeRule: ComposeTestRule,
+  title: String,
+  expandedRecord: String,
+  calls: List<String>,
+  expand: () -> Unit,
+  word: String,
+) {
+  composeRule.onNodeWithText(title).performClick()
+  assertTrue(expandedRecord in calls)
+  expand()
+  composeRule.waitForIdle()
+  composeRule.onNodeWithTag(SEARCH_IMAGE_TAG).performClick()
+  assertTrue("image-search" in calls)
+  composeRule.onNodeWithTag(suggestionTag(0)).performClick()
+  composeRule.onNodeWithTag(suggestionDeleteTag(0)).performClick()
+  assertTrue("suggestion:0" in calls)
+  assertTrue("delete-suggestion:0" in calls)
+  composeRule.onNode(hasSetTextAction()).performTextInput(word)
+  composeRule.onNode(hasSetTextAction()).performImeAction()
+  assertTrue("submit:$word" in calls)
+}
 
 /** The ten categories of the filter, with the names the fake gives them. */
 private val Categories =

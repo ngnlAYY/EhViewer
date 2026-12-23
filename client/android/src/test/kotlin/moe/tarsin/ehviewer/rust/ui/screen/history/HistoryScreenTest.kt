@@ -3,15 +3,12 @@ package moe.tarsin.ehviewer.rust.ui.screen.history
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.espresso.Espresso
@@ -24,13 +21,11 @@ import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_FAILURE_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.actionTag
-import moe.tarsin.ehviewer.rust.ui.component.search.SEARCH_IMAGE_TAG
 import moe.tarsin.ehviewer.rust.ui.component.search.SEARCH_MENU_TAG
-import moe.tarsin.ehviewer.rust.ui.component.search.suggestionDeleteTag
-import moe.tarsin.ehviewer.rust.ui.component.search.suggestionTag
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImages
+import moe.tarsin.ehviewer.rust.ui.screen.list.searchFromTitle
 import moe.tarsin.ehviewer.rust.ui.show
 import org.junit.Rule
 import org.junit.Test
@@ -144,20 +139,17 @@ class HistoryScreenTest {
     composeRule.onNodeWithTag(HISTORY_CLEAR_TAG).performClick()
     assertTrue("clear" in surface.calls)
 
-    composeRule.onNodeWithText("History").performClick()
-    assertTrue("expanded:true" in surface.calls)
-    surface.state.value =
-      surface.state.value!!.copy(bar = surface.state.value!!.bar.copy(expanded = true))
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag(SEARCH_IMAGE_TAG).performClick()
-    assertTrue("image-search" in surface.calls)
-    composeRule.onNodeWithTag(suggestionTag(0)).performClick()
-    composeRule.onNodeWithTag(suggestionDeleteTag(0)).performClick()
-    assertTrue("suggestion:0" in surface.calls)
-    assertTrue("delete-suggestion:0" in surface.calls)
-    composeRule.onNode(hasSetTextAction()).performTextInput("manga")
-    composeRule.onNode(hasSetTextAction()).performImeAction()
-    assertTrue("submit:manga" in surface.calls)
+    searchFromTitle(
+      composeRule,
+      "History",
+      "expanded:true",
+      surface.calls,
+      expand = {
+        surface.state.value =
+          surface.state.value!!.copy(bar = surface.state.value!!.bar.copy(expanded = true))
+      },
+      word = "manga",
+    )
   }
 
   @Test

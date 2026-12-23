@@ -6,7 +6,7 @@ import java.io.File
 import kotlin.test.assertEquals
 
 /** One of this application's baselines next to the original's baseline of the same name. */
-internal class OriginalPair(val directory: String, val name: String, val mineName: String = name)
+internal class OriginalPair(val directory: String, val name: String)
 
 /** A named rectangular region in pixels for partial screenshot comparison. */
 internal class OriginalRegion(
@@ -65,7 +65,7 @@ internal fun assertPixelIdentical(pairs: List<OriginalPair>) {
   val different = mutableMapOf<String, Int>()
   for (pair in pairs) {
     val original = decodePng(File(root, "${pair.directory}/${pair.name}.png"))
-    val mine = decodePng(File("$SCREENSHOTS/${pair.directory}/${pair.mineName}.png"))
+    val mine = decodePng(File("$SCREENSHOTS/${pair.directory}/${pair.name}.png"))
     assertEquals(original.width to original.height, mine.width to mine.height, pair.name)
     var count = 0
     for (y in 0 until original.height) {
@@ -90,7 +90,7 @@ internal fun assertBandsIdentical(
   val different = mutableMapOf<String, Int>()
   for (pair in pairs) {
     val original = decodePng(File(root, "${pair.directory}/${pair.name}.png"))
-    val mine = decodePng(File("$SCREENSHOTS/${pair.directory}/${pair.mineName}.png"))
+    val mine = decodePng(File("$SCREENSHOTS/${pair.directory}/${pair.name}.png"))
     assertEquals(original.width to original.height, mine.width to mine.height, pair.name)
     for ((band, rows) in bands(original.height, pair.name)) {
       var count = 0

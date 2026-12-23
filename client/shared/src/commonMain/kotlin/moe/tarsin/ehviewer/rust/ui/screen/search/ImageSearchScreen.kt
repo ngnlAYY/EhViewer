@@ -53,14 +53,11 @@ private val PreviewSize = 240.dp
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ImageSearchScreen(
-  view: EntryView<ImageSearchScreenInterface, ImageSearchSnapshot>,
-  modifier: Modifier = Modifier,
-) {
+fun ImageSearchScreen(view: EntryView<ImageSearchScreenInterface, ImageSearchSnapshot>) {
   val state = view.shown() ?: return
   val search = view.handle
   NoticeEffect(state.notice, search::dismissNotice)
-  Box(modifier.fillMaxSize()) {
+  Box(Modifier.fillMaxSize()) {
     ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
       Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),

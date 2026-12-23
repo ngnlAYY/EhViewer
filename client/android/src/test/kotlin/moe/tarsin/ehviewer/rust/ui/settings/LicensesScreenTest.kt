@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import kotlin.test.assertEquals
 import moe.tarsin.ehviewer.rust.ui.COMPACT
+import moe.tarsin.ehviewer.rust.ui.FakeSession
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.show
@@ -34,8 +35,8 @@ class LicensesScreenTest {
 
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(rule)
 
-  private fun show(snapshot: LicensesSnapshot?): FakeShell {
-    val shell = FakeShell()
+  private fun show(snapshot: LicensesSnapshot?): FakeSession {
+    val shell = settingsSession()
     shell.licenses = FakeLicensesPage(snapshot)
     rule.show { LicensesScreen(stackEntry("License"), shell) }
     return shell

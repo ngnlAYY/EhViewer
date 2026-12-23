@@ -41,14 +41,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
+import moe.tarsin.ehviewer.rust.ui.component.gallery.windowSize
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.LocalApplicationLocked
 import moe.tarsin.ehviewer.rust.ui.login.SignInScreen
@@ -144,8 +143,7 @@ fun EhNavHost(
       .collect { settled -> if (settled != open) session.drawerSettled(settled) }
   }
   val backProgress = backProgress(application.backEnabled) { session.back() }
-  val density = LocalDensity.current
-  val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+  val windowWidth = windowSize().width
   val tip = remember(session) { { message: String -> session.tip(message) } }
   val snackbarOffer =
     remember(snackbars) {

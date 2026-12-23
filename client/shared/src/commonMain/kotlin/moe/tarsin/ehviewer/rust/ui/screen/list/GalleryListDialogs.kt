@@ -34,9 +34,6 @@ import uniffi.ehviewer.ToplistSheet
 /** The test tag of the page dialog's text field. */
 const val PAGE_FIELD_TAG = "list-page-field"
 
-/** The test tag of the page dialog's confirm button. */
-const val PAGE_CONFIRM_TAG = "list-page-confirm"
-
 /** The test tag of the toplist choice with [keyword]. */
 fun toplistTag(keyword: String): String = "toplist-$keyword"
 
@@ -52,7 +49,6 @@ internal fun ListDialogs(dialog: ListDialog, list: GalleryListInterface, labels:
         confirmText = labels.confirm,
         dismissText = null,
         title = dialog.title,
-        confirmModifier = Modifier.testTag(PAGE_CONFIRM_TAG),
       ) {
         OutlinedTextField(
           state = input,

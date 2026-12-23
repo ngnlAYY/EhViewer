@@ -393,7 +393,8 @@ class ApkVerifierTest {
           "enableOnBackInvokedCallback(0x0101066c)=true",
           "enableOnBackInvokedCallback(0x0101066c)=false",
         ) to "enableOnBackInvokedCallback",
-        literal(manifest, "largeHeap(0x0101035a)", "true") to "largeHeap",
+        manifest.replace("largeHeap(0x0101035a)=true", "largeHeap(0x0101035a)=false") to
+          "largeHeap",
         literal(manifest, "localeConfig(0x0101065b)", "\"x\"") to "localeConfig",
         manifest.replaceFirst("launchMode(0x0101001d)=2", "launchMode(0x0101001d)=0") to
           "launch attributes",

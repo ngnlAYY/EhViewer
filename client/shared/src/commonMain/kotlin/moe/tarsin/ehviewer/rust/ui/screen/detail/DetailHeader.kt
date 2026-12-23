@@ -35,9 +35,6 @@ import uniffi.ehviewer.InfoCard
 /** The test tag of the category chip. */
 const val DETAIL_CATEGORY_TAG = "detail-category"
 
-/** The test tag of the uploader chip. */
-const val DETAIL_UPLOADER_TAG = "detail-uploader"
-
 /** The test tag of the uploader chip's block icon. */
 const val DETAIL_BLOCK_UPLOADER_TAG = "detail-block-uploader"
 
@@ -99,7 +96,6 @@ internal fun DetailHeader(
             AssistChip(
               onClick = screen::uploader,
               label = { Text(content.uploader) },
-              modifier = Modifier.testTag(DETAIL_UPLOADER_TAG),
               leadingIcon = {
                 Icon(
                   EhIcons.NoAccounts,

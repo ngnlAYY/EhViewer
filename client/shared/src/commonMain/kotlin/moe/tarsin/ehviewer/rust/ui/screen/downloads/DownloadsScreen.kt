@@ -129,7 +129,6 @@ fun DownloadsScreen(
   bar: EntrySearchInterface,
   labels: DialogLabels,
   onMenu: () -> Unit,
-  modifier: Modifier = Modifier,
 ) {
   val state = view.shown() ?: return
   val downloads = view.handle
@@ -142,7 +141,7 @@ fun DownloadsScreen(
   val offset = rememberSearchBarOffset()
   // A list read with another filter may be too short to scroll the bar back.
   LaunchedEffect(state.searchBarResets) { offset.reset() }
-  Box(modifier.fillMaxSize().nestedScroll(hide)) {
+  Box(Modifier.fillMaxSize().nestedScroll(hide)) {
     Box(Modifier.fillMaxSize().animatedBlur(sheetOpen)) {
       BoundSearchBar(
         bar = bar,

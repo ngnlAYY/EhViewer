@@ -14,10 +14,7 @@ import uniffi.ehviewer.WebViewSignInSnapshot
  * window area it fills, as soon as the area is known and whenever it changes. Nothing else shows.
  */
 @Composable
-fun WebViewSignInScreen(
-  view: EntryView<WebViewSignInScreenInterface, WebViewSignInSnapshot>,
-  modifier: Modifier = Modifier,
-) {
+fun WebViewSignInScreen(view: EntryView<WebViewSignInScreenInterface, WebViewSignInSnapshot>) {
   if (view.shown()?.available != true) return
-  WebViewArea(view.handle::place, modifier.fillMaxSize())
+  WebViewArea(view.handle::place, Modifier.fillMaxSize())
 }

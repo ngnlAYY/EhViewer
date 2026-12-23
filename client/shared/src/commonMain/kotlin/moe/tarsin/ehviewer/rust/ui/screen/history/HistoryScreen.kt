@@ -88,7 +88,6 @@ fun HistoryScreen(
   actions: EntryActionsInterface,
   labels: DialogLabels,
   onMenu: () -> Unit,
-  modifier: Modifier = Modifier,
 ) {
   val state = view.shown() ?: return
   val history = view.handle
@@ -96,7 +95,7 @@ fun HistoryScreen(
   val direction = LocalLayoutDirection.current
   val margin = listMarginHorizontal()
   val list = rememberLazyListState()
-  Box(modifier.fillMaxSize()) {
+  Box(Modifier.fillMaxSize()) {
     BoundSearchBar(
       bar = bar,
       text = state.bar.text,

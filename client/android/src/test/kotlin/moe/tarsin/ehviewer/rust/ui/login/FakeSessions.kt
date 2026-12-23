@@ -31,7 +31,6 @@ internal val EnglishTexts =
 
 /** A snapshot of the form as Rust shows it; the defaults are the untouched screen. */
 internal fun signInSnapshot(
-  texts: SignInTexts = EnglishTexts,
   showUsernameError: Boolean = false,
   showPasswordError: Boolean = false,
   passwordHidden: Boolean = true,
@@ -42,7 +41,7 @@ internal fun signInSnapshot(
   notice: String? = null,
 ) =
   SignInSnapshot(
-    texts = texts,
+    texts = EnglishTexts,
     showUsernameError = showUsernameError,
     showPasswordError = showPasswordError,
     passwordHidden = passwordHidden,

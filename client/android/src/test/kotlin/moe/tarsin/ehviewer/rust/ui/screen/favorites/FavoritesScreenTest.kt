@@ -4,16 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -30,9 +27,6 @@ import moe.tarsin.ehviewer.rust.ui.component.SIDE_SHEET_TAG
 import moe.tarsin.ehviewer.rust.ui.component.fabTag
 import moe.tarsin.ehviewer.rust.ui.component.gallery.REMEMBER_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.choiceTag
-import moe.tarsin.ehviewer.rust.ui.component.search.SEARCH_IMAGE_TAG
-import moe.tarsin.ehviewer.rust.ui.component.search.suggestionDeleteTag
-import moe.tarsin.ehviewer.rust.ui.component.search.suggestionTag
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.screen.list.ACCOUNT_BUTTON_TAG
@@ -42,6 +36,7 @@ import moe.tarsin.ehviewer.rust.ui.screen.list.RESET_BUTTON_TAG
 import moe.tarsin.ehviewer.rust.ui.screen.list.SIGN_IN_BUTTON_TAG
 import moe.tarsin.ehviewer.rust.ui.screen.list.fakeKey
 import moe.tarsin.ehviewer.rust.ui.screen.list.fakeShapes
+import moe.tarsin.ehviewer.rust.ui.screen.list.searchFromTitle
 import moe.tarsin.ehviewer.rust.ui.show
 import org.junit.Rule
 import org.junit.Test
@@ -302,20 +297,17 @@ class FavoritesScreenTest {
     composeRule.waitForIdle()
     assertTrue("category:0" in surface.calls)
 
-    composeRule.onNodeWithText("Favorites").performClick()
-    assertTrue("search-expanded:true" in surface.calls)
-    surface.state.value =
-      surface.state.value!!.copy(bar = surface.state.value!!.bar.copy(expanded = true))
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag(SEARCH_IMAGE_TAG).performClick()
-    assertTrue("image-search" in surface.calls)
-    composeRule.onNodeWithTag(suggestionTag(0)).performClick()
-    composeRule.onNodeWithTag(suggestionDeleteTag(0)).performClick()
-    assertTrue("suggestion:0" in surface.calls)
-    assertTrue("delete-suggestion:0" in surface.calls)
-    composeRule.onNode(hasSetTextAction()).performTextInput("azur")
-    composeRule.onNode(hasSetTextAction()).performImeAction()
-    assertTrue("submit:azur" in surface.calls)
+    searchFromTitle(
+      composeRule,
+      "Favorites",
+      "search-expanded:true",
+      surface.calls,
+      expand = {
+        surface.state.value =
+          surface.state.value!!.copy(bar = surface.state.value!!.bar.copy(expanded = true))
+      },
+      word = "azur",
+    )
   }
 
   @Test

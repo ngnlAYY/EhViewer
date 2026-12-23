@@ -20,8 +20,6 @@ fun fakeHistorySnapshot(
   count: Int = 6,
   body: HistoryBody = if (count == 0) HistoryBody.Empty("No history") else HistoryBody.Rows,
   loadingMore: Boolean = false,
-  expanded: Boolean = false,
-  searchText: String = "",
   suggestions: List<SuggestionRow> = emptyList(),
   dialog: HistoryDialog? = null,
   notice: String? = null,
@@ -37,8 +35,8 @@ fun fakeHistorySnapshot(
     layout = ListLayout(grid = false, thumbColumns = 3u, wideColumns = true, thumbSize = 40u),
     bar =
       BarSnapshot(
-        expanded = expanded,
-        text = searchText,
+        expanded = false,
+        text = "",
         suggestions = suggestions,
       ),
     dialog = dialog,

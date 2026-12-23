@@ -28,9 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
@@ -43,6 +41,9 @@ import moe.tarsin.ehviewer.rust.ui.component.EhCollapsingTopAppBar
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
 import moe.tarsin.ehviewer.rust.ui.component.gallery.ActionSheetDialog
+import moe.tarsin.ehviewer.rust.ui.component.gallery.ExpandedWidth
+import moe.tarsin.ehviewer.rust.ui.component.gallery.WideSide
+import moe.tarsin.ehviewer.rust.ui.component.gallery.windowSize
 import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.DetailBody
 import uniffi.ehviewer.DetailSnapshot
@@ -58,12 +59,6 @@ const val DETAIL_MORE_TAG = "detail-more"
 /** The test tag of the indicator of the progress dialog. */
 const val DETAIL_BUSY_TAG = "detail-busy"
 
-/** The window width from which the page uses the wide layout. */
-private val ExpandedWidth = 840.dp
-
-/** The smaller side of the window from which the content keeps the wide margin. */
-private val WideSide = 600.dp
-
 /**
  * The detail page of a gallery. It loads on its own: a spinner, the error a tap asks again, then
  * the header, the actions, the rating, the tags, the comments and the previews. The toolbar holds
@@ -78,14 +73,11 @@ fun GalleryDetailScreen(
   actions: EntryActionsInterface,
   labels: DialogLabels,
   onBack: () -> Unit,
-  modifier: Modifier = Modifier,
 ) {
   val screen = view.handle
   val state = view.shown() ?: return
-  val density = LocalDensity.current
-  val window = LocalWindowInfo.current.containerSize
-  val (windowWidth, windowHeight) = with(density) { window.width.toDp() to window.height.toDp() }
-  val expanded = windowWidth >= ExpandedWidth
+  val window = windowSize()
+  val expanded = window.width >= ExpandedWidth
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
   val offerSnackbar = LocalSnackbarOffer.current
   NoticeEffect(state.notice, screen::dismissNotice)
@@ -98,7 +90,7 @@ fun GalleryDetailScreen(
   }
   if (state.webUrl.isNotEmpty()) ProvideAssistContent(state.webUrl)
   Scaffold(
-    modifier = modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
+    modifier = Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
     topBar = {
       EhCollapsingTopAppBar(
         title = state.title,
@@ -154,7 +146,7 @@ fun GalleryDetailScreen(
   ) { inner ->
     val direction = LocalLayoutDirection.current
     val navigation = WindowInsets.navigationBars.asPaddingValues()
-    val gap = if (minOf(windowWidth, windowHeight) >= WideSide) 24.dp else 16.dp
+    val gap = if (minOf(window.width, window.height) >= WideSide) 24.dp else 16.dp
     val padding =
       PaddingValues(
         start = gap + inner.calculateStartPadding(direction),

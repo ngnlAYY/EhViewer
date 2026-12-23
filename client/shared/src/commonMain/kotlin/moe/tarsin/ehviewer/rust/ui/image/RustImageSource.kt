@@ -53,8 +53,8 @@ internal class RustImageSource(private val loader: ImageLoaderInterface) : Image
                 val image =
                   try {
                     pixels.toImageBitmap()
-                  } catch (failure: Exception) {
-                    continuation.resumeWithException(failure)
+                  } catch (failure: Throwable) {
+                    continuation.resumeWithException(ImageLoadException(failure.toString()))
                     return
                   }
                 continuation.resume(image)

@@ -1,6 +1,9 @@
 package moe.tarsin.ehviewer.rust.ui
 
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.login.FakeSignInSession
 import moe.tarsin.ehviewer.rust.ui.login.FakeWebViewSession
@@ -20,6 +23,9 @@ import moe.tarsin.ehviewer.rust.ui.screen.list.FakeSearchSurface
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeSurface
 import moe.tarsin.ehviewer.rust.ui.screen.list.fakeList
 import moe.tarsin.ehviewer.rust.ui.screen.progress.FakeProgressSession
+import moe.tarsin.ehviewer.rust.ui.settings.FakeFilterPage
+import moe.tarsin.ehviewer.rust.ui.settings.FakeLicensesPage
+import moe.tarsin.ehviewer.rust.ui.settings.FakeSettingsPage
 import moe.tarsin.ehviewer.rust.ui.settings.FakeSitePageSession
 import uniffi.ehviewer.CommentsScreenInterface
 import uniffi.ehviewer.CommentsSnapshot
@@ -78,7 +84,6 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override val snapshot: MutableStateFlow<ShellSnapshot> = MutableStateFlow(initial)
   val selected = mutableListOf<DrawerDestination>()
   val settled = mutableListOf<Boolean>()
-  val sideSheets = mutableListOf<Boolean>()
   val confirmed = mutableListOf<String>()
   var dismissed = 0
   var backs = 0
@@ -91,9 +96,7 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
     settled += open
   }
 
-  override fun sideSheetSettled(open: Boolean) {
-    sideSheets += open
-  }
+  override fun sideSheetSettled(open: Boolean) = Unit
 
   /** Pops like the navigator: the top entry leaves while another one is below it. */
   override fun back() {
@@ -206,16 +209,29 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   override fun favorites(entry: ULong): EntryView<FavoritesScreenInterface, FavoritesSnapshot> =
     favoriteSurfaces.getOrPut(entry) { FakeFavoritesSurface() }.view
 
+  var settings = FakeSettingsPage(null)
+  var filter = FakeFilterPage(null)
+  var licenses = FakeLicensesPage(null)
+  val changes = MutableSharedFlow<ULong>(extraBufferCapacity = 16)
+  val kinds = mutableListOf<SettingsKind>()
+
   override fun settingsPage(
     entry: ULong,
     kind: SettingsKind,
-  ): EntryView<SettingsPageInterface, SettingsSnapshot> = error("no settings page in this test")
+  ): EntryView<SettingsPageInterface, SettingsSnapshot> {
+    kinds += kind
+    return view(entry, settings, settings::snapshot)
+  }
 
   override fun filterPage(entry: ULong): EntryView<FilterPageInterface, FilterSnapshot> =
-    error("no filter page in this test")
+    view(entry, filter, filter::snapshot)
 
   override fun licensesPage(entry: ULong): EntryView<LicensesPageInterface, LicensesSnapshot> =
-    error("no licenses page in this test")
+    view(entry, licenses, licenses::snapshot)
+
+  /** The view of a page of [entry]: it reads again when [changes] names the entry. */
+  private fun <H, S : Any> view(entry: ULong, page: H, read: () -> S?): EntryView<H, S> =
+    EntryView(page, read, changes.filter { it == entry }, read, EmptyCoroutineContext)
 
   val searches = mutableMapOf<ULong, FakeSearchSurface>()
 
@@ -294,7 +310,6 @@ internal fun snapshot(
   gestures: Boolean = true,
   phase: Phase = Phase.Ready,
   prompt: UrlPrompt? = null,
-  back: Boolean = stack.size > 1,
   dialog: RootDialog? = null,
   snackbar: SnackbarSnapshot? = null,
   toast: ToastSnapshot? = null,
@@ -312,7 +327,7 @@ internal fun snapshot(
             gestures = gestures,
           ),
         urlPrompt = prompt,
-        backEnabled = back,
+        backEnabled = stack.size > 1,
         dialog = dialog,
         snackbar = snackbar,
         snackbarPadding = 0f,

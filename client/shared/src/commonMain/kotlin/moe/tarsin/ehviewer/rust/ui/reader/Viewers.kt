@@ -58,6 +58,9 @@ internal const val WEBTOON_MAX_ZOOM = 3f
 /** How far a tap or key scrolls a continuous reader, as a fraction of its height. */
 internal const val SCROLL_FRACTION = 0.75f
 
+/** The zoom factor of a double tap that zooms in. */
+private const val DOUBLE_TAP_ZOOM = 2f
+
 /** The gap between the pages of the continuous vertical mode. */
 private val PAGE_GAP = 15.dp
 
@@ -146,6 +149,19 @@ private suspend fun PointerInputScope.turnOnWheel(reader: ReaderInterface) {
   }
 }
 
+/** Does what Rust decides for a double tap at [position]. */
+private fun doubleTapped(reader: ReaderInterface, zoom: ZoomState, position: Offset) {
+  when (reader.doubleTap(zoom.fraction)) {
+    ReaderDoubleTap.IGNORE -> Unit
+    ReaderDoubleTap.RESET_ZOOM -> zoom.reset()
+    ReaderDoubleTap.ZOOM_IN ->
+      zoom.zoomTo(
+        DOUBLE_TAP_ZOOM,
+        position - Offset(zoom.viewport.width / 2f, zoom.viewport.height / 2f),
+      )
+  }
+}
+
 @Composable
 private fun PagerPage(
   reader: ReaderInterface,
@@ -182,17 +198,7 @@ private fun PagerPage(
               )
             }
           },
-          onDoubleTap = { position ->
-            when (reader.doubleTap(zoom.fraction)) {
-              ReaderDoubleTap.IGNORE -> Unit
-              ReaderDoubleTap.RESET_ZOOM -> zoom.reset()
-              ReaderDoubleTap.ZOOM_IN ->
-                zoom.zoomTo(
-                  2f,
-                  position - Offset(zoom.viewport.width / 2f, zoom.viewport.height / 2f),
-                )
-            }
-          },
+          onDoubleTap = { position -> doubleTapped(reader, zoom, position) },
           onLongPress = { if (current.value.longTapAction) reader.pagePressed(page.index) },
         )
       },
@@ -300,17 +306,7 @@ internal fun WebtoonViewer(
               reader.tap(position.x / size.width, position.y / size.height, null, null)
             }
           },
-          onDoubleTap = { position ->
-            when (reader.doubleTap(zoom.fraction)) {
-              ReaderDoubleTap.IGNORE -> Unit
-              ReaderDoubleTap.RESET_ZOOM -> zoom.reset()
-              ReaderDoubleTap.ZOOM_IN ->
-                zoom.zoomTo(
-                  2f,
-                  position - Offset(zoom.viewport.width / 2f, zoom.viewport.height / 2f),
-                )
-            }
-          },
+          onDoubleTap = { position -> doubleTapped(reader, zoom, position) },
           onLongPress = { position ->
             if (longTap.value) {
               val y =

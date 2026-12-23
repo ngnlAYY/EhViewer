@@ -136,7 +136,6 @@ fun GalleryCommentsScreen(
   title: String,
   labels: DialogLabels,
   onBack: () -> Unit,
-  modifier: Modifier = Modifier,
 ) {
   val screen = view.handle
   val state = view.shown() ?: return
@@ -156,7 +155,7 @@ fun GalleryCommentsScreen(
   val closing = composerClosing(state.commenting, screen::dismissComposer)
   val composerVisible by remember { derivedStateOf { closing.value < 1f } }
   Scaffold(
-    modifier = modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
+    modifier = Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
     topBar = { EhTopAppBar(title = title, onBack = onBack, scrollBehavior = scroll) },
     floatingActionButton = {
       if (state.offerReply) {
