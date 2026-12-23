@@ -309,8 +309,9 @@ impl ImageArchive {
     /// # Errors
     /// The failures of [`ImageArchive::extract_to`].
     pub fn extract(&mut self, index: usize) -> Result<Vec<u8>, ImageArchiveError> {
-        let mut bytes =
-            Vec::with_capacity(usize::try_from(self.entry(index)?.size).unwrap_or_default());
+        // The declared size is the file's claim; the buffer grows past this.
+        let size = self.entry(index)?.size.min(16 * 1024 * 1024);
+        let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
         self.extract_to(index, &mut bytes)?;
         Ok(bytes)
     }

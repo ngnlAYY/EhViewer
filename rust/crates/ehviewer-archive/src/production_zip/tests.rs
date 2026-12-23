@@ -186,6 +186,43 @@ fn verifies_aes_authentication_tag_before_password_acceptance() {
 }
 
 #[test]
+fn rejects_an_encrypted_entry_that_ends_before_its_declared_size() {
+    let mut bytes = fixture(CompressionMethod::Stored, Some("secret"));
+    let data = data_offset(&bytes);
+    let central = bytes
+        .windows(4)
+        .position(|window| window == b"PK\x01\x02")
+        .unwrap();
+    // AE-2 entries carry no CRC, so only the authentication code guards them.
+    let extras: Vec<usize> = bytes
+        .windows(4)
+        .enumerate()
+        .filter(|(_, window)| *window == [0x01, 0x99, 0x07, 0x00])
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(extras.len(), 2);
+    for at in extras {
+        bytes[at + 4] = 2;
+    }
+    let remaining = u32::try_from(bytes.len() - data - 18).unwrap();
+    bytes[central + 20..central + 24].copy_from_slice(&1_000_000_u32.to_le_bytes());
+    bytes[central + 24..central + 28].copy_from_slice(&remaining.to_le_bytes());
+    bytes[data + 18] ^= 1;
+    let entries = members(&bytes);
+    let extracted = extract(
+        &mut Cursor::new(&bytes),
+        Some(b"secret"),
+        &entries[0],
+        &mut Vec::new(),
+    );
+    assert!(extracted.is_err(), "{extracted:?}");
+    assert!(matches!(
+        scan(&mut Cursor::new(&bytes), Some(b"secret"), true).unwrap(),
+        ZipScan::PasswordRequired
+    ));
+}
+
+#[test]
 fn honors_crc_valid_infozip_unicode_path_extra() {
     let name = b"plain.png";
     let mut bytes = raw_stored_zip(&[(name, PAGE)]);

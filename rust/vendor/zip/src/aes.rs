@@ -289,6 +289,13 @@ impl<R: Read> Read for AesReaderValid<R> {
         // 2^32 bytes even on 32 bit systems.
         let bytes_to_read = self.data_remaining.min(buf.len() as u64) as usize;
         let read = self.reader.read(&mut buf[0..bytes_to_read])?;
+        // An entry that ends early never reaches its authentication code.
+        if read == 0 && bytes_to_read != 0 {
+            return Err(Error::new(
+                ErrorKind::UnexpectedEof,
+                "encrypted entry is truncated",
+            ));
+        }
         self.data_remaining -= read as u64;
 
         // Update the hmac with the encrypted data

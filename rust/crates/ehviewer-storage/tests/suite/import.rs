@@ -4,7 +4,7 @@ use super::support::{platform, query, write_copy};
 use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     backup::{self, ImportError, Imported},
-    downloads,
+    downloads, inspection,
     lists::DownloadLabel,
     query::Error,
     writer::{self, JournalMode, OpenError, Writer},
@@ -334,6 +334,42 @@ impl io::Read for Failing {
     fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
         Err(io::Error::other("unreadable"))
     }
+}
+
+#[test]
+fn a_copy_with_unexpected_schema_objects_is_refused_and_deleted() {
+    let directory = scratch();
+    let live = current(&directory);
+    let tmp = directory.join("tmp.db");
+    let mut writer = open(&live);
+    let refused = ImportError::Open(OpenError::Inspection(inspection::Error::Unreadable));
+    for schema in [
+        "DROP TABLE FILTER;
+         CREATE VIEW FILTER AS SELECT 0 AS MODE, 'a' AS TEXT, 1 AS ENABLE, 1 AS _id;",
+        "CREATE TABLE IF NOT EXISTS android_metadata (locale TEXT);
+         CREATE TRIGGER extra AFTER INSERT ON android_metadata BEGIN SELECT 1; END;",
+        "CREATE TABLE IF NOT EXISTS android_metadata (locale TEXT);
+         CREATE TRIGGER room_fts_content_sync_x AFTER INSERT ON android_metadata
+         BEGIN SELECT 1; END;",
+        "CREATE VIRTUAL TABLE extra USING fts4(x);",
+        "ALTER TABLE FILTER ADD COLUMN extra AS (1);",
+    ] {
+        let source = backup(&directory, "");
+        Connection::open(&source)
+            .unwrap()
+            .execute_batch(schema)
+            .unwrap();
+        let (imported, outcome) = import(&mut writer, &source, &tmp);
+        assert_eq!(outcome, Err(refused), "{schema}");
+        assert_eq!(imported, Imported::default());
+        assert_eq!(sidecars(&tmp), [false; 4]);
+        fs::remove_file(source).unwrap();
+    }
+    let source = directory.join("not-a-database.db");
+    fs::write(&source, [b'x'; 4096]).unwrap();
+    let (_, outcome) = import(&mut writer, &source, &tmp);
+    assert_eq!(outcome, Err(refused));
+    assert_eq!(sidecars(&tmp), [false; 4]);
 }
 
 #[test]

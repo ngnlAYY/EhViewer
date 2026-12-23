@@ -5,7 +5,9 @@
 //! empty file is created. It then merges table by table. Every step is its own
 //! transaction; when one fails, the earlier ones stay. A download whose stored
 //! gallery cannot be read is left out, and the import reports that failure
-//! after the other steps. The copy is closed and
+//! after the other steps. A copy carrying views, triggers other than Room's
+//! FTS sync triggers, other virtual tables or generated columns is refused
+//! before it is opened: its statements need not end. The copy is closed and
 //! its file deleted afterwards, also after any failure, including a failed
 //! copy. Labels and downloads are planned with
 //! [`ehviewer_domain::backup_import`] against the `DOWNLOAD_LABELS` and
@@ -13,7 +15,7 @@
 
 use crate::{
     downloads::{self, Artist, Download, DownloadInfo},
-    library,
+    inspection, library,
     lists::{self, DownloadLabel, QuickSearch},
     query::{self, Error, redacted_debug},
     writer::{self, OpenError, Platform, Writer},
@@ -23,7 +25,20 @@ use ehviewer_domain::{
     backup_import::{self, ImportDownload, ImportLabel, ImportSnapshot, Merge},
     library::quick_search_import_positions,
 };
+use rusqlite::{Connection, OpenFlags};
 use std::{fmt, fs, io, path::Path};
+
+/// A row per schema object that `EhDatabase` never holds and that would run
+/// statements of the file's choosing while the copy is opened and read.
+const UNEXPECTED_OBJECTS: &str = "
+    SELECT 1 FROM sqlite_master WHERE type = 'view'
+        OR (type = 'trigger'
+            AND NOT (name LIKE 'room_fts_content_sync_%' AND tbl_name = 'GALLERIES'))
+        OR (type = 'table' AND coalesce(rootpage, 0) = 0
+            AND name NOT IN ('GALLERIES_FTS', 'GalleryFts'))
+    UNION ALL
+    SELECT 1 FROM sqlite_master AS m, pragma_table_xinfo(m.name) AS c
+        WHERE m.type = 'table' AND m.rootpage > 0 AND c.hidden <> 0";
 
 /// What an import added to the current database.
 #[derive(Clone, Default, PartialEq)]
@@ -107,8 +122,8 @@ pub fn import(
             let _ = fs::remove_file(scratch);
             ImportError::Copy
         })?;
-        let merged = writer::open(scratch, Database::Eh, platform)
-            .map_err(ImportError::Open)
+        let merged = refuse_unexpected_objects(scratch)
+            .and_then(|()| writer::open(scratch, Database::Eh, platform).map_err(ImportError::Open))
             .and_then(|old| merge(writer, &old, &mut imported));
         merged.and(removed(fs::remove_file(scratch)))
     });
@@ -138,6 +153,19 @@ fn remove_sidecars(scratch: &Path) -> Result<(), ImportError> {
         removed(fs::remove_file(path))?;
     }
     Ok(())
+}
+
+/// Refuses a copy holding any of [`UNEXPECTED_OBJECTS`], or one whose schema
+/// cannot be read. Only reads the copy; an empty file passes.
+fn refuse_unexpected_objects(scratch: &Path) -> Result<(), ImportError> {
+    let found = Connection::open_with_flags(scratch, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .and_then(|copy| copy.prepare(UNEXPECTED_OBJECTS)?.exists([]));
+    match found {
+        Ok(false) => Ok(()),
+        _ => Err(ImportError::Open(OpenError::Inspection(
+            inspection::Error::Unreadable,
+        ))),
+    }
 }
 
 /// Creates or truncates `scratch`, then copies every byte.
