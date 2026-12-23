@@ -47,7 +47,7 @@ pub struct Placeholder {
 /// Why a template is outside the supported subset.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ParseError {
-    /// The template ends inside a conversion, or a `.` has no digits after it.
+    /// The template ends inside a conversion.
     Truncated,
     /// The conversion character is not `s`, `d`, `f`, `%` or `n`.
     Conversion(char),
@@ -58,7 +58,7 @@ pub enum ParseError {
     Index,
     /// `-` or `0` without a width.
     Width,
-    /// A precision on a conversion that takes none.
+    /// A `.` without digits, or a precision on a conversion that takes none.
     Precision,
     /// The same argument is used as two kinds.
     Conflict(usize),
@@ -72,7 +72,7 @@ impl fmt::Display for ParseError {
             Self::Flag(c) => write!(f, "unsupported flag '{c}'"),
             Self::Index => f.write_str("invalid argument index"),
             Self::Width => f.write_str("a flag needs a width"),
-            Self::Precision => f.write_str("this conversion takes no precision"),
+            Self::Precision => f.write_str("invalid precision"),
             Self::Conflict(index) => write!(f, "argument {index} is used as two kinds"),
         }
     }
@@ -184,7 +184,12 @@ fn conversion(
     let width = digits(bytes, at);
     let precision = if bytes.get(*at) == Some(&b'.') {
         *at += 1;
-        Some(digits(bytes, at).ok_or(ParseError::Truncated)?)
+        let ends_at_dot = *at == bytes.len();
+        Some(digits(bytes, at).ok_or(if ends_at_dot {
+            ParseError::Truncated
+        } else {
+            ParseError::Precision
+        })?)
     } else {
         None
     };

@@ -56,6 +56,7 @@ fn unsupported_templates_are_named() {
         ("%-s", ParseError::Width),
         ("%0d", ParseError::Width),
         ("%.2d", ParseError::Precision),
+        ("%.s", ParseError::Precision),
         ("%1$s %1$d", ParseError::Conflict(1)),
     ];
     for (template, expected) in cases {

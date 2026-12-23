@@ -70,7 +70,7 @@ fn dispatch() -> Result<(), String> {
             parity::run(&root, lane, &args[2..])
         }
         _ => Err(
-            "usage: cargo xtask <layout|names|licenses [--check]|coverage [--run] [report.json]|parity <lane>>"
+            "usage: cargo xtask <layout|names|licenses [--check]|coverage [--run] [report.json]|parity <lane> [--update]>"
                 .to_owned(),
         ),
     }

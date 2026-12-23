@@ -311,6 +311,13 @@ fn mask_non_code(text: &str) -> String {
             index = end;
             continue;
         }
+        if bytes[index] == b'\''
+            && let Some(len) = char_literal_len(&text[index..])
+        {
+            masked[index..index + len].fill(b' ');
+            index += len;
+            continue;
+        }
         if bytes[index] == b'"' {
             let mut end = index + 1;
             while end < bytes.len() {
@@ -334,6 +341,21 @@ fn mask_non_code(text: &str) -> String {
         index += 1;
     }
     String::from_utf8(masked).expect("masked UTF-8 remains valid UTF-8")
+}
+
+/// The length of the char or byte literal at the leading `'` of `slice`;
+/// `None` for a lifetime or a label.
+fn char_literal_len(slice: &str) -> Option<usize> {
+    let body = &slice[1..];
+    let mut chars = body.chars();
+    let first = chars.next()?;
+    if first == '\\' {
+        // The character after the backslash may itself be a quote.
+        let close = body.as_bytes().get(2..)?.iter().position(|&b| b == b'\'')?;
+        Some(close + 4)
+    } else {
+        (chars.next() == Some('\'')).then(|| first.len_utf8() + 2)
+    }
 }
 
 fn match_raw_string(slice: &[u8]) -> Option<(usize, usize)> {
@@ -518,6 +540,21 @@ mod tests {
         assert_eq!(
             check_repository(dir.path()).unwrap(),
             vec!["rust/crates/ehviewer-ui/src/util.rs: forbidden catch-all module name \"util\""]
+        );
+    }
+
+    #[test]
+    fn rejects_a_util_module_after_a_quote_char_literal() {
+        let dir = TempDir::new("xtask-names-char-").expect("temp dir");
+        valid_root(dir.path());
+        write(
+            dir.path(),
+            "rust/crates/ehviewer-ui/src/lib.rs",
+            b"const QUOTE: char = '\"';\npub mod utils {}\n",
+        );
+        assert_eq!(
+            check_repository(dir.path()).unwrap(),
+            vec!["rust/crates/ehviewer-ui/src/lib.rs: forbidden catch-all module name \"utils\""]
         );
     }
 
