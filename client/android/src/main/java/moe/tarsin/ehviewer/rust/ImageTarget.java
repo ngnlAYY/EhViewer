@@ -1,13 +1,16 @@
 package moe.tarsin.ehviewer.rust;
 
+import android.annotation.TargetApi;
 import android.graphics.ColorSpace;
 import android.graphics.ImageDecoder;
+import android.os.Build;
 import android.util.Size;
 
 /**
  * Sets the options of one {@code ImageDecoder.decodeBitmap} that Rust starts, which has no setter
- * outside this listener.
+ * outside this listener. Rust starts it only for formats the platform decodes from API 28.
  */
+@TargetApi(Build.VERSION_CODES.P)
 final class ImageTarget implements ImageDecoder.OnHeaderDecodedListener {
     private final int edge;
 

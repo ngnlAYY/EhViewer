@@ -52,9 +52,7 @@
 -keep class androidx.core.content.FileProvider { *; }
 -keep class androidx.core.os.LocaleListCompat { *; }
 -keep class androidx.core.text.HtmlCompat { *; }
--keep class androidx.core.view.ViewCompat { *; }
 -keep class androidx.core.view.WindowCompat { *; }
--keep class androidx.core.view.WindowInsetsCompat { *; }
 -keep class androidx.core.view.WindowInsetsCompat$Type { *; }
 -keep class androidx.core.view.WindowInsetsControllerCompat { *; }
 -keep class androidx.fragment.app.FragmentActivity { *; }
