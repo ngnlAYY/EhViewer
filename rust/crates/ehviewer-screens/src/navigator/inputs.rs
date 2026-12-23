@@ -108,8 +108,8 @@ impl Navigator {
         self.act(Action::UrlTextConfirmed(text));
     }
 
-    /// The dialog on screen was dismissed. After the URL prompt, the intents
-    /// behind it wait for the next intent.
+    /// The dialog on screen was dismissed. Dismissing the URL prompt stops
+    /// intent handling until a new activity attaches.
     pub fn dismiss_dialog(&mut self) {
         self.root.close_prompt();
         self.act(Action::DialogDismissed);

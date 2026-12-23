@@ -787,7 +787,7 @@ async fn a_launch_page_outside_the_drawer_keeps_the_gate_closed() {
 }
 
 #[tokio::test]
-async fn the_drawer_follows_the_screens_that_registered_for_it() {
+async fn the_drawer_follows_the_screen_on_top() {
     let mut rig = rig_with(
         Config {
             launch_page: 7,
@@ -844,7 +844,7 @@ async fn an_open_side_sheet_holds_the_drawer_gestures() {
 }
 
 #[tokio::test]
-async fn a_screen_can_withdraw_its_drawer_registration_and_take_it_back() {
+async fn a_screen_can_withdraw_from_the_drawer_and_take_it_back() {
     let mut rig = rig_with(
         Config {
             launch_page: 7,
@@ -984,6 +984,15 @@ async fn a_link_nobody_reads_is_offered_as_text_to_edit() {
     rig.recorder.fail_with(Some(port::Error::NoHandler));
     rig.navigator.deliver(other("later"));
     rig.navigator.deliver(Intent::Main);
+    assert_eq!(rig.navigator.root_view().url_prompt, None);
+
+    rig.navigator.attached();
+    rig.navigator.deliver(other("next"));
+    assert_eq!(
+        rig.navigator.root_view().url_prompt.as_deref(),
+        Some("next")
+    );
+    rig.navigator.attached();
     assert_eq!(rig.navigator.root_view().url_prompt, None);
 }
 

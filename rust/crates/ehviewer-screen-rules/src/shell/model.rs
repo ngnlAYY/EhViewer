@@ -68,6 +68,10 @@ pub enum Action {
     Initialized,
     /// The activity received an intent.
     NewIntent(Intent),
+    /// A new activity attached. Once the content is composed, an open URL text
+    /// dialog ends and intent handling that stopped starts again; in both
+    /// cases the intents queued until then are dropped.
+    Attached,
     /// The navigation host's current destination changed.
     DestinationChanged(Screen),
     /// A drawer item was clicked.

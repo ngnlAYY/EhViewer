@@ -61,7 +61,8 @@ impl State {
     }
 
     /// The dialog `ended` without an answer: dismissed or replaced. A URL text
-    /// dialog that ends unanswered stops intent handling.
+    /// dialog that ends unanswered stops intent handling until a new activity
+    /// attaches.
     pub(super) fn dialog_ended<L>(&mut self, ended: Dialog, effects: &mut Vec<Effect<L>>) {
         match ended {
             Dialog::DownloadLocation => self.after_download_location(effects),

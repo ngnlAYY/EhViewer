@@ -84,6 +84,52 @@ fn dismissing_the_url_text_dialog_stops_intent_handling() {
 }
 
 #[test]
+fn a_new_activity_restarts_intent_handling_and_drops_the_stale_intents() {
+    let mut state = composed(CONFIG);
+    run(&mut state, view("https://nowhere"));
+    assert_eq!(run(&mut state, Action::DialogDismissed), [] as [_; 0]);
+    assert_eq!(run(&mut state, send_text("dogs")), [] as [_; 0]);
+    assert_eq!(run(&mut state, Action::Attached), [] as [_; 0]);
+    assert_eq!(
+        run(&mut state, send_text("cats")),
+        vec![navigate(Destination::GalleryList(
+            "keyword:cats".to_owned()
+        ))]
+    );
+}
+
+#[test]
+fn a_new_activity_ends_an_open_url_text_dialog_and_drops_the_queue() {
+    let mut state = composed(CONFIG);
+    run(&mut state, view("https://nowhere"));
+    run(&mut state, send_text("dogs"));
+    assert_eq!(run(&mut state, Action::Attached), [] as [_; 0]);
+    assert_eq!(state.view().dialog, None);
+    assert_eq!(
+        run(&mut state, send_text("cats")),
+        vec![navigate(Destination::GalleryList(
+            "keyword:cats".to_owned()
+        ))]
+    );
+    assert_eq!(
+        run(&mut state, Action::UrlTextConfirmed("late".to_owned())),
+        [] as [_; 0]
+    );
+}
+
+#[test]
+fn an_activity_attaching_before_the_content_composes_keeps_the_queue() {
+    let mut state = created(CONFIG);
+    run(&mut state, send_text("cats"));
+    assert_eq!(run(&mut state, Action::Attached), [] as [_; 0]);
+    assert!(
+        run(&mut state, Action::Initialized).contains(&navigate(Destination::GalleryList(
+            "keyword:cats".to_owned()
+        )))
+    );
+}
+
+#[test]
 fn a_shared_url_opens_and_a_shared_keyword_searches() {
     let mut state = composed(CONFIG);
     assert_eq!(

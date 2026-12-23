@@ -15,10 +15,12 @@
 //! handled one at a time once the content is composed. A view intent opens a
 //! `file` or `content` URI in the reader and any other URI as a site URL; a URL
 //! the site grammars reject opens a text dialog that copies the edited text to
-//! the clipboard, and dismissing that dialog stops intent handling. A text
-//! share opens its URL, or searches it as a keyword; an image share searches
-//! by the image's hash. The download notification opens the downloads, clearing
-//! the download service first when it says so.
+//! the clipboard, and dismissing that dialog stops intent handling. A new
+//! activity that attaches while that dialog is open or intent handling is
+//! stopped ends the dialog, drops the queued intents and handles intents again.
+//! A text share opens its URL, or searches it as a keyword; an image share
+//! searches by the image's hash. The download notification opens the downloads,
+//! clearing the download service first when it says so.
 //!
 //! **Clipboard.** Each time the activity resumes, the clipboard text is read
 //! after [`CLIPBOARD_READ_DELAY_MS`]. A text whose hash differs from the stored
@@ -235,6 +237,17 @@ impl State {
                 }
                 self.intents.push_back(intent);
                 self.drain_intents(links, &mut effects);
+            }
+            Action::Attached => {
+                let prompting = self.dialog == Some(Dialog::UrlText);
+                if self.composed && (prompting || !self.collecting) {
+                    if prompting {
+                        self.dialog = None;
+                        self.intent_wait = None;
+                    }
+                    self.intents.clear();
+                    self.collecting = true;
+                }
             }
             Action::DestinationChanged(screen) => self.current = screen,
             Action::ItemClicked(item) => {

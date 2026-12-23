@@ -81,13 +81,14 @@ class MainActivity : AppCompatActivity(), RootPlatform {
     super.onCreate(savedInstanceState)
     val installedQueue = NativeHost.install(this)
     ShortcutsActivity.replay()
+    enableEdgeToEdge()
+    // After the window's own setup, which the session's state goes on top of. Before the intent is
+    // received: attaching drops the intents queued behind an open URL prompt or stopped handling.
+    ShellHolder.attached()
     if (!installedQueue && savedInstanceState == null) {
       deliver(intent)
       ShellHolder.receiveIntents()
     }
-    enableEdgeToEdge()
-    // After the window's own setup, which the session's state goes on top of.
-    ShellHolder.attached()
     setContent {
       EhApp(
         start = { restored -> ShellHolder.obtain(deviceLocales(), platformFacts(), restored) },

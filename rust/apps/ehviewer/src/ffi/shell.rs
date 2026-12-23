@@ -318,7 +318,9 @@ impl Shell {
     }
 
     /// A new activity attached: what the application set on the window of the
-    /// one before is set on its window.
+    /// one before is set on its window. An open URL prompt ends and intent
+    /// handling that stopped starts again, without the intents queued until
+    /// then.
     pub fn attached(&self) {
         self.inner.act(Navigator::attached);
     }

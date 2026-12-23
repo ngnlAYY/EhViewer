@@ -392,13 +392,16 @@ impl Navigator {
     }
 
     /// A new activity attached: its window has nothing of what the
-    /// application set on the one before, so all of it is set again.
+    /// application set on the one before, so all of it is set again. An open
+    /// URL prompt ends and intent handling that stopped starts again, without
+    /// the intents queued until then.
     pub fn attached(&mut self) {
         self.host.secure_screen = None;
         self.host.settings_read = None;
         for entry in &mut self.stack {
             entry.model.on_attached();
         }
+        self.act(Action::Attached);
     }
 
     /// The activity resumed.
