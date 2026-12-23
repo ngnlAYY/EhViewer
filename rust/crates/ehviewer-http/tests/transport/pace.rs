@@ -95,3 +95,21 @@ async fn a_body_that_never_starts_is_too_slow() {
     assert!(matches!(stopped, Ok(Err(Stopped::LowSpeed))), "{stopped:?}");
     gate.notify_one();
 }
+
+#[tokio::test]
+async fn a_body_of_very_many_chunks_passes_without_a_minimum_speed() {
+    let server = Server::start(|_| {
+        Reply::chunked((0..70_000).map(|_| Chunk::new([1; 1])).collect::<Vec<_>>())
+    })
+    .await;
+    let (transport, _) = with_config(Config::new(CHROME));
+    let plan = get(&server.url("/"), true);
+    let timing = Timing {
+        speed_window: Duration::from_secs(3600),
+        ..Timing::default()
+    };
+    let mut body = PacedBody::open(&transport, &plan, None, &timing, 0)
+        .await
+        .unwrap();
+    assert_eq!(drain(&mut body).await.unwrap(), 70_000);
+}

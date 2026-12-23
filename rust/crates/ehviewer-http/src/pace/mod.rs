@@ -201,6 +201,8 @@ impl PacedBody {
         if self.content_length == Some(self.received) {
             self.tracker.reset();
             Ok(())
+        } else if self.min_speed <= 0 {
+            Ok(())
         } else {
             self.tracker.track(length).map_err(|_| Stopped::LowSpeed)
         }
