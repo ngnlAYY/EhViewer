@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-use ehviewer_preferences::store::PreferencesFile;
 use ehviewer_testing::scratch;
 
 use super::*;
@@ -16,14 +15,14 @@ fn path() -> PathBuf {
 
 fn settings_with(entries: &[(&str, Value)]) -> Settings {
     let path = path();
-    let mut file = PreferencesFile::new(&path);
-    let current = file.read().unwrap();
-    let mut next = current.clone();
-    for (key, value) in entries {
-        next.set((*key).to_owned(), value.clone());
-    }
-    file.update(&current, &next).unwrap();
-    Settings::new(PreferencesFile::new(&path))
+    SharedPreferences::deferred(&path)
+        .commit(|next| {
+            for (key, value) in entries {
+                next.set((*key).to_owned(), value.clone());
+            }
+        })
+        .unwrap();
+    Settings::new(SharedPreferences::deferred(&path))
 }
 
 #[test]
@@ -90,10 +89,11 @@ fn a_value_of_another_type_is_named_by_its_key() {
 #[test]
 fn the_last_dawn_day_is_stored() {
     let path = path();
-    let settings = Settings::new(PreferencesFile::new(&path));
+    let settings = Settings::new(SharedPreferences::deferred(&path));
     settings.set_last_dawn_days(19_000).unwrap();
     assert_eq!(settings.last_dawn_days().unwrap(), 19_000);
-    let reopened = Settings::new(PreferencesFile::new(&path));
+    drop(settings);
+    let reopened = Settings::new(SharedPreferences::deferred(&path));
     assert_eq!(reopened.last_dawn_days().unwrap(), 19_000);
 }
 
@@ -139,7 +139,7 @@ fn a_page_without_ten_categories_stores_nothing() {
 fn an_unreadable_file_is_a_preferences_error() {
     let path = path();
     std::fs::write(&path, [0xff, 0xff, 0xff]).unwrap();
-    let settings = Settings::new(PreferencesFile::new(&path));
+    let settings = Settings::new(SharedPreferences::deferred(&path));
     assert!(matches!(
         settings.gallery_site(),
         Err(Error::Preferences(_))
@@ -152,7 +152,7 @@ fn an_unreadable_file_is_a_preferences_error() {
 
 #[test]
 fn settings_over_a_shared_handle_see_what_another_holder_writes() {
-    let shared = SharedPreferences::new(path());
+    let shared = SharedPreferences::deferred(path());
     let settings = Settings::new(shared.clone());
     assert_eq!(settings.last_dawn_days().unwrap(), 0);
 

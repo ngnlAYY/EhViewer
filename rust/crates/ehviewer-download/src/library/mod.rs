@@ -34,7 +34,6 @@ use ehviewer_storage::lists::{self, DownloadLabel};
 use ehviewer_storage::writer::Writer;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::clock::Clock;
 use crate::error::Error;
 use crate::event::{Event, Events};
 use crate::item::Item;
@@ -108,7 +107,7 @@ impl Lists {
 pub struct Library {
     database: Mutex<Writer>,
     location: Arc<dyn Location>,
-    clock: Arc<dyn Clock>,
+    clock: Arc<dyn Fn() -> i64 + Send + Sync>,
     preferences: SharedPreferences,
     lists: Mutex<Lists>,
     events: Events,
@@ -118,15 +117,16 @@ impl Library {
     /// Loads the downloads and labels of the database behind `database`.
     ///
     /// Waiting and downloading states do not survive a restart: they become
-    /// "none" in the list and in the database.
+    /// "none" in the list and in the database. `clock` gives the time in
+    /// milliseconds since the Unix epoch, which stamps new downloads.
     ///
     /// # Errors
     /// The error of the database read or write.
     pub fn open(
         mut database: Writer,
         location: Arc<dyn Location>,
-        preferences: impl Into<SharedPreferences>,
-        clock: Arc<dyn Clock>,
+        preferences: SharedPreferences,
+        clock: Arc<dyn Fn() -> i64 + Send + Sync>,
     ) -> Result<Arc<Self>, Error> {
         let mut rows = downloads::download_infos(&database)?;
         let labels = lists::download_labels(&database)?;
@@ -145,7 +145,7 @@ impl Library {
             database: Mutex::new(database),
             location,
             clock,
-            preferences: preferences.into(),
+            preferences,
             lists: Mutex::new(Lists::new(
                 rows.into_iter().map(Item::from_row).collect(),
                 labels,
@@ -267,7 +267,7 @@ impl Library {
     }
 
     pub(crate) fn now_millis(&self) -> i64 {
-        self.clock.now_millis()
+        (self.clock)()
     }
 
     /// One database operation.

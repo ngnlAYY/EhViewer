@@ -5,11 +5,12 @@ use std::sync::Arc;
 use ehviewer_data::Data;
 use ehviewer_domain::contracts::{GalleryCommentVote, GalleryCommentsPage, GalleryDetailPage};
 use ehviewer_domain::gallery_actions::Direction;
+use ehviewer_domain::gallery_filter::Mode;
 use ehviewer_http::ApiKey;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::request::{Navigation, navigation_url};
 use ehviewer_screens::env::{Comments, Failure, Work};
-use ehviewer_storage::lists::{Filter, FilterMode};
+use ehviewer_storage::lists::Filter;
 
 use super::blocking::offload;
 use super::detail_reads;
@@ -113,7 +114,7 @@ impl Comments for Discussion {
     fn filter_commenter(&self, commenter: &str) -> Result<(), Failure> {
         self.data
             .add_filter(&Filter {
-                mode: FilterMode::Commenter,
+                mode: Mode::Commenter,
                 text: commenter.to_owned(),
                 enable: true,
                 id: None,

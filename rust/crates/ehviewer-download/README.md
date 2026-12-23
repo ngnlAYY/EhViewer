@@ -25,7 +25,7 @@ adapter renders; the crate makes no platform call. Depends on
 - `event`: `Event`, the listener events as one typed stream
   (`Library::subscribe`).
 - `archive`: `archive`, `post_archive`, `export_as_cbz`, `find_archive`.
-- `settings`, `sort_mode`, `filter_mode`: the download settings read from the
+- `settings`, `sort_mode`: the download settings read from the
   preferences file (worker limit, request delay, original images, CBZ,
   timeout speed level, title language) and the stored list modes.
 - `location`: `Location`, where download directories live (`root` is its
@@ -36,7 +36,6 @@ adapter renders; the crate makes no platform call. Depends on
   whether the process must stay alive (`Keep`). The Android adapter in
   [`ehviewer-android`](../ehviewer-android/README.md) (`service`) renders its
   notification operations and runs the foreground service.
-- `clock`: `Clock` and `SystemClock`.
 
 ## Behaviour
 

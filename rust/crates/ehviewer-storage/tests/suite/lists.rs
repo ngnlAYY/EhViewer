@@ -5,8 +5,9 @@ use super::support::{
     search_store,
 };
 use ehviewer_database::schema::Database;
+use ehviewer_domain::gallery_filter::Mode;
 use ehviewer_storage::{
-    lists::{self, DownloadLabel, Filter, FilterMode, LabelMatch, QuickSearch},
+    lists::{self, DownloadLabel, Filter, QuickSearch},
     query::Error,
 };
 use rusqlite::Connection;
@@ -88,12 +89,12 @@ fn filters_map_mode_ordinals_and_enable() {
     assert_eq!(
         lists::filters(&copy).unwrap(),
         [
-            filter(FilterMode::Title, "title", true, 1),
-            filter(FilterMode::Comment, "comment", false, 2),
-            filter(FilterMode::Tag, "wrapped", false, 3),
-            filter(FilterMode::TagNamespace, "namespace", true, 4),
-            filter(FilterMode::Uploader, "uploader", true, 5),
-            filter(FilterMode::Commenter, "commenter", true, 6),
+            filter(Mode::Title, "title", true, 1),
+            filter(Mode::Comment, "comment", false, 2),
+            filter(Mode::Tag, "wrapped", false, 3),
+            filter(Mode::TagNamespace, "namespace", true, 4),
+            filter(Mode::Uploader, "uploader", true, 5),
+            filter(Mode::Commenter, "commenter", true, 6),
         ]
     );
     // An unknown mode ordinal is corrupt; no partial list is returned.
@@ -103,44 +104,6 @@ fn filters_map_mode_ordinals_and_enable() {
         ));
         assert_eq!(lists::filters(&copy), Err(Error::Corrupt));
     }
-}
-
-#[test]
-fn offset_pages_bind_limit_then_offset() {
-    let copy = current(
-        "INSERT INTO QUICK_SEARCH (_id,NAME,MODE,CATEGORY,KEYWORD,ADVANCE_SEARCH,MIN_RATING,PAGE_FROM,PAGE_TO,POSITION) VALUES
-            (1,'a',0,0,NULL,0,0,0,0,0),(2,'b',0,0,NULL,0,0,0,0,1),
-            (3,'c',0,0,NULL,0,0,0,0,2),(4,'d',0,0,NULL,0,0,0,0,3);
-         INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION,_id) VALUES ('x',0,1),('y',1,2),('z',2,3);",
-    );
-    let names = |offset, limit| -> Vec<String> {
-        lists::quick_searches_page(&copy, offset, limit)
-            .unwrap()
-            .into_iter()
-            .map(|search| search.name)
-            .collect()
-    };
-    assert_eq!(names(1, 2), ["b", "c"]);
-    assert_eq!(names(3, 5), ["d"]);
-    assert_eq!(names(9, 2), Vec::<String>::new());
-    assert_eq!(names(0, 0), Vec::<String>::new());
-    // SQLite: a negative limit is unbounded, a negative offset starts at row one.
-    assert_eq!(names(1, -1), ["b", "c", "d"]);
-    assert_eq!(names(-2, 1), ["a"]);
-    assert_eq!(
-        lists::quick_searches_page(&copy, 0, 1).unwrap(),
-        [quick(1, "a", None, [0; 7])]
-    );
-    let labels = |offset, limit| -> Vec<String> {
-        lists::download_labels_page(&copy, offset, limit)
-            .unwrap()
-            .into_iter()
-            .map(|label| label.label)
-            .collect()
-    };
-    assert_eq!(labels(1, 1), ["y"]);
-    assert_eq!(labels(0, i32::MAX), ["x", "y", "z"]);
-    assert_eq!(labels(i32::MIN, 2), ["x", "y"]);
 }
 
 #[test]
@@ -160,14 +123,14 @@ fn filter_load_matches_text_and_raw_mode_exactly() {
     // The first row in table-scan order wins.
     assert_eq!(
         lists::filter(&copy, "tag:x", 2).unwrap(),
-        filter(FilterMode::Tag, "tag:x", 1)
+        filter(Mode::Tag, "tag:x", 1)
     );
     // TEXT = ? compares with BINARY collation; MODE compares the stored integer.
     assert_eq!(lists::filter(&copy, "tag:x", 0).unwrap(), None);
     assert_eq!(lists::filter(&copy, "TAG:X", 0).unwrap(), None);
     assert_eq!(
         lists::filter(&copy, "Tag:X", 0).unwrap(),
-        filter(FilterMode::Title, "Tag:X", 3)
+        filter(Mode::Title, "Tag:X", 3)
     );
     // A stored 2^32+2 is not the bound 2, although a 32-bit read would see Tag.
     assert_eq!(lists::filter(&copy, "wrapped", 2).unwrap(), None);
@@ -191,66 +154,6 @@ fn download_labels_follow_table_order() {
 }
 
 #[test]
-fn download_label_search_uses_android_icu_like() {
-    let copy = current(
-        "INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION,_id) VALUES ('Ärger',2,1),('ärmel',0,2),('Arm',1,3),('x_y',3,4);",
-    );
-    let labels = |found: Vec<LabelMatch>| -> Vec<String> {
-        found.into_iter().map(|label| label.label).collect()
-    };
-    assert_eq!(
-        labels(lists::search_download_labels(&copy, "är%", 10).unwrap()),
-        ["ärmel", "Ärger"]
-    );
-    assert_eq!(
-        labels(lists::search_download_labels(&copy, "%R%", 2).unwrap()),
-        ["ärmel", "Arm"]
-    );
-    assert_eq!(
-        labels(lists::search_download_labels(&copy, "x_y", -1).unwrap()),
-        ["x_y"]
-    );
-    assert_eq!(
-        lists::search_download_labels(&copy, "ar", 10).unwrap(),
-        Vec::new()
-    );
-    assert_eq!(
-        format!(
-            "{:?}",
-            lists::search_download_labels(&copy, "x%", 1).unwrap()
-        ),
-        "[LabelMatch([redacted])]"
-    );
-    let previous = search_store();
-    assert_eq!(
-        lists::search_download_labels(&previous, "%", 1),
-        Err(Error::UnsupportedSchema)
-    );
-}
-
-#[test]
-fn containing_search_wraps_the_keyword_in_wildcards() {
-    let copy = current(
-        "INSERT INTO DOWNLOAD_LABELS (LABEL,POSITION,_id) VALUES ('Ärger',2,1),('ärmel',0,2),('Arm',1,3);",
-    );
-    let labels = |found: Vec<LabelMatch>| -> Vec<String> {
-        found.into_iter().map(|label| label.label).collect()
-    };
-    assert_eq!(
-        labels(lists::search_download_labels_containing(&copy, "r", 10).unwrap()),
-        ["ärmel", "Arm", "Ärger"]
-    );
-    assert_eq!(
-        labels(lists::search_download_labels_containing(&copy, "rm", -1).unwrap()),
-        ["ärmel", "Arm"]
-    );
-    assert_eq!(
-        lists::search_download_labels_containing(&copy, "zz", 10).unwrap(),
-        Vec::new()
-    );
-}
-
-#[test]
 fn queries_run_only_on_the_current_eh_schema() {
     let previous = search_store();
     assert_eq!(
@@ -260,14 +163,6 @@ fn queries_run_only_on_the_current_eh_schema() {
     assert_eq!(lists::filters(&previous), Err(Error::UnsupportedSchema));
     assert_eq!(
         lists::download_labels(&previous),
-        Err(Error::UnsupportedSchema)
-    );
-    assert_eq!(
-        lists::quick_searches_page(&previous, 0, 1),
-        Err(Error::UnsupportedSchema)
-    );
-    assert_eq!(
-        lists::download_labels_page(&previous, 0, 1),
         Err(Error::UnsupportedSchema)
     );
     assert_eq!(

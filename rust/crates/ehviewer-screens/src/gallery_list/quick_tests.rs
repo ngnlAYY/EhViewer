@@ -298,7 +298,7 @@ async fn a_tapped_quick_search_replaces_the_list_and_closes_the_sheet() {
         }
     );
     assert_eq!(list.pump(), [Command::CloseSideSheet]);
-    assert_eq!(list.query(), &opened);
+    assert_eq!(list.query, opened);
 }
 
 #[tokio::test(start_paused = true)]
@@ -321,7 +321,7 @@ async fn on_whats_hot_a_quick_search_opens_another_list() {
         } if query.mode == query::HOME && query.next.is_none()
     ));
     assert_eq!(commands[1], Command::CloseSideSheet);
-    assert_eq!(list.query().mode, query::WHATS_HOT);
+    assert_eq!(list.query.mode, query::WHATS_HOT);
 }
 
 #[tokio::test(start_paused = true)]

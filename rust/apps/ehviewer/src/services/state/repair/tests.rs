@@ -6,7 +6,7 @@ use crate::services::Error;
 
 fn settings(entries: &[(&str, Value)]) -> (tempfile::TempDir, SharedPreferences) {
     let directory = tempfile::tempdir().unwrap();
-    let shared = SharedPreferences::new(directory.path().join("settings.preferences_pb"));
+    let shared = SharedPreferences::deferred(directory.path().join("settings.preferences_pb"));
     shared
         .change(|preferences| {
             for (key, value) in entries {
@@ -123,7 +123,7 @@ fn an_unreadable_settings_file_is_a_settings_error() {
     let path = directory.path().join("settings.preferences_pb");
     std::fs::write(&path, [0xff_u8; 8]).unwrap();
     assert!(matches!(
-        initialize(&SharedPreferences::new(path), "US"),
+        initialize(&SharedPreferences::deferred(path), "US"),
         Err(Error::Settings(_))
     ));
 }

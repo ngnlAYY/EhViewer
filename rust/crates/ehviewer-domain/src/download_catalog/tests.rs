@@ -210,5 +210,6 @@ fn a_grouping_has_a_stored_flag_and_a_saved_name() {
         );
     }
     assert_eq!(DownloadFilterMode::from_flag(2), None);
+    assert_eq!(DownloadFilterMode::from_flag(-1), None);
     assert_eq!(DownloadFilterMode::DEFAULT, DownloadFilterMode::Artist);
 }

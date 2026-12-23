@@ -63,5 +63,5 @@ async fn a_border_is_not_cropped() {
         .load(&Request::gallery("a/b.png", false, None))
         .await
         .unwrap();
-    assert_eq!(loaded.unwrap().width(), 40);
+    assert_eq!(loaded.unwrap().size().width, 40);
 }

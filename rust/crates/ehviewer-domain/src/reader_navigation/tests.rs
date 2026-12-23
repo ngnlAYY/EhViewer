@@ -250,13 +250,7 @@ fn pan_needs_more_than_one_unit_remaining() {
 
 #[test]
 fn keys_step_on_press_and_volume_keys_follow_settings() {
-    let keys = [
-        Key::Other,
-        Key::Up,
-        Key::Down,
-        Key::VolumeUp,
-        Key::VolumeDown,
-    ];
+    let keys = [Key::Up, Key::Down, Key::VolumeUp, Key::VolumeDown];
     for key in keys {
         for down in [false, true] {
             for volume in [false, true] {

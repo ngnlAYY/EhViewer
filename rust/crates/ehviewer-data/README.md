@@ -32,8 +32,8 @@ plain async and sync Rust with typed results and no UI. Depends on
   (which shares the page) and `forget_detail` are its API.
 - `library`: `record_history` stores the gallery and a history row at the
   current time (one row per gallery, no size limit); local favorites are added
-  with `add_local_favorites`, removed with `remove_local_favorites` and tested
-  with `is_local_favorite`; `local_favorites` pages them newest first, narrowed by a
+  with `add_local_favorites`, tested with `is_local_favorite` and removed
+  through the favorites changes; `local_favorites` pages them newest first, narrowed by a
   full-text keyword, with `local_favorite_count` and `random_local_favorite`;
   `read_page` is the page the reader stopped at and `put_read_page` stores it;
   `read_events` publishes each stored position.

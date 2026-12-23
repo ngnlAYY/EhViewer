@@ -193,6 +193,10 @@ fn stored_mode_numbers_map_to_modes_and_others_are_invalid() {
             Mode::Comment,
         ]
     );
+    for (index, mode) in (0..).zip(Mode::ALL) {
+        assert_eq!(mode as i32, index);
+        assert_eq!(Mode::try_from(index), Ok(mode));
+    }
     assert_eq!(Mode::try_from(99), Err(InvalidInput));
     assert_eq!(Mode::try_from(-1), Err(InvalidInput));
 }

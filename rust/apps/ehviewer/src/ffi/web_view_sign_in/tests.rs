@@ -1,3 +1,5 @@
+use ehviewer_screens::navigator::Model;
+use ehviewer_screens::web_view_sign_in::WebViewSignInModel;
 use ehviewer_signin::web_page::Event;
 
 use super::{PageArea, WebViewSignInScreen};
@@ -24,16 +26,28 @@ fn opened(rig: &Rig) -> std::sync::Arc<WebViewSignInScreen> {
     WebViewSignInScreen::open(&rig.shell, snapshot.stack[1].id)
 }
 
+fn shown(rig: &Rig) -> bool {
+    rig.pages
+        .calls()
+        .iter()
+        .any(|call| matches!(call, Call::Show(..)))
+}
+
+fn handles_back(screen: &WebViewSignInScreen) -> Option<bool> {
+    screen
+        .access
+        .read(|model: &WebViewSignInModel| Model::handles_back(model))
+}
+
 #[test]
 fn the_page_shows_once_the_attempt_began_and_the_area_is_known() {
     let rig = Rig::new(true, &[]);
     let screen = opened(&rig);
     let first = screen.snapshot().unwrap();
     assert!(first.available);
-    assert!(!first.can_go_back);
 
     screen.place(AREA);
-    rig.wait(|| screen.snapshot().unwrap().shown);
+    rig.wait(|| shown(&rig));
     let calls = rig.pages.calls();
     assert!(matches!(&calls[0], Call::Show(_, url) if url.contains("act=Login")));
 
@@ -51,16 +65,16 @@ fn the_pages_events_reach_the_snapshot_and_back_goes_inside_the_page() {
     let rig = Rig::new(true, &[]);
     let screen = opened(&rig);
     screen.place(AREA);
-    rig.wait(|| screen.snapshot().unwrap().shown);
+    rig.wait(|| shown(&rig));
 
     rig.pages.report(Event::History { can_go_back: true });
-    rig.wait(|| screen.snapshot().unwrap().can_go_back);
+    rig.wait(|| handles_back(&screen) == Some(true));
     assert!(rig.shell.back());
     assert!(rig.pages.calls().contains(&Call::GoBack));
     assert_eq!(destinations(&rig.shell.snapshot()).len(), 2);
 
     rig.pages.report(Event::History { can_go_back: false });
-    rig.wait(|| !screen.snapshot().unwrap().can_go_back);
+    rig.wait(|| handles_back(&screen) == Some(false));
     assert!(rig.shell.back());
     assert_eq!(destinations(&rig.shell.snapshot()), [Destination::SignIn]);
     rig.wait(|| rig.pages.calls().contains(&Call::Remove));

@@ -335,14 +335,11 @@ fn the_standard_decoder_follows_the_crop_switch() {
     decoder.set_crop_border(true);
     let cropped = decoder.decode(bytes("bordered.png")).unwrap();
     assert_eq!((cropped.width, cropped.height), (36, 26));
-    let copy = decoder.clone();
-    assert_eq!(copy.decode(bytes("bordered.png")).unwrap().width, 36);
     decoder.set_crop_border(false);
     assert_eq!(
         decoder.decode(bytes("bordered.png")).unwrap().width,
         plain.width
     );
-    assert_eq!(copy.decode(bytes("bordered.png")).unwrap().width, 36);
 }
 
 #[test]

@@ -43,7 +43,7 @@ fun fakeDownloadCard(
     uploader = "uploader $index",
     disowned = disowned,
     rating = 0.5f * (index % 10),
-    badge = CategoryColor(2, "DOUJINSHI", 0xFFF44336u),
+    badge = CategoryColor("DOUJINSHI", 0xFFF44336u),
     favorite = favorite,
     thumbnail = fakeKey(index),
     status = if (progress is DownloadsProgress.Idle) "${10 + index}P" else "",

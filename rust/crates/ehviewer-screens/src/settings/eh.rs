@@ -41,19 +41,6 @@ pub enum Dialog {
     },
 }
 
-/// A message shown once.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Notice {
-    /// A step failed, with the reason.
-    Failed(Failure),
-}
-
-impl From<Failure> for Notice {
-    fn from(failure: Failure) -> Self {
-        Self::Failed(failure)
-    }
-}
-
 /// What the page shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
@@ -62,7 +49,7 @@ pub struct View {
     /// The dialog.
     pub dialog: Option<Dialog>,
     /// The message to show.
-    pub notice: Option<Notice>,
+    pub notice: Option<Failure>,
     /// The names of the account's cloud favorites slots, which the default
     /// slot's summary names.
     pub favorites: Vec<String>,
@@ -76,7 +63,7 @@ enum Message {
 /// The model of the EH settings page.
 pub struct EhModel {
     base: Base<Message>,
-    page: PageBase<Option<Notice>>,
+    page: PageBase<Option<Failure>>,
     sign_out: Slot,
     site: Slot,
     dialog: Option<Dialog>,
@@ -304,9 +291,9 @@ impl EhModel {
 }
 
 impl StoredRows for EhModel {
-    type Notices = Option<Notice>;
+    type Notices = Option<Failure>;
 
-    fn page(&mut self) -> &mut PageBase<Option<Notice>> {
+    fn page(&mut self) -> &mut PageBase<Option<Failure>> {
         &mut self.page
     }
 

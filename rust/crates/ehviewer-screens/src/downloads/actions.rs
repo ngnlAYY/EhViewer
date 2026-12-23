@@ -111,6 +111,7 @@ impl DownloadsModel {
     /// The cover of a download was tapped: its detail screen opens.
     pub fn open_detail(&mut self, gallery_id: i64) {
         if let Some(item) = self.items.iter().find(|item| item.gid() == gallery_id) {
+            self.details.note_listed(&item.summary());
             self.base.navigate(Destination::GalleryDetail {
                 gid: gallery_id,
                 token: item.gallery.token.clone(),

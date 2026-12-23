@@ -96,7 +96,7 @@ impl Data {
     pub fn new(
         engine: Engine,
         database: Writer,
-        preferences: impl Into<SharedPreferences>,
+        preferences: SharedPreferences,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {

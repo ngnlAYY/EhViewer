@@ -1,6 +1,5 @@
 use ehviewer_domain::destination::Destination;
 use ehviewer_effects::request::Request;
-use ehviewer_signin::state::JobId;
 
 use super::{FailureDialog, REGISTRATION_URL, SignInModel};
 use crate::env::Failure;
@@ -128,8 +127,8 @@ async fn empty_fields_are_errors_that_stay_until_the_next_submission() {
     assert!(model.view().form.show_password_error);
     assert_eq!(host.account.calls(), [] as [_; 0]);
     assert!(!model.view().form.busy);
-    assert_eq!(model.username(), "reader");
-    assert_eq!(model.password(), "");
+    assert_eq!(model.username, "reader");
+    assert_eq!(model.password, "");
 }
 
 #[tokio::test(start_paused = true)]
@@ -223,8 +222,8 @@ async fn a_restarted_screen_keeps_the_spinner_but_not_the_job_or_the_fields() {
 
     assert!(restored.view().form.progress_indicator_visible);
     assert!(!restored.view().form.busy);
-    assert_eq!(restored.username(), "");
-    assert_eq!(restored.password(), "");
+    assert_eq!(restored.username, "");
+    assert_eq!(restored.password, "");
 }
 
 #[tokio::test(start_paused = true)]
@@ -232,11 +231,6 @@ async fn saved_state_that_is_not_the_screens_starts_the_screen_afresh() {
     let host = Host::new();
     let other = SignInModel::new(&context(&host), Some(&Saved::Blank));
     assert!(!other.view().form.progress_indicator_visible);
-
-    let mut parts = SignInModel::new(&context(&host), None).state.parts();
-    parts.job = Some((ehviewer_signin::state::JobPhase::Password, JobId::new(5)));
-    let unusable = SignInModel::new(&context(&host), Some(&Saved::SignIn(parts)));
-    assert!(!unusable.view().form.busy);
 }
 
 #[tokio::test(start_paused = true)]

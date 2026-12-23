@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard};
 use crate::event::{Event, Sink, Tickets};
 use crate::gallery::NewImage;
 use crate::language::AppLanguage;
-use crate::port::{Effects, Error, Outcome, Result, Visible};
+use crate::port::{Effects, Error, Outcome, Result};
 use crate::request::{Permission, Request, Uri};
 use ehviewer_locks::Locked;
 
@@ -23,9 +23,7 @@ struct State {
     app_links_unverified: Option<bool>,
     authentication: bool,
     language: Option<AppLanguage>,
-    visible: Option<Visible>,
     granted: Vec<Permission>,
-    installable: bool,
     pictures: Option<PathBuf>,
     document: Option<PathBuf>,
     display_name: Option<String>,
@@ -84,11 +82,6 @@ impl Recorder {
         self.state().clipboard_url = text.map(str::to_owned);
     }
 
-    /// Sets whether the application may install packages.
-    pub fn set_installable(&self, installable: bool) {
-        self.state().installable = installable;
-    }
-
     /// Sets whether the network is metered.
     pub fn set_metered(&self, metered: bool) {
         self.state().metered = metered;
@@ -107,11 +100,6 @@ impl Recorder {
     /// Sets the application's language.
     pub fn set_language(&self, language: AppLanguage) {
         self.state().language = Some(language);
-    }
-
-    /// Sets the visible system bars.
-    pub fn set_visible(&self, visible: Option<Visible>) {
-        self.state().visible = visible;
     }
 
     /// Grants `permission`.
@@ -177,7 +165,7 @@ impl Effects for Recorder {
         match request {
             Request::RequestPermission(permission) => {
                 let ticket = self.tickets.next();
-                if self.permission_granted(permission) {
+                if self.state().granted.contains(&permission) {
                     self.sink.send(Event::PermissionAnswered {
                         ticket,
                         granted: true,
@@ -214,16 +202,8 @@ impl Effects for Recorder {
         self.state().language.clone().unwrap_or(AppLanguage::System)
     }
 
-    fn bars_visible(&self) -> Option<Visible> {
-        self.state().visible
-    }
-
-    fn permission_granted(&self, permission: Permission) -> bool {
-        self.state().granted.contains(&permission)
-    }
-
     fn may_install_packages(&self) -> bool {
-        self.state().installable
+        false
     }
 
     fn pictures_directory(&self) -> Option<PathBuf> {

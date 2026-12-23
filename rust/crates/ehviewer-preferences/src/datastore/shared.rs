@@ -4,9 +4,7 @@
 //! [`SharedPreferences`], so a value one of them writes is read by the others
 //! at once and they never race over the scratch file.
 //!
-//! A [direct](SharedPreferences::new) handle writes on the calling thread,
-//! starting from what the file holds. A
-//! [deferred](SharedPreferences::deferred) handle is the only writer of its
+//! A [deferred](SharedPreferences::deferred) handle is the only writer of its
 //! file: it reads the file once, answers every later read from memory, and
 //! persists changes in their order on a writer thread of its own, one write
 //! for the changes made while the previous write ran. [`SharedPreferences::flush`]
@@ -26,7 +24,7 @@ use ehviewer_locks::Locked;
 /// One preferences file; clones share it and its content.
 #[derive(Clone)]
 pub struct SharedPreferences {
-    handle: Handle,
+    deferred: Arc<Deferred>,
     writes: Arc<Writes>,
 }
 
@@ -48,12 +46,6 @@ impl Writes {
             notify();
         }
     }
-}
-
-#[derive(Clone)]
-enum Handle {
-    Direct(Arc<Mutex<PreferencesFile>>),
-    Deferred(Arc<Deferred>),
 }
 
 /// The clones' side of a deferred file: dropping the last of them writes what
@@ -120,7 +112,7 @@ impl Queue {
                 return Ok(());
             }
         }
-        let mut file = self.file.locked();
+        let file = self.file.locked();
         let (next, changes) = {
             let memory = self.memory.locked();
             if memory.stored == memory.changes {
@@ -173,34 +165,18 @@ impl fmt::Debug for SharedPreferences {
     }
 }
 
-impl From<PreferencesFile> for SharedPreferences {
-    fn from(file: PreferencesFile) -> Self {
-        Self {
-            handle: Handle::Direct(Arc::new(Mutex::new(file))),
-            writes: Arc::default(),
-        }
-    }
-}
-
 impl SharedPreferences {
-    /// The file at `path`, written on the thread that changes it; nothing is
-    /// read until first use.
-    #[must_use]
-    pub fn new(path: impl Into<PathBuf>) -> Self {
-        PreferencesFile::new(path).into()
-    }
-
     /// The file at `path`, written behind the changes; nothing is read until
     /// first use. No one else may write the file while a clone lives.
     #[must_use]
     pub fn deferred(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
         Self {
-            handle: Handle::Deferred(Arc::new(Deferred(Arc::new(Queue {
+            deferred: Arc::new(Deferred(Arc::new(Queue {
                 file: Mutex::new(PreferencesFile::new(&path)),
                 path,
                 memory: Mutex::default(),
-            })))),
+            }))),
             writes: Arc::default(),
         }
     }
@@ -213,60 +189,37 @@ impl SharedPreferences {
     /// [`Error`] when the content is not in memory and the file cannot be
     /// read.
     pub fn with<R>(&self, read: impl FnOnce(&Preferences) -> R) -> Result<R, Error> {
-        match &self.handle {
-            Handle::Direct(file) => Ok(read(file.locked().data()?)),
-            Handle::Deferred(deferred) => {
-                let queue = &deferred.0;
-                let current = Arc::clone(queue.load(&mut queue.memory.locked())?);
-                Ok(read(&current))
-            }
-        }
+        let queue = &self.deferred.0;
+        let current = Arc::clone(queue.load(&mut queue.memory.locked())?);
+        Ok(read(&current))
     }
 
-    /// Applies `edit` and keeps the result when it differs. Returns whether it
-    /// did.
+    /// Applies `edit` to the content in memory and keeps the result when it
+    /// differs. Returns whether it did.
     ///
-    /// A direct handle applies `edit` to what the file holds
-    /// (`transformAndWrite`) and has written the result on return. A deferred
-    /// handle applies it to the content in memory, where every reader sees it
-    /// on return, and writes it later; a failed write is logged.
+    /// Every reader sees the result on return, and the file is written later;
+    /// a failed write is logged.
     ///
     /// # Errors
-    /// [`Error`] when the file cannot be read, or, for a direct handle,
-    /// written.
+    /// [`Error`] when the file cannot be read.
     pub fn change(&self, edit: impl FnOnce(&mut Preferences)) -> Result<bool, Error> {
-        let changed = match &self.handle {
-            Handle::Direct(file) => transform(&mut file.locked(), edit)?,
-            Handle::Deferred(deferred) => {
-                let changed = deferred.0.apply(edit)?;
-                if changed {
-                    deferred.0.schedule();
-                }
-                changed
-            }
-        };
+        let changed = self.deferred.0.apply(edit)?;
+        if changed {
+            self.deferred.0.schedule();
+        }
         self.writes.tell(changed);
         Ok(changed)
     }
 
-    /// [`Self::change`], with the file written on return whatever the handle.
+    /// [`Self::change`], with the file written on return.
     ///
     /// # Errors
     /// [`Error`] when the file cannot be read or written.
     pub fn commit(&self, edit: impl FnOnce(&mut Preferences)) -> Result<bool, Error> {
-        match &self.handle {
-            Handle::Direct(file) => {
-                let changed = transform(&mut file.locked(), edit)?;
-                self.writes.tell(changed);
-                Ok(changed)
-            }
-            Handle::Deferred(deferred) => {
-                let changed = deferred.0.apply(edit)?;
-                self.writes.tell(changed);
-                deferred.0.persist()?;
-                Ok(changed)
-            }
-        }
+        let changed = self.deferred.0.apply(edit)?;
+        self.writes.tell(changed);
+        self.deferred.0.persist()?;
+        Ok(changed)
     }
 
     /// How many changes were made through any clone: a reader that follows
@@ -287,20 +240,6 @@ impl SharedPreferences {
     /// # Errors
     /// [`Error`] when writing fails; the content stays in memory.
     pub fn flush(&self) -> Result<(), Error> {
-        match &self.handle {
-            Handle::Direct(_) => Ok(()),
-            Handle::Deferred(deferred) => deferred.0.persist(),
-        }
+        self.deferred.0.persist()
     }
-}
-
-/// `transformAndWrite`: `edit` applied to what the file holds now.
-fn transform(
-    file: &mut PreferencesFile,
-    edit: impl FnOnce(&mut Preferences),
-) -> Result<bool, Error> {
-    let current = file.read()?;
-    let mut next = current.clone();
-    edit(&mut next);
-    file.update(&current, &next)
 }

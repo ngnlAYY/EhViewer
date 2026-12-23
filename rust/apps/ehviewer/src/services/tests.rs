@@ -57,8 +57,10 @@ fn a_restart_restores_downloads_and_drops_running_states() {
         &Desktop::new(root.path()).environment().database,
     )
     .unwrap();
-    ehviewer_storage::downloads::put_download_info(&mut writer, &download(11, 2)).unwrap();
-    ehviewer_storage::downloads::put_download_info(&mut writer, &download(12, 3)).unwrap();
+    ehviewer_storage::downloads::put_download_info_keeping_favorite(&mut writer, &download(11, 2))
+        .unwrap();
+    ehviewer_storage::downloads::put_download_info_keeping_favorite(&mut writer, &download(12, 3))
+        .unwrap();
     drop(writer);
 
     let services = start(root.path()).unwrap();
@@ -356,7 +358,8 @@ fn a_favorite_change_reaches_the_download_list() {
         &Desktop::new(root.path()).environment().database,
     )
     .unwrap();
-    ehviewer_storage::downloads::put_download_info(&mut writer, &download(11, 3)).unwrap();
+    ehviewer_storage::downloads::put_download_info_keeping_favorite(&mut writer, &download(11, 3))
+        .unwrap();
     drop(writer);
     let services = start(root.path()).unwrap();
     let library = services.downloads.library();

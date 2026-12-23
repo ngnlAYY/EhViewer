@@ -2,6 +2,7 @@
 
 use ehviewer_preferences::{
     preferences::{self, Preferences, Value},
+    shared::SharedPreferences,
     store::{Error, PreferencesFile},
 };
 use std::{
@@ -48,81 +49,72 @@ fn scratch_of(path: &Path) -> PathBuf {
     scratch.into()
 }
 
-/// `transformAndWrite` with a transform that returns `next`.
-fn update(file: &mut PreferencesFile, next: &Preferences) -> Result<bool, Error> {
+/// Writes `next` through a handle's commit, which first reads the file.
+fn commit(shared: &SharedPreferences, key: &str, value: i32) -> Result<bool, Error> {
+    shared.commit(|preferences| preferences.set(key.to_owned(), Value::Integer(value)))
+}
+
+/// What initialization makes of `imported` on top of the file.
+fn initialize(file: &PreferencesFile, imported: Vec<(String, Value)>) -> Result<bool, Error> {
     let current = file.read()?;
-    file.update(&current, next)
+    file.initialize(&current, imported)
 }
 
 #[test]
-fn absent_file_reads_empty_and_an_equal_update_writes_nothing() {
+fn absent_file_reads_empty_and_an_unchanged_commit_writes_nothing() {
     let dir = Scratch::new("absent");
     let path = dir.path("nested/settings.preferences_pb");
-    let mut file = PreferencesFile::new(&path);
-    assert!(file.cached().is_none());
-    assert!(file.data().expect("absent reads empty").is_empty());
-    assert_eq!(file.cached(), Some(&Preferences::default()));
-    assert!(!update(&mut file, &Preferences::default()).expect("no change"));
-    assert_eq!(file.version(), 0);
+    let file = PreferencesFile::new(&path);
+    assert!(file.read().expect("absent reads empty").is_empty());
+    assert!(!initialize(&file, Vec::new()).expect("no change"));
+    let shared = SharedPreferences::deferred(&path);
+    assert!(!shared.commit(|_| {}).expect("no change"));
     assert!(!path.exists());
     assert!(!path.parent().expect("parent").exists());
     assert_eq!(format!("{file:?}"), "PreferencesFile([redacted])");
 }
 
 #[test]
-fn update_creates_parents_and_writes_through_the_scratch_file() {
+fn a_write_creates_parents_and_goes_through_the_scratch_file() {
     let dir = Scratch::new("update");
     let path = dir.path("a/b/settings.preferences_pb");
-    let mut file = PreferencesFile::new(&path);
     let first = preferences(&[("b", Value::Integer(1)), ("a", Value::Boolean(true))]);
-    assert!(update(&mut file, &first).expect("written"));
-    assert_eq!((file.version(), file.cached()), (1, Some(&first)));
+    let shared = SharedPreferences::deferred(&path);
+    assert!(
+        shared
+            .commit(|content| *content = first.clone())
+            .expect("written")
+    );
     assert_eq!(fs::read(&path).expect("file"), first.encode());
     assert!(!scratch_of(&path).exists());
     let reordered = preferences(&[("a", Value::Boolean(true)), ("b", Value::Integer(1))]);
-    assert!(!update(&mut file, &reordered).expect("equal"));
-    assert_eq!(file.version(), 1);
+    assert!(
+        !shared
+            .commit(|content| *content = reordered.clone())
+            .expect("equal")
+    );
     assert_eq!(fs::read(&path).expect("file"), first.encode());
 
-    let mut reopened = PreferencesFile::new(&path);
-    assert_eq!(reopened.data().expect("reads back"), &first);
+    assert_eq!(
+        PreferencesFile::new(&path).read().expect("reads back"),
+        first
+    );
     let mut second = first.clone();
     second.set("b".to_owned(), Value::Long(1));
-    assert!(update(&mut reopened, &second).expect("type change writes"));
-    assert_eq!(fs::read(&path).expect("file"), second.encode());
-}
-
-#[test]
-fn updates_start_from_the_file_not_the_cache() {
-    let dir = Scratch::new("reread");
-    let path = dir.path("settings.preferences_pb");
-    let mut file = PreferencesFile::new(&path);
-    let cached = preferences(&[("a", Value::Integer(1))]);
-    assert!(update(&mut file, &cached).expect("seed"));
-    let outside = preferences(&[("a", Value::Integer(2))]);
-    fs::write(&path, outside.encode()).expect("written elsewhere");
-    assert_eq!(file.read().expect("file"), outside);
-    assert_eq!(file.data().expect("cache"), &cached);
-    assert!(!update(&mut file, &outside).expect("equal to the file"));
-    assert_eq!(file.cached(), Some(&cached));
-    fs::write(&path, [0x80]).expect("corrupt");
-    assert_eq!(
-        file.read(),
-        Err(Error::Corrupt(preferences::Error::Unparsable))
+    assert!(
+        SharedPreferences::deferred(&path)
+            .commit(|content| *content = second.clone())
+            .expect("type change writes")
     );
-    assert_eq!(file.cached(), Some(&cached));
+    assert_eq!(fs::read(&path).expect("file"), second.encode());
 }
 
 #[test]
 fn importing_adds_only_absent_keys() {
     let dir = Scratch::new("import");
     let path = dir.path("settings.preferences_pb");
-    let mut file = PreferencesFile::new(&path);
-    assert!(update(&mut file, &preferences(&[("a", Value::Integer(1))])).expect("seed"));
-    let initialize = |file: &mut PreferencesFile, imported| {
-        let current = file.read()?;
-        file.initialize(&current, imported)
-    };
+    let file = PreferencesFile::new(&path);
+    assert!(commit(&SharedPreferences::deferred(&path), "a", 1).expect("seed"));
     let imported = || {
         vec![
             ("c".to_owned(), Value::String("three".to_owned())),
@@ -130,36 +122,35 @@ fn importing_adds_only_absent_keys() {
             ("b".to_owned(), Value::FloatBits(0x3f80_0000)),
         ]
     };
-    assert!(initialize(&mut file, imported()).expect("merged"));
+    assert!(initialize(&file, imported()).expect("merged"));
     let expected = preferences(&[
         ("a", Value::Integer(1)),
         ("c", Value::String("three".to_owned())),
         ("b", Value::FloatBits(0x3f80_0000)),
     ]);
     assert_eq!(fs::read(&path).expect("file"), expected.encode());
-    assert_eq!((file.version(), file.cached()), (2, Some(&expected)));
-    assert!(!initialize(&mut file, imported()).expect("nothing new"));
-    assert!(!initialize(&mut file, Vec::new()).expect("nothing to merge"));
-    assert_eq!((file.version(), file.cached()), (2, Some(&expected)));
+    assert!(!initialize(&file, imported()).expect("nothing new"));
+    assert!(!initialize(&file, Vec::new()).expect("nothing to merge"));
+    assert_eq!(fs::read(&path).expect("file"), expected.encode());
 }
 
 #[test]
-fn corrupt_content_is_reported_and_not_cached() {
+fn corrupt_content_is_reported_until_the_file_is_repaired() {
     let dir = Scratch::new("corrupt");
     let path = dir.path("settings.preferences_pb");
     fs::write(&path, [0x0a, 0x00]).expect("value not set");
-    let mut file = PreferencesFile::new(&path);
-    let error = file.data().expect_err("corrupt");
+    let file = PreferencesFile::new(&path);
+    let error = file.read().expect_err("corrupt");
     assert_eq!(error, Error::Corrupt(preferences::Error::ValueNotSet));
     assert_eq!(error.to_string(), "Value not set.");
     fs::write(&path, [0x80]).expect("truncated varint");
     assert_eq!(
-        update(&mut file, &Preferences::default()),
+        file.read(),
         Err(Error::Corrupt(preferences::Error::Unparsable))
     );
     let valid = preferences(&[("x", Value::Bytes(vec![1]))]);
     fs::write(&path, valid.encode()).expect("repaired");
-    assert_eq!(file.data().expect("reread"), &valid);
+    assert_eq!(file.read().expect("reread"), valid);
 }
 
 #[test]
@@ -168,7 +159,7 @@ fn unreadable_paths_follow_file_read_scope() {
     let directory = dir.path("directory");
     fs::create_dir(&directory).expect("directory");
     let error = PreferencesFile::new(&directory)
-        .data()
+        .read()
         .expect_err("directory");
     assert!(matches!(error, Error::Io(_)));
     assert!(error.to_string().contains("I/O"));
@@ -177,7 +168,7 @@ fn unreadable_paths_follow_file_read_scope() {
     symlink(dir.path("missing"), &dangling).expect("symlink");
     assert!(
         PreferencesFile::new(&dangling)
-            .data()
+            .read()
             .expect("reads empty")
             .is_empty()
     );
@@ -189,11 +180,18 @@ fn unreadable_paths_follow_file_read_scope() {
     if fs::File::open(&locked).is_err() {
         assert_eq!(
             PreferencesFile::new(&locked)
-                .data()
+                .read()
                 .expect_err("permission"),
             Error::Io(io::ErrorKind::PermissionDenied)
         );
     }
+}
+
+/// A handle that has read the file at `path` before an obstacle appears.
+fn loaded(path: &Path) -> SharedPreferences {
+    let shared = SharedPreferences::deferred(path);
+    shared.with(|_| ()).expect("loaded");
+    shared
 }
 
 #[test]
@@ -201,53 +199,39 @@ fn a_parent_that_is_a_file_fails_before_writing() {
     let dir = Scratch::new("parent");
     fs::write(dir.path("blocker"), []).expect("file");
     let path = dir.path("blocker/settings.preferences_pb");
-    let mut file = PreferencesFile::new(&path);
-    assert!(file.data().expect("absent").is_empty());
-    let next = preferences(&[("a", Value::Integer(1))]);
-    assert!(matches!(update(&mut file, &next), Err(Error::Io(_))));
-    assert_eq!(file.version(), 0);
-    assert!(file.data().expect("cache kept").is_empty());
+    let shared = loaded(&path);
+    assert!(matches!(commit(&shared, "a", 1), Err(Error::Io(_))));
+    assert!(!scratch_of(&path).exists());
 }
 
 #[test]
-fn a_failed_scratch_write_drops_the_cache() {
+fn a_failed_scratch_write_leaves_the_file_as_it_was() {
     let dir = Scratch::new("scratch");
     let path = dir.path("settings.preferences_pb");
-    let mut file = PreferencesFile::new(&path);
-    assert!(update(&mut file, &preferences(&[("a", Value::Integer(1))])).expect("seed"));
-    let outside = preferences(&[("a", Value::Integer(2))]);
-    fs::write(&path, outside.encode()).expect("written elsewhere");
+    let shared = SharedPreferences::deferred(&path);
+    assert!(commit(&shared, "a", 1).expect("seed"));
+    let seeded = fs::read(&path).expect("file");
     fs::create_dir(scratch_of(&path)).expect("scratch blocked");
-    let next = preferences(&[("a", Value::Integer(3))]);
-    assert!(matches!(update(&mut file, &next), Err(Error::Io(_))));
-    assert_eq!(file.version(), 2);
-    assert!(file.cached().is_none());
-    assert_eq!(file.data().expect("reread"), &outside);
+    assert!(matches!(commit(&shared, "a", 3), Err(Error::Io(_))));
+    assert_eq!(fs::read(&path).expect("file"), seeded);
 }
 
 #[test]
-fn a_failed_rename_keeps_the_new_value_cached() {
+fn a_failed_rename_removes_the_scratch_file() {
     let dir = Scratch::new("rename");
     let path = dir.path("settings.preferences_pb");
-    let mut file = PreferencesFile::new(&path);
-    assert!(file.data().expect("absent").is_empty());
+    let shared = loaded(&path);
     fs::create_dir(&path).expect("directory in the way");
     fs::write(path.join("child"), []).expect("non-empty");
-    let next = preferences(&[("a", Value::Integer(1))]);
-    let current = Preferences::default();
-    assert!(matches!(file.update(&current, &next), Err(Error::Io(_))));
-    assert_eq!(file.version(), 1);
+    assert!(matches!(commit(&shared, "a", 1), Err(Error::Io(_))));
     assert!(!scratch_of(&path).exists());
-    assert_eq!(file.cached(), Some(&next));
-    assert_eq!(file.data().expect("cached"), &next);
 }
 
 #[test]
-fn a_failed_initialization_write_caches_nothing_even_after_the_rename() {
+fn a_failed_initialization_write_is_reported() {
     let dir = Scratch::new("import-rename");
     let path = dir.path("settings.preferences_pb");
-    let mut file = PreferencesFile::new(&path);
-    assert!(file.data().expect("absent").is_empty());
+    let file = PreferencesFile::new(&path);
     fs::create_dir(&path).expect("directory in the way");
     fs::write(path.join("child"), []).expect("non-empty");
     let imported = vec![("a".to_owned(), Value::Integer(1))];
@@ -255,7 +239,5 @@ fn a_failed_initialization_write_caches_nothing_even_after_the_rename() {
         file.initialize(&Preferences::default(), imported),
         Err(Error::Io(_))
     ));
-    assert_eq!(file.version(), 1);
-    assert!(file.cached().is_none());
-    assert!(matches!(file.data(), Err(Error::Io(_))));
+    assert!(!scratch_of(&path).exists());
 }

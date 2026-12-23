@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ehviewer_data::settings::Settings;
 use ehviewer_database::schema::Database;
-use ehviewer_download::{HostLocation, Library, SystemClock};
+use ehviewer_download::{HostLocation, Library};
 use ehviewer_http::{CookieJar, MemoryJar};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::Value;
@@ -27,7 +27,7 @@ struct Rig {
 
 fn rig() -> Rig {
     let directory = tempfile::tempdir().unwrap();
-    let settings = SharedPreferences::new(directory.path().join("settings.preferences_pb"));
+    let settings = SharedPreferences::deferred(directory.path().join("settings.preferences_pb"));
     std::fs::create_dir_all(directory.path().join("download")).unwrap();
     std::fs::write(directory.path().join("eh.db"), []).unwrap();
     let platform = Platform {
@@ -39,7 +39,7 @@ fn rig() -> Rig {
         writer::open(&directory.path().join("eh.db"), Database::Eh, &platform).unwrap(),
         Arc::new(HostLocation::new(directory.path().join("download"))),
         settings.clone(),
-        Arc::new(SystemClock),
+        Arc::new(|| 1_700_000_000_000),
     )
     .unwrap();
     Rig {

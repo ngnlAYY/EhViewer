@@ -46,7 +46,7 @@ fn allocation_size_sums_the_frames() {
     assert_eq!(image.allocation_size(), 24);
     assert!(image.content().unwrap().is_animated());
     assert!(!content(4, 1).is_animated());
-    assert_eq!((image.width(), image.height()), (1, 1));
+    assert_eq!((image.size().width, image.size().height), (1, 1));
 }
 
 #[test]

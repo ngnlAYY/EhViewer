@@ -5,7 +5,7 @@ use super::*;
 
 fn fixture(snapshot: bool, commit_time: i64) -> (Settings, SharedPreferences, TempDir) {
     let directory = TempDir::new().unwrap();
-    let file = SharedPreferences::new(directory.path().join("preferences.pb"));
+    let file = SharedPreferences::deferred(directory.path().join("preferences.pb"));
     let mut installed = Installed::new("p", "1");
     installed.snapshot = snapshot;
     installed.commit_time = commit_time;
@@ -77,7 +77,7 @@ fn a_file_that_cannot_be_read_is_an_error() {
     let directory = TempDir::new().unwrap();
     let path = directory.path().join("preferences.pb");
     std::fs::write(&path, b"not a preferences file").unwrap();
-    let settings = Settings::new(SharedPreferences::new(path), &Installed::new("p", "1"));
+    let settings = Settings::new(SharedPreferences::deferred(path), &Installed::new("p", "1"));
     assert!(matches!(
         settings.interval_days(),
         Err(Error::Preferences(_))

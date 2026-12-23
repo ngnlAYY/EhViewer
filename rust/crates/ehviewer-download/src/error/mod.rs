@@ -5,8 +5,6 @@ use std::io;
 
 use ehviewer_domain::download::DownloadQueueError;
 
-use crate::archive;
-
 /// Why a download operation failed.
 ///
 /// Texts never carry stored values; a setting is named by its key.
@@ -16,16 +14,12 @@ pub enum Error {
     Storage(ehviewer_storage::query::Error),
     /// The queue refused a command.
     Queue(DownloadQueueError),
-    /// The spider failed.
-    Spider(ehviewer_spider::Error),
     /// The preferences file could not be read.
     Preferences(ehviewer_preferences::store::Error),
     /// A stored setting holds a value of another type or an unknown value.
     Setting(String),
     /// A file operation failed.
     Io(io::Error),
-    /// An archive could not be made.
-    Archive(archive::Error),
     /// No download label has that name.
     UnknownLabel(String),
     /// The arguments violate a rule of the operation.
@@ -37,11 +31,9 @@ impl fmt::Display for Error {
         match self {
             Self::Storage(error) => write!(f, "database: {error}"),
             Self::Queue(error) => write!(f, "queue: {error}"),
-            Self::Spider(error) => write!(f, "spider: {error}"),
             Self::Preferences(error) => write!(f, "settings file: {error}"),
             Self::Setting(key) => write!(f, "setting {key} has an unusable value"),
             Self::Io(error) => write!(f, "files: {error}"),
-            Self::Archive(error) => write!(f, "archive: {error}"),
             Self::UnknownLabel(_) => f.write_str("no such download label"),
             Self::InvalidInput => f.write_str("the arguments are not valid"),
         }
@@ -53,10 +45,8 @@ impl std::error::Error for Error {
         match self {
             Self::Storage(error) => Some(error),
             Self::Queue(error) => Some(error),
-            Self::Spider(error) => Some(error),
             Self::Preferences(error) => Some(error),
             Self::Io(error) => Some(error),
-            Self::Archive(error) => Some(error),
             _ => None,
         }
     }
@@ -74,12 +64,6 @@ impl From<DownloadQueueError> for Error {
     }
 }
 
-impl From<ehviewer_spider::Error> for Error {
-    fn from(error: ehviewer_spider::Error) -> Self {
-        Self::Spider(error)
-    }
-}
-
 impl From<ehviewer_preferences::store::Error> for Error {
     fn from(error: ehviewer_preferences::store::Error) -> Self {
         Self::Preferences(error)
@@ -89,12 +73,6 @@ impl From<ehviewer_preferences::store::Error> for Error {
 impl From<io::Error> for Error {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
-    }
-}
-
-impl From<archive::Error> for Error {
-    fn from(error: archive::Error) -> Self {
-        Self::Archive(error)
     }
 }
 

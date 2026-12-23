@@ -183,7 +183,7 @@ fn the_category_and_the_page_range_outlive_the_process_but_the_flags_do_not() {
 
     // Another process reads the file the screens' state is kept in.
     let file = ehviewer_data::remembered::Remembered::new(
-        ehviewer_preferences::shared::SharedPreferences::new(&rig.services.layout.remembered),
+        ehviewer_preferences::shared::SharedPreferences::deferred(&rig.services.layout.remembered),
     );
     assert_eq!(file.search_category().unwrap(), Some(0x2ff));
     assert_eq!(

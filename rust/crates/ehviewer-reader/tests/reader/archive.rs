@@ -121,7 +121,7 @@ async fn size_of(loader: &PageLoader, index: usize) -> (u32, u32) {
     .unwrap()
     .clone();
     match status {
-        PageStatus::Ready(image) => (image.width(), image.height()),
+        PageStatus::Ready(image) => (image.size().width, image.size().height),
         other => panic!("{other:?}"),
     }
 }
@@ -163,7 +163,7 @@ async fn an_archive_page_ahead_of_the_reader_is_decoded_before_it_is_requested()
     let PageStatus::Ready(image) = ready else {
         unreachable!("the page is ready")
     };
-    assert_eq!((image.width(), image.height()), (40, 30));
+    assert_eq!((image.size().width, image.size().height), (40, 30));
     assert_eq!(size_of(loader, 2).await, (6, 4));
 }
 
@@ -334,8 +334,6 @@ async fn locked_rar_and_7z_archives_take_saved_and_typed_passwords() {
 
 #[test]
 fn archive_errors_state_what_failed() {
-    let io = ArchiveError::from(std::io::Error::other("disk"));
-    assert_eq!(io.to_string(), "archive I/O failed: disk");
     let messages = [
         ArchiveError::from(ImageArchiveError::NoImages).to_string(),
         ArchiveError::from(ImageArchiveError::EmptyEntry).to_string(),

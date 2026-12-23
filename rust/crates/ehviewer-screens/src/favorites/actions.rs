@@ -1,13 +1,13 @@
 //! The steps of the screen's actions: the domain's effects, run in order.
 
 use ehviewer_domain::catalog_state::{Action as Cursor, Navigation};
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::destination::Destination;
 use ehviewer_domain::favorite_batch;
 use ehviewer_screen_rules::favorites::{self as steps, Action, Category, Effect};
 use ehviewer_screen_rules::list_selection::{self as selection, Tap};
 
 use super::{Batch, Dialog, FabAction, Facts, FavoritesModel, Message, view};
-use crate::gallery_detail::open_reader;
 use crate::gallery_list::pager::PagedScreen as _;
 use crate::navigator::Command;
 
@@ -54,7 +54,7 @@ impl FavoritesModel {
                 Effect::ClearSelection => self.select(Vec::new()),
                 Effect::OpenRandomLocal => {
                     if let Some(gallery) = self.favorites.random_local() {
-                        self.open_gallery(gallery.gallery_id, gallery.token);
+                        self.open_gallery(&gallery);
                     }
                 }
                 Effect::PickDate => self.dialog = Some(Dialog::Date),
@@ -227,37 +227,23 @@ impl FavoritesModel {
 
     /// Opens the detail screen of a loaded favorite.
     pub fn open_detail(&mut self, gallery_id: i64) {
-        let token = self
-            .rows()
-            .iter()
-            .find(|row| row.gallery.gallery_id == gallery_id)
-            .map(|row| row.gallery.token.clone());
-        if let Some(token) = token {
-            self.open_gallery(gallery_id, token);
-        }
-    }
-
-    fn open_gallery(&mut self, gid: i64, token: String) {
-        self.base.navigate(Destination::GalleryDetail {
-            gid,
-            token,
-            page: 0,
-        });
-    }
-
-    /// Opens the reader on a loaded favorite at the page it was read to, and
-    /// records the visit in the history.
-    pub fn open_reader(&mut self, gallery_id: i64) {
         let gallery = self
             .rows()
             .iter()
             .find(|row| row.gallery.gallery_id == gallery_id)
             .map(|row| row.gallery.clone());
         if let Some(gallery) = gallery {
-            self.details.record_history(gallery.clone());
-            let page = self.details.read_page(gallery_id);
-            self.base.command(open_reader(&gallery, page));
+            self.open_gallery(&gallery);
         }
+    }
+
+    fn open_gallery(&mut self, gallery: &GalleryItemSummary) {
+        self.details.note_listed(gallery);
+        self.base.navigate(Destination::GalleryDetail {
+            gid: gallery.gallery_id,
+            token: gallery.token.clone(),
+            page: 0,
+        });
     }
 
     /// An action button was tapped.

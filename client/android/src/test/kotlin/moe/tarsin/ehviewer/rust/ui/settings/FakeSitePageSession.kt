@@ -10,24 +10,21 @@ import uniffi.ehviewer.SitePageSnapshot
 internal const val MY_TAGS = "My tags"
 internal const val USER_CONFIG = "EHentai settings"
 
-/** The snapshot of a site page as Rust shows it; the defaults are my tags before its area. */
+/** The snapshot of a site page as Rust shows it; the defaults are my tags. */
 internal fun sitePageSnapshot(
   available: Boolean = true,
-  shown: Boolean = false,
   canApply: Boolean = false,
   notice: String? = null,
 ) =
   SitePageSnapshot(
     available = available,
-    shown = shown,
-    canGoBack = false,
     canApply = canApply,
     notice = notice,
   )
 
 /** The configuration page's snapshot with its tip. */
-internal fun configSnapshot(notice: String? = null, shown: Boolean = true) =
-  sitePageSnapshot(shown = shown, canApply = true, notice = notice)
+internal fun configSnapshot(notice: String? = null) =
+  sitePageSnapshot(canApply = true, notice = notice)
 
 /** A site page whose snapshot a test sets and whose inputs it records in order. */
 internal class FakeSitePageSession(initial: SitePageSnapshot? = sitePageSnapshot()) :

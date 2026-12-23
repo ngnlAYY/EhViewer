@@ -459,8 +459,6 @@ impl From<ReaderChoice> for Choice {
 /// A key the reader may take.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
 pub enum ReaderKey {
-    /// Any other key.
-    Other,
     /// Up or page up.
     Up,
     /// Down or page down.
@@ -474,7 +472,6 @@ pub enum ReaderKey {
 impl From<ReaderKey> for Key {
     fn from(key: ReaderKey) -> Self {
         match key {
-            ReaderKey::Other => Self::Other,
             ReaderKey::Up => Self::Up,
             ReaderKey::Down => Self::Down,
             ReaderKey::VolumeUp => Self::VolumeUp,

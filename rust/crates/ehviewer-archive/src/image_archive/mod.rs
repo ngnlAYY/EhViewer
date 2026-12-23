@@ -189,21 +189,15 @@ impl ImageArchive {
     /// leaves the archive locked until [`ImageArchive::provide_password`]
     /// accepts one. The file's position is unchanged.
     ///
+    /// With `spool`, an existing private directory, the decoded stream of a
+    /// compressed container is kept in an unlinked file there, so members are
+    /// read at any position without decoding from the start. A stream that does
+    /// not fit is decoded as it is read.
+    ///
     /// # Errors
     /// [`ImageArchiveError`] for an unreadable or corrupt archive, an image
     /// member that is empty or over [`MAX_IMAGE_BYTES`], or an unlocked
     /// archive without images.
-    pub fn open(file: File, sort_entries: bool) -> Result<Self, ImageArchiveError> {
-        Self::open_spooling(file, sort_entries, None)
-    }
-
-    /// As [`ImageArchive::open`], keeping the decoded stream of a compressed
-    /// container in an unlinked file in `spool`, an existing private directory,
-    /// so members are read at any position without decoding from the start.
-    /// A stream that does not fit is decoded as it is read.
-    ///
-    /// # Errors
-    /// As [`ImageArchive::open`].
     pub fn open_spooling(
         mut file: File,
         sort_entries: bool,

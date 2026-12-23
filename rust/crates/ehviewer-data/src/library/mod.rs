@@ -121,14 +121,4 @@ impl Data {
         library::put_local_favorites(&mut self.database(), &rows, || self.clock.now_millis())?;
         Ok(())
     }
-
-    /// Removes the galleries from the local favorites; a gallery row another
-    /// table still references stays.
-    ///
-    /// # Errors
-    /// The first error of the database writes; earlier galleries stay removed.
-    pub fn remove_local_favorites(&self, gallery_ids: &[i64]) -> Result<(), Error> {
-        library::remove_local_favorites(&mut self.database(), gallery_ids)?;
-        Ok(())
-    }
 }

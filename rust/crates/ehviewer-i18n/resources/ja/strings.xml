@@ -227,7 +227,6 @@
     <string name="download_stop_all">すべて停止</string>
     <string name="download_reset_reading_progress">閲覧進捗をリセット</string>
     <string name="reset_reading_progress_message">すべてのダウンロード済みのギャラリーの閲覧進捗をリセットしますか？</string>
-    <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s - 残り: %2$s</string>
     <string name="remember_download_label">ダウンロードラベルを記憶</string>
     <string name="default_download_label">デフォルトのダウンロードラベル</string>
@@ -369,7 +368,6 @@
     <string name="cloud_favorites">クラウドのお気に入り</string>
     <string name="local_favorites">ローカルのお気に入り</string>
     <string name="search_bar_hint">%s を検索</string>
-    <string name="favorites_title">%s</string>
     <string name="favorites_title_2">%1$s - %2$s</string>
     <string name="delete_favorites_dialog_title">お気に入りから削除</string>
     <string name="delete_favorites_dialog_message">%d 件の項目をお気に入りリストから削除しますか？</string>
@@ -494,7 +492,6 @@
     <string name="pref_crop_borders">境界線をクロップ</string>
     <string name="action_settings">設定</string>
     <string name="pref_rotation_type">デフォルトの回転タイプ</string>
-    <string name="viewer">読書モード</string>
     <string name="nav_zone_prev">前へ</string>
     <string name="nav_zone_next">次へ</string>
     <string name="nav_zone_left">左</string>

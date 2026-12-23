@@ -8,23 +8,13 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use ehviewer_database::schema::Database;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_storage::writer::{self, JournalMode, Platform, Writer};
 use tempfile::TempDir;
 
-use crate::clock::Clock;
 use crate::item::Item;
 use crate::library::Library;
 use crate::location::HostLocation;
-
-/// A clock that moves one second per reading.
-pub(crate) struct StepClock(AtomicI64);
-
-impl Clock for StepClock {
-    fn now_millis(&self) -> i64 {
-        self.0.fetch_add(1000, Ordering::SeqCst)
-    }
-}
 
 /// A library over temporary files.
 pub(crate) struct Fixture {
@@ -59,20 +49,27 @@ pub(crate) fn writer(path: &std::path::Path) -> Writer {
 
 fn open(root: &std::path::Path, settings: &[(&str, Value)]) -> Arc<Library> {
     std::fs::create_dir_all(root.join("download")).expect("download root");
-    let mut file = PreferencesFile::new(root.join("settings.preferences_pb"));
-    let current = file.read().expect("settings");
-    let mut next = current.clone();
-    for (key, value) in settings {
-        next.set((*key).to_owned(), value.clone());
-    }
-    file.update(&current, &next).expect("settings");
+    let preferences = SharedPreferences::deferred(root.join("settings.preferences_pb"));
+    preferences
+        .commit(|next| {
+            for (key, value) in settings {
+                next.set((*key).to_owned(), value.clone());
+            }
+        })
+        .expect("settings");
     Library::open(
         writer(&root.join("eh.db")),
         Arc::new(HostLocation::new(root.join("download"))),
-        file,
-        Arc::new(StepClock(AtomicI64::new(1_700_000_000_000))),
+        preferences,
+        step_clock(),
     )
     .expect("library")
+}
+
+/// A clock that moves one second per reading.
+fn step_clock() -> Arc<dyn Fn() -> i64 + Send + Sync> {
+    let now = AtomicI64::new(1_700_000_000_000);
+    Arc::new(move || now.fetch_add(1000, Ordering::SeqCst))
 }
 
 /// A library with `settings` stored.

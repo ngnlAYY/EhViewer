@@ -231,12 +231,6 @@ impl HistoryModel {
         self.downloaded.contains(&gallery_id)
     }
 
-    /// Closes the dialog.
-    pub fn dismiss(&mut self) {
-        self.dialog = None;
-        self.base.bump();
-    }
-
     /// Forgets the message shown.
     pub fn dismiss_notice(&mut self) {
         self.notice = None;

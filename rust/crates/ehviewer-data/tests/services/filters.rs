@@ -2,13 +2,14 @@
 
 use ehviewer_data::Error;
 use ehviewer_domain::contracts::GalleryComment;
+use ehviewer_domain::gallery_filter::Mode;
 use ehviewer_net::gallery::detail;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_storage::lists::{Filter, FilterMode};
+use ehviewer_storage::lists::Filter;
 
 use crate::support::{Harness, fixture};
 
-fn filter(mode: FilterMode, text: &str) -> Filter {
+fn filter(mode: Mode, text: &str) -> Filter {
     Filter {
         mode,
         text: text.to_owned(),
@@ -31,21 +32,21 @@ async fn a_filter_is_stored_once_and_listed_with_its_id() {
     let harness = Harness::start().await;
     let stored = harness
         .data
-        .add_filter(&filter(FilterMode::Tag, "artist:sample"))
+        .add_filter(&filter(Mode::Tag, "artist:sample"))
         .unwrap()
         .unwrap();
     assert!(stored.id.is_some());
     assert_eq!(
         harness
             .data
-            .add_filter(&filter(FilterMode::Tag, "artist:sample"))
+            .add_filter(&filter(Mode::Tag, "artist:sample"))
             .unwrap(),
         None
     );
     assert!(
         harness
             .data
-            .add_filter(&filter(FilterMode::Title, "artist:sample"))
+            .add_filter(&filter(Mode::Title, "artist:sample"))
             .unwrap()
             .is_some()
     );
@@ -58,7 +59,7 @@ async fn toggling_flips_the_stored_enabled_state() {
     let harness = Harness::start().await;
     let stored = harness
         .data
-        .add_filter(&filter(FilterMode::Uploader, "someone"))
+        .add_filter(&filter(Mode::Uploader, "someone"))
         .unwrap()
         .unwrap();
     let off = harness.data.toggle_filter(&stored).unwrap();
@@ -74,7 +75,7 @@ async fn a_deleted_filter_is_gone() {
     let harness = Harness::start().await;
     let stored = harness
         .data
-        .add_filter(&filter(FilterMode::Comment, "x"))
+        .add_filter(&filter(Mode::Comment, "x"))
         .unwrap()
         .unwrap();
     harness.data.delete_filter(&stored).unwrap();
@@ -85,16 +86,16 @@ async fn a_deleted_filter_is_gone() {
 async fn every_filter_mode_survives_the_trip_through_the_database() {
     let harness = Harness::start().await;
     for (mode, text) in [
-        (FilterMode::Title, "a"),
-        (FilterMode::Uploader, "b"),
-        (FilterMode::Tag, "c"),
-        (FilterMode::TagNamespace, "d"),
-        (FilterMode::Commenter, "e"),
-        (FilterMode::Comment, "f"),
+        (Mode::Title, "a"),
+        (Mode::Uploader, "b"),
+        (Mode::Tag, "c"),
+        (Mode::TagNamespace, "d"),
+        (Mode::Commenter, "e"),
+        (Mode::Comment, "f"),
     ] {
         harness.data.add_filter(&filter(mode, text)).unwrap();
     }
-    let modes: Vec<FilterMode> = harness
+    let modes: Vec<Mode> = harness
         .data
         .filters()
         .unwrap()
@@ -102,7 +103,7 @@ async fn every_filter_mode_survives_the_trip_through_the_database() {
         .map(|f| f.mode)
         .collect();
     assert_eq!(modes.len(), 6);
-    assert_eq!(modes[5], FilterMode::Comment);
+    assert_eq!(modes[5], Mode::Comment);
 }
 
 #[tokio::test]
@@ -143,7 +144,7 @@ async fn a_comment_of_the_uploader_always_stays() {
     .await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Commenter, "Alice & Bob"))
+        .add_filter(&filter(Mode::Commenter, "Alice & Bob"))
         .unwrap();
     let mut uploader = comment();
     uploader.uploader = true;
@@ -158,7 +159,7 @@ async fn an_enabled_commenter_filter_drops_that_commenters_comments() {
     let harness = Harness::start().await;
     let stored = harness
         .data
-        .add_filter(&filter(FilterMode::Commenter, "Alice & Bob"))
+        .add_filter(&filter(Mode::Commenter, "Alice & Bob"))
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -177,11 +178,11 @@ async fn a_comment_filter_drops_comments_its_expression_finds_in() {
     let harness = Harness::start().await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Comment, "^nothing"))
+        .add_filter(&filter(Mode::Comment, "^nothing"))
         .unwrap();
     harness
         .data
-        .add_filter(&filter(FilterMode::Comment, "under.ined"))
+        .add_filter(&filter(Mode::Comment, "under.ined"))
         .unwrap();
     let mut other = comment();
     other.body_html = "plain".to_owned();
@@ -198,11 +199,11 @@ async fn a_comment_filter_may_use_lookaround_and_backreferences() {
     let harness = Harness::start().await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Comment, r"(?<=un)d(?=efined)"))
+        .add_filter(&filter(Mode::Comment, r"(?<=un)d(?=efined)"))
         .unwrap();
     harness
         .data
-        .add_filter(&filter(FilterMode::Comment, r"(?<pair>\w)\k<pair>"))
+        .add_filter(&filter(Mode::Comment, r"(?<pair>\w)\k<pair>"))
         .unwrap();
     let bodies = ["undefined", "all", "kept", "udefined"];
     let comments = bodies
@@ -226,7 +227,7 @@ async fn an_invalid_expression_is_an_error_only_when_it_is_evaluated() {
     let harness = Harness::start().await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Comment, "("))
+        .add_filter(&filter(Mode::Comment, "("))
         .unwrap();
     assert!(matches!(
         harness.data.filter_comments(vec![comment()]),
@@ -244,7 +245,7 @@ async fn an_invalid_expression_is_an_error_only_when_it_is_evaluated() {
     .await;
     dropped
         .data
-        .add_filter(&filter(FilterMode::Comment, "("))
+        .add_filter(&filter(Mode::Comment, "("))
         .unwrap();
     assert_eq!(
         dropped.data.filter_comments(vec![comment()]).unwrap(),

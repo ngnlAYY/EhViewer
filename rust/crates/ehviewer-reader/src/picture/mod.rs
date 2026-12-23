@@ -211,18 +211,6 @@ impl Image {
         self.id
     }
 
-    /// Width in pixels.
-    #[must_use]
-    pub fn width(&self) -> u32 {
-        self.width
-    }
-
-    /// Height in pixels.
-    #[must_use]
-    pub fn height(&self) -> u32 {
-        self.height
-    }
-
     /// Width and height in pixels.
     #[must_use]
     pub fn size(&self) -> Size {

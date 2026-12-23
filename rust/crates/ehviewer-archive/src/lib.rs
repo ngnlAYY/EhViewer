@@ -14,7 +14,7 @@
 //! use ehviewer_archive::image_archive::ImageArchive;
 //!
 //! let source = File::open("gallery.cbz")?;
-//! let archive = ImageArchive::open(source, true)?;
+//! let archive = ImageArchive::open_spooling(source, true, None)?;
 //! assert!(!archive.entries().is_empty());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -45,17 +45,6 @@ pub const COMIC_INFO_ENTRY_NAME: &str = "ComicInfo.xml";
 pub const MAX_GENERATED_CBZ_IMAGES: usize = 99_999_999;
 
 const MAX_IMAGE_EXTENSION_LENGTH: usize = 16;
-
-/// A successful structural and CRC validation summary.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct CbzValidation {
-    /// Number of sequential image entries that were validated.
-    pub image_count: usize,
-    /// Total number of entries, including [`COMIC_INFO_ENTRY_NAME`].
-    pub entry_count: usize,
-    /// Sum of every entry's uncompressed byte length.
-    pub uncompressed_bytes: u64,
-}
 
 /// A deterministic failure produced while validating an application-generated CBZ.
 #[derive(Debug, Error)]
@@ -122,9 +111,6 @@ pub enum CbzValidationError {
         #[source]
         source: io::Error,
     },
-    /// Declared uncompressed lengths overflow the summary representation.
-    #[error("CBZ uncompressed size overflow")]
-    UncompressedSizeOverflow,
 }
 
 /// Validates a CBZ written by the application's native archive writer.
@@ -142,11 +128,11 @@ pub enum CbzValidationError {
 ///
 /// Returns [`CbzValidationError`] for invalid caller expectations, malformed ZIP
 /// metadata, contract mismatches, unsupported entry properties, read failures,
-/// CRC mismatches, or size overflow.
+/// or CRC mismatches.
 pub fn validate_generated_cbz<R>(
     reader: R,
     expected_images: usize,
-) -> Result<CbzValidation, CbzValidationError>
+) -> Result<(), CbzValidationError>
 where
     R: Read + Seek,
 {
@@ -165,16 +151,14 @@ where
         });
     }
 
-    let mut uncompressed_bytes = 0_u64;
     for index in 0..expected_entries {
-        let declared_size = {
+        {
             let entry = match archive.by_index_raw(index) {
                 Ok(entry) => entry,
                 Err(source) => return Err(CbzValidationError::OpenEntry { index, source }),
             };
             validate_entry_metadata(&entry, index, expected_images)?;
-            entry.size()
-        };
+        }
 
         let mut entry = match archive.by_index(index) {
             Ok(entry) => entry,
@@ -182,16 +166,9 @@ where
         };
         io::copy(&mut entry, &mut io::sink())
             .map_err(|source| CbzValidationError::ReadEntry { index, source })?;
-        uncompressed_bytes = uncompressed_bytes
-            .checked_add(declared_size)
-            .ok_or(CbzValidationError::UncompressedSizeOverflow)?;
     }
 
-    Ok(CbzValidation {
-        image_count: expected_images,
-        entry_count: expected_entries,
-        uncompressed_bytes,
-    })
+    Ok(())
 }
 
 fn validate_entry_metadata<R>(
@@ -244,7 +221,7 @@ mod tests {
     use zip::{CompressionMethod, ZipWriter};
 
     use super::{
-        CbzValidation, CbzValidationError, MAX_GENERATED_CBZ_IMAGES, is_generated_page_name,
+        CbzValidationError, MAX_GENERATED_CBZ_IMAGES, is_generated_page_name,
         validate_generated_cbz,
     };
 
@@ -297,19 +274,8 @@ mod tests {
 
     #[test]
     fn validates_exact_generated_cbz_shape_and_all_bytes() {
-        let validation = validate_generated_cbz(Cursor::new(valid_archive()), 2)
+        validate_generated_cbz(Cursor::new(valid_archive()), 2)
             .expect("generated archive should validate");
-        assert_eq!(
-            validation,
-            CbzValidation {
-                image_count: 2,
-                entry_count: 3,
-                uncompressed_bytes: u64::try_from(
-                    PAGE_ONE.len() + PAGE_TWO.len() + COMIC_INFO.len()
-                )
-                .expect("fixture size fits u64"),
-            }
-        );
         assert!(is_generated_page_name("99999999.avif", 99_999_999));
     }
 

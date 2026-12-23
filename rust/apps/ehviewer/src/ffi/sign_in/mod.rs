@@ -87,8 +87,6 @@ pub struct SignInSnapshot {
     pub password_icon: PasswordIcon,
     /// The spinner shows.
     pub progress_visible: bool,
-    /// A sign-in or guest request suppresses another submission.
-    pub busy: bool,
     /// The failure dialog, while one shows.
     pub dialog: Option<SignInDialog>,
     /// How many times the screen asked to clear the focus.
@@ -122,7 +120,6 @@ fn snapshot_of(view: &View, catalog: Catalog) -> SignInSnapshot {
         password_hidden: form.password_hidden,
         password_icon: form.password_icon.into(),
         progress_visible: form.progress_indicator_visible,
-        busy: form.busy,
         dialog: view.dialog.as_ref().map(|dialog| {
             let hint = catalog
                 .format(

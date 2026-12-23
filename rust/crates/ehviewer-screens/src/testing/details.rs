@@ -83,6 +83,7 @@ pub(crate) struct ScriptedDetails {
     pub tokens: Queue<Result<String, Failure>>,
     pub cache: Mutex<HashMap<i64, Arc<GalleryDetailPage>>>,
     pub history: Mutex<Vec<i64>>,
+    pub noted: Mutex<HashMap<i64, GalleryItemSummary>>,
     pub settings: Mutex<PreviewSettings>,
     pub warmed: Mutex<Vec<Request>>,
     pub cleared: Mutex<Vec<i64>>,
@@ -120,6 +121,7 @@ impl Default for ScriptedDetails {
             tokens: Queue::default(),
             cache: Mutex::default(),
             history: Mutex::default(),
+            noted: Mutex::default(),
             settings: Mutex::new(PreviewSettings {
                 threads: 3,
                 aggressive: false,
@@ -200,6 +202,16 @@ impl Details for ScriptedDetails {
 
     fn fetch(&self, _gallery_id: i64, _token: String) -> Work<Result<Fetched, Failure>> {
         answer(&self.fetches)
+    }
+
+    fn note_listed(&self, gallery: &GalleryItemSummary) {
+        self.noted
+            .locked()
+            .insert(gallery.gallery_id, gallery.clone());
+    }
+
+    fn listed(&self, gallery_id: i64) -> Option<GalleryItemSummary> {
+        self.noted.locked().get(&gallery_id).cloned()
     }
 
     fn record_history(&self, gallery: GalleryItemSummary) {

@@ -78,7 +78,7 @@ async fn the_home_list_loads_its_first_page() {
         list.rows()[1].thumbnail,
         Request::gallery("key2", true, None)
     );
-    assert_eq!(list.query(), &query::blank(query::HOME));
+    assert_eq!(list.query, query::blank(query::HOME));
 }
 
 #[tokio::test(start_paused = true)]
@@ -96,8 +96,8 @@ async fn each_destination_starts_its_own_query() {
         host.lists.pages.expect();
         let list = list(&host, &destination);
         seen.push((
-            list.query().mode,
-            list.query().keyword.clone(),
+            list.query.mode,
+            list.query.keyword.clone(),
             list.view().title,
         ));
     }
@@ -356,10 +356,10 @@ async fn the_model_keeps_its_query_and_text_and_reads_the_pages_again() {
         })),
     );
     assert_eq!(restored.view().search_text, "typed");
-    assert_eq!(restored.query(), &tag);
+    assert_eq!(restored.query, tag);
     host.lists.pages.expect();
     let other = GalleryListModel::new(&context(&host), &Destination::HomePage, Some(&Saved::Blank));
-    assert_eq!(other.query(), &query::blank(query::HOME));
+    assert_eq!(other.query, query::blank(query::HOME));
 }
 
 #[tokio::test(start_paused = true)]

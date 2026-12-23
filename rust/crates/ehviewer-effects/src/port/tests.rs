@@ -4,7 +4,7 @@ use std::path::Path;
 use super::{Effects, Error, Unsupported};
 use crate::gallery::NewImage;
 use crate::language::AppLanguage;
-use crate::request::{Permission, Request, Uri};
+use crate::request::{Request, Uri};
 
 #[test]
 fn an_unsupported_host_performs_nothing() {
@@ -40,8 +40,6 @@ fn an_unsupported_host_answers_queries_with_nothing() {
     assert_eq!(host.clipboard_url(), None);
     assert!(!host.metered_network());
     assert_eq!(host.app_language(), AppLanguage::System);
-    assert_eq!(host.bars_visible(), None);
-    assert!(!host.permission_granted(Permission::Notifications));
     assert_eq!(host.pictures_directory(), None);
     assert_eq!(host.app_links_unverified(), None);
     assert!(!host.may_install_packages());

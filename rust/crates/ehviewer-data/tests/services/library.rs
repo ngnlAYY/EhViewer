@@ -71,7 +71,7 @@ async fn a_second_visit_moves_the_row_to_the_new_time() {
 }
 
 #[tokio::test]
-async fn local_favorites_are_added_with_their_times_and_removed_by_id() {
+async fn local_favorites_are_added_with_their_times() {
     let harness = Harness::start().await;
     let galleries = listed();
     assert!(
@@ -89,42 +89,6 @@ async fn local_favorites_are_added_with_their_times_and_removed_by_id() {
     );
     let rows = library::local_favorites(&harness.store()).unwrap();
     assert_eq!(rows.len(), 2);
-    harness
-        .data
-        .remove_local_favorites(&[galleries[0].gallery_id])
-        .unwrap();
-    assert!(
-        !harness
-            .data
-            .is_local_favorite(galleries[0].gallery_id)
-            .unwrap()
-    );
-    assert!(
-        harness
-            .data
-            .is_local_favorite(galleries[1].gallery_id)
-            .unwrap()
-    );
-}
-
-#[tokio::test]
-async fn a_removed_favorite_keeps_a_gallery_the_history_still_names() {
-    let harness = Harness::start().await;
-    let gallery = &listed()[0];
-    harness.data.record_history(gallery).unwrap();
-    harness
-        .data
-        .add_local_favorites(std::slice::from_ref(gallery))
-        .unwrap();
-    harness
-        .data
-        .remove_local_favorites(&[gallery.gallery_id])
-        .unwrap();
-    assert!(
-        library::gallery(&harness.store(), gallery.gallery_id)
-            .unwrap()
-            .is_some()
-    );
 }
 
 #[tokio::test]

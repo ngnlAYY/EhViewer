@@ -63,7 +63,7 @@ async fn restore(shared: &SharedPreferences, cookies: &Arc<Cookies>) -> Result<(
 
 fn settings(entries: &[(&str, Value)]) -> (tempfile::TempDir, SharedPreferences) {
     let directory = tempfile::tempdir().unwrap();
-    let shared = SharedPreferences::new(directory.path().join("settings.preferences_pb"));
+    let shared = SharedPreferences::deferred(directory.path().join("settings.preferences_pb"));
     shared
         .change(|preferences| {
             for (key, value) in entries {
@@ -94,7 +94,7 @@ fn the_cookie_check_needs_no_readable_settings() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.preferences_pb");
     std::fs::write(&path, [0xff, 0xff, 0xff]).unwrap();
-    let store = Store::new(SharedPreferences::new(path), Cookies::new(true));
+    let store = Store::new(SharedPreferences::deferred(path), Cookies::new(true));
 
     assert!(store.has_auth_cookies());
     assert!(store.snapshot().is_err());
@@ -219,7 +219,10 @@ fn an_unreadable_settings_file_is_a_settings_error() {
     let path = directory.path().join("settings.preferences_pb");
     std::fs::write(&path, [0xff_u8; 8]).unwrap();
     assert!(matches!(
-        block_on(restore(&SharedPreferences::new(path), &Cookies::new(false))),
+        block_on(restore(
+            &SharedPreferences::deferred(path),
+            &Cookies::new(false)
+        )),
         Err(Error::Preferences(_))
     ));
 }

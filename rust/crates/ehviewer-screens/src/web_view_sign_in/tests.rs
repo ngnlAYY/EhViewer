@@ -46,7 +46,7 @@ async fn begun() -> Rig {
     let mut model = WebViewSignInModel::new(&context(&host));
     let (handoff, complete) = host.account.handoff();
     model.place(AREA);
-    assert!(!model.view().shown);
+    assert_eq!(page(&host).surfaced(), [] as [_; 0]);
     assert!(begin.send(Ok(handoff)).is_ok());
     settle().await;
     assert_eq!(model.pump(), [] as [_; 0]);
@@ -69,17 +69,13 @@ async fn finished(rig: &mut Rig, cloudflare_bypassed: bool, signed_in: bool) -> 
         facts.cloudflare_bypassed = cloudflare_bypassed;
         facts.signed_in = signed_in;
     }
-    page.send(Event::Finished {
-        url: SIGN_IN_URL.to_owned(),
-    });
+    page.send(Event::Finished);
     settle().await;
     rig.model.pump()
 }
 
 fn loading(rig: &Rig) {
-    page(&rig.host).send(Event::Started {
-        url: SIGN_IN_URL.to_owned(),
-    });
+    page(&rig.host).send(Event::Started);
 }
 
 #[tokio::test(start_paused = true)]
@@ -89,7 +85,6 @@ async fn a_committed_sign_in_removes_the_webview_and_later_pages_do_nothing() {
         page(&rig.host).surfaced(),
         [Surfaced::Show(AREA, SIGN_IN_URL.to_owned())]
     );
-    assert!(rig.model.view().shown);
 
     loading(&rig);
     page(&rig.host).cookies.locked().signed_in = true;
@@ -109,7 +104,6 @@ async fn a_committed_sign_in_removes_the_webview_and_later_pages_do_nothing() {
     );
     assert_eq!(page(&rig.host).cookies.locked().flushes, 1);
     assert_eq!(page(&rig.host).surfaced().last(), Some(&Surfaced::Remove));
-    assert!(!rig.model.view().shown);
 }
 
 #[tokio::test(start_paused = true)]
@@ -170,7 +164,6 @@ async fn back_navigates_inside_the_page_while_it_has_history() {
     assert!(!Model::handles_back(&rig.model));
     page(&rig.host).send(Event::History { can_go_back: true });
     rig.model.pump();
-    assert!(rig.model.view().can_go_back);
     assert!(Model::handles_back(&rig.model));
 
     assert!(Model::back(&mut rig.model));
@@ -206,7 +199,7 @@ async fn a_session_that_cannot_begin_leaves_the_screen() {
     settle().await;
 
     assert_eq!(model.pump(), [Command::Pop]);
-    assert!(!model.view().shown);
+    assert_eq!(page(&host).surfaced(), [] as [_; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -217,7 +210,6 @@ async fn a_platform_without_a_webview_leaves_the_screen_at_once() {
     assert_eq!(model.pump(), [Command::Pop]);
     let view = model.view();
     assert!(!view.available);
-    assert!(!view.shown);
     model.place(AREA);
     assert!(!model.back());
     assert!(!Model::handles_back(&model));

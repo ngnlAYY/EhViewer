@@ -2,7 +2,7 @@
 //! of a `WebView`.
 
 use ehviewer_signin::web_page::Event;
-use jni::objects::{JClass, JString};
+use jni::objects::JClass;
 use jni::sys::jlong;
 use jni::{Env, NativeMethod, jni_str, native_method};
 
@@ -15,13 +15,13 @@ const CLIENT: &jni::strings::JNIStr = jni_str!("moe.tarsin.ehviewer.rust.WebPage
 #[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const STARTED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
-    static fn started(token: jlong, url: java.lang.String),
+    static fn started(token: jlong),
 };
 
 #[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
 const FINISHED: NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.WebPageClient",
-    static fn finished(token: jlong, url: java.lang.String),
+    static fn finished(token: jlong),
 };
 
 #[allow(deprecated, reason = "jni native_method! expands Atomic::fetch_update")]
@@ -51,33 +51,23 @@ pub(super) fn register(env: &mut Env<'_>, runtime: &Runtime) -> Result<(), Error
     Ok(())
 }
 
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "native_method! passes the Java references by value"
-)]
+#[allow(clippy::unnecessary_wraps, reason = "native_method! requires a Result")]
 fn started<'local>(
-    env: &mut Env<'local>,
+    _env: &mut Env<'local>,
     _class: JClass<'local>,
     token: jlong,
-    url: JString<'local>,
 ) -> Result<(), Error> {
-    let url = url.try_to_string(env)?;
-    LISTENERS.report(token, Event::Started { url });
+    LISTENERS.report(token, Event::Started);
     Ok(())
 }
 
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "native_method! passes the Java references by value"
-)]
+#[allow(clippy::unnecessary_wraps, reason = "native_method! requires a Result")]
 fn finished<'local>(
-    env: &mut Env<'local>,
+    _env: &mut Env<'local>,
     _class: JClass<'local>,
     token: jlong,
-    url: JString<'local>,
 ) -> Result<(), Error> {
-    let url = url.try_to_string(env)?;
-    LISTENERS.report(token, Event::Finished { url });
+    LISTENERS.report(token, Event::Finished);
     Ok(())
 }
 

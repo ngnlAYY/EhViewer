@@ -105,7 +105,6 @@ fn every_flag_choice_and_key_reaches_the_model() {
         assert_eq!(Choice::from(record), choice);
     }
     let keys = [
-        (ReaderKey::Other, Key::Other),
         (ReaderKey::Up, Key::Up),
         (ReaderKey::Down, Key::Down),
         (ReaderKey::VolumeUp, Key::VolumeUp),

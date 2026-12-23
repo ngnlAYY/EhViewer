@@ -69,7 +69,7 @@ async fn the_factory_builds_the_hub_and_each_page() {
     )
     .unwrap();
     navigator.navigate(Target::Settings, false);
-    let hub = navigator.view().stack[1].id;
+    let hub = navigator.stack()[1].id();
     for (page, destination) in [
         (Id::Eh, Destination::EhSettings),
         (Id::Download, Destination::DownloadSettings),
@@ -78,20 +78,21 @@ async fn the_factory_builds_the_hub_and_each_page() {
         (Id::About, Destination::AboutSettings),
     ] {
         navigator.navigate(Target::Settings, false);
-        let hub = navigator.view().stack.last().unwrap().id;
+        let hub = navigator.stack().last().unwrap().id();
         navigator
             .model_mut::<SettingsModel>(hub)
             .unwrap()
             .open(page);
         navigator.pump();
-        let top = navigator.view().stack.last().unwrap().clone();
-        assert_eq!(top.destination, destination);
+        let top = navigator.stack().last().unwrap();
+        assert_eq!(*top.destination(), destination);
+        let top = top.id();
         let found = match page {
-            Id::Eh => navigator.model::<EhModel>(top.id).is_some(),
-            Id::Download => navigator.model::<DownloadModel>(top.id).is_some(),
-            Id::Privacy => navigator.model::<PrivacyModel>(top.id).is_some(),
-            Id::Advanced => navigator.model::<AdvancedModel>(top.id).is_some(),
-            _ => navigator.model::<AboutModel>(top.id).is_some(),
+            Id::Eh => navigator.model::<EhModel>(top).is_some(),
+            Id::Download => navigator.model::<DownloadModel>(top).is_some(),
+            Id::Privacy => navigator.model::<PrivacyModel>(top).is_some(),
+            Id::Advanced => navigator.model::<AdvancedModel>(top).is_some(),
+            _ => navigator.model::<AboutModel>(top).is_some(),
         };
         assert!(found, "{page:?}");
     }

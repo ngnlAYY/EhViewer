@@ -47,19 +47,11 @@ pub enum Notice {
 
 /// What the screen shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each flag is an independent fact the screen reads"
-)]
 pub struct View {
     /// The page the screen shows.
     pub page: SitePage,
     /// Whether the platform opened a `WebView` for the page.
     pub available: bool,
-    /// Whether the `WebView` is on the screen.
-    pub shown: bool,
-    /// Whether back navigates inside the page.
-    pub can_go_back: bool,
     /// Whether the apply button shows.
     pub can_apply: bool,
     /// The message to show.
@@ -147,8 +139,6 @@ impl SitePageModel {
         View {
             page: self.page,
             available: self.opened.is_some(),
-            shown: self.shown,
-            can_go_back: self.state.can_go_back(),
             can_apply: self.page == SitePage::UserConfig && !self.state.is_gone(),
             notice: self.notice,
         }

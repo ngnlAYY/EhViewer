@@ -18,7 +18,7 @@ mod host;
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use ehviewer_screen_rules::search_bar::{Action, Effect, LoadedTag, ProvidedSuggestion, State};
+use ehviewer_screen_rules::search_bar::{Action, Effect, LoadedTag, State};
 
 pub(crate) use host::{Answered, BarHost};
 pub use host::{Input, Searching};
@@ -227,15 +227,7 @@ impl<P: Offer> Bar<P> {
 
     /// A load ended.
     pub fn loaded(&mut self, loaded: Loaded<P>) -> Vec<Step<P>> {
-        let provided = loaded
-            .offers
-            .iter()
-            .map(|offer| ProvidedSuggestion {
-                keyword: offer.keyword(),
-                can_open_directly: offer.kind() == SuggestionKind::OpenGallery,
-                ..ProvidedSuggestion::default()
-            })
-            .collect();
+        let provided = loaded.offers.iter().map(Offer::keyword).collect();
         self.act(
             Action::SuggestionsLoaded {
                 text: loaded.text,

@@ -61,26 +61,6 @@ fn handle_key(id: EntryId) -> i64 {
     i64::try_from(id.number()).unwrap_or(i64::MAX)
 }
 
-/// What the navigator shows.
-#[derive(Clone, Debug, PartialEq)]
-pub struct View {
-    /// The revision of the view data; it moves on every change.
-    pub revision: u64,
-    /// What the shell renders.
-    pub shell: shell::View,
-    /// The back stack, bottom entry first.
-    pub stack: Vec<EntryView>,
-}
-
-/// One entry of the back stack as the renderer sees it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct EntryView {
-    /// The entry.
-    pub id: EntryId,
-    /// Its destination with the arguments.
-    pub destination: Target,
-}
-
 /// The back stack, its models and the shell.
 pub struct Navigator {
     env: Arc<dyn Env>,
@@ -159,23 +139,6 @@ impl Navigator {
         navigator.restore(entries);
         navigator.sync_drawer();
         Ok((navigator, setup))
-    }
-
-    /// What the navigator shows now.
-    #[must_use]
-    pub fn view(&self) -> View {
-        View {
-            revision: self.changes.revision(),
-            shell: self.shell.view(),
-            stack: self
-                .stack
-                .iter()
-                .map(|entry| EntryView {
-                    id: entry.id,
-                    destination: entry.destination.clone(),
-                })
-                .collect(),
-        }
     }
 
     /// The back stack entries, root first.

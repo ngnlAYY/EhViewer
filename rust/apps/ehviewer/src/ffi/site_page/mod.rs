@@ -13,17 +13,9 @@ use super::web_view_sign_in::PageArea;
 
 /// What a site page's screen shows.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each flag is an independent fact the screen reads"
-)]
 pub struct SitePageSnapshot {
     /// The platform has a `WebView` for the page.
     pub available: bool,
-    /// The `WebView` is on the screen.
-    pub shown: bool,
-    /// Back navigates inside the page.
-    pub can_go_back: bool,
     /// The apply action shows in the top bar.
     pub can_apply: bool,
     /// The message to show once, in the shell's locale.
@@ -33,8 +25,6 @@ pub struct SitePageSnapshot {
 fn snapshot_of(view: View, catalog: Catalog) -> SitePageSnapshot {
     SitePageSnapshot {
         available: view.available,
-        shown: view.shown,
-        can_go_back: view.can_go_back,
         can_apply: view.can_apply,
         notice: view.notice.map(|notice| match notice {
             Notice::ApplyTip => text(catalog, Str::ApplyTip),

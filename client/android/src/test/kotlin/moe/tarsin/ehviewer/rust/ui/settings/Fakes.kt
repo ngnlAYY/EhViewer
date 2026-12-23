@@ -229,7 +229,7 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
 
   override fun checkAppLinkBox(checked: Boolean) = Unit
 
-  override fun tip(message: String, toast: Boolean) = Unit
+  override fun tip(message: String) = Unit
 
   override fun snackbarFinished(serial: ULong, performed: Boolean) = Unit
 
@@ -251,9 +251,8 @@ internal class FakeShell(destination: Destination = Destination.Settings) : Shel
     sideSheets += open
   }
 
-  override fun back(): Boolean {
+  override fun back() {
     backs++
-    return true
   }
 
   override fun confirmUrlText(text: String) = Unit

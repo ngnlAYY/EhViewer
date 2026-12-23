@@ -36,7 +36,7 @@ class SitePageScreenshotTest {
   @Test
   @Config(qualifiers = COMPACT)
   fun compactMyTags() {
-    render(FakeSitePageSession(sitePageSnapshot(shown = true)), MY_TAGS)
+    render(FakeSitePageSession(sitePageSnapshot()), MY_TAGS)
     composeRule.capture("site_page", "compact_my_tags")
   }
 

@@ -189,7 +189,7 @@ fn is_ready(status: &PageStatus) -> bool {
 
 fn size(status: &PageStatus) -> (u32, u32) {
     match status {
-        PageStatus::Ready(image) => (image.width(), image.height()),
+        PageStatus::Ready(image) => (image.size().width, image.size().height),
         other => panic!("{other:?}"),
     }
 }

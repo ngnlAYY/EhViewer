@@ -85,6 +85,7 @@ impl HistoryModel {
             .iter()
             .find(|row| row.gallery.gallery_id == gallery_id)
         {
+            self.actions.details().note_listed(&row.gallery);
             self.base.navigate(Destination::GalleryDetail {
                 gid: gallery_id,
                 token: row.gallery.token.clone(),

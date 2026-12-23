@@ -368,7 +368,6 @@ fn taps_and_keys_turn_pages_and_toggle_the_bars() {
     ));
     assert!(reader.key(ReaderKey::Down, true));
     assert_eq!(reader.take_moves(), [ReaderMove::To { index: 2 }]);
-    assert!(!reader.key(ReaderKey::Other, true));
     assert!(!reader.key(ReaderKey::Down, false));
     assert!(!reader.key(ReaderKey::VolumeDown, true));
     assert_eq!(reader.double_tap(None), ReaderDoubleTap::Ignore);

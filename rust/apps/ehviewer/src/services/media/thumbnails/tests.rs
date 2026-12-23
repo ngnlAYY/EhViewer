@@ -153,7 +153,7 @@ fn a_cover_is_loaded_over_the_site_and_kept_in_the_download_directory() {
         .block_on(services.images.loader().load(&request))
         .unwrap();
     let image = loaded.unwrap();
-    assert_eq!((image.width(), image.height()), (32, 48));
+    assert_eq!((image.size().width, image.size().height), (32, 48));
     assert_eq!(fs::read(directory.join("thumb.png")).unwrap(), PAGE);
     assert_eq!(
         services

@@ -180,7 +180,10 @@ async fn a_favorite_button_says_what_the_answer_says() {
     answer.send(Ok(false)).unwrap();
     pumped(&mut actions).await;
     assert_eq!(actions.view().notice, Some(Notice::Unfavorited));
-    assert_eq!(actions.gallery().map(|gallery| gallery.gallery_id), Some(1));
+    assert_eq!(
+        actions.gallery.as_ref().map(|gallery| gallery.gallery_id),
+        Some(1)
+    );
 }
 
 #[tokio::test(start_paused = true)]

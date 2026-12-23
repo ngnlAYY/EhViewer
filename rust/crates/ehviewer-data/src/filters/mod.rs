@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::{GalleryComment, GalleryItemSummary};
-use ehviewer_domain::gallery_filter::{self, CommentView, GalleryView, Mode};
+use ehviewer_domain::gallery_filter::{self, CommentView, GalleryView};
 use ehviewer_locks::Locked;
-use ehviewer_storage::lists::{self, Filter, FilterMode};
+use ehviewer_storage::lists::{self, Filter};
 
 use crate::data::{Data, Handles};
 use crate::error::Error;
@@ -89,14 +89,7 @@ impl Handles {
         Ok(lists::filters(&self.database())?
             .into_iter()
             .map(|filter| gallery_filter::Filter {
-                mode: match filter.mode {
-                    FilterMode::Title => Mode::Title,
-                    FilterMode::Uploader => Mode::Uploader,
-                    FilterMode::Tag => Mode::Tag,
-                    FilterMode::TagNamespace => Mode::TagNamespace,
-                    FilterMode::Commenter => Mode::Commenter,
-                    FilterMode::Comment => Mode::Comment,
-                },
+                mode: filter.mode,
                 text: filter.text,
                 enabled: filter.enable,
             })

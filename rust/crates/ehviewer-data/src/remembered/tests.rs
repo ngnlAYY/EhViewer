@@ -1,4 +1,5 @@
 use ehviewer_preferences::preferences::Value;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_preferences::store::PreferencesFile;
 use ehviewer_testing::scratch;
 
@@ -10,17 +11,15 @@ fn file() -> std::path::PathBuf {
 }
 
 fn put(path: &std::path::Path, key: &str, value: Value) {
-    let mut file = PreferencesFile::new(path);
-    let current = file.read().unwrap();
-    let mut next = current.clone();
-    next.set(key.to_owned(), value);
-    file.update(&current, &next).unwrap();
+    SharedPreferences::deferred(path)
+        .commit(|next| next.set(key.to_owned(), value))
+        .unwrap();
 }
 
 #[test]
 fn nothing_is_stored_at_first_and_values_come_back() {
     let path = file();
-    let remembered = Remembered::new(PreferencesFile::new(&path));
+    let remembered = Remembered::new(SharedPreferences::deferred(&path));
     assert_eq!(remembered.search_category().unwrap(), None);
     assert_eq!(remembered.advanced_search().unwrap(), None);
 
@@ -31,7 +30,8 @@ fn nothing_is_stored_at_first_and_values_come_back() {
         to_page: 100,
     };
     remembered.set_advanced_search(options).unwrap();
-    let again = Remembered::new(PreferencesFile::new(&path));
+    drop(remembered);
+    let again = Remembered::new(SharedPreferences::deferred(&path));
     assert_eq!(again.search_category().unwrap(), Some(0x2ff));
     assert_eq!(again.advanced_search().unwrap(), Some(options));
 }
@@ -39,7 +39,7 @@ fn nothing_is_stored_at_first_and_values_come_back() {
 #[test]
 fn the_values_are_cbor_byte_arrays_under_the_screens_names() {
     let path = file();
-    let remembered = Remembered::new(PreferencesFile::new(&path));
+    let remembered = Remembered::new(SharedPreferences::deferred(&path));
     remembered.set_search_category(0x3ff).unwrap();
     remembered
         .set_advanced_search(AdvancedSearch {
@@ -48,6 +48,7 @@ fn the_values_are_cbor_byte_arrays_under_the_screens_names() {
             to_page: 0,
         })
         .unwrap();
+    drop(remembered);
     let preferences = PreferencesFile::new(&path).read().unwrap();
     assert_eq!(
         preferences.get("SearchCategory"),
@@ -78,7 +79,7 @@ fn a_map_with_fields_missing_reads_their_defaults() {
         "AdvancedSearchOption",
         Value::Bytes([&[0xbf_u8, 0x68][..], b"fromPage", &[0x0a, 0xff]].concat()),
     );
-    let remembered = Remembered::new(PreferencesFile::new(&path));
+    let remembered = Remembered::new(SharedPreferences::deferred(&path));
     assert_eq!(
         remembered.advanced_search().unwrap(),
         Some(AdvancedSearch {
@@ -94,7 +95,7 @@ fn a_value_of_another_shape_is_refused() {
     let path = file();
     put(&path, "SearchCategory", Value::Integer(3));
     put(&path, "AdvancedSearchOption", Value::Bytes(vec![0xff]));
-    let remembered = Remembered::new(PreferencesFile::new(&path));
+    let remembered = Remembered::new(SharedPreferences::deferred(&path));
     assert!(matches!(
         remembered.search_category(),
         Err(Error::SettingType(key)) if key == "SearchCategory"
@@ -118,7 +119,7 @@ fn a_value_of_another_shape_is_refused() {
     ]);
     ciborium::into_writer(&payload, &mut extra).unwrap();
     put(&path, "AdvancedSearchOption", Value::Bytes(extra));
-    let fresh = Remembered::new(PreferencesFile::new(&path));
+    let fresh = Remembered::new(SharedPreferences::deferred(&path));
     assert_eq!(
         fresh.advanced_search().unwrap(),
         Some(AdvancedSearch {
@@ -133,7 +134,7 @@ fn a_value_of_another_shape_is_refused() {
 fn an_unreadable_file_is_a_preferences_error() {
     let path = file();
     std::fs::write(&path, [0xff, 0xff, 0xff]).unwrap();
-    let remembered = Remembered::new(PreferencesFile::new(&path));
+    let remembered = Remembered::new(SharedPreferences::deferred(&path));
     assert!(matches!(
         remembered.search_category(),
         Err(Error::Preferences(_))

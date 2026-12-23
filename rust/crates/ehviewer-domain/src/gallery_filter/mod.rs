@@ -11,7 +11,8 @@ use std::borrow::Cow;
 
 use crate::InvalidInput;
 
-/// What a stored filter matches against.
+/// What a stored filter matches against. The variant order is the stored mode
+/// number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     /// A case-insensitive substring of the gallery title.
@@ -26,6 +27,18 @@ pub enum Mode {
     Commenter,
     /// A regular expression over the comment text.
     Comment,
+}
+
+impl Mode {
+    /// Every mode, in declaration order.
+    pub const ALL: [Self; 6] = [
+        Self::Title,
+        Self::Uploader,
+        Self::Tag,
+        Self::TagNamespace,
+        Self::Commenter,
+        Self::Comment,
+    ];
 }
 
 impl TryFrom<i32> for Mode {

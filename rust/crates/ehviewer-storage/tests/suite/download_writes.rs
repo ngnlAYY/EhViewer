@@ -79,7 +79,7 @@ fn artists(writer: &Writer) -> Vec<(i64, Vec<String>)> {
 }
 
 #[test]
-fn put_download_info_upserts_and_follows_the_label_foreign_key() {
+fn put_download_info_keeping_favorite_upserts_and_follows_the_label_foreign_key() {
     let mut writer = current();
     lists::add_download_label(
         &mut writer,
@@ -90,16 +90,21 @@ fn put_download_info_upserts_and_follows_the_label_foreign_key() {
         },
     )
     .unwrap();
-    downloads::put_download_info(&mut writer, &info(1, 1, 10, Some("work"))).unwrap();
-    downloads::put_download_info(&mut writer, &info(1, 3, 10, Some("work"))).unwrap();
-    downloads::put_download_info(&mut writer, &info(2, 0, 20, None)).unwrap();
+    downloads::put_download_info_keeping_favorite(&mut writer, &info(1, 1, 10, Some("work")))
+        .unwrap();
+    downloads::put_download_info_keeping_favorite(&mut writer, &info(1, 3, 10, Some("work")))
+        .unwrap();
+    downloads::put_download_info_keeping_favorite(&mut writer, &info(2, 0, 20, None)).unwrap();
     assert_eq!(
         rows(&writer),
         [(1, 3, Some("work".to_owned())), (2, 0, None)]
     );
     // An unknown label fails the download after the gallery was already written.
     assert_eq!(
-        downloads::put_download_info(&mut writer, &info(3, 0, 30, Some("missing"))),
+        downloads::put_download_info_keeping_favorite(
+            &mut writer,
+            &info(3, 0, 30, Some("missing"))
+        ),
         Err(Error::Constraint)
     );
     assert!(library::gallery(&writer, 3).unwrap().is_some());
@@ -183,7 +188,8 @@ fn download_writes_bind_every_column() {
 fn download_operations_keep_their_step_sequence() {
     let mut writer = current();
     for gid in 1..=3 {
-        downloads::put_download_info(&mut writer, &info(gid, 0, gid, None)).unwrap();
+        downloads::put_download_info_keeping_favorite(&mut writer, &info(gid, 0, gid, None))
+            .unwrap();
     }
     downloads::put_download_artists(&mut writer, 1, &[artist(1, "old")]).unwrap();
     downloads::put_download_artists(&mut writer, 1, &[artist(1, "x"), artist(2, "y")]).unwrap();
@@ -271,7 +277,7 @@ fn download_writes_require_the_current_eh_database() {
     let mut writer = open(Database::Search, 2);
     let unsupported = Err(Error::UnsupportedSchema);
     assert_eq!(
-        downloads::put_download_info(&mut writer, &info(1, 0, 0, None)),
+        downloads::put_download_info_keeping_favorite(&mut writer, &info(1, 0, 0, None)),
         unsupported
     );
     assert_eq!(

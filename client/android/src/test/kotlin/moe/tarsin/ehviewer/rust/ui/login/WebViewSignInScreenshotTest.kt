@@ -29,7 +29,7 @@ class WebViewSignInScreenshotTest {
   @get:Rule val chain: RuleChain = RuleChain.outerRule(RegisterHostActivity()).around(composeRule)
 
   private fun render() {
-    val session = FakeWebViewSession(webViewSnapshot(shown = true))
+    val session = FakeWebViewSession(webViewSnapshot())
     composeRule.show { WebViewSignInScreen(session.view) }
   }
 

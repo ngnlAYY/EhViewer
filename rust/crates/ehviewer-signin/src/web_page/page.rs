@@ -56,18 +56,12 @@ impl Settings {
 }
 
 /// What the platform's page callbacks report.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Event {
     /// A page started loading.
-    Started {
-        /// The page's URL.
-        url: String,
-    },
+    Started,
     /// A page finished loading.
-    Finished {
-        /// The page's URL.
-        url: String,
-    },
+    Finished,
     /// The visited history changed.
     History {
         /// The `WebView` has a page to go back to.
@@ -84,7 +78,6 @@ pub struct Page {
     finished: bool,
     can_go_back: bool,
     gone: bool,
-    url: Option<String>,
 }
 
 impl Default for Page {
@@ -101,22 +94,17 @@ impl Page {
             finished: false,
             can_go_back: false,
             gone: false,
-            url: None,
         }
     }
 
     /// Applies one event.
     pub fn apply(&mut self, event: Event) {
         match event {
-            Event::Started { url } => {
+            Event::Started => {
                 self.finished = false;
                 self.gone = false;
-                self.url = Some(url);
             }
-            Event::Finished { url } => {
-                self.finished = true;
-                self.url = Some(url);
-            }
+            Event::Finished => self.finished = true,
             Event::History { can_go_back } => self.can_go_back = can_go_back,
             Event::Gone => {
                 self.gone = true;
@@ -141,11 +129,5 @@ impl Page {
     #[must_use]
     pub const fn is_gone(&self) -> bool {
         self.gone
-    }
-
-    /// The URL of the latest page that started or finished.
-    #[must_use]
-    pub fn url(&self) -> Option<&str> {
-        self.url.as_deref()
     }
 }

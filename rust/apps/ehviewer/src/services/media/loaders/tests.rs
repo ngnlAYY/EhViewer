@@ -22,7 +22,7 @@ use ehviewer_preferences::shared::SharedPreferences;
 /// A settings file in `directory` that stores the reader settings the tests
 /// use.
 fn startup(directory: &std::path::Path) -> SharedPreferences {
-    let settings = SharedPreferences::new(directory.join("settings.preferences_pb"));
+    let settings = SharedPreferences::deferred(directory.join("settings.preferences_pb"));
     settings
         .change(|preferences| {
             preferences.set("preload_image_2".to_owned(), Value::Integer(7));

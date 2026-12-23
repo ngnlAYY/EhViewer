@@ -181,7 +181,7 @@ internal fun SettingsSheet(
     dragHandle = null,
     contentWindowInsets = { WindowInsets() },
   ) {
-    val tabs = listOf(texts.tabMode, texts.tabGeneral, texts.tabColorFilter)
+    val tabs = listOf(texts.readingMode, texts.tabGeneral, texts.tabColorFilter)
     Column(Modifier.fillMaxSize()) {
       PrimaryTabRow(
         selectedTabIndex = pagerState.currentPage,

@@ -5,7 +5,7 @@ use super::Recorder;
 use crate::event::{Event, Ticket, channel};
 use crate::gallery::NewImage;
 use crate::language::AppLanguage;
-use crate::port::{Effects, Error, Outcome, Visible};
+use crate::port::{Effects, Error, Outcome};
 use crate::request::{Permission, Request, Uri};
 use crate::settings::Screen;
 
@@ -65,8 +65,6 @@ fn a_granted_permission_answers_at_once() {
     let (sink, mut events) = channel();
     let recorder = Recorder::new(sink);
     recorder.grant(Permission::Notifications);
-    assert!(recorder.permission_granted(Permission::Notifications));
-    assert!(!recorder.permission_granted(Permission::StorageWrite));
     assert_eq!(
         recorder.perform(Request::RequestPermission(Permission::Notifications)),
         Ok(Outcome::Started(Ticket::new(0)))
@@ -103,26 +101,15 @@ fn queries_answer_what_they_were_given() {
     assert_eq!(recorder.clipboard_url(), None);
     assert!(!recorder.metered_network());
     assert!(!recorder.authentication_supported());
-    assert_eq!(recorder.bars_visible(), None);
     assert_eq!(recorder.pictures_directory(), None);
     assert_eq!(recorder.app_links_unverified(), None);
     assert!(!recorder.may_install_packages());
-    let visible = Visible {
-        status: true,
-        navigation: false,
-    };
     recorder.set_language(AppLanguage::Tag("ja".to_owned()));
     recorder.set_clipboard_url(Some("https://e-hentai.org"));
     recorder.set_metered(true);
     recorder.set_authentication_supported(true);
-    recorder.set_visible(Some(visible));
     recorder.set_pictures_directory(Some(PathBuf::from("/p")));
     recorder.set_app_links_unverified(Some(true));
-    assert!(!recorder.may_install_packages());
-    recorder.set_installable(true);
-    assert!(recorder.may_install_packages());
-    recorder.set_installable(false);
-    assert!(!recorder.may_install_packages());
     assert_eq!(recorder.app_links_unverified(), Some(true));
     assert_eq!(recorder.app_language(), AppLanguage::Tag("ja".to_owned()));
     assert_eq!(
@@ -131,7 +118,6 @@ fn queries_answer_what_they_were_given() {
     );
     assert!(recorder.metered_network());
     assert!(recorder.authentication_supported());
-    assert_eq!(recorder.bars_visible(), Some(visible));
     assert_eq!(recorder.pictures_directory(), Some(PathBuf::from("/p")));
 }
 

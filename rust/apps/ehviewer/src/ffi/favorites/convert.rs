@@ -22,16 +22,15 @@ fn name_text(catalog: Catalog, name: &Name) -> String {
 
 fn title_text(catalog: Catalog, title: &Title) -> String {
     let name = name_text(catalog, &title.name);
-    let key = if title.keyword.is_some() {
-        Str::FavoritesTitle2
-    } else {
-        Str::FavoritesTitle
+    let Some(keyword) = &title.keyword else {
+        return name;
     };
-    let mut args = vec![Arg::Text(&name)];
-    if let Some(keyword) = &title.keyword {
-        args.push(Arg::Text(keyword));
-    }
-    catalog.format(key, &args).unwrap_or(name)
+    catalog
+        .format(
+            Str::FavoritesTitle2,
+            &[Arg::Text(&name), Arg::Text(keyword)],
+        )
+        .unwrap_or(name)
 }
 
 fn fab(action: FabAction) -> FavoritesFab {

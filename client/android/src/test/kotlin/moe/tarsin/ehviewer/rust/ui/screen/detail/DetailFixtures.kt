@@ -94,9 +94,8 @@ internal fun loadedPage(
 /** The content of the gallery in [state], its previews in [previewColumns] columns. */
 internal fun content(state: DetailState, previewColumns: UInt = 3u) =
   DetailContent(
-    gid = 4000001,
     cover = ThumbnailKey("https://thumbs.test/cover.png", 4000001),
-    category = CategoryColor(2, "DOUJINSHI", 0xFFF44336u),
+    category = CategoryColor("DOUJINSHI", 0xFFF44336u),
     uploader = "alice",
     readText = "Read",
     downloadText = "Download",

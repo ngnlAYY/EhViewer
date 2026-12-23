@@ -1,7 +1,7 @@
 use ehviewer_locks::Locked;
 use ehviewer_screen_rules::filter::{AddError, Mode};
 
-use super::filter::{AddDialog, Confirm, FilterModel, Notice};
+use super::filter::{AddDialog, Confirm, FilterModel};
 use super::support::context;
 use crate::env::Failure;
 use crate::navigator::{Answer, Model, Saved};
@@ -66,7 +66,7 @@ async fn a_failed_load_is_reported_and_the_list_stays_hidden() {
     let mut model = opened(&host).await;
     let view = model.view();
     assert!(!view.loaded);
-    assert_eq!(view.notice, Some(Notice::Failed(Failure::new("disk"))));
+    assert_eq!(view.notice, Some(Failure::new("disk")));
     model.dismiss_notice();
     assert_eq!(model.view().notice, None);
 }
@@ -128,7 +128,7 @@ async fn a_failed_add_keeps_the_dialog_for_another_try() {
     model.pump();
     let view = model.view();
     assert_eq!(view.add, Some(AddDialog { error: None }));
-    assert_eq!(view.notice, Some(Notice::Failed(Failure::new("full"))));
+    assert_eq!(view.notice, Some(Failure::new("full")));
 
     model.submit_add(Mode::Tag, "a:b".to_owned());
     settle().await;
@@ -154,7 +154,7 @@ async fn a_tap_flips_a_filter_and_a_failure_changes_nothing() {
     settle().await;
     model.pump();
     assert!(!model.view().groups[0].filters[0].enable);
-    assert!(matches!(model.view().notice, Some(Notice::Failed(_))));
+    assert!(model.view().notice.is_some());
     model.toggle(9);
     assert_eq!(host.filters.calls().len(), 3);
 }
@@ -213,5 +213,5 @@ async fn a_store_that_lists_an_id_twice_is_reported() {
     host.filters.put(1, Mode::Title, "b", true);
     let model = opened(&host).await;
     assert!(!model.view().loaded);
-    assert!(matches!(model.view().notice, Some(Notice::Failed(_))));
+    assert!(model.view().notice.is_some());
 }

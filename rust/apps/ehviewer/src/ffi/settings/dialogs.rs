@@ -44,11 +44,6 @@ pub(super) fn eh_dialog(catalog: Catalog, dialog: eh::Dialog) -> SettingsDialog 
     }
 }
 
-pub(super) fn eh_notice(catalog: Catalog, notice: &eh::Notice) -> String {
-    let eh::Notice::Failed(reason) = notice;
-    reason.text(catalog)
-}
-
 pub(super) fn privacy_dialog(catalog: Catalog, _dialog: privacy::Dialog) -> SettingsDialog {
     SettingsDialog::Confirm {
         title: Some(plain(catalog, Str::ClearSearchHistoryConfirm)),

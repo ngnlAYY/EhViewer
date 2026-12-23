@@ -122,7 +122,7 @@ class SignInScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactBusy() {
     render()
-    session.state.value = signInSnapshot(progressVisible = true, busy = true)
+    session.state.value = signInSnapshot(progressVisible = true)
     capture("compact_busy")
   }
 
@@ -130,7 +130,7 @@ class SignInScreenshotTest {
   @Config(qualifiers = COMPACT)
   fun compactFailureDialog() {
     render()
-    session.state.value = signInSnapshot(dialog = FailureDialog, busy = true)
+    session.state.value = signInSnapshot(dialog = FailureDialog)
     capture("compact_failure_dialog")
   }
 

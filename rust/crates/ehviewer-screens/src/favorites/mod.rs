@@ -266,12 +266,6 @@ impl FavoritesModel {
         self.base.bump();
     }
 
-    /// The list's category.
-    #[must_use]
-    pub const fn category(&self) -> Category {
-        self.category
-    }
-
     /// What the account button of the screen's search bar shows.
     #[must_use]
     pub fn account_view(&self) -> account_button::View {

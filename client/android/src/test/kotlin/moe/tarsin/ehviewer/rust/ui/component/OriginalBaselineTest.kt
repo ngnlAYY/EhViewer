@@ -63,7 +63,7 @@ class OriginalBaselineTest {
   private val original: Bitmap =
     decodePng(File(originalBaselinesRoot(), "common_operations/compact_gallery_actions.png"))
 
-  private val doujinshi = CategoryColor(category = 2, label = "DOUJINSHI", argb = 0xFFF44336u)
+  private val doujinshi = CategoryColor(label = "DOUJINSHI", argb = 0xFFF44336u)
 
   @Test
   fun theSharedComponentsMatchTheOriginalsBaseline() {

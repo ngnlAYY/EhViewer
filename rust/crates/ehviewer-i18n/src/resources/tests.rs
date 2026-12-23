@@ -1,21 +1,21 @@
 //! Checks of the shipped resources: every locale, the keys and real entries.
 
 use crate::template::{Placeholder, placeholders};
-use crate::{Arg, ArgKind, Catalog, FormatError, Locale, ParseError, Plural, Span, Str};
+use crate::{Arg, ArgKind, Catalog, FormatError, Locale, ParseError, Plural, Str};
 
 const STRINGS: [(Locale, usize); 12] = [
-    (Locale::Base, 559),
-    (Locale::De, 285),
-    (Locale::Es, 276),
-    (Locale::Fr, 291),
-    (Locale::Ja, 539),
-    (Locale::Ko, 262),
-    (Locale::NbNo, 178),
-    (Locale::Th, 270),
+    (Locale::Base, 556),
+    (Locale::De, 283),
+    (Locale::Es, 274),
+    (Locale::Fr, 289),
+    (Locale::Ja, 536),
+    (Locale::Ko, 260),
+    (Locale::NbNo, 177),
+    (Locale::Th, 268),
     (Locale::Tr, 67),
-    (Locale::ZhCn, 542),
-    (Locale::ZhHk, 384),
-    (Locale::ZhTw, 526),
+    (Locale::ZhCn, 539),
+    (Locale::ZhHk, 381),
+    (Locale::ZhTw, 523),
 ];
 
 /// The locales without a `plurals.xml`.
@@ -49,7 +49,7 @@ fn every_locale_defines_its_strings_and_plurals() {
 
 #[test]
 fn keys_cover_the_base_resources() {
-    assert_eq!(Str::ALL.len(), 559);
+    assert_eq!(Str::ALL.len(), 556);
     assert_eq!(Plural::ALL.len(), 8);
     assert_eq!(Str::AppName.name(), "app_name");
     assert_eq!(Str::ErrorGetPtokenError.name(), "error_get_ptoken_error");
@@ -178,6 +178,14 @@ fn newline_unicode_and_question_mark_escapes_are_resolved() {
 }
 
 #[test]
+fn the_stop_all_action_is_spelled_right() {
+    assert_eq!(
+        text(Locale::De, Str::StatDownloadActionStopAll),
+        "Alle stoppen"
+    );
+}
+
+#[test]
 fn whitespace_collapses_and_trims() {
     assert_eq!(text(Locale::Base, Str::ImageLimitsSummary), "Used:");
     assert_eq!(text(Locale::Ja, Str::ImageLimitsSummary), "使用中:");
@@ -228,80 +236,19 @@ fn entities_resolve_before_the_text_is_compiled() {
         "{author}"
     );
     assert!(author.ends_with("<br>Foolbar"));
-    assert_eq!(
-        Catalog::new(Locale::Base).spans(Str::SettingsAboutAuthorSummary),
-        []
-    );
 }
 
 #[test]
-fn inline_markup_becomes_spans() {
-    let spans = |locale, key| Catalog::new(locale).spans(key);
+fn inline_markup_is_not_part_of_the_text() {
     assert_eq!(text(Locale::Base, Str::FormatBold), "Bold");
+    assert_eq!(text(Locale::Base, Str::FormatItalic), "Italic");
+    assert_eq!(text(Locale::Base, Str::FormatUnderline), "Underline");
     assert_eq!(
-        spans(Locale::Base, Str::FormatBold),
-        [Span {
-            name: "b",
-            first: 0,
-            last: 3
-        }]
-    );
-    assert_eq!(
-        spans(Locale::Base, Str::FormatItalic),
-        [Span {
-            name: "i",
-            first: 0,
-            last: 5
-        }]
-    );
-    assert_eq!(
-        spans(Locale::Base, Str::FormatUnderline),
-        [Span {
-            name: "u",
-            first: 0,
-            last: 8
-        }]
-    );
-    assert_eq!(
-        spans(Locale::Base, Str::FormatStrikethrough),
-        [Span {
-            name: "strike",
-            first: 0,
-            last: 12
-        }]
+        text(Locale::Base, Str::FormatStrikethrough),
+        "Strikethrough"
     );
     assert_eq!(text(Locale::Ja, Str::FormatStrikethrough), "打ち消し線");
-    assert_eq!(
-        spans(Locale::Ja, Str::FormatStrikethrough),
-        [Span {
-            name: "strike",
-            first: 0,
-            last: 4
-        }]
-    );
     assert_eq!(text(Locale::ZhTw, Str::FormatUnderline), "底線");
-    assert_eq!(
-        spans(Locale::ZhTw, Str::FormatUnderline),
-        [Span {
-            name: "u",
-            first: 0,
-            last: 1
-        }]
-    );
-    let marked: Vec<Str> = Str::ALL
-        .iter()
-        .copied()
-        .filter(|key| !spans(Locale::Base, *key).is_empty())
-        .collect();
-    assert_eq!(
-        marked,
-        [
-            Str::FormatBold,
-            Str::FormatItalic,
-            Str::FormatUnderline,
-            Str::FormatStrikethrough
-        ]
-    );
 }
 
 #[test]

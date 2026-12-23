@@ -107,7 +107,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun sideSheetSettled(open: Boolean) = shell.sideSheetSettled(open)
 
-  override fun back(): Boolean = shell.back()
+  override fun back() {
+    shell.back()
+  }
 
   override fun confirmUrlText(text: String) = shell.confirmUrlText(text)
 
@@ -119,7 +121,7 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   override fun checkAppLinkBox(checked: Boolean) = shell.checkAppLinkBox(checked)
 
-  override fun tip(message: String, toast: Boolean) = shell.tip(message, toast)
+  override fun tip(message: String) = shell.tip(message)
 
   override fun snackbarFinished(serial: ULong, performed: Boolean) =
     shell.snackbarFinished(serial, performed)

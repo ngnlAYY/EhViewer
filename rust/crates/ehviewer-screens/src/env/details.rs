@@ -90,6 +90,13 @@ pub trait Details: Send + Sync {
     /// Reads the gallery's detail page from the site.
     fn fetch(&self, gallery_id: i64, token: String) -> Work<Result<Fetched, Failure>>;
 
+    /// Keeps the summary a list holds of a gallery for the detail screen it
+    /// is about to open.
+    fn note_listed(&self, gallery: &GalleryItemSummary);
+
+    /// The summary last kept of the gallery, when the host still holds one.
+    fn listed(&self, gallery_id: i64) -> Option<GalleryItemSummary>;
+
     /// Records a visit to the gallery in the history.
     fn record_history(&self, gallery: GalleryItemSummary);
 

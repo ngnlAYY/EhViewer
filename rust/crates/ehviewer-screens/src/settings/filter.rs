@@ -33,19 +33,6 @@ pub struct Confirm {
     pub text: String,
 }
 
-/// A message shown once.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Notice {
-    /// A step failed, with the reason.
-    Failed(Failure),
-}
-
-impl From<Failure> for Notice {
-    fn from(failure: Failure) -> Self {
-        Self::Failed(failure)
-    }
-}
-
 /// What the page shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[allow(
@@ -66,7 +53,7 @@ pub struct View {
     /// Whether the help dialog shows.
     pub help: bool,
     /// The message to show.
-    pub notice: Option<Notice>,
+    pub notice: Option<Failure>,
 }
 
 enum Message {
@@ -86,7 +73,7 @@ struct Subject {
 /// The model of the filter page.
 pub struct FilterModel {
     base: Base<Message>,
-    page: PageBase<Option<Notice>>,
+    page: PageBase<Option<Failure>>,
     store: Arc<dyn Filters>,
     state: State,
     adding: bool,

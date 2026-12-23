@@ -432,7 +432,7 @@ fn a_change_inside_one_entry_does_not_report_the_shell() {
     assert!(told.contains(&Notice::Entry(sign_in)));
     assert!(!told.contains(&Notice::Changed));
 
-    shell.tip("snack".to_owned(), false);
+    shell.tip("snack".to_owned());
     assert!(notices.try_iter().any(|notice| notice == Notice::Changed));
 }
 
@@ -733,12 +733,14 @@ fn shell_access_and_startup_conversions_cover_root_dialogs_snackbars_and_toasts(
             .unwrap_or(false)
     );
 
-    shell.tip("snack".to_owned(), false);
+    shell.tip("snack".to_owned());
     let s = shell.snapshot().application.snackbar.unwrap();
     shell.snackbar_measured(32.0);
     shell.snackbar_finished(s.serial, false);
 
-    shell.tip("toast".to_owned(), true);
+    shell
+        .inner
+        .act(|navigator| navigator.tip("toast".to_owned(), true));
     let t = shell.snapshot().application.toast.unwrap();
     shell.toast_shown(t.id);
 

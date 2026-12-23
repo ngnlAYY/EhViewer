@@ -63,16 +63,14 @@ pub(super) fn write(
         COMIC_INFO_FILE,
         directory.open(COMIC_INFO_FILE)?,
     ));
-    let (mut output, _) = write_generated_cbz(output, entries, pages).map_err(Error::Write)?;
+    let mut output = write_generated_cbz(output, entries, pages).map_err(Error::Write)?;
     output.flush()?;
     Ok(())
 }
 
 /// Checks the archive `name` against the `pages` it must hold.
 pub(super) fn validate(directory: &dyn Directory, name: &str, pages: usize) -> Result<(), Error> {
-    validate_generated_cbz(directory.open_seekable(name)?, pages)
-        .map(drop)
-        .map_err(Error::Validate)
+    validate_generated_cbz(directory.open_seekable(name)?, pages).map_err(Error::Validate)
 }
 
 /// Splits a page file name, eight digits, a dot and an extension, into its

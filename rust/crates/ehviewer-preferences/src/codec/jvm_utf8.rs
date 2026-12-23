@@ -40,13 +40,8 @@ impl fmt::Debug for Decoded {
     }
 }
 impl Decoded {
-    /// Decoded text. Its byte length includes all replacement expansion.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    /// Transfer canonical string without another allocation.
+    /// The decoded text, without another allocation. Its byte length includes
+    /// all replacement expansion.
     #[must_use]
     pub fn into_string(self) -> String {
         self.0

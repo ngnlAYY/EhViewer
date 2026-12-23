@@ -224,7 +224,6 @@
     <string name="download_stop_all">全部停止</string>
     <string name="download_reset_reading_progress">重置阅读进度</string>
     <string name="reset_reading_progress_message">重置所有已下载画廊的阅读进度？</string>
-    <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s，剩余 %2$s</string>
     <string name="remember_download_label">记住下载标签</string>
     <string name="default_download_label">默认下载标签</string>
@@ -366,7 +365,6 @@
     <string name="cloud_favorites">云端收藏</string>
     <string name="local_favorites">本地收藏</string>
     <string name="search_bar_hint">搜索 %s</string>
-    <string name="favorites_title">%s</string>
     <string name="favorites_title_2">%1$s - %2$s</string>
     <string name="delete_favorites_dialog_title">删除收藏</string>
     <string name="delete_favorites_dialog_message">删除 %d 项收藏？</string>
@@ -548,7 +546,6 @@
     <string name="pref_webtoon_side_padding">侧边填充</string>
     <string name="vertical_plus_viewer">从上到下（连续）</string>
     <string name="gray_background">灰色</string>
-    <string name="viewer">阅读模式</string>
     <string name="tapping_inverted_both">水平 + 垂直</string>
     <string name="tapping_inverted_vertical">垂直</string>
     <string name="tapping_inverted_horizontal">水平</string>

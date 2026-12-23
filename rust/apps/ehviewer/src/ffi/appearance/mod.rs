@@ -52,8 +52,6 @@ impl Default for ThemeSnapshot {
 /// The badge of one gallery category.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct CategoryColor {
-    /// The category's bit.
-    pub category: i32,
     /// The category's upper-case label.
     pub label: String,
     /// The badge color, `0xAARRGGBB`.
@@ -81,7 +79,6 @@ impl CategoryColor {
     /// The badge of `category`.
     pub(super) fn of(category: i32) -> Self {
         Self {
-            category,
             label: category_upper(category).to_owned(),
             argb: category_color(category),
         }

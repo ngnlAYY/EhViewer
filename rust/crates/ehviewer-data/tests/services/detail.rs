@@ -4,10 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use ehviewer_data::{Data, Error};
 use ehviewer_domain::contracts::GalleryDetailPage;
+use ehviewer_domain::gallery_filter::Mode;
 use ehviewer_locks::Locked as _;
 use ehviewer_net::gallery::detail;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_storage::lists::{Filter, FilterMode};
+use ehviewer_storage::lists::Filter;
 use ehviewer_testing::{Recorded, Reply};
 
 use crate::support::{DETAIL_URL, Harness, TODAY, fixture, site};
@@ -157,7 +158,7 @@ async fn comments_of_a_loaded_detail_are_filtered_by_the_stored_filters() {
     harness
         .data
         .add_filter(&Filter {
-            mode: FilterMode::Commenter,
+            mode: Mode::Commenter,
             text: "Alice & Bob".to_owned(),
             enable: true,
             id: None,

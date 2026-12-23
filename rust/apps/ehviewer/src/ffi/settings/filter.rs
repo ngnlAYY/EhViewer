@@ -5,7 +5,6 @@ use std::sync::Arc;
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screen_rules::filter::{AddError, Mode};
 use ehviewer_screens::settings::FilterModel;
-use ehviewer_screens::settings::filter::Notice;
 
 use super::records::{
     AddFilterDialog, DeleteFilterDialog, FilterEntry, FilterGroup, FilterMode, FilterModeEntry,
@@ -52,16 +51,6 @@ const fn mode_key(mode: Mode) -> Str {
     }
 }
 
-/// The modes the add dialog offers, in the order of the page's groups.
-const MODES: [Mode; 6] = [
-    Mode::Title,
-    Mode::Uploader,
-    Mode::Tag,
-    Mode::TagNamespace,
-    Mode::Commenter,
-    Mode::Comment,
-];
-
 fn snapshot(catalog: Catalog, model: &FilterModel) -> FilterSnapshot {
     let view = model.view();
     FilterSnapshot {
@@ -89,7 +78,7 @@ fn snapshot(catalog: Catalog, model: &FilterModel) -> FilterSnapshot {
             mode_label: plain(catalog, Str::FilterLabel),
             text_label: plain(catalog, Str::FilterText),
             confirm: plain(catalog, Str::Add),
-            modes: MODES
+            modes: Mode::ALL
                 .into_iter()
                 .map(|mode| FilterModeEntry {
                     mode: mode.into(),
@@ -114,9 +103,7 @@ fn snapshot(catalog: Catalog, model: &FilterModel) -> FilterSnapshot {
             title: plain(catalog, Str::Filter),
             text: plain(catalog, Str::FilterTip),
         }),
-        notice: view
-            .notice
-            .map(|Notice::Failed(reason)| reason.text(catalog)),
+        notice: view.notice.map(|reason| reason.text(catalog)),
     }
 }
 

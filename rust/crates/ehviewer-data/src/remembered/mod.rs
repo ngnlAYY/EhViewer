@@ -35,8 +35,8 @@ pub struct Remembered {
 impl Remembered {
     /// The state stored in `file`.
     #[must_use]
-    pub fn new(file: impl Into<SharedPreferences>) -> Self {
-        Self { file: file.into() }
+    pub fn new(file: SharedPreferences) -> Self {
+        Self { file }
     }
 
     /// The category mask a search starts with, when one is stored.

@@ -4,9 +4,10 @@ use super::support::{
     copy_with as db_copy_with, current_writer as current, database_path, platform, query,
 };
 use ehviewer_database::schema::{Database, schemas};
+use ehviewer_domain::gallery_filter::Mode;
 use ehviewer_storage::{
     inspection,
-    lists::{self, DownloadLabel, Filter, FilterMode, QuickSearch},
+    lists::{self, DownloadLabel, Filter, QuickSearch},
     query::Error,
     writer::{self, JournalMode, OpenError, Writer},
 };
@@ -33,7 +34,7 @@ fn quick(id: Option<i64>, name: &str, position: i32) -> QuickSearch {
     }
 }
 
-fn filter(id: Option<i64>, mode: FilterMode, text: &str, enable: bool) -> Filter {
+fn filter(id: Option<i64>, mode: Mode, text: &str, enable: bool) -> Filter {
     Filter {
         mode,
         text: text.to_owned(),
@@ -223,42 +224,30 @@ fn quick_search_writes_bind_every_column() {
 fn filter_writes_and_add_filter() {
     let mut writer = current("INSERT INTO FILTER (MODE,TEXT,ENABLE,_id) VALUES (2,'tag',1,5);");
     assert_eq!(
-        lists::add_filter(&mut writer, &filter(Some(1), FilterMode::Tag, "tag", false)),
+        lists::add_filter(&mut writer, &filter(Some(1), Mode::Tag, "tag", false)),
         Ok(None)
     );
-    let added = lists::add_filter(
-        &mut writer,
-        &filter(Some(5), FilterMode::Uploader, "tag", true),
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(added, filter(Some(6), FilterMode::Uploader, "tag", true));
+    let added = lists::add_filter(&mut writer, &filter(Some(5), Mode::Uploader, "tag", true))
+        .unwrap()
+        .unwrap();
+    assert_eq!(added, filter(Some(6), Mode::Uploader, "tag", true));
     assert_eq!(
-        lists::insert_filter(&mut writer, &filter(Some(5), FilterMode::Title, "x", true)),
+        lists::insert_filter(&mut writer, &filter(Some(5), Mode::Title, "x", true)),
         Err(Error::Constraint)
     );
-    lists::insert_filters(
-        &mut writer,
-        &[
-            filter(None, FilterMode::Comment, "comment", true),
-            filter(Some(40), FilterMode::Commenter, "someone", false),
-        ],
-    )
-    .unwrap();
+    for added in [
+        filter(None, Mode::Comment, "comment", true),
+        filter(Some(40), Mode::Commenter, "someone", false),
+    ] {
+        lists::insert_filter(&mut writer, &added).unwrap();
+    }
     assert_eq!(
-        lists::insert_filter(
-            &mut writer,
-            &filter(None, FilterMode::TagNamespace, "ns", true)
-        ),
+        lists::insert_filter(&mut writer, &filter(None, Mode::TagNamespace, "ns", true)),
         Ok(41)
     );
-    lists::update_filter(
-        &mut writer,
-        &filter(Some(7), FilterMode::Title, "renamed", false),
-    )
-    .unwrap();
-    lists::delete_filter(&mut writer, &filter(Some(40), FilterMode::Title, "", true)).unwrap();
-    lists::delete_filter(&mut writer, &filter(None, FilterMode::Title, "", true)).unwrap();
+    lists::update_filter(&mut writer, &filter(Some(7), Mode::Title, "renamed", false)).unwrap();
+    lists::delete_filter(&mut writer, &filter(Some(40), Mode::Title, "", true)).unwrap();
+    lists::delete_filter(&mut writer, &filter(None, Mode::Title, "", true)).unwrap();
     let rows: Vec<_> = lists::filters(&writer)
         .unwrap()
         .into_iter()
@@ -267,18 +256,18 @@ fn filter_writes_and_add_filter() {
     assert_eq!(
         rows,
         [
-            (Some(5), FilterMode::Tag, "tag", true),
-            (Some(6), FilterMode::Uploader, "tag", true),
-            (Some(7), FilterMode::Title, "renamed", false),
-            (Some(41), FilterMode::TagNamespace, "ns", true),
+            (Some(5), Mode::Tag, "tag", true),
+            (Some(6), Mode::Uploader, "tag", true),
+            (Some(7), Mode::Title, "renamed", false),
+            (Some(41), Mode::TagNamespace, "ns", true),
         ]
         .map(|(id, mode, text, enable)| (id, mode, text.to_owned(), enable))
     );
     // A stored row that cannot be mapped fails the lookup; the filter is inserted anyway.
     let mut corrupt = current("INSERT INTO FILTER (MODE,TEXT,ENABLE,_id) VALUES (9,'odd',1,3);");
     assert_eq!(
-        lists::add_filter(&mut corrupt, &filter(None, FilterMode::Title, "odd", true)),
-        Ok(Some(filter(Some(4), FilterMode::Title, "odd", true)))
+        lists::add_filter(&mut corrupt, &filter(None, Mode::Title, "odd", true)),
+        Ok(Some(filter(Some(4), Mode::Title, "odd", true)))
     );
 }
 
@@ -295,18 +284,9 @@ fn download_label_writes_keep_the_unique_label_index() {
         lists::add_download_label(&mut writer, &label(None, "first", 1)),
         Err(Error::Constraint)
     );
-    assert_eq!(
-        lists::insert_download_labels(
-            &mut writer,
-            &[label(None, "second", 1), label(None, "second", 2)]
-        ),
-        Err(Error::Constraint)
-    );
-    lists::insert_download_labels(
-        &mut writer,
-        &[label(None, "second", 1), label(Some(10), "third", 2)],
-    )
-    .unwrap();
+    for added in [label(None, "second", 1), label(Some(10), "third", 2)] {
+        lists::insert_download_label(&mut writer, &added).unwrap();
+    }
     assert_eq!(
         lists::insert_download_label(&mut writer, &label(None, "fourth", 3)),
         Ok(11)
@@ -360,7 +340,7 @@ fn list_writes_require_the_current_eh_database() {
         Err(Error::UnsupportedSchema)
     );
     assert_eq!(
-        lists::add_filter(&mut writer, &filter(None, FilterMode::Title, "x", true)),
+        lists::add_filter(&mut writer, &filter(None, Mode::Title, "x", true)),
         Err(Error::UnsupportedSchema)
     );
     assert_eq!(

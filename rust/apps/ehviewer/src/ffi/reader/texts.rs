@@ -66,16 +66,14 @@ pub struct ReaderTexts {
     pub action_save: String,
     /// The page sheet's save-to action.
     pub action_save_to: String,
-    /// The bar button of the reading mode.
-    pub bar_viewer: String,
+    /// The reading mode: its bar button, its settings tab and its setting.
+    pub reading_mode: String,
     /// The bar button of the orientation.
     pub bar_rotation: String,
-    /// The bar button of the border cropping.
-    pub bar_crop_borders: String,
+    /// The border cropping: its bar button and its setting.
+    pub crop_borders: String,
     /// The bar button of the settings.
     pub bar_settings: String,
-    /// The tab of the reading mode settings.
-    pub tab_mode: String,
     /// The tab of the general settings.
     pub tab_general: String,
     /// The tab of the color filter settings.
@@ -84,8 +82,6 @@ pub struct ReaderTexts {
     pub pager_viewer: String,
     /// The heading of the webtoon viewer's settings.
     pub webtoon_viewer: String,
-    /// The label of the reading mode setting.
-    pub setting_reading_mode: String,
     /// The label of the orientation setting.
     pub setting_orientation: String,
     /// The label of the navigation layout setting.
@@ -100,8 +96,6 @@ pub struct ReaderTexts {
     pub setting_landscape_zoom: String,
     /// The label of the zoom start setting.
     pub setting_zoom_start: String,
-    /// The label of the border cropping setting.
-    pub setting_crop_borders: String,
     /// The label of the webtoon side padding setting.
     pub setting_side_padding: String,
     /// The label of the reader theme setting.
@@ -292,16 +286,14 @@ pub(super) fn texts(catalog: Catalog, sdk: u32) -> ReaderTexts {
         action_copy: t(Str::ActionCopy),
         action_save: t(Str::ActionSave),
         action_save_to: t(Str::ActionSaveTo),
-        bar_viewer: t(Str::Viewer),
+        reading_mode: t(Str::PrefCategoryReadingMode),
         bar_rotation: t(Str::PrefRotationType),
-        bar_crop_borders: t(Str::PrefCropBorders),
+        crop_borders: t(Str::PrefCropBorders),
         bar_settings: t(Str::ActionSettings),
-        tab_mode: t(Str::PrefCategoryReadingMode),
         tab_general: t(Str::PrefCategoryGeneral),
         tab_color_filter: t(Str::CustomFilter),
         pager_viewer: t(Str::PagerViewer),
         webtoon_viewer: t(Str::WebtoonViewer),
-        setting_reading_mode: t(Str::PrefCategoryReadingMode),
         setting_orientation: t(Str::RotationType),
         setting_navigation: t(Str::PrefViewerNav),
         setting_tapping_inverted: t(Str::PrefReadWithTappingInverted),
@@ -309,7 +301,6 @@ pub(super) fn texts(catalog: Catalog, sdk: u32) -> ReaderTexts {
         setting_scale_type: t(Str::PrefImageScaleType),
         setting_landscape_zoom: t(Str::PrefLandscapeZoom),
         setting_zoom_start: t(Str::PrefZoomStart),
-        setting_crop_borders: t(Str::PrefCropBorders),
         setting_side_padding: t(Str::PrefWebtoonSidePadding),
         setting_reader_theme: t(Str::PrefReaderTheme),
         setting_page_number: t(Str::PrefShowPageNumber),

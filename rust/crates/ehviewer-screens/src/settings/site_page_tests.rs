@@ -36,9 +36,8 @@ async fn each_page_shows_the_url_of_the_selected_site() {
         let host = Host::with_page();
         host.configuration.put_number(catalog::GALLERY_SITE, site);
         let mut model = model(&host, which);
-        assert!(!model.view().shown);
+        assert_eq!(page(&host).surfaced(), [] as [_; 0]);
         model.place(AREA);
-        assert!(model.view().shown);
         assert_eq!(
             page(&host).surfaced(),
             [Surfaced::Show(AREA, url.to_owned())]
@@ -57,13 +56,10 @@ async fn the_page_reports_its_history_and_moves() {
     assert!(!model.back());
     assert!(!Model::handles_back(&model));
 
-    page(&host).send(Event::Started {
-        url: "https://e-hentai.org/mytags".to_owned(),
-    });
+    page(&host).send(Event::Started);
     page(&host).send(Event::History { can_go_back: true });
     model.pump();
     let view = model.view();
-    assert!(view.can_go_back);
     assert!(view.available);
     assert!(!view.can_apply);
     assert_eq!(view.notice, None);
@@ -138,9 +134,7 @@ async fn a_gone_page_cannot_apply_or_go_back_until_it_starts_again() {
         )]
     );
 
-    page(&host).send(Event::Started {
-        url: "https://e-hentai.org/uconfig.php".to_owned(),
-    });
+    page(&host).send(Event::Started);
     model.pump();
     assert!(model.view().can_apply);
     model.apply();
@@ -166,6 +160,5 @@ async fn a_platform_without_a_webview_leaves_at_once() {
     model.place(AREA);
     model.apply();
     assert!(!model.back());
-    assert!(!model.view().shown);
     assert!(!model.view().available);
 }

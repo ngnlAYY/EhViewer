@@ -1,8 +1,9 @@
 //! Gallery lists and favorites pages.
 
 use ehviewer_data::Error;
+use ehviewer_domain::gallery_filter::Mode;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_storage::lists::{Filter, FilterMode};
+use ehviewer_storage::lists::Filter;
 use ehviewer_testing::{Recorded, Reply};
 
 use crate::support::{FAVORITES_URL, Harness, LIST_URL, site, unrated_list};
@@ -10,7 +11,7 @@ use crate::support::{FAVORITES_URL, Harness, LIST_URL, site, unrated_list};
 const RATED: i64 = 123_456;
 const PLAIN: i64 = 654_321;
 
-fn filter(mode: FilterMode, text: &str, enable: bool) -> Filter {
+fn filter(mode: Mode, text: &str, enable: bool) -> Filter {
     Filter {
         mode,
         text: text.to_owned(),
@@ -86,7 +87,7 @@ async fn page_counts_wanted_and_missing_request_the_metadata() {
     let harness = Harness::with(&[], unrated_site).await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Title, "title", true))
+        .add_filter(&filter(Mode::Title, "title", true))
         .unwrap();
     // Only the gallery without a page count remains.
     let page = harness.data.gallery_list(LIST_URL).await.unwrap();
@@ -103,7 +104,7 @@ async fn page_counts_not_shown_need_no_request() {
     .await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Title, "title", true))
+        .add_filter(&filter(Mode::Title, "title", true))
         .unwrap();
     let page = harness.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(ids(&page), vec![PLAIN]);
@@ -116,11 +117,11 @@ async fn a_tag_filter_requests_the_metadata_when_no_gallery_shows_tags() {
     let enabled = Harness::with(&settings, unrated_site).await;
     enabled
         .data
-        .add_filter(&filter(FilterMode::Uploader, "Alice & Bob", true))
+        .add_filter(&filter(Mode::Uploader, "Alice & Bob", true))
         .unwrap();
     enabled
         .data
-        .add_filter(&filter(FilterMode::Tag, "artist:other", true))
+        .add_filter(&filter(Mode::Tag, "artist:other", true))
         .unwrap();
     enabled.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(api_requests(&enabled).len(), 1);
@@ -128,11 +129,11 @@ async fn a_tag_filter_requests_the_metadata_when_no_gallery_shows_tags() {
     let disabled = Harness::with(&settings, unrated_site).await;
     disabled
         .data
-        .add_filter(&filter(FilterMode::Uploader, "Alice & Bob", true))
+        .add_filter(&filter(Mode::Uploader, "Alice & Bob", true))
         .unwrap();
     disabled
         .data
-        .add_filter(&filter(FilterMode::Tag, "artist:other", false))
+        .add_filter(&filter(Mode::Tag, "artist:other", false))
         .unwrap();
     disabled.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(api_requests(&disabled), [] as [_; 0]);
@@ -147,7 +148,7 @@ async fn a_tag_filter_needs_no_request_when_a_gallery_shows_tags() {
     .await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Tag, "artist:other", true))
+        .add_filter(&filter(Mode::Tag, "artist:other", true))
         .unwrap();
     harness.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(api_requests(&harness), [] as [_; 0]);
@@ -158,11 +159,11 @@ async fn title_and_uploader_filters_drop_galleries_before_the_metadata_fill() {
     let harness = Harness::with(&[], unrated_site).await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Title, "TITLE &", true))
+        .add_filter(&filter(Mode::Title, "TITLE &", true))
         .unwrap();
     harness
         .data
-        .add_filter(&filter(FilterMode::Uploader, "(Disowned)", false))
+        .add_filter(&filter(Mode::Uploader, "(Disowned)", false))
         .unwrap();
     let page = harness.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(ids(&page), vec![PLAIN]);
@@ -170,7 +171,7 @@ async fn title_and_uploader_filters_drop_galleries_before_the_metadata_fill() {
     let by_uploader = Harness::with(&[], unrated_site).await;
     by_uploader
         .data
-        .add_filter(&filter(FilterMode::Uploader, "(Disowned)", true))
+        .add_filter(&filter(Mode::Uploader, "(Disowned)", true))
         .unwrap();
     let page = by_uploader.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(ids(&page), vec![RATED]);
@@ -181,7 +182,7 @@ async fn tag_and_namespace_filters_drop_galleries_after_the_metadata_fill() {
     let harness = Harness::with(&[], unrated_site).await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Tag, "Artist:Sample", true))
+        .add_filter(&filter(Mode::Tag, "Artist:Sample", true))
         .unwrap();
     let page = harness.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(ids(&page), vec![PLAIN]);
@@ -189,7 +190,7 @@ async fn tag_and_namespace_filters_drop_galleries_after_the_metadata_fill() {
     let by_namespace = Harness::with(&[], unrated_site).await;
     by_namespace
         .data
-        .add_filter(&filter(FilterMode::TagNamespace, "language", true))
+        .add_filter(&filter(Mode::TagNamespace, "language", true))
         .unwrap();
     let page = by_namespace.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(ids(&page), vec![PLAIN]);
@@ -200,11 +201,11 @@ async fn a_list_the_filters_empty_has_no_neighbours() {
     let harness = Harness::with(&[], unrated_site).await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Title, "title", true))
+        .add_filter(&filter(Mode::Title, "title", true))
         .unwrap();
     harness
         .data
-        .add_filter(&filter(FilterMode::Title, "minimal", true))
+        .add_filter(&filter(Mode::Title, "minimal", true))
         .unwrap();
     let page = harness.data.gallery_list(LIST_URL).await.unwrap();
     assert_eq!(page.items, [] as [_; 0]);
@@ -268,7 +269,7 @@ async fn a_favorites_page_is_not_filtered_and_marks_local_favorites() {
     let harness = Harness::start().await;
     harness
         .data
-        .add_filter(&filter(FilterMode::Title, "minimal", true))
+        .add_filter(&filter(Mode::Title, "minimal", true))
         .unwrap();
     harness
         .data

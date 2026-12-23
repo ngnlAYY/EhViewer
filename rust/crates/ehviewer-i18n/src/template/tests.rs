@@ -209,15 +209,6 @@ fn arguments_must_fit() {
 }
 
 #[test]
-fn arguments_convert_from_plain_values() {
-    assert_eq!(Arg::from("a"), Arg::Text("a"));
-    assert_eq!(Arg::from(1_i64), Arg::Int(1));
-    assert_eq!(Arg::from(-2_i32), Arg::Int(-2));
-    assert_eq!(Arg::from(3_u32), Arg::Int(3));
-    assert_eq!(Arg::from(0.5), Arg::Float(0.5));
-}
-
-#[test]
 fn a_bare_decimal_rounds_and_separates_as_the_conversion_does() {
     assert_eq!(decimal(1.25, 1, ','), "1,3");
     assert_eq!(decimal(-2.0, 1, '.'), "-2.0");

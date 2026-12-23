@@ -95,7 +95,7 @@ fn an_unreadable_settings_file_returns_a_settings_error() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("broken.preferences_pb");
     std::fs::write(&path, [0xff_u8; 8]).unwrap();
-    let broken = SharedPreferences::new(path);
+    let broken = SharedPreferences::deferred(path);
     assert_eq!(
         from_settings(&broken, false, FACTS),
         Err(Error::Setting("settings"))

@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use ehviewer_domain::reader_options::Orientation;
 use ehviewer_domain::system_bars::{BarsBehavior, BarsEffect};
-use ehviewer_effects::port::{Outcome, Visible};
+use ehviewer_effects::port::Outcome;
 use ehviewer_effects::window::Brightness;
 use ehviewer_locks::Locked;
 use jni::objects::JObject;
@@ -286,51 +286,6 @@ fn controller<'local>(
             &[JValue::Object(&window), JValue::Object(&decor)],
         )?
         .l()?)
-}
-
-/// Which bars the root window insets show; `None` without a window or
-/// insets.
-pub(super) fn bars_visible(android: &Android) -> Option<Visible> {
-    let runtime = android.runtime;
-    runtime
-        .with_env(|env, _| {
-            runtime.with_activity(env, |env, activity| {
-                let window = window(env, activity)?;
-                let decor = decor(env, &window)?;
-                let class = runtime.load_class(env, jni_str!("androidx.core.view.ViewCompat"))?;
-                let insets = env
-                    .call_static_method(
-                        &class,
-                        jni_str!("getRootWindowInsets"),
-                        jni_sig!((view: android.view.View) -> androidx.core.view.WindowInsetsCompat),
-                        &[JValue::Object(&decor)],
-                    )?
-                    .l()?;
-                if insets.is_null() {
-                    return Ok(None);
-                }
-                let mut visible = |bar| -> Result<bool, Error> {
-                    let kind = bar_type(env, runtime, bar)?;
-                    Ok(env
-                        .call_method(
-                            &insets,
-                            jni_str!("isVisible"),
-                            jni_sig!((types: jint) -> boolean),
-                            &[JValue::Int(kind)],
-                        )?
-                        .z()?)
-                };
-                Ok(Some(Visible {
-                    status: visible(Bar::Status)?,
-                    navigation: visible(Bar::Navigation)?,
-                }))
-            })
-        })
-        .unwrap_or_else(|error| {
-            log::warn!("system bars: {error}");
-            None
-        })
-        .flatten()
 }
 
 fn window<'local>(env: &mut Env<'local>, activity: &JObject<'_>) -> Result<JObject<'local>, Error> {

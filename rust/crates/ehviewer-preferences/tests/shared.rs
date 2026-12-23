@@ -46,7 +46,7 @@ fn integer(shared: &SharedPreferences, key: &str) -> Option<i32> {
 #[test]
 fn a_value_one_clone_writes_is_read_by_the_others_at_once() {
     let scratch = Scratch::new("clones");
-    let first = SharedPreferences::new(scratch.path());
+    let first = SharedPreferences::deferred(scratch.path());
     let second = first.clone();
     assert_eq!(integer(&second, "count"), None);
 
@@ -62,45 +62,18 @@ fn a_value_one_clone_writes_is_read_by_the_others_at_once() {
 #[test]
 fn an_edit_that_changes_nothing_writes_nothing() {
     let scratch = Scratch::new("unchanged");
-    let shared = SharedPreferences::new(scratch.path());
+    let shared = SharedPreferences::deferred(scratch.path());
 
     assert!(!shared.change(|_| {}).unwrap());
+    shared.flush().unwrap();
     assert!(!scratch.path().exists());
-}
-
-#[test]
-fn a_file_converts_into_a_shared_handle_that_hides_its_content() {
-    let scratch = Scratch::new("convert");
-    let shared: SharedPreferences = PreferencesFile::new(scratch.path()).into();
-
-    shared
-        .change(|preferences| preferences.set("flag".to_owned(), Value::Boolean(true)))
-        .unwrap();
-
-    assert_eq!(
-        shared.with(Clone::clone).unwrap().get("flag"),
-        Some(&Value::Boolean(true))
-    );
     assert_eq!(format!("{shared:?}"), "SharedPreferences([redacted])");
-}
-
-#[test]
-fn an_undecodable_file_is_an_error_for_every_clone() {
-    let scratch = Scratch::new("corrupt");
-    fs::write(scratch.path(), [0xff, 0xff, 0xff]).unwrap();
-    let shared = SharedPreferences::new(scratch.path());
-
-    assert!(matches!(
-        shared.clone().change(|_| {}),
-        Err(Error::Corrupt(_))
-    ));
-    assert!(matches!(shared.with(|_| ()), Err(Error::Corrupt(_))));
 }
 
 #[test]
 fn with_borrows_current_preferences_across_clones_without_cloning() {
     let scratch = Scratch::new("with");
-    let first = SharedPreferences::new(scratch.path());
+    let first = SharedPreferences::deferred(scratch.path());
     let second = first.clone();
     assert_eq!(
         second.with(|prefs| prefs.get("theme").cloned()).unwrap(),
@@ -122,7 +95,7 @@ fn with_borrows_current_preferences_across_clones_without_cloning() {
 fn every_write_moves_the_revision_and_notifies() {
     static NOTIFIED: AtomicUsize = AtomicUsize::new(0);
     let scratch = Scratch::new("revision");
-    let shared = SharedPreferences::new(scratch.path());
+    let shared = SharedPreferences::deferred(scratch.path());
     shared.on_change(|| {
         NOTIFIED.fetch_add(1, Ordering::SeqCst);
     });

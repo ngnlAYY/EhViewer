@@ -48,7 +48,7 @@ fn a_visit_the_history_cannot_store_is_logged_and_does_not_count() {
     let data = Arc::new(Data::new(
         engine(&closed_origin()),
         writer::open_or_create(&path, Database::Eh, &platform).unwrap(),
-        SharedPreferences::new(root.path().join("settings")),
+        SharedPreferences::deferred(root.path().join("settings")),
         Arc::new(UtcClock),
     ));
     let visits = VisitLog::new(Arc::clone(&data));

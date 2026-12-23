@@ -2,43 +2,25 @@
 //! resources.
 
 use crate::plural::Category;
+#[cfg(test)]
 use crate::template::ArgKind;
 
-/// A span over a string's text, in UTF-16 units.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Span {
-    /// The span's name (`b`, `i`, `u`, `strike`), followed by
-    /// `;attribute=value` for each attribute of the element.
-    pub name: &'static str,
-    /// The first unit.
-    pub first: u32,
-    /// The last unit.
-    pub last: u32,
-}
-
-/// A compiled resource: the plain text and its spans.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Entry {
-    /// The text.
-    pub text: &'static str,
-    /// The spans of the markup.
-    pub spans: &'static [Span],
-}
-
 /// The entries of one plural resource by category.
-pub(crate) type Items = &'static [(Category, Entry)];
+pub(crate) type Items = &'static [(Category, &'static str)];
 
 /// The resources of one locale, sorted by key.
 pub(crate) struct LocaleData {
     /// The strings by `Str` position.
-    pub(crate) strings: &'static [(usize, Entry)],
+    pub(crate) strings: &'static [(usize, &'static str)],
     /// The plurals by `Plural` position.
     pub(crate) plurals: &'static [(usize, Items)],
 }
 
 #[allow(clippy::pedantic, reason = "generated from the resource files")]
 mod generated {
-    use super::{ArgKind, Category, Entry, LocaleData, Span};
+    #[cfg(test)]
+    use super::ArgKind;
+    use super::{Category, LocaleData};
 
     include!(concat!(env!("OUT_DIR"), "/resources.rs"));
 }

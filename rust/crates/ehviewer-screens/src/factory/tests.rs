@@ -53,7 +53,7 @@ fn start(host: &std::sync::Arc<Host>, need_sign_in: bool) -> Navigator {
 async fn the_sign_in_destination_has_the_sign_in_model() {
     let host = Host::new();
     let mut navigator = start(&host, true);
-    let id = navigator.view().stack[0].id;
+    let id = navigator.stack()[0].id();
 
     let model = navigator.model_mut::<SignInModel>(id).unwrap();
     model.set_username("reader".to_owned());
@@ -93,7 +93,7 @@ async fn the_links_go_through_the_platform_and_the_stack() {
             .is_ok()
     );
     let mut navigator = start(&host, true);
-    let id = navigator.view().stack[0].id;
+    let id = navigator.stack()[0].id();
 
     let model = navigator.model_mut::<SignInModel>(id).unwrap();
     model.open_registration();
@@ -104,11 +104,15 @@ async fn the_links_go_through_the_platform_and_the_stack() {
         host.effects.requests(),
         [Request::OpenUrl(REGISTRATION_URL.to_owned())]
     );
-    let stack = navigator.view().stack;
+    let stack = navigator.stack();
     assert_eq!(stack.len(), 2);
-    assert_eq!(stack[1].destination, Target::WebViewSignIn);
+    assert_eq!(*stack[1].destination(), Target::WebViewSignIn);
     assert_eq!(navigator.shell().current(), Screen::WebViewSignIn);
-    assert!(navigator.model::<WebViewSignInModel>(stack[1].id).is_some());
+    assert!(
+        navigator
+            .model::<WebViewSignInModel>(stack[1].id())
+            .is_some()
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -116,7 +120,7 @@ async fn the_gallery_list_destinations_have_the_list_model() {
     let host = Host::new();
     let first = host.lists.pages.expect();
     let mut navigator = start(&host, false);
-    let home = navigator.view().stack[0].id;
+    let home = navigator.stack()[0].id();
     assert!(navigator.model::<SignInModel>(home).is_none());
     assert!(navigator.model::<GalleryListModel>(home).is_some());
     settle().await;
@@ -134,7 +138,7 @@ async fn the_gallery_list_destinations_have_the_list_model() {
 
     host.lists.pages.expect();
     navigator.navigate(Target::Settings, false);
-    let settings = navigator.view().stack[1].id;
+    let settings = navigator.stack()[1].id();
     assert!(navigator.model::<GalleryListModel>(settings).is_none());
 
     host.lists.pages.expect();
@@ -164,7 +168,7 @@ async fn a_list_closes_the_side_sheet_through_the_shell() {
     let host = Host::new();
     host.lists.pages.expect();
     let mut navigator = start(&host, false);
-    let id = navigator.view().stack[0].id;
+    let id = navigator.stack()[0].id();
     navigator.dispatch(Action::SideSheetSettled { open: true });
     assert_eq!(
         navigator.shell().back_target(false, false),
@@ -189,7 +193,7 @@ async fn the_image_search_picks_an_image_and_opens_its_list() {
     let hash = host.searches.hashes.expect();
     let mut navigator = start(&host, false);
     navigator.navigate(Target::ImageSearch, false);
-    let id = navigator.view().stack[1].id;
+    let id = navigator.stack()[1].id();
     assert_eq!(navigator.shell().current(), Screen::ImageSearch);
 
     navigator
@@ -221,10 +225,10 @@ async fn the_image_search_picks_an_image_and_opens_its_list() {
     hash.send(Ok("0123abcd".to_owned())).unwrap();
     settle().await;
     navigator.pump();
-    let stack = navigator.view().stack;
+    let stack = navigator.stack();
     assert_eq!(stack.len(), 3);
     assert!(matches!(
-        &stack[2].destination,
+        stack[2].destination(),
         Target::GalleryList(list) if list.image_hash.as_deref() == Some("0123abcd")
     ));
 }
@@ -254,9 +258,13 @@ async fn the_detail_and_progress_destinations_have_their_models() {
         },
         false,
     );
-    let stack = navigator.view().stack;
-    assert!(navigator.model::<GalleryDetailModel>(stack[1].id).is_some());
-    assert!(navigator.model::<ProgressModel>(stack[2].id).is_some());
+    let stack = navigator.stack();
+    assert!(
+        navigator
+            .model::<GalleryDetailModel>(stack[1].id())
+            .is_some()
+    );
+    assert!(navigator.model::<ProgressModel>(stack[2].id()).is_some());
     let saved = navigator.save();
     assert!(matches!(
         saved.entries[1].saved,
@@ -266,6 +274,43 @@ async fn the_detail_and_progress_destinations_have_their_models() {
         saved.entries[2].saved,
         Some(crate::navigator::Saved::Progress(_))
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_gallery_opened_from_a_list_shows_its_row_until_the_page_loads() {
+    use crate::gallery_detail::{Body, Detail, GalleryDetailModel};
+
+    let host = Host::new();
+    let rows = host.lists.pages.expect();
+    let fetch = host.details.fetches.expect();
+    let mut navigator = start(&host, false);
+    let home = navigator.stack()[0].id();
+    settle().await;
+    rows.send(Ok(page(5..6, None, None))).unwrap();
+    settle().await;
+    navigator.pump();
+
+    navigator
+        .model_mut::<GalleryListModel>(home)
+        .unwrap()
+        .open(0);
+    navigator.pump();
+    let detail = navigator.stack()[1].id();
+    let body = navigator
+        .model::<GalleryDetailModel>(detail)
+        .unwrap()
+        .view()
+        .body;
+    let Body::Content(content) = body else {
+        panic!("the row is not shown: {body:?}");
+    };
+    assert_eq!(content.detail, Detail::Loading);
+    assert_eq!(content.gallery.title, gallery(5).title);
+
+    fetch.send(Err(Failure::new("offline"))).unwrap();
+    settle().await;
+    navigator.pump();
+    assert_eq!(*host.details.history.lock().unwrap(), [5]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -291,12 +336,14 @@ async fn a_linked_page_and_the_comments_have_their_models() {
         false,
     );
     navigator.navigate(Target::GalleryComments { gid: 5 }, false);
-    let stack = navigator.view().stack;
-    let detail = navigator.model::<GalleryDetailModel>(stack[1].id).unwrap();
+    let stack = navigator.stack();
+    let detail = navigator
+        .model::<GalleryDetailModel>(stack[1].id())
+        .unwrap();
     assert_eq!(detail.view().dialog, Some(Dialog::ReadFrom { page: 4 }));
     assert!(
         navigator
-            .model::<GalleryCommentsModel>(stack[2].id)
+            .model::<GalleryCommentsModel>(stack[2].id())
             .is_some()
     );
     assert_eq!(
@@ -331,25 +378,26 @@ async fn reading_a_gallery_opens_the_reader_and_leaving_it_stores_the_progress()
         },
         false,
     );
-    let detail = navigator.view().stack[1].id;
+    let detail = navigator.stack()[1].id();
     navigator
         .model_mut::<GalleryDetailModel>(detail)
         .unwrap()
         .read();
     navigator.pump();
-    let stack = navigator.view().stack;
+    let stack = navigator.stack();
     assert_eq!(stack.len(), 3);
     assert!(matches!(
-        stack[2].destination,
+        stack[2].destination(),
         Target::Reader { gid: 5, .. }
     ));
-    assert!(navigator.model::<ReaderModel>(stack[2].id).is_some());
+    let reader = stack[2].id();
+    assert!(navigator.model::<ReaderModel>(reader).is_some());
 
     assert!(answer.send(opened(pages, gallery(5))).is_ok());
     settle().await;
     navigator.pump();
     navigator
-        .model_mut::<ReaderModel>(stack[2].id)
+        .model_mut::<ReaderModel>(reader)
         .unwrap()
         .page_shown(2);
     assert_eq!(
@@ -384,7 +432,7 @@ async fn an_archive_destination_has_the_reader_model() {
         },
         false,
     );
-    let id = navigator.view().stack[1].id;
+    let id = navigator.stack()[1].id();
     assert!(navigator.model::<ReaderModel>(id).is_some());
 }
 
@@ -394,7 +442,7 @@ async fn the_downloads_destination_has_the_downloads_model() {
     host.lists.pages.expect();
     let mut navigator = start(&host, false);
     navigator.navigate(Target::Downloads, false);
-    let id = navigator.view().stack[1].id;
+    let id = navigator.stack()[1].id();
     assert!(navigator.model::<DownloadsModel>(id).is_some());
     navigator
         .model_mut::<DownloadsModel>(id)
@@ -414,7 +462,7 @@ async fn the_favourites_destination_has_the_favorites_model() {
     host.lists.pages.expect();
     let mut navigator = start(&host, false);
     navigator.navigate(Target::Favourites, false);
-    let id = navigator.view().stack[1].id;
+    let id = navigator.stack()[1].id();
     assert!(navigator.model::<FavoritesModel>(id).is_some());
     navigator
         .model_mut::<FavoritesModel>(id)
@@ -434,7 +482,7 @@ async fn the_history_destination_has_the_history_model() {
     host.lists.pages.expect();
     let mut navigator = start(&host, false);
     navigator.navigate(Target::History, false);
-    let id = navigator.view().stack[1].id;
+    let id = navigator.stack()[1].id();
     navigator
         .model_mut::<HistoryModel>(id)
         .unwrap()
@@ -459,7 +507,7 @@ async fn the_remaining_settings_destinations_have_their_models() {
         (Target::Licenses, 2),
     ] {
         navigator.navigate(destination, false);
-        let id = navigator.view().stack.last().unwrap().id;
+        let id = navigator.stack().last().unwrap().id();
         let found = match check {
             0 => navigator.model::<FilterModel>(id).is_some(),
             1 => navigator.model::<SitePageModel>(id).is_some(),

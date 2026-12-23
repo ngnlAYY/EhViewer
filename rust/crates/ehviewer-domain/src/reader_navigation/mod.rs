@@ -298,8 +298,6 @@ pub fn pans(remaining: Option<f32>) -> bool {
 /// A key the reader reacts to.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Key {
-    /// Any other key.
-    Other,
     /// Up arrow or page up.
     Up,
     /// Down arrow or page down.
@@ -312,7 +310,7 @@ pub enum Key {
 
 /// What a key does: arrows and page keys step on a press, and the volume keys
 /// do when they are enabled, volume up going back unless they are inverted.
-/// Releases and other keys do nothing.
+/// Releases and disabled volume keys do nothing.
 #[must_use]
 pub fn key_step(key: Key, down: bool, volume_keys: bool, inverted: bool) -> Option<Step> {
     if !down {

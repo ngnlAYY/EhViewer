@@ -185,8 +185,6 @@ pub enum DetailState {
 /// The gallery the screen shows.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct DetailContent {
-    /// The gallery's identifier.
-    pub gid: i64,
     /// The cover.
     pub cover: ThumbnailKey,
     /// The category's badge.

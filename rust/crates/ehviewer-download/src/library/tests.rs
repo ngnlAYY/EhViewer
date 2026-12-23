@@ -10,9 +10,9 @@ use ehviewer_spider::Downloads;
 use ehviewer_storage::downloads;
 use ehviewer_storage::lists::{self, DownloadLabel};
 
+use crate::FilterMode;
 use crate::error::Error;
 use crate::event::Event;
-use crate::filter_mode::FilterMode;
 use crate::item::{Item, state_code};
 use crate::sort_mode::{SortField, SortMode, SortOrder};
 use crate::testing::{add, fixture, summary};
@@ -358,7 +358,7 @@ fn an_archive_only_directory_imports_from_its_name_and_archive() {
             std::io::Cursor::new(b"<ComicInfo><PageCount>1</PageCount></ComicInfo>".to_vec()),
         ),
     ];
-    let (bytes, _) = write_generated_cbz(Vec::new(), entries, 1).unwrap();
+    let bytes = write_generated_cbz(Vec::new(), entries, 1).unwrap();
     std::fs::write(directory.join("99.cbz"), bytes).unwrap();
     let library = &fixture.library;
     assert_eq!(library.import_existing_downloads().unwrap(), 1);

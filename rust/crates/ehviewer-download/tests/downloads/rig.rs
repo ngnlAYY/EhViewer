@@ -3,18 +3,17 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use ehviewer_database::schema::Database;
 use ehviewer_domain::contracts::GalleryItemSummary;
-use ehviewer_download::{
-    Event, HostLocation, Item, Library, Location, Manager, Pacing, SystemClock,
-};
+use ehviewer_download::{Event, HostLocation, Item, Library, Location, Manager, Pacing};
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config as HttpConfig, MemoryJar, Route};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{Config, Registry, Services, Timing};
 use ehviewer_storage::downloads::{self, DownloadInfo};
@@ -101,20 +100,24 @@ impl Rig {
     ) -> Self {
         let server = Server::start(site.handler()).await;
         let temp = tempfile::tempdir().expect("temp dir");
-        let mut file = PreferencesFile::new(temp.path().join("settings.preferences_pb"));
-        let current = file.read().expect("settings");
-        let mut next = current.clone();
-        next.set("download_delay_3".to_owned(), Value::Integer(0));
-        for (key, value) in settings {
-            next.set((*key).to_owned(), value.clone());
-        }
-        file.update(&current, &next).expect("settings");
+        let preferences = SharedPreferences::deferred(temp.path().join("settings.preferences_pb"));
+        preferences
+            .commit(|next| {
+                next.set("download_delay_3".to_owned(), Value::Integer(0));
+                for (key, value) in settings {
+                    next.set((*key).to_owned(), value.clone());
+                }
+            })
+            .expect("settings");
         std::fs::create_dir_all(temp.path().join("download")).expect("download root");
         let library = Library::open(
             database(&temp.path().join("eh.db")),
             locate(HostLocation::new(temp.path().join("download"))),
-            file,
-            Arc::new(SystemClock),
+            preferences,
+            Arc::new({
+                let now = AtomicI64::new(1_700_000_000_000);
+                move || now.fetch_add(1000, Ordering::SeqCst)
+            }),
         )
         .expect("library");
         let mut http = HttpConfig::new("141.0.7390.122");

@@ -254,12 +254,6 @@ impl GalleryListModel {
         self.pager.pages.rows()
     }
 
-    /// The query the list loads.
-    #[must_use]
-    pub const fn query(&self) -> &Query {
-        &self.query
-    }
-
     /// The rows whose covers load into the caches while the row at `index`
     /// shows, ascending: the ones a few places before and after it. `grid` is
     /// the list of thumbnails, which looks further than the list with details.
@@ -291,6 +285,7 @@ impl GalleryListModel {
     /// Opens the gallery of the row at `index`.
     pub fn open(&mut self, index: usize) {
         if let Some(row) = self.pager.pages.rows().get(index) {
+            self.actions.details().note_listed(&row.gallery);
             self.base.navigate(Destination::GalleryDetail {
                 gid: row.gallery.gallery_id,
                 token: row.gallery.token.clone(),

@@ -12,7 +12,7 @@ use ehviewer_engine::Engine;
 use ehviewer_http::{Config, MemoryJar, Route};
 use ehviewer_net::gallery::list;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_storage::writer::{self, JournalMode, Platform, Writer};
 use ehviewer_testing::{Recorded, Reply, Server, scratch};
 
@@ -113,13 +113,13 @@ impl Harness {
         };
         let writer = writer::open(&database, Database::Eh, &platform).expect("database");
         let preferences = directory.join("settings.preferences_pb");
-        let mut file = PreferencesFile::new(&preferences);
-        let current = file.read().expect("settings");
-        let mut next = current.clone();
-        for (key, value) in settings {
-            next.set((*key).to_owned(), value.clone());
-        }
-        file.update(&current, &next).expect("settings");
+        SharedPreferences::deferred(&preferences)
+            .commit(|next| {
+                for (key, value) in settings {
+                    next.set((*key).to_owned(), value.clone());
+                }
+            })
+            .expect("settings");
         let server = Server::start(handler).await;
         let mut config = Config::new("141.0.7390.122");
         config.routes = HOSTS
@@ -140,7 +140,7 @@ impl Harness {
         let data = Data::new(
             engine,
             writer,
-            PreferencesFile::new(&preferences),
+            SharedPreferences::deferred(&preferences),
             clock.clone(),
         );
         Self {

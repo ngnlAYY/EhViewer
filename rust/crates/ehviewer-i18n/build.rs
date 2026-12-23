@@ -15,13 +15,8 @@ use quick_xml::escape::resolve_xml_entity;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
-use compile::Node;
 use template::{ArgKind, Placeholder};
 
-#[allow(
-    dead_code,
-    reason = "the library uses the same file for more than the build needs"
-)]
 mod compile {
     include!("src/compile/mod.rs");
 }
@@ -43,15 +38,19 @@ const QUANTITIES: [(&str, &str); 6] = [
     ("other", "Other"),
 ];
 
+/// The elements of a resource whose styling the catalog does not keep: their
+/// content is part of the text.
+const MARKUP: [&str; 4] = ["b", "i", "u", "strike"];
+
 struct Resource {
     name: String,
     translatable: bool,
-    nodes: Vec<Node>,
+    text: String,
 }
 
 struct Plural {
     name: String,
-    items: Vec<(String, Vec<Node>)>,
+    items: Vec<(String, String)>,
 }
 
 #[derive(Default)]
@@ -63,8 +62,8 @@ struct Parsed {
 struct Open {
     name: String,
     attributes: Vec<(String, String)>,
-    children: Vec<Node>,
-    items: Vec<(String, Vec<Node>)>,
+    text: String,
+    items: Vec<(String, String)>,
 }
 
 fn attribute<'a>(open: &'a Open, name: &str) -> Option<&'a str> {
@@ -91,7 +90,7 @@ fn open(start: &BytesStart<'_>, path: &str) -> Open {
     Open {
         name,
         attributes,
-        children: Vec::new(),
+        text: String::new(),
         items: Vec::new(),
     }
 }
@@ -101,10 +100,7 @@ fn push_text(stack: &mut [Open], text: &str, path: &str) {
         return;
     };
     if stack_depth_is_content(&parent.name) {
-        match parent.children.last_mut() {
-            Some(Node::Text(previous)) => previous.push_str(text),
-            _ => parent.children.push(Node::Text(text.to_owned())),
-        }
+        parent.text.push_str(text);
     } else {
         assert!(
             text.trim().is_empty(),
@@ -134,7 +130,7 @@ fn close(stack: &mut [Open], closed: Open, parsed: &mut Parsed, path: &str) {
             parsed.strings.push(Resource {
                 name: name.to_owned(),
                 translatable,
-                nodes: closed.children,
+                text: closed.text,
             });
         }
         ("resources", "plurals") => {
@@ -148,24 +144,15 @@ fn close(stack: &mut [Open], closed: Open, parsed: &mut Parsed, path: &str) {
         ("plurals", "item") => {
             let quantity = attribute(&closed, "quantity")
                 .unwrap_or_else(|| panic!("{path}: an item has no quantity"));
-            parent.items.push((quantity.to_owned(), closed.children));
+            parent.items.push((quantity.to_owned(), closed.text));
         }
         ("resources" | "plurals", other) => panic!("{path}: unexpected <{other}>"),
-        _ => {
-            let node = if closed.name == "xliff:g" {
-                Node::Group(closed.children)
-            } else {
-                let mut name = closed.name.clone();
-                assert!(!name.contains(':'), "{path}: unsupported element <{name}>");
-                for (key, value) in &closed.attributes {
-                    write!(name, ";{key}={value}").expect("writing to a string");
-                }
-                Node::Span {
-                    name,
-                    children: closed.children,
-                }
-            };
-            parent.children.push(node);
+        (_, name) => {
+            assert!(
+                MARKUP.contains(&name),
+                "{path}: unsupported element <{name}>"
+            );
+            parent.text.push_str(&closed.text);
         }
     }
 }
@@ -227,8 +214,8 @@ fn read(path: &Path) -> Parsed {
     parsed
 }
 
-fn compiled(nodes: &[Node], label: &str) -> compile::Compiled {
-    compile::compile(nodes).unwrap_or_else(|error| panic!("{label}: {error}"))
+fn compiled(text: &str, label: &str) -> String {
+    compile::compile(text).unwrap_or_else(|error| panic!("{label}: {error}"))
 }
 
 /// The arguments of a text. A text that ends inside a conversion (`5%`) is
@@ -267,19 +254,6 @@ fn kind(kind: ArgKind) -> &'static str {
     }
 }
 
-fn entry(out: &mut String, value: &compile::Compiled) {
-    write!(out, "Entry {{ text: {:?}, spans: &[", value.text).expect("writing to a string");
-    for span in &value.spans {
-        write!(
-            out,
-            "Span {{ name: {:?}, first: {}, last: {} }},",
-            span.name, span.first, span.last
-        )
-        .expect("writing to a string");
-    }
-    out.push_str("] }");
-}
-
 fn keys(out: &mut String, enum_name: &str, doc: &str, names: &[&str]) {
     let variants: Vec<String> = names.iter().map(|name| variant(name)).collect();
     let mut seen = BTreeMap::new();
@@ -303,7 +277,13 @@ fn keys(out: &mut String, enum_name: &str, doc: &str, names: &[&str]) {
     for variant in &variants {
         writeln!(out, "        Self::{variant},").expect("writing to a string");
     }
-    out.push_str("    ];\n\n    /// The resource's name.\n    #[must_use]\n    pub const fn name(self) -> &'static str {\n        match self {\n");
+    out.push_str("    ];\n\n    /// The resource's name.\n");
+    if enum_name == "Plural" {
+        out.push_str("    #[cfg(test)]\n");
+    }
+    out.push_str(
+        "    #[must_use]\n    pub const fn name(self) -> &'static str {\n        match self {\n",
+    );
     for (name, variant) in names.iter().zip(&variants) {
         writeln!(out, "            Self::{variant} => {name:?},").expect("writing to a string");
     }
@@ -319,8 +299,8 @@ fn signatures(base: &Parsed) -> BTreeMap<&str, Vec<Placeholder>> {
     let mut signatures = BTreeMap::new();
     for resource in &base.strings {
         let label = format!("base: {}", resource.name);
-        let text = compiled(&resource.nodes, &label);
-        let found = placeholders(&text.text, &label);
+        let text = compiled(&resource.text, &label);
+        let found = placeholders(&text, &label);
         for (position, placeholder) in found.iter().enumerate() {
             assert_eq!(
                 placeholder.index,
@@ -329,7 +309,7 @@ fn signatures(base: &Parsed) -> BTreeMap<&str, Vec<Placeholder>> {
             );
         }
         assert!(
-            !resource.translatable || template::positions_are_explicit(&text.text),
+            !resource.translatable || template::positions_are_explicit(&text),
             "{label}: several arguments need explicit positions"
         );
         signatures.insert(resource.name.as_str(), found);
@@ -354,10 +334,10 @@ fn emit_keys(out: &mut String, base: &Parsed, signatures: &BTreeMap<&str, Vec<Pl
         .collect();
     expect_write(write!(
         out,
-        "\n    /// Whether translations may define the string.\n    #[must_use]\n    pub const fn is_translatable(self) -> bool {{\n        !matches!(self, {})\n    }}",
+        "\n    /// Whether translations may define the string.\n    #[cfg(test)]\n    #[must_use]\n    pub const fn is_translatable(self) -> bool {{\n        !matches!(self, {})\n    }}",
         fixed.join(" | ")
     ));
-    out.push_str("\n\n    /// The arguments the string's template takes, by position.\n    #[must_use]\n    pub const fn arguments(self) -> &'static [ArgKind] {\n        match self {\n");
+    out.push_str("\n\n    /// The arguments the string's template takes, by position.\n    #[cfg(test)]\n    #[must_use]\n    pub const fn arguments(self) -> &'static [ArgKind] {\n        match self {\n");
     for resource in &base.strings {
         let found = &signatures[resource.name.as_str()];
         if !found.is_empty() {
@@ -397,29 +377,27 @@ fn emit_strings(
             .position(|known| known.name == resource.name)
             .unwrap_or_else(|| panic!("{label}: the base has no such string"));
         assert!(seen.insert(position), "{label}: defined twice");
-        let value = compiled(&resource.nodes, &label);
+        let value = compiled(&resource.text, &label);
         if directory != "base" {
             assert!(
                 base.strings[position].translatable && resource.translatable,
                 "{label}: not translatable"
             );
             assert_eq!(
-                placeholders(&value.text, &label),
+                placeholders(&value, &label),
                 signatures[resource.name.as_str()],
                 "{label}: the arguments differ from the base"
             );
             assert!(
-                template::positions_are_explicit(&value.text),
+                template::positions_are_explicit(&value),
                 "{label}: several arguments need explicit positions"
             );
         }
-        let mut row = String::new();
-        entry(&mut row, &value);
-        rows.push((position, row));
+        rows.push((position, value));
     }
     rows.sort_by_key(|(position, _)| *position);
-    for (position, row) in rows {
-        expect_write(writeln!(out, "            ({position}, {row}),"));
+    for (position, value) in rows {
+        expect_write(writeln!(out, "            ({position}, {value:?}),"));
     }
 }
 
@@ -447,7 +425,7 @@ fn emit_plurals(out: &mut String, directory: &str, locale: &Parsed, base: &Parse
     for (position, plural) in plurals {
         expect_write(write!(out, "            ({position}, &["));
         let mut quantities = Vec::new();
-        for (quantity, nodes) in &plural.items {
+        for (quantity, text) in &plural.items {
             let label = format!("{directory}: {}[{quantity}]", plural.name);
             let category = QUANTITIES
                 .iter()
@@ -456,16 +434,14 @@ fn emit_plurals(out: &mut String, directory: &str, locale: &Parsed, base: &Parse
                 .1;
             assert!(!quantities.contains(&category), "{label}: defined twice");
             quantities.push(category);
-            let value = compiled(nodes, &label);
-            for found in placeholders(&value.text, &label) {
+            let value = compiled(text, &label);
+            for found in placeholders(&value, &label) {
                 assert!(
                     found.index == 1 && found.kind == ArgKind::Int,
                     "{label}: a plural takes the count as its one %d argument"
                 );
             }
-            expect_write(write!(out, "(Category::{category}, "));
-            entry(out, &value);
-            out.push_str("), ");
+            expect_write(write!(out, "(Category::{category}, {value:?}), "));
         }
         assert!(
             quantities.contains(&"Other"),

@@ -79,17 +79,17 @@ class ComponentScreenshotTest {
 
   private val badges =
     listOf(
-      CategoryColor(2, "DOUJINSHI", 0xFFF44336u),
-      CategoryColor(4, "MANGA", 0xFFFF9800u),
-      CategoryColor(8, "ARTISTCG", 0xFFFBC02Du),
-      CategoryColor(16, "GAMECG", 0xFF4CAF50u),
-      CategoryColor(512, "WESTERN", 0xFF8BC34Au),
-      CategoryColor(256, "NON-H", 0xFF2196F3u),
-      CategoryColor(32, "IMAGESET", 0xFF3F51B5u),
-      CategoryColor(64, "COSPLAY", 0xFF9C27B0u),
-      CategoryColor(128, "ASIANPORN", 0xFF9575CDu),
-      CategoryColor(1, "MISC", 0xFFF06292u),
-      CategoryColor(2048, "UNKNOWN", 0xFF000000u),
+      CategoryColor("DOUJINSHI", 0xFFF44336u),
+      CategoryColor("MANGA", 0xFFFF9800u),
+      CategoryColor("ARTISTCG", 0xFFFBC02Du),
+      CategoryColor("GAMECG", 0xFF4CAF50u),
+      CategoryColor("WESTERN", 0xFF8BC34Au),
+      CategoryColor("NON-H", 0xFF2196F3u),
+      CategoryColor("IMAGESET", 0xFF3F51B5u),
+      CategoryColor("COSPLAY", 0xFF9C27B0u),
+      CategoryColor("ASIANPORN", 0xFF9575CDu),
+      CategoryColor("MISC", 0xFFF06292u),
+      CategoryColor("UNKNOWN", 0xFF000000u),
     )
 
   private val gallery =

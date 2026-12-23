@@ -154,6 +154,9 @@ fn a_page_is_cached_forgotten_and_recorded() {
     assert_eq!(details.cached(gid), Some(Arc::new(page())));
     details.forget(gid);
     assert!(details.cached(gid).is_none());
+    assert!(details.listed(gid).is_none());
+    details.note_listed(&summary());
+    assert_eq!(details.listed(gid), Some(summary()));
     details.record_history(summary());
     assert!(rig.services.data.listed(gid).is_some());
     rig.services.visits.wait();

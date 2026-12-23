@@ -1,4 +1,5 @@
-use ehviewer_screens::navigator::{SavedEntry, SavedStack, Target};
+use ehviewer_screens::navigator::{Model, SavedEntry, SavedStack, Target};
+use ehviewer_screens::settings::site_page::SitePageModel;
 use ehviewer_signin::web_page::Event;
 
 use super::{SitePageScreen, SitePageSnapshot};
@@ -41,15 +42,29 @@ fn current(screen: &SitePageScreen) -> SitePageSnapshot {
     screen.snapshot().unwrap()
 }
 
+fn shown(rig: &Rig) -> bool {
+    rig.pages
+        .calls()
+        .iter()
+        .any(|call| matches!(call, Call::Show(..)))
+}
+
+fn handles_back(screen: &SitePageScreen) -> Option<bool> {
+    screen
+        .access
+        .read(|model: &SitePageModel| Model::handles_back(model))
+}
+
 #[test]
 fn my_tags_shows_the_page_in_the_area_without_an_apply_action() {
     let (rig, screen) = opened(Target::MyTags, true, &[]);
     let first = current(&screen);
-    assert!(first.available && !first.shown && !first.can_apply);
+    assert!(first.available && !first.can_apply);
+    assert_eq!(rig.pages.calls(), [] as [_; 0]);
     assert_eq!(first.notice, None);
 
     screen.place(AREA);
-    rig.wait(|| current(&screen).shown);
+    rig.wait(|| shown(&rig));
     let calls = rig.pages.calls();
     assert!(matches!(&calls[0], Call::Show(area, url)
         if area.top == 168 && url.ends_with("/mytags")));
@@ -73,10 +88,10 @@ fn my_tags_shows_the_page_in_the_area_without_an_apply_action() {
 fn the_pages_events_reach_the_snapshot_and_back_goes_inside_the_page() {
     let (rig, screen) = opened(Target::MyTags, true, &[]);
     screen.place(AREA);
-    rig.wait(|| current(&screen).shown);
+    rig.wait(|| shown(&rig));
 
     rig.pages.report(Event::History { can_go_back: true });
-    rig.wait(|| current(&screen).can_go_back);
+    rig.wait(|| handles_back(&screen) == Some(true));
     assert!(rig.shell.back());
     assert!(rig.pages.calls().contains(&Call::GoBack));
     assert_eq!(
@@ -85,7 +100,7 @@ fn the_pages_events_reach_the_snapshot_and_back_goes_inside_the_page() {
     );
 
     rig.pages.report(Event::History { can_go_back: false });
-    rig.wait(|| !current(&screen).can_go_back);
+    rig.wait(|| handles_back(&screen) == Some(false));
     rig.shell.back();
     rig.wait(|| rig.pages.calls().contains(&Call::Remove));
     assert_eq!(screen.snapshot(), None);
@@ -101,7 +116,7 @@ fn the_configuration_page_tips_applies_and_leaves() {
     rig.wait(|| current(&screen).notice.is_none());
 
     screen.place(AREA);
-    rig.wait(|| current(&screen).shown);
+    rig.wait(|| shown(&rig));
     assert!(matches!(&rig.pages.calls()[0], Call::Show(_, url) if url.ends_with("/uconfig.php")));
     screen.apply();
     rig.wait(|| screen.snapshot().is_none());

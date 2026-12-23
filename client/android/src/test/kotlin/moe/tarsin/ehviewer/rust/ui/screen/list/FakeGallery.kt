@@ -25,10 +25,10 @@ import uniffi.ehviewer.ThumbnailKey
 /** The categories the fake galleries cycle through. */
 private val Badges =
   listOf(
-    CategoryColor(2, "DOUJINSHI", 0xFFF44336u),
-    CategoryColor(4, "MANGA", 0xFFFF9800u),
-    CategoryColor(8, "ARTISTCG", 0xFFFBC02Du),
-    CategoryColor(16, "GAMECG", 0xFF4CAF50u),
+    CategoryColor("DOUJINSHI", 0xFFF44336u),
+    CategoryColor("MANGA", 0xFFFF9800u),
+    CategoryColor("ARTISTCG", 0xFFFBC02Du),
+    CategoryColor("GAMECG", 0xFF4CAF50u),
   )
 
 /** The key of the thumbnail of the fake gallery [index]. */

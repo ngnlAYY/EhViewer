@@ -8,8 +8,7 @@ use ehviewer_thumbnail::request::Request;
 use super::{
     Dialog, FabAction, FavoritesModel, FavoritesSaved, Name, Notice, Search, SheetRow, Title,
 };
-use crate::env::{CloudQuery, Details, Failure, FavoriteChange, LoadError};
-use crate::gallery_detail::open_reader;
+use crate::env::{CloudQuery, Failure, FavoriteChange, LoadError};
 use crate::gallery_list::{Body, Footer};
 use crate::navigator::{Command, Context, EntryId, Model, Saved};
 use crate::search_bar::{SearchBar, Searching as _, Suggestion, SuggestionKind};
@@ -89,7 +88,7 @@ async fn the_screen_opens_on_the_remembered_category() {
     let host = host();
     let model = local(&host).await;
     let view = model.view();
-    assert_eq!(model.category(), Category::Local);
+    assert_eq!(model.category, Category::Local);
     assert_eq!(
         view.title,
         Title {
@@ -212,7 +211,7 @@ async fn a_cloud_category_pages_by_links_and_remembers_the_categories() {
     let host = host();
     let mut model = cloud(&host, 3).await;
     let view = model.view();
-    assert_eq!(model.category(), Category::Cloud(3));
+    assert_eq!(model.category, Category::Cloud(3));
     assert_eq!(view.title.name, Name::Category("Shelf 3".to_owned()));
     assert!(!model.heading().locally);
     assert_eq!(view.position.scroll_resets, 1);
@@ -549,7 +548,7 @@ async fn the_category_and_query_survive_a_restart() {
     let mut model = FavoritesModel::new(&context(&host), Some(&saved));
     restored.send(Ok(cloud_page(5..6, None, None))).unwrap();
     pumped(&mut model).await;
-    assert_eq!(model.category(), Category::Cloud(5));
+    assert_eq!(model.category, Category::Cloud(5));
     assert_eq!(model.view().search.text, "tag");
     assert_eq!(ids(&model), [5]);
     let mut loads = host
@@ -569,19 +568,7 @@ async fn another_screens_saved_state_and_an_unknown_category_start_on_the_local_
     host.favorites.remember_category(42);
     let mut model = FavoritesModel::new(&context(&host), Some(&Saved::Blank));
     pumped(&mut model).await;
-    assert_eq!(model.category(), Category::Local);
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_opening_of_a_reader_records_the_visit() {
-    let host = host();
-    let mut model = local(&host).await;
-    model.open_reader(3);
-    let page = host.details.read_page(3);
-    assert_eq!(model.pump(), [open_reader(&gallery(3), page)]);
-    assert_eq!(*host.details.history.lock().unwrap(), [3]);
-    model.open_reader(99);
-    assert_eq!(model.pump(), [] as [_; 0]);
+    assert_eq!(model.category, Category::Local);
 }
 
 #[tokio::test(start_paused = true)]

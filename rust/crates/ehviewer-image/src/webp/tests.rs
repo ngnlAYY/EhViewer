@@ -28,7 +28,7 @@ fn pinned_c_animation_golden_pixels_timing_blend_dispose_and_reset() {
     ] {
         let mut decoder = open(encoded.to_vec()).unwrap();
         assert_eq!(
-            decoder.info(),
+            decoder.info,
             ImageInfo {
                 width: 6,
                 height: 4,
@@ -107,8 +107,8 @@ fn static_metadata_in_place_rgb_expansion_and_zero_timestamp() {
         let mut static_image = Vec::new();
         source.read_to_end(&mut static_image).unwrap();
         let mut decoder = open(static_image).unwrap();
-        assert_eq!(decoder.info().frame_count, 1);
-        assert_eq!(decoder.info().loop_count, 1);
+        assert_eq!(decoder.info.frame_count, 1);
+        assert_eq!(decoder.info.loop_count, 1);
         assert!(decoder.next_frame(false, |_, _, _| Ok(())).is_err());
         let raw = riff(&animation.data[frame.payload.clone()]);
         assert!(open(raw).is_ok());
@@ -202,7 +202,7 @@ fn existing_animation_has_exact_timing_reset_and_owned_input() {
     let mut input = hex(include_str!("../../../../test_data/animated.webp.hex"));
     let mut decoder = open(input.clone()).unwrap();
     input.fill(0);
-    let info = decoder.info();
+    let info = decoder.info;
     assert_eq!(
         (info.width, info.height, info.frame_count, info.loop_count),
         (400, 400, 10, 0)

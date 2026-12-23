@@ -80,7 +80,7 @@ use ehviewer_data::clock::{Clock, LocalClock};
 use ehviewer_data::remembered::Remembered;
 use ehviewer_data::search_history::SearchHistory;
 use ehviewer_data::session::SessionController;
-use ehviewer_download::{HostLocation, Library, Location, Manager, Pacing, SystemClock};
+use ehviewer_download::{HostLocation, Library, Location, Manager, Pacing};
 use ehviewer_effects::event::Events;
 use ehviewer_effects::port::Effects;
 use ehviewer_engine::Engine;
@@ -315,7 +315,10 @@ impl Services {
             databases::open_database(&layout, environment)?,
             Arc::clone(&moving) as Arc<dyn Location>,
             settings.clone(),
-            Arc::new(SystemClock),
+            Arc::new({
+                let clock = Arc::clone(&clock);
+                move || clock.now_millis()
+            }),
         )?;
 
         let caches = caches::open(&layout, startup.read_cache_mib)?;

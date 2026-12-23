@@ -2,16 +2,17 @@
 //! the startup order.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use ehviewer_domain::download::DownloadState;
 use ehviewer_download::sort_mode::{SortField, SortMode, SortOrder};
-use ehviewer_download::{HostLocation, Item, Library, Manager, SystemClock};
+use ehviewer_download::{HostLocation, Item, Library, Manager};
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config, MemoryJar};
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_spider::{Gallery, Mode};
 use ehviewer_storage::downloads;
 use ehviewer_testing::site::{GID, OTHER, Site};
@@ -119,8 +120,11 @@ async fn the_list_follows_the_stored_sort_mode_from_startup() {
     let library = Library::open(
         database,
         Arc::new(HostLocation::new(rig.temp.path().join("download"))),
-        PreferencesFile::new(rig.temp.path().join("settings.preferences_pb")),
-        Arc::new(SystemClock),
+        SharedPreferences::deferred(rig.temp.path().join("settings.preferences_pb")),
+        Arc::new({
+            let now = AtomicI64::new(1_700_000_000_000);
+            move || now.fetch_add(1000, Ordering::SeqCst)
+        }),
     )
     .expect("library");
     let order = |library: &Library| library.items().iter().map(Item::gid).collect::<Vec<_>>();

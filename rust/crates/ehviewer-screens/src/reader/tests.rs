@@ -363,7 +363,6 @@ async fn keys_turn_pages_and_the_volume_keys_need_their_setting() {
     assert!(model.key(Key::Up, true));
     assert_eq!(model.take_moves(), [Move::To(3)]);
     assert!(!model.key(Key::Up, false));
-    assert!(!model.key(Key::Other, true));
     assert!(!model.key(Key::VolumeDown, true));
 
     model.set(Setting::Flag(Flag::VolumeKeys, true));
@@ -750,7 +749,7 @@ async fn an_archive_opens_without_a_password_or_fails() {
 
 #[test]
 fn the_settings_default_to_the_catalog() {
-    let defaults = super::ReaderSettings::defaults();
+    let defaults = super::ReaderSettings::read(Flag::default_value, Choice::default_value);
     assert!(defaults.flag(Flag::ShowSeekbar));
     assert!(!defaults.flag(Flag::VolumeKeys));
     assert_eq!(defaults.choice(Choice::ReaderTheme), 1);

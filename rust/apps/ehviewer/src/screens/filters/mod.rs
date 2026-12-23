@@ -6,7 +6,7 @@ use ehviewer_data::Data;
 use ehviewer_data::filters::check_comment_pattern;
 use ehviewer_screen_rules::filter::{Mode, StoredFilter};
 use ehviewer_screens::env::{Failure, Filters, Work};
-use ehviewer_storage::lists::{Filter, FilterMode};
+use ehviewer_storage::lists::Filter;
 
 use super::blocking::try_blocking;
 use super::failure::failure;
@@ -16,32 +16,10 @@ pub(super) struct Stored {
     pub data: Arc<Data>,
 }
 
-fn stored_mode(mode: FilterMode) -> Mode {
-    match mode {
-        FilterMode::Title => Mode::Title,
-        FilterMode::Uploader => Mode::Uploader,
-        FilterMode::Tag => Mode::Tag,
-        FilterMode::TagNamespace => Mode::TagNamespace,
-        FilterMode::Commenter => Mode::Commenter,
-        FilterMode::Comment => Mode::Comment,
-    }
-}
-
-fn storage_mode(mode: Mode) -> FilterMode {
-    match mode {
-        Mode::Title => FilterMode::Title,
-        Mode::Uploader => FilterMode::Uploader,
-        Mode::Tag => FilterMode::Tag,
-        Mode::TagNamespace => FilterMode::TagNamespace,
-        Mode::Commenter => FilterMode::Commenter,
-        Mode::Comment => FilterMode::Comment,
-    }
-}
-
 fn shown(filter: Filter) -> Option<StoredFilter> {
     Some(StoredFilter {
         id: filter.id?,
-        mode: stored_mode(filter.mode),
+        mode: filter.mode,
         text: filter.text,
         enable: filter.enable,
     })
@@ -77,7 +55,7 @@ impl Filters for Stored {
                 check_comment_pattern(&text).map_err(failure)?;
             }
             let filter = Filter {
-                mode: storage_mode(mode),
+                mode,
                 text,
                 enable: true,
                 id: None,

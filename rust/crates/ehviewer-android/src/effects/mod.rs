@@ -30,8 +30,8 @@ use std::sync::{Arc, OnceLock};
 use ehviewer_effects::event::{Event, Sink, Ticket, Tickets};
 use ehviewer_effects::gallery::NewImage;
 use ehviewer_effects::language::AppLanguage;
-use ehviewer_effects::port::{Effects, Error as EffectError, Outcome, Visible};
-use ehviewer_effects::request::{Permission, Request, Uri};
+use ehviewer_effects::port::{Effects, Error as EffectError, Outcome};
+use ehviewer_effects::request::{Request, Uri};
 use ehviewer_effects::sdk::Sdk;
 use ehviewer_effects::share::SendIntent;
 use jni::Env;
@@ -236,14 +236,6 @@ impl Effects for Android {
 
     fn app_language(&self) -> AppLanguage {
         locale::get(self)
-    }
-
-    fn bars_visible(&self) -> Option<Visible> {
-        window::bars_visible(self)
-    }
-
-    fn permission_granted(&self, permission: Permission) -> bool {
-        pickers::granted(self, permission)
     }
 
     fn may_install_packages(&self) -> bool {

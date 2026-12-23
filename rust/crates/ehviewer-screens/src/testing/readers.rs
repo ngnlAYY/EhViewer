@@ -19,7 +19,7 @@ use ehviewer_reader::picture::{Content, Format, Frame, Residency};
 
 use super::Queue;
 use crate::env::{Archive, Failure, Locked, Opened, Platform, Readers, Work};
-use crate::reader::{ReaderSettings, Setting};
+use crate::reader::{Choice, Flag, ReaderSettings, Setting};
 
 /// What the pages of a test loader were asked.
 #[derive(Debug, Default)]
@@ -192,7 +192,10 @@ impl Default for ScriptedReaders {
             galleries: Queue::default(),
             archives: Queue::default(),
             images: Queue::default(),
-            settings: Mutex::new(ReaderSettings::defaults()),
+            settings: Mutex::new(ReaderSettings::read(
+                Flag::default_value,
+                Choice::default_value,
+            )),
             platform: Mutex::new(Platform {
                 scoped_storage: true,
                 announces_copy: true,

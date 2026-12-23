@@ -10,7 +10,7 @@ use ehviewer_data::Data;
 use ehviewer_data::clock::UtcClock;
 use ehviewer_data::session::SessionController;
 use ehviewer_database::schema::Database;
-use ehviewer_download::{HostLocation, Library, SystemClock};
+use ehviewer_download::{HostLocation, Library};
 use ehviewer_locks::Locked;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
@@ -70,9 +70,9 @@ async fn rig(entries: &[(&str, Value)], cookies: bool, reachable: bool) -> Rig {
     environment.external_cache = Some(root.path().join("external-cache"));
     let layout = Layout::of(&environment);
     layout.create().unwrap();
-    let settings = SharedPreferences::new(&layout.settings);
+    let settings = SharedPreferences::deferred(&layout.settings);
     settings
-        .change(|preferences| {
+        .commit(|preferences| {
             for (key, value) in entries {
                 preferences.set((*key).to_owned(), value.clone());
             }
@@ -97,7 +97,7 @@ async fn rig(entries: &[(&str, Value)], cookies: bool, reachable: bool) -> Rig {
         writer::open(&layout.database, Database::Eh, &platform()).unwrap(),
         Arc::new(HostLocation::new(&downloads)),
         settings.clone(),
-        Arc::new(SystemClock),
+        Arc::new(|| 1_700_000_000_000),
     )
     .unwrap();
     let data = Arc::new(Data::new(
@@ -233,6 +233,8 @@ async fn a_download_filter_setting_of_another_type_is_logged_and_the_list_still_
     let mut rig = rig(&[("download_filter_mode", Value::Integer(1))], false, false).await;
     rig.library.add_label(Some("favourites")).unwrap();
     fs::write(&rig.layout.settings, [0xff_u8; 8]).unwrap();
+    // A handle that has not read the file yet meets the undecodable content.
+    rig.job.as_mut().unwrap().settings = SharedPreferences::deferred(&rig.layout.settings);
     rig.run().await;
     assert!(rig.progress.initialized());
 }
@@ -418,7 +420,8 @@ async fn metadata_that_cannot_be_stored_is_logged_after_the_list_is_updated() {
         ..platform()
     };
     let mut database = writer::open_or_create(&path, Database::Eh, &journal).unwrap();
-    ehviewer_storage::downloads::put_download_info(&mut database, &download(7, 0)).unwrap();
+    ehviewer_storage::downloads::put_download_info_keeping_favorite(&mut database, &download(7, 0))
+        .unwrap();
     ehviewer_storage::downloads::put_dirname(
         &mut database,
         &Dirname {
@@ -438,7 +441,7 @@ async fn metadata_that_cannot_be_stored_is_logged_after_the_list_is_updated() {
         database,
         Arc::new(HostLocation::new(&downloads)),
         rig.settings.clone(),
-        Arc::new(SystemClock),
+        Arc::new(|| 1_700_000_000_000),
     )
     .unwrap();
     fs::write(&path, [0x5a_u8; 4096]).unwrap();

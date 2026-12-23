@@ -27,7 +27,7 @@ async fn a_visible_page_is_requested_and_its_image_stays_pinned_until_released()
     decoded(&loader, 2).await;
 
     let image = page_image(&mut model, 2).expect("the page is decoded");
-    assert_eq!((image.width(), image.height()), (1, 1));
+    assert_eq!((image.size().width, image.size().height), (1, 1));
     assert_eq!(image.users(), 2);
     let again = page_image(&mut model, 2).expect("the same image");
     assert!(Arc::ptr_eq(&image, &again));

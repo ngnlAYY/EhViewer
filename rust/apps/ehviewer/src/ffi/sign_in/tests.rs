@@ -22,7 +22,7 @@ fn the_screen_shows_its_texts_in_the_shell_locale() {
     assert_eq!(first.texts.guest, "Guest mode");
     assert_eq!(first.texts.username_error, "Username cannot be empty");
     assert!(!first.show_username_error && !first.show_password_error);
-    assert!(first.password_hidden && !first.progress_visible && !first.busy);
+    assert!(first.password_hidden && !first.progress_visible);
     assert_eq!(first.password_icon, PasswordIcon::Visibility);
     assert_eq!(first.dialog, None);
 
@@ -59,7 +59,7 @@ fn the_fields_errors_stay_until_the_next_submit_and_replace_the_toggle() {
     let password = screen.snapshot().unwrap();
     assert!(!password.show_username_error && password.show_password_error);
     assert_eq!(password.password_icon, PasswordIcon::ErrorInfo);
-    assert!(!password.busy && !password.progress_visible);
+    assert!(!password.progress_visible);
 }
 
 #[test]
@@ -81,13 +81,12 @@ fn a_failed_sign_in_shows_the_dialog_with_the_hint_until_it_is_dismissed() {
         "If this issue continues, try \"Sign in via WebView\"."
     );
     assert!(!dialog.message.contains("secret"));
-    assert!(failed.busy && !failed.progress_visible);
+    assert!(!failed.progress_visible);
     assert!(failed.focus_clears > 0);
 
     screen.dismiss_failure();
     let after = screen.snapshot().unwrap();
     assert_eq!(after.dialog, None);
-    assert!(!after.busy);
 }
 
 #[test]

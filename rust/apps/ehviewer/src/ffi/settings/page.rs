@@ -10,7 +10,7 @@ use ehviewer_screens::settings::{
 
 use super::dialogs::{
     about_dialog, about_notice, advanced_notice, download_dialog, download_notice, eh_dialog,
-    eh_notice, privacy_dialog, privacy_notice,
+    privacy_dialog, privacy_notice,
 };
 use super::ids::RowId;
 use super::records::SettingsSnapshot;
@@ -101,7 +101,7 @@ impl Page for EhModel {
             shown.dialog = Some(eh_dialog(catalog, dialog));
         }
         if let Some(notice) = &view.notice {
-            shown.notice = Some(eh_notice(catalog, notice));
+            shown.notice = Some(notice.text(catalog));
         }
         shown
     }

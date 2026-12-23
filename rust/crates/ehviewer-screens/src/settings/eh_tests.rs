@@ -4,7 +4,7 @@ use ehviewer_effects::request::Request;
 use ehviewer_screen_rules::eh_settings::FavSlotSummary;
 
 use super::StoredRows;
-use super::eh::{Dialog, EhModel, Notice};
+use super::eh::{Dialog, EhModel};
 use super::rows::{Id, Kind, Summary};
 use super::support::{context, find, ids};
 use crate::env::Failure;
@@ -145,10 +145,7 @@ async fn signing_out_asks_first_and_reports_a_failure() {
     model.confirm_sign_out();
     settle().await;
     model.pump();
-    assert_eq!(
-        model.view().notice,
-        Some(Notice::Failed(Failure::new("sign_out")))
-    );
+    assert_eq!(model.view().notice, Some(Failure::new("sign_out")));
     model.dismiss_notice();
     assert_eq!(model.view().notice, None);
 }
@@ -205,7 +202,7 @@ async fn the_default_favorites_slot_is_picked_from_the_slots_on_offer() {
         Some(&ConfigCall::Number(catalog::DEFAULT_FAVORITE_SLOT.key, 9))
     );
     model.pick_favorite_slot(12);
-    assert!(matches!(model.view().notice, Some(Notice::Failed(_))));
+    assert!(model.view().notice.is_some());
 }
 
 #[tokio::test(start_paused = true)]
@@ -230,13 +227,10 @@ async fn the_news_time_is_picked_and_the_check_scheduled() {
         Some(&ConfigCall::News(true, 27_000))
     );
     model.pick_news_time(24, 0);
-    assert!(matches!(model.view().notice, Some(Notice::Failed(_))));
+    assert!(model.view().notice.is_some());
     host.configuration.fail("news");
     model.set_switch(Id::RequestNews, false);
-    assert_eq!(
-        model.view().notice,
-        Some(Notice::Failed(Failure::new("news")))
-    );
+    assert_eq!(model.view().notice, Some(Failure::new("news")));
 }
 
 #[tokio::test(start_paused = true)]
@@ -254,13 +248,10 @@ async fn a_new_gallery_site_goes_through_the_site_call() {
     model.choose(Id::GallerySite, 0);
     settle().await;
     model.pump();
-    assert_eq!(
-        model.view().notice,
-        Some(Notice::Failed(Failure::new("site")))
-    );
+    assert_eq!(model.view().notice, Some(Failure::new("site")));
     model.dismiss_notice();
     model.choose(Id::GallerySite, 5);
-    assert!(matches!(model.view().notice, Some(Notice::Failed(_))));
+    assert!(model.view().notice.is_some());
 }
 
 #[tokio::test(start_paused = true)]
@@ -285,7 +276,7 @@ async fn the_other_rows_store_their_values() {
     );
     host.configuration.fail("set");
     model.slide(Id::ThumbColumns, 5);
-    assert!(matches!(model.view().notice, Some(Notice::Failed(_))));
+    assert!(model.view().notice.is_some());
 }
 
 #[tokio::test(start_paused = true)]
@@ -327,9 +318,7 @@ async fn links_open_in_the_browser_and_other_rows_do_nothing() {
     model.answered(0, Answer::Failed(ehviewer_effects::port::Error::NoHandler));
     assert_eq!(
         model.view().notice,
-        Some(Notice::Failed(Failure::keyed(
-            ehviewer_i18n::Str::NoBrowserInstalled
-        )))
+        Some(Failure::keyed(ehviewer_i18n::Str::NoBrowserInstalled))
     );
 }
 

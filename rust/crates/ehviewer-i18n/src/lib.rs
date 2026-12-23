@@ -16,5 +16,5 @@ mod template;
 pub use catalog::Catalog;
 pub use locale::Locale;
 pub use plural::{Category, Rule};
-pub use resources::{Entry, Plural, Span, Str};
+pub use resources::{Plural, Str};
 pub use template::{Arg, ArgKind, FormatError, ParseError};

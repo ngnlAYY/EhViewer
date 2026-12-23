@@ -144,12 +144,6 @@ impl AnimationDecoder {
         Ok(PreparedAnimation { data, info, frames })
     }
 
-    /// Return checked metadata without decoding a frame.
-    #[must_use]
-    pub fn info(&self) -> ImageInfo {
-        self.info
-    }
-
     /// The canvas: the last frame decoded.
     #[must_use]
     pub fn canvas(&self) -> &[u8] {

@@ -24,7 +24,7 @@ struct Rig {
 fn rig() -> Rig {
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("files").join("parse_error");
-    let settings = SharedPreferences::new(root.path().join("settings.preferences_pb"));
+    let settings = SharedPreferences::deferred(root.path().join("settings.preferences_pb"));
     let files = ParseErrorFiles::new(directory.clone(), settings.clone(), Arc::new(Noon));
     Rig {
         _root: root,
@@ -76,7 +76,7 @@ fn a_directory_that_cannot_be_created_loses_the_file_only() {
     let root = tempfile::tempdir().unwrap();
     let blocker = root.path().join("blocker");
     fs::write(&blocker, "file").unwrap();
-    let settings = SharedPreferences::new(root.path().join("settings.preferences_pb"));
+    let settings = SharedPreferences::deferred(root.path().join("settings.preferences_pb"));
     let files = ParseErrorFiles::new(blocker.join("parse_error"), settings, Arc::new(Noon));
     files.record("cause", b"page");
     assert!(!blocker.join("parse_error").exists());

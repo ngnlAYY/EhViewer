@@ -22,10 +22,7 @@ pub fn render(text: &Text, catalog: Catalog) -> String {
         Text::DownloadService => plain(Str::DownloadService),
         Text::StopAll => plain(Str::StatDownloadActionStopAll),
         Text::DownloadsDone => plain(Str::StatDownloadDoneTitle),
-        Text::Speed { bytes_per_second } => formatted(
-            Str::DownloadSpeedText,
-            &[Arg::Text(&speed(*bytes_per_second, catalog))],
-        ),
+        Text::Speed { bytes_per_second } => speed(*bytes_per_second, catalog),
         Text::SpeedRemaining {
             bytes_per_second,
             remaining_milliseconds,

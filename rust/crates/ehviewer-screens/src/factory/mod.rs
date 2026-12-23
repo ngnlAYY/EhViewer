@@ -40,7 +40,12 @@ impl Factory for Screens {
             }
             Target::ImageSearch => Box::new(ImageSearchModel::new(&context, saved)),
             Target::GalleryDetail { gid, token, page } => {
-                Box::new(GalleryDetailModel::new(&context, *gid, token, saved).at_page(*page))
+                let model = GalleryDetailModel::new(&context, *gid, token, saved).at_page(*page);
+                let listed = context.env.details().listed(*gid);
+                Box::new(match listed.filter(|gallery| gallery.token == *token) {
+                    Some(gallery) => model.listed(gallery),
+                    None => model,
+                })
             }
             Target::GalleryComments { gid } => {
                 Box::new(GalleryCommentsModel::new(&context, *gid, saved))

@@ -111,7 +111,7 @@ fn the_page_shows_display_ready_texts() {
     let DetailBody::Content { content } = &snapshot.body else {
         panic!("no content");
     };
-    assert_eq!(content.gid, 42);
+    assert_eq!(content.cover.gid, 42);
     assert_eq!(content.category.label, "MANGA");
     assert_eq!(content.uploader, "Alice & Bob");
     assert_eq!(content.read_text, "Read");

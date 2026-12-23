@@ -27,9 +27,8 @@ feature.
   (`Unsupported`, `NoHandler`, `Denied` for a permission the user still has to
   give, `Failed`). The queries are
   `authentication_supported`, `clipboard_url`, `metered_network`,
-  `app_language`, `bars_visible`, `display_name` (what a document's provider
-  calls it), `permission_granted`, `may_install_packages`
-  and `app_links_unverified`. The media store
+  `app_language`, `display_name` (what a document's provider calls it),
+  `may_install_packages` and `app_links_unverified`. The media store
   calls are `pictures_directory`, `insert_image`, `open_for_read`, `open_for_write`,
   `delete_document`, `publish_image` and `delete_image`. `Unsupported` is a host without any
   effect.

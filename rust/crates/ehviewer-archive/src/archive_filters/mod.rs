@@ -40,6 +40,7 @@ impl ReplayMeter {
     }
 
     /// The bytes the decoders have produced in the current operation.
+    #[cfg(test)]
     #[must_use]
     pub fn spent(&self) -> u64 {
         self.0.load(Ordering::Relaxed)

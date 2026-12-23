@@ -10,6 +10,7 @@ use ehviewer_data::settings::TypedRead;
 use ehviewer_domain::contracts::{
     GalleryDetailPage, GalleryItemSummary, GalleryPreviewPage, GalleryRating,
 };
+use ehviewer_domain::gallery_filter::Mode;
 use ehviewer_domain::settings::catalog;
 use ehviewer_download::archive::{Context, export_as_cbz};
 use ehviewer_download::{Library, Manager};
@@ -26,7 +27,7 @@ use ehviewer_screens::env::{
     ReadFeed, Work,
 };
 use ehviewer_spider::{Gallery, Registry};
-use ehviewer_storage::lists::{Filter, FilterMode};
+use ehviewer_storage::lists::Filter;
 use ehviewer_thumbnail::loader::Thumbnails;
 use ehviewer_thumbnail::request::Request;
 use tokio::sync::broadcast;
@@ -137,6 +138,14 @@ impl Details for Pages {
                 })
                 .map_err(failure)
         })
+    }
+
+    fn note_listed(&self, gallery: &GalleryItemSummary) {
+        self.data.note_listed(gallery);
+    }
+
+    fn listed(&self, gallery_id: i64) -> Option<GalleryItemSummary> {
+        self.data.listed(gallery_id)
     }
 
     fn record_history(&self, gallery: GalleryItemSummary) {
@@ -388,7 +397,7 @@ impl Details for Pages {
     fn filter_uploader(&self, uploader: &str) -> Result<(), Failure> {
         self.data
             .add_filter(&Filter {
-                mode: FilterMode::Uploader,
+                mode: Mode::Uploader,
                 text: uploader.to_owned(),
                 enable: true,
                 id: None,
@@ -400,7 +409,7 @@ impl Details for Pages {
     fn filter_tag(&self, tag: &str) -> Result<(), Failure> {
         self.data
             .add_filter(&Filter {
-                mode: FilterMode::Tag,
+                mode: Mode::Tag,
                 text: tag.to_owned(),
                 enable: true,
                 id: None,

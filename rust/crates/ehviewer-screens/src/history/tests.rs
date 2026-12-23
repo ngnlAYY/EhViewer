@@ -306,13 +306,6 @@ async fn clearing_asks_first_and_then_empties_the_list() {
     assert_eq!(host.history.calls().len(), 1);
 
     model.clear_tapped();
-    model.dismiss();
-    assert_eq!(model.view().dialog, None);
-    model.answer_clear(true);
-    settle().await;
-    assert_eq!(host.history.calls().len(), 1);
-
-    model.clear_tapped();
     model.answer_clear(true);
     pumped(&mut model).await;
     pumped(&mut model).await;
@@ -451,7 +444,7 @@ async fn the_rows_follow_the_downloads_and_the_reading_positions() {
         model.view().dialog,
         Some(Dialog::DeleteSearch { .. })
     ));
-    model.dismiss();
+    model.answer_search_delete(false);
     assert_eq!(model.view().dialog, None);
     assert!(model.back());
 }

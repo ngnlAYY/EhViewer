@@ -740,7 +740,6 @@ dependencies = [
 name = "ehviewer-i18n"
 version = "0.1.0"
 dependencies = [
- "ehviewer-domain",
  "quick-xml",
 ]
 

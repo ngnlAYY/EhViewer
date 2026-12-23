@@ -276,7 +276,7 @@ fn a_page_is_copied_to_the_shared_temporary_directory() {
 
     let without = super::Viewers {
         temp: None,
-        settings: ehviewer_preferences::shared::SharedPreferences::new(temp.path()),
+        settings: ehviewer_preferences::shared::SharedPreferences::deferred(temp.path()),
         ..viewers
     };
     let _ = ehviewer_screens::env::Readers::settings(&without);
@@ -507,7 +507,7 @@ fn unreadable_settings_hold_and_save_no_passwords() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.preferences_pb");
     std::fs::write(&path, b"not preferences").unwrap();
-    let settings = SharedPreferences::new(path);
+    let settings = SharedPreferences::deferred(path);
     assert_eq!(saved_passwords(&settings), Vec::<String>::new());
     save_password(&settings, "secret");
     assert_eq!(saved_passwords(&settings), Vec::<String>::new());

@@ -25,9 +25,6 @@ use ehviewer_locks::Locked;
 /// Why an archive cannot be opened or read.
 #[derive(Debug, Error)]
 pub enum ArchiveError {
-    /// Reading the archive file failed.
-    #[error("archive I/O failed: {0}")]
-    Io(#[from] io::Error),
     /// The archive cannot be read.
     #[error(transparent)]
     Archive(#[from] ImageArchiveError),

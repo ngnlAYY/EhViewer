@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config, MemoryJar, Route};
 use ehviewer_locks::Locked;
-use ehviewer_preferences::preferences::{Preferences, Value};
-use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_preferences::preferences::Value;
+use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_storage::downloads::{Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 pub use ehviewer_testing::{Reply, Server, closed_origin};
@@ -90,13 +90,13 @@ pub fn layout(root: &Path) -> Layout {
 pub fn store(root: &Path, entries: &[(&str, Value)]) {
     let path = layout(root).settings;
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let mut file = PreferencesFile::new(path);
-    let current = file.read().unwrap();
-    let mut next: Preferences = current.clone();
-    for (key, value) in entries {
-        next.set((*key).to_owned(), value.clone());
-    }
-    file.update(&current, &next).unwrap();
+    SharedPreferences::deferred(path)
+        .commit(|next| {
+            for (key, value) in entries {
+                next.set((*key).to_owned(), value.clone());
+            }
+        })
+        .unwrap();
 }
 
 /// A download row of the gallery `gid` in the state `state`.

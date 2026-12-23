@@ -101,18 +101,6 @@ fn fixture() -> Fixture {
     }
 }
 
-fn started() -> Event {
-    Event::Started {
-        url: SIGN_IN_URL.to_owned(),
-    }
-}
-
-fn finished() -> Event {
-    Event::Finished {
-        url: SIGN_IN_URL.to_owned(),
-    }
-}
-
 /// A launched screen whose attempt began and whose area is set.
 fn watching() -> Fixture {
     let mut fixture = fixture();
@@ -137,34 +125,30 @@ fn settings_enable_scripts_and_pinch_zoom_with_the_mobile_user_agent() {
 }
 
 #[test]
-fn the_page_tracks_loading_url_and_history() {
+fn the_page_tracks_loading_and_history() {
     let mut page = Page::default();
     assert!(page.is_loading());
-    assert_eq!((page.url(), page.can_go_back()), (None, false));
-    page.apply(started());
+    assert!(!page.can_go_back());
+    page.apply(Event::Started);
     assert!(page.is_loading());
-    assert_eq!(page.url(), Some(SIGN_IN_URL));
     page.apply(Event::History { can_go_back: true });
     assert!(page.can_go_back());
-    page.apply(Event::Finished {
-        url: "https://forums.e-hentai.org/".to_owned(),
-    });
+    page.apply(Event::Finished);
     assert!(!page.is_loading());
-    assert_eq!(page.url(), Some("https://forums.e-hentai.org/"));
-    page.apply(started());
+    page.apply(Event::Started);
     assert!(page.is_loading());
 }
 
 #[test]
 fn a_gone_page_has_no_history_until_a_page_starts_again() {
     let mut page = Page::new();
-    page.apply(started());
+    page.apply(Event::Started);
     page.apply(Event::History { can_go_back: true });
     assert!(!page.is_gone());
     page.apply(Event::Gone);
     assert!(page.is_gone());
     assert!(!page.can_go_back());
-    page.apply(started());
+    page.apply(Event::Started);
     assert!(!page.is_gone());
 }
 
@@ -227,35 +211,38 @@ fn an_area_that_arrives_after_the_attempt_shows_the_web_view_and_later_areas_mov
 fn pages_that_are_still_loading_report_without_reading_the_cookies() {
     let mut fixture = watching();
     fixture.cookies.signed_in.set(true);
-    assert_eq!(fixture.screen.event(started()), [] as [_; 0]);
+    assert_eq!(fixture.screen.event(Event::Started), [] as [_; 0]);
     assert_eq!(fixture.cookies.reads.get(), 0);
 }
 
 #[test]
 fn a_finished_page_with_the_identity_cookies_flushes_them_and_completes() {
     let mut fixture = watching();
-    fixture.screen.event(started());
+    fixture.screen.event(Event::Started);
     fixture.cookies.signed_in.set(true);
-    assert_eq!(fixture.screen.event(finished()), [Request::CompleteSignIn]);
+    assert_eq!(
+        fixture.screen.event(Event::Finished),
+        [Request::CompleteSignIn]
+    );
     assert_eq!(fixture.log.borrow().last(), Some(&Call::Flush));
     // Pages that finish while the completion runs change nothing.
-    fixture.screen.event(started());
-    assert_eq!(fixture.screen.event(finished()), [] as [_; 0]);
+    fixture.screen.event(Event::Started);
+    assert_eq!(fixture.screen.event(Event::Finished), [] as [_; 0]);
 }
 
 #[test]
 fn a_cloudflare_clearance_turns_the_desktop_site_off_and_keeps_waiting() {
     let mut fixture = watching();
     fixture.cookies.cloudflare.set(true);
-    fixture.screen.event(started());
+    fixture.screen.event(Event::Started);
     assert_eq!(
-        fixture.screen.event(finished()),
+        fixture.screen.event(Event::Finished),
         [Request::DisableDesktopSite]
     );
     fixture.cookies.signed_in.set(true);
-    fixture.screen.event(started());
+    fixture.screen.event(Event::Started);
     assert_eq!(
-        fixture.screen.event(finished()),
+        fixture.screen.event(Event::Finished),
         [Request::DisableDesktopSite, Request::CompleteSignIn]
     );
 }
@@ -263,10 +250,10 @@ fn a_cloudflare_clearance_turns_the_desktop_site_off_and_keeps_waiting() {
 #[test]
 fn a_finished_page_without_cookies_keeps_the_page_open() {
     let mut fixture = watching();
-    fixture.screen.event(started());
-    assert_eq!(fixture.screen.event(finished()), [] as [_; 0]);
+    fixture.screen.event(Event::Started);
+    assert_eq!(fixture.screen.event(Event::Finished), [] as [_; 0]);
     assert!(fixture.screen.shown());
-    assert!(fixture.screen.page().url().is_some());
+    assert!(!fixture.screen.page().is_loading());
 }
 
 #[test]
@@ -278,8 +265,8 @@ fn a_committed_sign_in_removes_the_web_view_and_a_failed_one_also_leaves() {
     ] {
         let mut fixture = watching();
         fixture.cookies.signed_in.set(true);
-        fixture.screen.event(started());
-        fixture.screen.event(finished());
+        fixture.screen.event(Event::Started);
+        fixture.screen.event(Event::Finished);
         assert_eq!(fixture.screen.sign_in_finished(outcome), requests);
         assert!(!fixture.screen.shown());
         assert_eq!(fixture.log.borrow().last(), Some(&Call::Remove));
@@ -302,8 +289,8 @@ fn a_committed_sign_in_removes_the_web_view_and_a_failed_one_also_leaves() {
 fn a_cancelled_completion_leaves_the_web_view_to_the_screen_that_leaves() {
     let mut fixture = watching();
     fixture.cookies.signed_in.set(true);
-    fixture.screen.event(started());
-    fixture.screen.event(finished());
+    fixture.screen.event(Event::Started);
+    fixture.screen.event(Event::Finished);
     assert_eq!(
         fixture.screen.sign_in_finished(Outcome::Cancelled),
         [] as [_; 0]
@@ -353,8 +340,8 @@ fn leaving_removes_a_showing_web_view_once() {
 #[test]
 fn events_before_the_pages_are_watched_only_update_the_page() {
     let mut fixture = fixture();
-    assert_eq!(fixture.screen.event(started()), [] as [_; 0]);
-    assert_eq!(fixture.screen.event(finished()), [] as [_; 0]);
+    assert_eq!(fixture.screen.event(Event::Started), [] as [_; 0]);
+    assert_eq!(fixture.screen.event(Event::Finished), [] as [_; 0]);
     assert!(!fixture.screen.page().is_loading());
     assert_eq!(fixture.cookies.reads.get(), 0);
 }

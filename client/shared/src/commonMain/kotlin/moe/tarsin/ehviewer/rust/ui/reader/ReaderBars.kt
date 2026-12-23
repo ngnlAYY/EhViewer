@@ -226,7 +226,7 @@ private fun BottomReaderBar(
     horizontalArrangement = Arrangement.SpaceEvenly,
   ) {
     DropdownIconButton(
-      label = texts.barViewer,
+      label = texts.readingMode,
       icon = modeIcon(settings.readingMode),
       options = texts.options.readingMode,
       selected = settings.readingMode,
@@ -242,7 +242,7 @@ private fun BottomReaderBar(
     BarButton(
       onClick = { reader.setFlag(ReaderFlag.CROP_BORDERS, !settings.cropBorders) },
       icon = if (settings.cropBorders) ReaderIcons.Crop else ReaderIcons.CropOff,
-      description = texts.barCropBorders,
+      description = texts.cropBorders,
       modifier = Modifier.testTag(READER_CROP_TAG),
     )
     BarButton(

@@ -3,8 +3,8 @@
 use ehviewer_domain::download_catalog::{DownloadFilter, compare_downloads, download_matcher};
 
 use super::Library;
+use crate::FilterMode;
 use crate::error::Error;
-use crate::filter_mode::FilterMode;
 use crate::item::Item;
 use crate::settings::Settings;
 use crate::sort_mode::SortMode;

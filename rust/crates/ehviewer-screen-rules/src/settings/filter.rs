@@ -25,16 +25,6 @@ use std::fmt;
 /// What a filter matches.
 pub use ehviewer_domain::gallery_filter::Mode;
 
-/// The modes in the order the screen shows them.
-const MODES: [Mode; 6] = [
-    Mode::Title,
-    Mode::Uploader,
-    Mode::Tag,
-    Mode::TagNamespace,
-    Mode::Commenter,
-    Mode::Comment,
-];
-
 /// A filter the store holds.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StoredFilter {
@@ -370,7 +360,7 @@ impl State {
     pub fn view(&self) -> View {
         let loaded = self.phase == Phase::Loaded;
         let groups: Vec<Group> = if loaded {
-            MODES
+            Mode::ALL
                 .iter()
                 .filter_map(|&mode| {
                     let filters: Vec<ShownFilter> = self

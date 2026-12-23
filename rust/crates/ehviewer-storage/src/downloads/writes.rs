@@ -89,22 +89,12 @@ pub fn upsert_download(writer: &mut Writer, download: &Download) -> Result<(), E
     })
 }
 
-/// Upserts the gallery, then the download.
+/// Upserts the gallery, keeping the favorite slot of a stored row, then the
+/// download.
 ///
 /// # Errors
 ///
 /// A redacted [`Error`]; a failed download write keeps the gallery.
-pub fn put_download_info(writer: &mut Writer, info: &DownloadInfo) -> Result<(), Error> {
-    library::put_gallery(writer, &info.gallery)?;
-    upsert_download(writer, &info.download)
-}
-
-/// [`put_download_info`], except that the favorite slot of a stored gallery row
-/// stays.
-///
-/// # Errors
-///
-/// As [`put_download_info`].
 pub fn put_download_info_keeping_favorite(
     writer: &mut Writer,
     info: &DownloadInfo,

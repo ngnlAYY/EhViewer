@@ -1,13 +1,9 @@
 use crate::{Arg, Catalog, Category, FormatError, Locale, Plural, Str};
 
-const NONE: [&str; 0] = [];
-
 #[test]
-fn a_catalog_is_chosen_from_tags_or_the_setting() {
+fn a_catalog_is_chosen_from_tags() {
     assert_eq!(Catalog::new(Locale::Fr).locale(), Locale::Fr);
     assert_eq!(Catalog::for_tags(&["ru", "ja-JP"]).locale(), Locale::Ja);
-    assert_eq!(Catalog::for_setting("system", &["tr"]).locale(), Locale::Tr);
-    assert_eq!(Catalog::for_setting("zh-HK", &NONE).locale(), Locale::ZhHk);
 }
 
 #[test]

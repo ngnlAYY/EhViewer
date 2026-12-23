@@ -260,7 +260,6 @@ fn content(
         posted: gallery.posted.clone(),
     });
     DetailContent {
-        gid: gallery.gallery_id,
         cover: ThumbnailKey {
             key: gallery.thumbnail_key.clone(),
             gid: gallery.gallery_id,

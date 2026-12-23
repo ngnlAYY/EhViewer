@@ -37,7 +37,6 @@ internal fun signInSnapshot(
   passwordHidden: Boolean = true,
   passwordIcon: PasswordIcon = PasswordIcon.VISIBILITY,
   progressVisible: Boolean = false,
-  busy: Boolean = false,
   dialog: SignInDialog? = null,
   focusClears: ULong = 0uL,
   notice: String? = null,
@@ -49,7 +48,6 @@ internal fun signInSnapshot(
     passwordHidden = passwordHidden,
     passwordIcon = passwordIcon,
     progressVisible = progressVisible,
-    busy = busy,
     dialog = dialog,
     focusClears = focusClears,
     notice = notice,
@@ -109,16 +107,9 @@ internal class FakeSignInSession(initial: SignInSnapshot? = signInSnapshot()) :
   }
 }
 
-/** The WebView screen's snapshot with the page available and nothing shown. */
-internal fun webViewSnapshot(
-  available: Boolean = true,
-  shown: Boolean = false,
-) =
-  WebViewSignInSnapshot(
-    available = available,
-    shown = shown,
-    canGoBack = false,
-  )
+/** The WebView screen's snapshot with the page available. */
+internal fun webViewSnapshot(available: Boolean = true) =
+  WebViewSignInSnapshot(available = available)
 
 /** A WebView sign-in session whose snapshot a test sets and whose areas it records. */
 internal class FakeWebViewSession(initial: WebViewSignInSnapshot? = webViewSnapshot()) :

@@ -115,14 +115,14 @@ class SignInScreenTest {
     val session = FakeSignInSession()
     show(session)
     composeRule.onNodeWithTag(SPINNER_TAG).assertDoesNotExist()
-    session.state.value = signInSnapshot(progressVisible = true, busy = true)
+    session.state.value = signInSnapshot(progressVisible = true)
     composeRule.waitForIdle()
     composeRule.onNodeWithTag(SPINNER_TAG).assertIsDisplayed()
   }
 
   @Test
   fun theFailureDialogShowsTheTextAndItsButtonDismissesIt() {
-    val session = FakeSignInSession(signInSnapshot(dialog = FailureDialog, busy = true))
+    val session = FakeSignInSession(signInSnapshot(dialog = FailureDialog))
     show(session)
     composeRule.onNodeWithText("Sign in failed").assertIsDisplayed()
     composeRule.onNodeWithText(FailureDialog.message).assertIsDisplayed()

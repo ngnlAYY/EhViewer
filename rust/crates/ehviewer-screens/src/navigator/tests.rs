@@ -300,10 +300,9 @@ fn rig() -> Rig {
 
 fn screens(rig: &Rig) -> Vec<Screen> {
     rig.navigator
-        .view()
-        .stack
+        .stack()
         .iter()
-        .map(|entry| entry.destination.screen())
+        .map(|entry| entry.destination().screen())
         .collect()
 }
 
@@ -511,10 +510,10 @@ async fn urls_open_a_list_a_detail_or_a_page() {
 async fn the_view_revision_moves_and_wakes_subscribers() {
     let mut rig = rig();
     let mut receiver = rig.navigator.subscribe();
-    let before = rig.navigator.view().revision;
+    let before = rig.navigator.revision();
     rig.navigator.navigate(Target::History, false);
     receiver.changed().await.unwrap();
-    assert!(rig.navigator.view().revision > before);
+    assert!(rig.navigator.revision() > before);
 }
 
 #[tokio::test(start_paused = true)]
@@ -702,7 +701,7 @@ async fn the_blank_factory_builds_screens_without_state() {
 #[tokio::test]
 async fn a_typed_model_is_reachable_by_its_entry() {
     let mut rig = rig();
-    let id = rig.navigator.view().stack[0].id;
+    let id = rig.navigator.stack()[0].id();
     assert!(rig.navigator.model::<Probe>(id).is_some());
     assert!(rig.navigator.model_mut::<Probe>(id).is_some());
     assert!(rig.navigator.model::<Blank>(id).is_none());
@@ -1197,7 +1196,7 @@ fn every_saved_state_survives_its_text() {
     use ehviewer_screen_rules::favorites::Category;
     use ehviewer_screen_rules::history::{Action as HistoryAction, State as HistoryState};
     use ehviewer_screen_rules::progress::State as ProgressState;
-    use ehviewer_signin::state::{JobId, JobPhase, LoginParts};
+    use ehviewer_signin::state::LoginParts;
 
     use crate::downloads::FilterState;
     use crate::env::{Failure, FilterMode};
@@ -1214,7 +1213,6 @@ fn every_saved_state_survives_its_text() {
             show_password_error: false,
             password_hidden: true,
             progress_indicator_visible: true,
-            job: Some((JobPhase::Guest, JobId::new(2))),
             last_job_id: 2,
         }),
         Saved::GalleryList(ListSaved {
@@ -1513,8 +1511,8 @@ async fn restored_entries_keep_their_identities_and_new_ones_get_none_of_them() 
     rig.navigator.pop();
     rig.navigator.navigate(detail(2), false);
     let ids = |rig: &Rig| -> Vec<u64> {
-        let stack = rig.navigator.view().stack;
-        stack.iter().map(|entry| entry.id.number()).collect()
+        let stack = rig.navigator.stack();
+        stack.iter().map(|entry| entry.id().number()).collect()
     };
     assert_eq!(ids(&rig), [0, 1, 3]);
     let mut again = rig_with(config(), Some(rig.navigator.save())).unwrap();
@@ -1534,10 +1532,9 @@ async fn an_entry_saved_without_an_identity_of_its_own_gets_a_new_one() {
     let rig = rig_with(config(), Some(stack)).unwrap();
     let ids: Vec<u64> = rig
         .navigator
-        .view()
-        .stack
+        .stack()
         .iter()
-        .map(|entry| entry.id.number())
+        .map(|entry| entry.id().number())
         .collect();
     assert_eq!(ids, [8, 7, 9]);
 }

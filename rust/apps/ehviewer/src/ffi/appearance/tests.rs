@@ -46,7 +46,7 @@ fn no_settings_file_reads_the_defaults() {
 #[test]
 fn the_stored_values_are_read_and_a_change_is_announced_once() {
     let directory = tempfile::tempdir().unwrap();
-    let settings = SharedPreferences::new(directory.path().join("settings.preferences_pb"));
+    let settings = SharedPreferences::deferred(directory.path().join("settings.preferences_pb"));
     let file = Arc::new(Mutex::new(Some(settings.clone())));
     let (appearance, count) = open(Arc::clone(&file));
     assert_eq!(appearance.snapshot(), ThemeSnapshot::default());
@@ -77,7 +77,7 @@ fn the_stored_values_are_read_and_a_change_is_announced_once() {
 #[test]
 fn values_of_another_type_read_as_the_defaults() {
     let directory = tempfile::tempdir().unwrap();
-    let settings = SharedPreferences::new(directory.path().join("settings.preferences_pb"));
+    let settings = SharedPreferences::deferred(directory.path().join("settings.preferences_pb"));
     write_value(&settings, "theme_2", Value::Boolean(true));
     write_value(&settings, "black_dark_theme", Value::Integer(1));
     let (appearance, _) = open(Arc::new(Mutex::new(Some(settings))));
@@ -89,7 +89,9 @@ fn an_unreadable_file_reads_the_defaults() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.preferences_pb");
     std::fs::write(&path, b"not a preferences file").unwrap();
-    let (appearance, _) = open(Arc::new(Mutex::new(Some(SharedPreferences::new(path)))));
+    let (appearance, _) = open(Arc::new(Mutex::new(Some(SharedPreferences::deferred(
+        path,
+    )))));
     assert_eq!(appearance.snapshot(), ThemeSnapshot::default());
 }
 
@@ -107,13 +109,11 @@ fn the_category_colors_are_the_badges_of_the_rules() {
         .chain([CATEGORY_UNKNOWN])
         .map(CategoryColor::of)
         .collect();
-    assert_eq!(colors[0].category, 1);
     assert_eq!(colors[0].label, "MISC");
     assert_eq!(colors[0].argb, 0xFFF0_6292);
     assert_eq!(colors[1].label, "DOUJINSHI");
     assert_eq!(colors[1].argb, 0xFFF4_4336);
     assert_eq!(colors[9].label, "WESTERN");
-    assert_eq!(colors[10].category, 0x800);
     assert_eq!(colors[10].label, "UNKNOWN");
     assert_eq!(colors[10].argb, 0xFF00_0000);
 }

@@ -225,12 +225,6 @@ impl ReaderSettings {
         }
     }
 
-    /// The settings while none is stored.
-    #[must_use]
-    pub fn defaults() -> Self {
-        Self::read(Flag::default_value, Choice::default_value)
-    }
-
     /// Whether the switch is on.
     #[must_use]
     pub fn flag(&self, flag: Flag) -> bool {

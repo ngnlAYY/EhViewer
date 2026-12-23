@@ -227,7 +227,7 @@ async fn a_search_on_a_toplist_opens_another_list_once_the_search_bar_closed() {
             single_top: false
         }]
     );
-    assert_eq!(list.query().mode, query::TOPLIST);
+    assert_eq!(list.query.mode, query::TOPLIST);
     assert_eq!(host.lists.queries().len(), 1);
 }
 

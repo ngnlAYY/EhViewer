@@ -60,8 +60,8 @@ interface ShellSession {
   /** A side sheet of the screen opened or closed; while one is open the drawer takes no swipe. */
   fun sideSheetSettled(open: Boolean)
 
-  /** Back was pressed or swiped; false when nothing in the application took it. */
-  fun back(): Boolean
+  /** Back was pressed or swiped. */
+  fun back()
 
   /** The URL prompt was confirmed with the edited text. */
   fun confirmUrlText(text: String)
@@ -78,8 +78,8 @@ interface ShellSession {
   /** The box of the app-link dialog was set. */
   fun checkAppLinkBox(checked: Boolean)
 
-  /** A screen shows [message] as a tip: a snackbar, or a toast when [toast]. */
-  fun tip(message: String, toast: Boolean = false)
+  /** A screen shows [message] as a tip, in a snackbar. */
+  fun tip(message: String)
 
   /** The snackbar numbered [serial] ended; [performed] when its action button was pressed. */
   fun snackbarFinished(serial: ULong, performed: Boolean)

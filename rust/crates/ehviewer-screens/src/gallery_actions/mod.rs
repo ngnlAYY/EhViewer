@@ -14,10 +14,8 @@
 //!   ([`Sheet::ConfirmRemove`]).
 //! - [`download`](GalleryActions::download) downloads galleries.
 //!
-//! The outcome of each is a [`Notice`] in the [`view`](GalleryActions::view);
-//! [`gallery`](GalleryActions::gallery) is the gallery a flow is about, with
-//! the favorite note once it loaded. What is offered and the order of every step
-//! is decided by `ehviewer_screen_rules::common_operations`; the label of a
+//! The outcome of each is a [`Notice`] in the [`view`](GalleryActions::view).
+//! What is offered and the order of every step is decided by `ehviewer_screen_rules::common_operations`; the label of a
 //! new download and the favorite slot by `ehviewer_domain::entry_actions`.
 //!
 //! - **Read.** The visit is recorded, then the reader opens at once on the
@@ -148,12 +146,6 @@ impl GalleryActions {
 
     pub(crate) fn details(&self) -> &Arc<dyn Details> {
         &self.details
-    }
-
-    /// The gallery the last flow is about.
-    #[must_use]
-    pub const fn gallery(&self) -> Option<&GalleryItemSummary> {
-        self.gallery.as_ref()
     }
 
     /// The favorite button of a screen showing `gallery`.

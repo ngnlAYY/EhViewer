@@ -86,16 +86,6 @@ fn a_locale_list_picks_its_first_served_tag() {
 }
 
 #[test]
-fn the_language_setting_names_a_tag_or_follows_the_device() {
-    assert_eq!(Locale::for_setting("system", &["ja"]), Locale::Ja);
-    assert_eq!(Locale::for_setting("system", &NONE), Locale::Base);
-    assert_eq!(Locale::for_setting("zh-TW", &["de"]), Locale::ZhTw);
-    assert_eq!(Locale::for_setting("nb-NO", &["de"]), Locale::NbNo);
-    assert_eq!(Locale::for_setting("fr", &["de"]), Locale::Fr);
-    assert_eq!(Locale::for_setting("ru", &["de"]), Locale::Base);
-}
-
-#[test]
 fn fallback_chains_end_with_the_base() {
     for locale in Locale::ALL {
         let chain = locale.chain();

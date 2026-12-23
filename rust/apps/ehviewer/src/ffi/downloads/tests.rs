@@ -75,13 +75,29 @@ fn seed_downloads_services(server_origin: &str, root: &std::path::Path) -> Arc<S
         &desktop.environment().database,
     )
     .unwrap();
-    downloads::put_download_info(&mut writer, &download_row(1, 3, 0, Some("Keep"))).unwrap();
-    downloads::put_download_info(&mut writer, &download_row(2, 1, 0, Some("Keep"))).unwrap();
-    downloads::put_download_info(&mut writer, &download_row(3, 4, 2, None)).unwrap();
-    downloads::put_download_info(&mut writer, &download_row(4, 0, 0, Some("Extra"))).unwrap();
-    downloads::put_download_info(&mut writer, &download_row(5, 4, 0, None)).unwrap();
-    downloads::put_download_info(&mut writer, &download_row(6, 5, 0, None)).unwrap();
-    downloads::put_download_info(&mut writer, &download_row(7, 3, 0, None)).unwrap();
+    downloads::put_download_info_keeping_favorite(
+        &mut writer,
+        &download_row(1, 3, 0, Some("Keep")),
+    )
+    .unwrap();
+    downloads::put_download_info_keeping_favorite(
+        &mut writer,
+        &download_row(2, 1, 0, Some("Keep")),
+    )
+    .unwrap();
+    downloads::put_download_info_keeping_favorite(&mut writer, &download_row(3, 4, 2, None))
+        .unwrap();
+    downloads::put_download_info_keeping_favorite(
+        &mut writer,
+        &download_row(4, 0, 0, Some("Extra")),
+    )
+    .unwrap();
+    downloads::put_download_info_keeping_favorite(&mut writer, &download_row(5, 4, 0, None))
+        .unwrap();
+    downloads::put_download_info_keeping_favorite(&mut writer, &download_row(6, 5, 0, None))
+        .unwrap();
+    downloads::put_download_info_keeping_favorite(&mut writer, &download_row(7, 3, 0, None))
+        .unwrap();
     drop(writer);
 
     let services = Arc::new(Services::start(&desktop).unwrap());

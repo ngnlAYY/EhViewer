@@ -12,14 +12,12 @@
 //! - [`archive`]: CBZ archives and export.
 //! - [`notification`]: the content of the notifications, as data.
 //! - [`service`]: the commands and keep-alive decisions of the service.
-//! - [`settings`], [`sort_mode`], [`filter_mode`]: what the settings select.
+//! - [`settings`], [`sort_mode`]: what the settings select.
 //! - [`location`]: where the download directories live.
 
 pub mod archive;
-pub mod clock;
 pub mod error;
 pub mod event;
-pub mod filter_mode;
 pub mod item;
 pub mod library;
 pub mod location;
@@ -32,10 +30,9 @@ pub mod sort_mode;
 #[cfg(test)]
 mod testing;
 
-pub use clock::{Clock, SystemClock};
+pub use ehviewer_domain::download_catalog::DownloadFilterMode as FilterMode;
 pub use error::Error;
 pub use event::Event;
-pub use filter_mode::FilterMode;
 pub use item::Item;
 pub use library::Library;
 pub use location::{HostLocation, Location};

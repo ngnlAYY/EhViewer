@@ -1,7 +1,5 @@
 //! The locales the catalog ships and the choice of one from a locale list.
 
-use ehviewer_domain::settings::language;
-
 use crate::plural::Rule;
 
 /// A resource directory of the catalog.
@@ -160,16 +158,6 @@ impl Locale {
         tags.iter()
             .find_map(|tag| Self::from_tag(tag.as_ref()))
             .unwrap_or(Self::Base)
-    }
-
-    /// The locale for the application language setting: a tag the setting
-    /// names, else the device's locale list.
-    #[must_use]
-    pub fn for_setting<S: AsRef<str>>(setting: &str, device: &[S]) -> Self {
-        match language::locale_tag(setting) {
-            Some(tag) => Self::from_tag(tag).unwrap_or(Self::Base),
-            None => Self::resolve(device),
-        }
     }
 
     /// The locales that supply a string this locale lacks, in order, ending

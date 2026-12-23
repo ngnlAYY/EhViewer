@@ -296,7 +296,7 @@ fn unreadable_settings_fall_back_to_the_defaults() {
     let (services, root) = start();
     let directory = root.path().join("settings-directory");
     std::fs::create_dir(&directory).unwrap();
-    let settings = ehviewer_preferences::shared::SharedPreferences::new(&directory);
+    let settings = ehviewer_preferences::shared::SharedPreferences::deferred(&directory);
     let stores = Stores {
         data: Arc::clone(&services.data),
         history: None,

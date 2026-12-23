@@ -21,20 +21,6 @@ use super::types::{
 };
 use crate::screens::Facts;
 
-/// The label key of a drawer item.
-const fn label(item: DrawerItem) -> Str {
-    match item {
-        DrawerItem::HomePage => Str::Homepage,
-        DrawerItem::Subscription => Str::Subscription,
-        DrawerItem::Whatshot => Str::WhatsHot,
-        DrawerItem::Toplist => Str::Toplist,
-        DrawerItem::Favourites => Str::Favourite,
-        DrawerItem::History => Str::History,
-        DrawerItem::Downloads => Str::Downloads,
-        DrawerItem::Settings => Str::Settings,
-    }
-}
-
 /// The navigator's stack of the one the platform saved, with what each screen
 /// kept.
 pub(super) fn restored(saved: SavedStack) -> Stack {
@@ -143,7 +129,7 @@ fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEnt
                 .into_iter()
                 .map(|(item, selected)| DrawerEntry {
                     destination: item.into(),
-                    label: text(catalog, label(item)),
+                    label: Destination::from(&item.destination()).title(catalog),
                     selected,
                 })
                 .collect(),
@@ -300,11 +286,9 @@ impl Shell {
             .act(|navigator| navigator.check_app_link_box(checked));
     }
 
-    /// A screen shows `message` as a tip: a snackbar, or a toast when
-    /// `use_toast`.
-    pub fn tip(&self, message: String, use_toast: bool) {
-        self.inner
-            .act(|navigator| navigator.tip(message, use_toast));
+    /// A screen shows `message` as a tip, in a snackbar.
+    pub fn tip(&self, message: String) {
+        self.inner.act(|navigator| navigator.tip(message, false));
     }
 
     /// The snackbar numbered `serial` ended: `performed` when its action

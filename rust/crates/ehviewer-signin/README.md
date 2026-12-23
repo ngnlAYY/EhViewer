@@ -28,5 +28,4 @@ and no I/O; it depends on `ehviewer-screen-rules` (the `WebView` sign-in reducer
 `cargo xtask coverage --run` requires 95% line and function coverage of every
 source.
 
-`LoginState::parts`, `from_parts` and `restored` let a host keep the state
-between actions and rebuild a recreated screen.
+`LoginState::parts` and `from_parts` let a host rebuild a recreated screen.

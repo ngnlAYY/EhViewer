@@ -131,7 +131,6 @@
     <string name="comment_user_uploader">%s (opplaster)</string>
     <string name="copy_trans">Kopier oversettelse</string>
     <string name="pref_rotation_type">Forvalgt rotasjonstype</string>
-    <string name="viewer">Lesemodus</string>
     <string name="nav_zone_prev">Forrige</string>
     <string name="open_settings">Åpne innstillingene</string>
     <string name="open_by_default">Åpne som forvalg</string>

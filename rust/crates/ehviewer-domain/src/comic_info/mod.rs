@@ -33,7 +33,7 @@ impl fmt::Display for InvalidXml {
 impl std::error::Error for InvalidXml {}
 
 /// Portable `ComicInfo` fields used by archive metadata.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ComicInfo {
     /// Primary gallery title.
     pub series: Option<String>,

@@ -18,7 +18,7 @@ async fn a_cover_is_fetched_decoded_and_then_decoded_from_the_disk_cache() {
     let request = Request::gallery("ab/cd/page.png", false, None);
     for _ in 0..2 {
         let image = rig.thumbnails.load(&request).await.unwrap().unwrap();
-        assert_eq!((image.width(), image.height()), (32, 48));
+        assert_eq!((image.size().width, image.size().height), (32, 48));
     }
     assert_eq!(rig.server.hits("/ab/cd/page.png"), 1);
 }

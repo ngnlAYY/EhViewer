@@ -35,10 +35,6 @@ use crate::scope::{self, Slot};
 pub struct View {
     /// Whether the platform has a `WebView` for the page.
     pub available: bool,
-    /// Whether the `WebView` is on the screen.
-    pub shown: bool,
-    /// Whether back navigates inside the page.
-    pub can_go_back: bool,
 }
 
 enum Message {
@@ -146,18 +142,9 @@ impl WebViewSignInModel {
     /// What the screen shows now.
     #[must_use]
     pub fn view(&self) -> View {
-        self.screen.as_ref().map_or(
-            View {
-                available: false,
-                shown: false,
-                can_go_back: false,
-            },
-            |screen| View {
-                available: true,
-                shown: screen.shown(),
-                can_go_back: screen.page().can_go_back(),
-            },
-        )
+        View {
+            available: self.screen.is_some(),
+        }
     }
 
     /// Gives the `WebView` the area of the screen it fills, in pixels; the

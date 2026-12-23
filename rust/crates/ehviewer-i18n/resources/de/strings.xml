@@ -170,13 +170,12 @@
     <string name="download_remove_dialog_message">%s aus der Downloadliste entfernen?</string>
     <string name="download_remove_dialog_message_2">%d Downloads aus der Downloadliste entfernen?</string>
     <string name="download_remove_dialog_check_text">Bilddateien löschen</string>
-    <string name="stat_download_action_stop_all">Alle stopppen</string>
+    <string name="stat_download_action_stop_all">Alle stoppen</string>
     <string name="default_download_label_name">Standard</string>
     <string name="download_move_dialog_title">Verschieben</string>
     <string name="download_labels">Download-Etikette</string>
     <string name="download_start_all">Alle starten</string>
     <string name="download_stop_all">Alle stoppen</string>
-    <string name="download_speed_text">%s</string>
     <string name="download_speed_text_2">%1$s, noch %2$s übrig</string>
     <string name="remember_download_label">Download-Etikette merken</string>
     <string name="default_download_label">Standard-Download-Etikette</string>
@@ -248,7 +247,6 @@
     <string name="cloud_favorites">Cloud-Favoriten</string>
     <string name="local_favorites">Lokale Favoriten</string>
     <string name="search_bar_hint">%s durchsuchen</string>
-    <string name="favorites_title">%s</string>
     <string name="favorites_title_2">%1$s - %2$s</string>
     <string name="delete_favorites_dialog_title">Aus Favoriten löschen</string>
     <string name="delete_favorites_dialog_message">%d Elemente aus Favoriten löschen?</string>

@@ -12,7 +12,7 @@ use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screen_rules::shell::{Action, Dialog};
 
 use super::{Answer, EntryId, LOCK, Navigator, Tag};
-use crate::root::{self, Drawer, Root};
+use crate::root::{self, Drawer};
 
 impl Navigator {
     /// The revision of everything the navigator shows: it moves with every
@@ -30,12 +30,6 @@ impl Navigator {
             .iter()
             .map(|entry| (entry.id, entry.changes.revision()))
             .collect()
-    }
-
-    /// The application root's state.
-    #[must_use]
-    pub const fn root(&self) -> &Root {
-        &self.root
     }
 
     /// What the application root shows.

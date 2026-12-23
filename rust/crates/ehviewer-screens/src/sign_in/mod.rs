@@ -103,15 +103,13 @@ impl SignInModel {
     #[must_use]
     pub fn new(context: &Context, saved: Option<&Saved>) -> Self {
         let state = match saved {
-            Some(Saved::SignIn(parts)) => {
-                LoginState::from_parts(*parts).map(|state| state.restored())
-            }
-            _ => None,
+            Some(Saved::SignIn(parts)) => LoginState::from_parts(*parts),
+            _ => LoginState::default(),
         };
         Self {
             base: Base::new(context),
             account: context.env.account(),
-            state: state.unwrap_or_default(),
+            state,
             username: String::new(),
             password: String::new(),
             failure: None,
@@ -133,18 +131,6 @@ impl SignInModel {
             focus_clears: self.focus_clears,
             notice: self.notice.clone(),
         }
-    }
-
-    /// The text of the username field.
-    #[must_use]
-    pub fn username(&self) -> &str {
-        &self.username
-    }
-
-    /// The text of the password field.
-    #[must_use]
-    pub fn password(&self) -> &str {
-        &self.password
     }
 
     /// Replaces the username field's text.

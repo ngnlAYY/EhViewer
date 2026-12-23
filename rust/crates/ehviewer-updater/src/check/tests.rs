@@ -73,7 +73,7 @@ fn installed() -> Installed {
 fn settings(installed: &Installed, ci: bool, last: i64, interval: i32) -> (Settings, TempDir) {
     let directory = TempDir::new().unwrap();
     let settings = Settings::new(
-        SharedPreferences::new(directory.path().join("preferences.pb")),
+        SharedPreferences::deferred(directory.path().join("preferences.pb")),
         installed,
     );
     settings.set_ci_channel(ci).unwrap();

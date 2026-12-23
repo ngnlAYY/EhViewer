@@ -1,7 +1,6 @@
 //! The application's language.
 
-/// The setting value that follows the system's language.
-const SYSTEM: &str = "system";
+use ehviewer_domain::settings::language::SYSTEM;
 
 /// The language the application shows its text in.
 #[derive(Clone, Debug, Eq, PartialEq)]

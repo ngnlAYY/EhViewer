@@ -19,12 +19,12 @@ final class WebPageClient extends WebViewClient {
 
     @Override
     public void onPageStarted(WebView view, String url, Bitmap favicon) {
-        started(token, url);
+        started(token);
     }
 
     @Override
     public void onPageFinished(WebView view, String url) {
-        finished(token, url);
+        finished(token);
     }
 
     @Override
@@ -46,9 +46,9 @@ final class WebPageClient extends WebViewClient {
         return true;
     }
 
-    private static native void started(long token, String url);
+    private static native void started(long token);
 
-    private static native void finished(long token, String url);
+    private static native void finished(long token);
 
     private static native void history(long token, boolean canGoBack);
 

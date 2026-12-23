@@ -1,6 +1,5 @@
 use super::{
-    Action, Effect, Error, LoadedTag, ProvidedSuggestion, Row, State, is_text_whitespace,
-    last_word, picked_tag,
+    Action, Effect, Error, LoadedTag, Row, State, is_text_whitespace, last_word, picked_tag,
 };
 
 use Effect::{
@@ -45,12 +44,8 @@ fn submit(state: &mut State, text: &str) -> Vec<Effect> {
     )
 }
 
-fn open_gallery() -> ProvidedSuggestion {
-    ProvidedSuggestion {
-        keyword: "Open gallery".to_owned(),
-        can_open_directly: true,
-        ..ProvidedSuggestion::default()
-    }
+fn open_gallery() -> String {
+    "Open gallery".to_owned()
 }
 
 fn tag(tag: &str) -> LoadedTag {
@@ -60,12 +55,7 @@ fn tag(tag: &str) -> LoadedTag {
     }
 }
 
-fn loaded(
-    text: &str,
-    provided: Vec<ProvidedSuggestion>,
-    history: &[&str],
-    tags: &[&str],
-) -> Action {
+fn loaded(text: &str, provided: Vec<String>, history: &[&str], tags: &[&str]) -> Action {
     Action::SuggestionsLoaded {
         text: text.to_owned(),
         provided,
@@ -133,10 +123,7 @@ fn a_text_loads_its_suggestions_in_order() {
     assert_eq!(
         state.view().rows,
         vec![
-            Row {
-                can_open_directly: true,
-                ..row("Open gallery", false)
-            },
+            row("Open gallery", false),
             row("one alpha", true),
             row("artist:alan", false),
         ]

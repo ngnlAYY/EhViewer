@@ -96,12 +96,11 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
   }
 
   /** Pops like the navigator: the top entry leaves while another one is below it. */
-  override fun back(): Boolean {
+  override fun back() {
     backs++
     val current = snapshot.value
-    if (current.stack.size < 2) return false
+    if (current.stack.size < 2) return
     snapshot.value = current.copy(stack = current.stack.dropLast(1))
-    return true
   }
 
   override fun confirmUrlText(text: String) {
@@ -132,7 +131,7 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
     boxes += checked
   }
 
-  override fun tip(message: String, toast: Boolean) {
+  override fun tip(message: String) {
     tips += message
   }
 

@@ -26,18 +26,12 @@ pub struct PageArea {
 pub struct WebViewSignInSnapshot {
     /// The platform has a `WebView` for the page.
     pub available: bool,
-    /// The `WebView` is on the screen.
-    pub shown: bool,
-    /// Back navigates inside the page.
-    pub can_go_back: bool,
 }
 
 impl From<View> for WebViewSignInSnapshot {
     fn from(view: View) -> Self {
         Self {
             available: view.available,
-            shown: view.shown,
-            can_go_back: view.can_go_back,
         }
     }
 }

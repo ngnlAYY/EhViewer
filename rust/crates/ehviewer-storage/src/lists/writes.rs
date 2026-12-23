@@ -142,7 +142,7 @@ pub fn remove_quick_search(writer: &mut Writer, search: &QuickSearch) -> Result<
 /// Binds a filter for insertion.
 fn filter_values(filter: &Filter) -> (i64, &str, i64, Option<i64>) {
     (
-        filter.mode.field(),
+        filter.mode as i64,
         &filter.text,
         i64::from(filter.enable),
         filter.id,
@@ -157,17 +157,6 @@ fn filter_values(filter: &Filter) -> (i64, &str, i64, Option<i64>) {
 pub fn insert_filter(writer: &mut Writer, filter: &Filter) -> Result<i64, Error> {
     writer.write(Database::Eh, |connection| {
         room_writes::insert_returning_id(connection, FILTER_INSERT, filter_values(filter))
-    })
-}
-
-/// Inserts filters: every row or none.
-///
-/// # Errors
-///
-/// As [`insert_filter`].
-pub fn insert_filters(writer: &mut Writer, filters: &[Filter]) -> Result<(), Error> {
-    writer.write(Database::Eh, |connection| {
-        room_writes::each(connection, FILTER_INSERT, filters.iter().map(filter_values))
     })
 }
 
@@ -206,8 +195,7 @@ pub fn update_filter(writer: &mut Writer, filter: &Filter) -> Result<(), Error> 
 ///
 /// As [`insert_filter`].
 pub fn add_filter(writer: &mut Writer, filter: &Filter) -> Result<Option<Filter>, Error> {
-    let mode = i32::try_from(filter.mode.field()).unwrap_or_default();
-    if let Ok(Some(_)) = super::filter(writer, &filter.text, mode) {
+    if let Ok(Some(_)) = super::filter(writer, &filter.text, filter.mode as i32) {
         return Ok(None);
     }
     let fresh = Filter {
@@ -243,21 +231,6 @@ pub fn insert_download_label(writer: &mut Writer, label: &DownloadLabel) -> Resu
             connection,
             DOWNLOAD_LABEL_INSERT,
             download_label_values(label),
-        )
-    })
-}
-
-/// Inserts download labels: every row or none.
-///
-/// # Errors
-///
-/// As [`insert_download_label`].
-pub fn insert_download_labels(writer: &mut Writer, labels: &[DownloadLabel]) -> Result<(), Error> {
-    writer.write(Database::Eh, |connection| {
-        room_writes::each(
-            connection,
-            DOWNLOAD_LABEL_INSERT,
-            labels.iter().map(download_label_values),
         )
     })
 }

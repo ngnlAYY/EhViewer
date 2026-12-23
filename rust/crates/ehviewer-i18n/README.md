@@ -12,15 +12,16 @@ resource files of the application: `base` (English, the unqualified resources),
 `de`, `es`, `fr`, `ja`, `ko`, `nb-rNO`, `th`, `tr`, `zh-rCN`, `zh-rHK` and
 `zh-rTW`. They are the only source: `build.rs` reads them and generates
 
-- `Str`, one variant per `<string>` of the base (559), and `Plural`, one per
+- `Str`, one variant per `<string>` of the base (556), and `Plural`, one per
   `<plurals>` (8), named from the resource name (`error_509` is
   `Str::Error509`); `name()` gives the resource name, `Str::is_translatable`
   is false for `translatable="false"` (they exist only in the base) and
-  `Str::arguments` lists the argument kinds of the template;
+  `Str::arguments` lists the argument kinds of the template (both, and
+  `Plural::name`, for tests only);
 - the compiled text of every resource of every locale.
 
 The build fails when a resource breaks a rule: an unescaped apostrophe, a bad
-`\u` escape, a nested `xliff:g`, a string the base does not define, a
+`\u` escape, an element other than the inline markup, a string the base does not define, a
 translatable string with several arguments that are not all positional, a
 locale whose arguments differ from the base's, a plural without `other` or
 with an argument other than the count.
@@ -28,21 +29,20 @@ with an argument other than the count.
 ## Values
 
 A value is what Android's resource compiler (aapt2, `ResourceParser` and
-`ResourceUtils::StringBuilder`) gives the application: plain text and spans.
+`ResourceUtils::StringBuilder`) gives the application, as plain text.
 
 | Rule | Shipped strings |
 | --- | --- |
 | Entities resolve before compiling (`&gt;`, `&lt;`, `&amp;`, `&#8230;`); escaped markup stays text | used |
 | Outside double quotes, runs of ASCII whitespace become one space | used |
-| Without a span, the first text loses leading and the last trailing whitespace | used |
+| The text loses leading and trailing whitespace | used |
 | `\'`, `\"`, `\n`, `\uXXXX`, `\?` | used |
 | A bare `"` toggles quoting and disappears | used (`filter_tip` in `es`) |
-| Inline `<b>`, `<i>`, `<u>`, `<strike>` become spans in UTF-16 units | used (`format_*`) |
-| `\t`, `\\`, `\@`, `\#`, any other escaped character, quoted whitespace, `xliff:g`, span attributes | not used |
+| Inline `<b>`, `<i>`, `<u>`, `<strike>`: the content is part of the text, the styling is not kept | used (`format_*`) |
+| `\t`, `\\`, `\@`, `\#`, any other escaped character, quoted whitespace | not used |
 
-An unescaped apostrophe outside quotes is an error. `Catalog::text` is the plain
-text and `Catalog::spans` the spans. A text ending in a lone `%` (`5%`) is plain
-text without arguments.
+An unescaped apostrophe outside quotes is an error. A text ending in a lone `%`
+(`5%`) is plain text without arguments.
 
 ## Formatting
 
@@ -81,9 +81,7 @@ list of BCP 47 tags and returns the first locale that serves one:
   Chinese tag (`zh`, `CN`, `SG`, `Hans`) selects `zh-rCN`;
 - no tag served: the base.
 
-`Locale::for_setting(setting, device_tags)` applies the language setting of
-`ehviewer_domain::settings::language`: a tag selects its locale, `system`
-follows the device list. A string a locale lacks comes from the next locale of
+A string a locale lacks comes from the next locale of
 `Locale::chain`: `zh-rHK` and `zh-rTW` fill in for each other (they match the
 same requests), then the base.
 
@@ -103,6 +101,6 @@ A catalog holds only its locale; it is `Copy`.
 ## Tests
 
 The tests parse every locale, count the keys of each, check the escapes,
-quotes, whitespace, entities and markup on real entries, format every string of
+quotes, whitespace and entities on real entries, format every string of
 every locale with sample arguments, check each plural rule and the locale
 resolution cases.

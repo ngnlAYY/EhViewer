@@ -197,7 +197,7 @@ internal fun ReaderModeSettings(
   val options = texts.options
   Column(sheetModifier()) {
     SpinnerChoice(
-      texts.settingReadingMode,
+      texts.readingMode,
       options.readingMode,
       settings.readingMode,
       "reading-mode",
@@ -263,7 +263,7 @@ private fun PagerSettings(
     SpinnerChoice(texts.settingZoomStart, options.zoomStart, settings.zoomStart, "zoom-start") {
       reader.setChoice(ReaderChoice.ZOOM_START, it)
     }
-    SwitchChoice(texts.settingCropBorders, settings.cropBorders, "crop-borders") {
+    SwitchChoice(texts.cropBorders, settings.cropBorders, "crop-borders") {
       reader.setFlag(ReaderFlag.CROP_BORDERS, it)
     }
   }
@@ -299,7 +299,7 @@ private fun WebtoonSettings(
     ) {
       reader.setChoice(ReaderChoice.WEBTOON_SIDE_PADDING, it)
     }
-    SwitchChoice(texts.settingCropBorders, settings.cropBorders, "crop-borders") {
+    SwitchChoice(texts.cropBorders, settings.cropBorders, "crop-borders") {
       reader.setFlag(ReaderFlag.CROP_BORDERS, it)
     }
   }

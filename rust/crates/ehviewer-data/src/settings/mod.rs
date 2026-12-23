@@ -31,8 +31,8 @@ impl Settings {
     /// Settings stored in `file`; a handle cloned from the same
     /// [`SharedPreferences`] sees every write at once.
     #[must_use]
-    pub fn new(file: impl Into<SharedPreferences>) -> Self {
-        Self { file: file.into() }
+    pub fn new(file: SharedPreferences) -> Self {
+        Self { file }
     }
 
     /// The gallery site requests go to: `exhentai.org` when the stored site

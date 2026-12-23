@@ -128,16 +128,6 @@ pub struct StandardDecoder {
     platform: Option<Arc<dyn PlatformDecoder>>,
 }
 
-impl Clone for StandardDecoder {
-    fn clone(&self) -> Self {
-        Self {
-            options: self.options,
-            crop_border: AtomicBool::new(self.crop_border.load(Ordering::Acquire)),
-            platform: self.platform.clone(),
-        }
-    }
-}
-
 impl StandardDecoder {
     /// A decoder with `options` and no platform decoder.
     #[must_use]

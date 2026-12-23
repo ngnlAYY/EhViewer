@@ -29,7 +29,7 @@ pub fn decode_xml(bytes: &[u8]) -> Result<ComicInfo, InvalidXml> {
     let mut root_seen = false;
     let mut root_closed = false;
     let mut current = None::<(ComicInfoField, String)>;
-    let mut decoded = DecodedFields::default();
+    let mut info = ComicInfo::default();
 
     loop {
         match reader.read_event() {
@@ -58,7 +58,7 @@ pub fn decode_xml(bytes: &[u8]) -> Result<ComicInfo, InvalidXml> {
                 } else if depth == 1
                     && let Some(field) = ComicInfoField::from_name(empty.name().as_ref())
                 {
-                    decoded.set(field, String::new())?;
+                    info.set(field, String::new())?;
                 }
             }
             Ok(Event::Text(text)) => {
@@ -85,7 +85,7 @@ pub fn decode_xml(bytes: &[u8]) -> Result<ComicInfo, InvalidXml> {
                 }
                 if depth == 2 {
                     if let Some((field, value)) = current.take() {
-                        decoded.set(field, value)?;
+                        info.set(field, value)?;
                     }
                 } else if depth == 1 {
                     if end.name().as_ref() != b"ComicInfo" {
@@ -126,7 +126,6 @@ pub fn decode_xml(bytes: &[u8]) -> Result<ComicInfo, InvalidXml> {
     if !root_seen || !root_closed || depth != 0 {
         return Err(InvalidXml);
     }
-    let mut info = decoded.into_comic_info();
     info.simple_tags = to_simple_tags(&info);
     Ok(info)
 }
@@ -165,22 +164,7 @@ impl ComicInfoField {
     }
 }
 
-#[derive(Default)]
-struct DecodedFields {
-    series: Option<String>,
-    alternate_series: Option<String>,
-    writer: Option<Vec<String>>,
-    penciller: Option<Vec<String>>,
-    genre: Option<Vec<String>>,
-    web: Option<String>,
-    page_count: i32,
-    language_iso: Option<String>,
-    characters: Option<Vec<String>>,
-    teams: Option<Vec<String>>,
-    community_rating: Option<String>,
-}
-
-impl DecodedFields {
+impl ComicInfo {
     fn set(&mut self, field: ComicInfoField, value: String) -> Result<(), InvalidXml> {
         match field {
             ComicInfoField::Series => self.series = Some(value),
@@ -198,23 +182,6 @@ impl DecodedFields {
             ComicInfoField::CommunityRating => self.community_rating = Some(value),
         }
         Ok(())
-    }
-
-    fn into_comic_info(self) -> ComicInfo {
-        ComicInfo {
-            series: self.series,
-            alternate_series: self.alternate_series,
-            writer: self.writer,
-            penciller: self.penciller,
-            genre: self.genre,
-            web: self.web,
-            page_count: self.page_count,
-            language_iso: self.language_iso,
-            characters: self.characters,
-            teams: self.teams,
-            community_rating: self.community_rating,
-            simple_tags: None,
-        }
     }
 }
 

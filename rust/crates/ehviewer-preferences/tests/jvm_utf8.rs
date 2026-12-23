@@ -61,9 +61,9 @@ fn replay(bytes: &[u8], expected_cases: usize) -> Result<(), ()> {
         }
         let canonical = cursor.take(length)?;
         let actual = decode(input, MAX_OUTPUT_BYTES).map_err(|_| ())?;
-        if actual.as_str().as_bytes() != canonical
+        let actual = actual.into_string();
+        if actual.as_bytes() != canonical
             || !actual
-                .as_str()
                 .encode_utf16()
                 .flat_map(u16::to_be_bytes)
                 .eq(utf16.iter().copied())
@@ -100,16 +100,20 @@ fn jvm_utf8_real_generated_map_value_set_oracle_replay() {
 fn jvm_utf8_consumption_surrogates_not_rust_lossy_and_scalar_extremes() {
     let input = [0xed, 0xa0, 0x80, b'x', 0xf0, 0x90, 0x80];
     let actual = decode(&input, 7).expect("bounded decode");
-    check(actual.as_str() == "\u{fffd}x\u{fffd}");
-    check(actual.as_str() != String::from_utf8_lossy(&input));
-    check(decode(&[0xed, 0xa0, b'x'], 4).is_ok_and(|text| text.as_str() == "\u{fffd}x"));
+    let actual = actual.into_string();
+    check(actual == "\u{fffd}x\u{fffd}");
+    check(actual != String::from_utf8_lossy(&input));
+    check(decode(&[0xed, 0xa0, b'x'], 4).is_ok_and(|text| text.into_string() == "\u{fffd}x"));
     let extremes = "\0\u{7f}\u{80}\u{7ff}\u{800}\u{d7ff}\u{e000}\u{ffff}\u{10000}\u{10ffff}";
-    check(decode(extremes.as_bytes(), extremes.len()).is_ok_and(|text| text.as_str() == extremes));
+    check(
+        decode(extremes.as_bytes(), extremes.len())
+            .is_ok_and(|text| text.into_string() == extremes),
+    );
 }
 
 #[test]
 fn jvm_utf8_byte_budget_edges_no_partial_or_dropped_bytes() {
-    check(decode(&[], 0).is_ok_and(|text| text.as_str().is_empty()));
+    check(decode(&[], 0).is_ok_and(|text| text.into_string().is_empty()));
     check(decode(&[255], 2) == Err(Error::LimitExceeded));
     check(decode(&[255], 3).is_ok_and(|text| text.into_string() == "\u{fffd}"));
     check(decode(&[b'x', 255], 3) == Err(Error::LimitExceeded));
@@ -117,13 +121,14 @@ fn jvm_utf8_byte_budget_edges_no_partial_or_dropped_bytes() {
     check(decode(&vec![0; MAX_INPUT_BYTES + 1], 0) == Err(Error::LimitExceeded));
     let ascii = vec![b'x'; MAX_INPUT_BYTES];
     check(
-        decode(&ascii, MAX_OUTPUT_BYTES).is_ok_and(|text| text.as_str().len() == MAX_INPUT_BYTES),
+        decode(&ascii, MAX_OUTPUT_BYTES)
+            .is_ok_and(|text| text.into_string().len() == MAX_INPUT_BYTES),
     );
     check(decode(&ascii, MAX_OUTPUT_BYTES - 1) == Err(Error::LimitExceeded));
     let replacements = vec![255; MAX_OUTPUT_BYTES / 3];
     check(
         decode(&replacements, MAX_OUTPUT_BYTES)
-            .is_ok_and(|text| text.as_str().len() == replacements.len() * 3),
+            .is_ok_and(|text| text.into_string().len() == replacements.len() * 3),
     );
     check(
         decode(&vec![255; MAX_OUTPUT_BYTES / 3 + 1], MAX_OUTPUT_BYTES) == Err(Error::LimitExceeded),

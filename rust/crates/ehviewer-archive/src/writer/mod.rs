@@ -32,17 +32,6 @@ impl<R> CbzEntry<R> {
     }
 }
 
-/// Summary returned after the central directory is written successfully.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct CbzWriteSummary {
-    /// Number of sequential image entries written.
-    pub image_count: usize,
-    /// Total entry count, including [`COMIC_INFO_ENTRY_NAME`].
-    pub entry_count: usize,
-    /// Sum of every entry's uncompressed byte length.
-    pub uncompressed_bytes: u64,
-}
-
 /// Deterministic failure produced while writing an application-generated CBZ.
 #[derive(Debug, Error)]
 pub enum CbzWriteError {
@@ -87,9 +76,6 @@ pub enum CbzWriteError {
         /// Zero-based archive entry position.
         index: usize,
     },
-    /// Accumulated uncompressed lengths exceed the summary representation.
-    #[error("CBZ uncompressed size overflow")]
-    UncompressedSizeOverflow,
     /// The final entry or central directory could not be written.
     #[error("failed to finish CBZ archive")]
     FinishArchive(#[source] zip::result::ZipError),
@@ -110,25 +96,23 @@ pub enum CbzWriteError {
 /// # Errors
 ///
 /// Returns [`CbzWriteError`] for invalid caller expectations, contract
-/// mismatches, empty or unreadable inputs, output failures, size overflow, or
+/// mismatches, empty or unreadable inputs, output failures, or
 /// central-directory finalization failures.
 pub fn write_generated_cbz<W, R>(
     output: W,
     mut entries: Vec<CbzEntry<R>>,
     expected_images: usize,
-) -> Result<(W, CbzWriteSummary), CbzWriteError>
+) -> Result<W, CbzWriteError>
 where
     W: Write,
     R: Read,
 {
     validate_contract(&entries, expected_images)?;
 
-    let entry_count = entries.len();
     let mut archive = ZipWriter::new_stream(output);
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Stored)
         .unix_permissions(0o644);
-    let mut uncompressed_bytes = 0_u64;
 
     for (index, entry) in entries.iter_mut().enumerate() {
         archive
@@ -139,21 +123,13 @@ where
         if entry_bytes == 0 {
             return Err(CbzWriteError::EmptyEntry { index });
         }
-        uncompressed_bytes = add_uncompressed_bytes(uncompressed_bytes, entry_bytes)?;
     }
 
     let output = archive
         .finish()
         .map_err(CbzWriteError::FinishArchive)?
         .into_inner();
-    Ok((
-        output,
-        CbzWriteSummary {
-            image_count: expected_images,
-            entry_count,
-            uncompressed_bytes,
-        },
-    ))
+    Ok(output)
 }
 
 fn validate_contract<R>(
@@ -186,21 +162,13 @@ fn validate_contract<R>(
     Ok(())
 }
 
-fn add_uncompressed_bytes(total: u64, entry_bytes: u64) -> Result<u64, CbzWriteError> {
-    total
-        .checked_add(entry_bytes)
-        .ok_or(CbzWriteError::UncompressedSizeOverflow)
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{self, Cursor, Read, Write};
 
     use zip::{CompressionMethod, ZipArchive};
 
-    use super::{
-        CbzEntry, CbzWriteError, CbzWriteSummary, add_uncompressed_bytes, write_generated_cbz,
-    };
+    use super::{CbzEntry, CbzWriteError, write_generated_cbz};
     use crate::{MAX_GENERATED_CBZ_IMAGES, validate_generated_cbz};
 
     const PAGE_ONE: &[u8] = b"page-one-unique-payload";
@@ -221,25 +189,10 @@ mod tests {
 
     #[test]
     fn writes_streaming_stored_cbz_and_round_trips_validation() {
-        let (bytes, summary) = write_generated_cbz(Vec::new(), valid_entries(), 2)
+        let bytes = write_generated_cbz(Vec::new(), valid_entries(), 2)
             .expect("generated archive should write");
-        assert_eq!(
-            summary,
-            CbzWriteSummary {
-                image_count: 2,
-                entry_count: 3,
-                uncompressed_bytes: u64::try_from(
-                    PAGE_ONE.len() + PAGE_TWO.len() + COMIC_INFO.len()
-                )
-                .expect("fixture size fits u64"),
-            }
-        );
-        assert_eq!(
-            validate_generated_cbz(Cursor::new(bytes.clone()), 2)
-                .expect("writer output should validate")
-                .uncompressed_bytes,
-            summary.uncompressed_bytes
-        );
+        validate_generated_cbz(Cursor::new(bytes.clone()), 2)
+            .expect("writer output should validate");
 
         let mut archive = ZipArchive::new(Cursor::new(bytes)).expect("archive should open");
         for (index, expected_name) in ["00000001.jpg", "00000002.webp", "ComicInfo.xml"]
@@ -257,9 +210,7 @@ mod tests {
     fn accepts_one_page_and_lowercase_alphanumeric_extensions() {
         for name in ["00000001.j", "00000001.avif", "00000001.j2k"] {
             let entries = vec![entry(name, PAGE_ONE), entry("ComicInfo.xml", COMIC_INFO)];
-            let (_, summary) = write_generated_cbz(Vec::new(), entries, 1)
-                .expect("supported extension should write");
-            assert_eq!(summary.image_count, 1);
+            write_generated_cbz(Vec::new(), entries, 1).expect("supported extension should write");
         }
     }
 
@@ -393,15 +344,6 @@ mod tests {
         assert!(matches!(
             write_generated_cbz(central_directory_failing, valid_entries(), 2),
             Err(CbzWriteError::FinishArchive(_))
-        ));
-    }
-
-    #[test]
-    fn reports_uncompressed_size_overflow() {
-        assert_eq!(add_uncompressed_bytes(5, 7).expect("sum should fit"), 12);
-        assert!(matches!(
-            add_uncompressed_bytes(u64::MAX, 1),
-            Err(CbzWriteError::UncompressedSizeOverflow)
         ));
     }
 

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::event::Ticket;
 use crate::gallery::NewImage;
 use crate::language::AppLanguage;
-use crate::request::{Permission, Request, Uri};
+use crate::request::{Request, Uri};
 
 /// How a request that was accepted went on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -50,15 +50,6 @@ impl std::error::Error for Error {}
 /// The result of an effect.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Which system bars are visible, as the window's insets report.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Visible {
-    /// The status bar is visible.
-    pub status: bool,
-    /// The navigation bar is visible.
-    pub navigation: bool,
-}
-
 /// The platform effects the screens request.
 ///
 /// Every method may be called from any thread. A request that needs the user
@@ -88,12 +79,6 @@ pub trait Effects: Send + Sync {
 
     /// The application's language.
     fn app_language(&self) -> AppLanguage;
-
-    /// Which system bars the window shows; `None` without a window.
-    fn bars_visible(&self) -> Option<Visible>;
-
-    /// Whether `permission` is granted.
-    fn permission_granted(&self, permission: Permission) -> bool;
 
     /// Whether the application may hand a package to the system installer,
     /// which the user allows on a settings screen of their own.
@@ -173,14 +158,6 @@ impl Effects for Unsupported {
 
     fn app_language(&self) -> AppLanguage {
         AppLanguage::System
-    }
-
-    fn bars_visible(&self) -> Option<Visible> {
-        None
-    }
-
-    fn permission_granted(&self, _permission: Permission) -> bool {
-        false
     }
 
     fn may_install_packages(&self) -> bool {

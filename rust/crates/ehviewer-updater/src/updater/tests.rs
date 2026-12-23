@@ -16,7 +16,7 @@ fn updater(server: &Server, directory: &TempDir) -> Updater {
         engine(),
         Endpoint::at(server.url("/repos/owner/name")),
         installed,
-        SharedPreferences::new(directory.path().join("preferences.pb")),
+        SharedPreferences::deferred(directory.path().join("preferences.pb")),
     )
 }
 
@@ -116,7 +116,7 @@ async fn a_clock_outside_the_supported_range_is_an_error() {
 async fn a_stored_speed_of_another_type_stops_the_download() {
     let server = Server::start(|_| Reply::ok("")).await;
     let directory = TempDir::new().unwrap();
-    let preferences = SharedPreferences::new(directory.path().join("preferences.pb"));
+    let preferences = SharedPreferences::deferred(directory.path().join("preferences.pb"));
     preferences
         .change(|values| {
             values.set(

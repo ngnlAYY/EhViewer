@@ -60,7 +60,7 @@ fn one_navigator_starts_over_the_services() {
     assert_ne!(setup, [] as [_; 0]);
     assert_eq!(navigator.shell().current(), Screen::Whatshot);
     navigator.navigate(Target::Settings, false);
-    assert_eq!(navigator.view().stack.len(), 2);
+    assert_eq!(navigator.stack().len(), 2);
     navigator.pump();
 
     let again = start_navigator(&services, config(2), None, Intent::Main);

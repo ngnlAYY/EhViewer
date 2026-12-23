@@ -25,19 +25,6 @@ pub const HISTORY_LIMIT: u32 = 128;
 /// How many tags the suggestions show.
 pub const TAG_LIMIT: usize = 50;
 
-/// A suggestion the embedding screen provided, as it renders.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct ProvidedSuggestion {
-    /// The row's text.
-    pub keyword: String,
-    /// The row's second line.
-    pub hint: Option<String>,
-    /// Whether the row has a delete button.
-    pub can_delete: bool,
-    /// Whether the row shows the "open directly" icon.
-    pub can_open_directly: bool,
-}
-
 /// A tag the tag index suggested.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LoadedTag {
@@ -60,7 +47,7 @@ pub enum Action {
         /// The text the load was asked for.
         text: String,
         /// The embedding screen's suggestions.
-        provided: Vec<ProvidedSuggestion>,
+        provided: Vec<String>,
         /// The recorded searches, newest first.
         history: Vec<String>,
         /// The tags for the last word.
@@ -99,8 +86,6 @@ pub struct Row {
     pub hint: Option<String>,
     /// Whether the row has a delete button.
     pub can_delete: bool,
-    /// Whether the row shows the "open directly" icon.
-    pub can_open_directly: bool,
 }
 
 /// What the bar renders.
@@ -290,18 +275,12 @@ impl State {
 
 /// The merged rows of a load: the provided suggestions, the recorded
 /// searches, then the first tags.
-fn rows(
-    provided: Vec<ProvidedSuggestion>,
-    history: Vec<String>,
-    tags: Vec<LoadedTag>,
-) -> Vec<StoredRow> {
-    let provided = (0u32..).zip(provided).map(|(index, provided)| StoredRow {
+fn rows(provided: Vec<String>, history: Vec<String>, tags: Vec<LoadedTag>) -> Vec<StoredRow> {
+    let provided = (0u32..).zip(provided).map(|(index, keyword)| StoredRow {
         source: Source::Provided(index),
         row: Row {
-            keyword: provided.keyword,
-            hint: provided.hint,
-            can_delete: provided.can_delete,
-            can_open_directly: provided.can_open_directly,
+            keyword,
+            ..Row::default()
         },
     });
     let history = history.into_iter().map(|keyword| StoredRow {

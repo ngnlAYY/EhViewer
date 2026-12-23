@@ -5,8 +5,8 @@ use ehviewer_preferences::preferences::{Preferences, Value};
 use ehviewer_spider::Config;
 
 use super::Settings;
+use crate::FilterMode;
 use crate::error::Error;
-use crate::filter_mode::FilterMode;
 use crate::sort_mode::{self, SortField, SortOrder};
 
 fn stored(values: &[(&str, Value)]) -> Preferences {
