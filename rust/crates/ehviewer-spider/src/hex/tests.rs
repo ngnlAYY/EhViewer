@@ -10,4 +10,5 @@ fn text_that_is_not_digit_pairs_does_not_decode() {
     assert_eq!(decode("abc"), None);
     assert_eq!(decode("zz"), None);
     assert_eq!(decode("é"), None);
+    assert_eq!(decode("+f"), None);
 }

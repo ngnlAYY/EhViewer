@@ -19,6 +19,11 @@ fn each_error_has_a_text_without_values() {
     ];
     assert!(texts.iter().all(|text| !text.is_empty()));
     assert!(texts[3].contains("comment_threshold"));
+    assert_eq!(
+        Error::FavoriteCategories.to_string(),
+        "a page of the site does not give ten favorite categories or counts"
+    );
+    assert_eq!(Error::Interrupted.to_string(), "a task did not finish");
 }
 
 #[test]

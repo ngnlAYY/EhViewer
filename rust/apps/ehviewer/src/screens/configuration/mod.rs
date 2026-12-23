@@ -46,7 +46,7 @@ const E_HENTAI: &str = GallerySite::Public.origin();
 const EX_HENTAI: &str = "https://exhentai.org";
 const CI_CHANNEL: &str = catalog::CI_UPDATE_CHANNEL.key;
 /// Below this API level, Android 10, the app may ask for storage access instead of a picker.
-const SDK_DOCUMENT_TREES: u32 = 29;
+const SDK_SCOPED_STORAGE: u32 = 29;
 /// The first API level with hardware bitmaps.
 const SDK_HARDWARE_BITMAPS: u32 = 26;
 
@@ -419,7 +419,7 @@ impl Configuration for Configured {
     }
 
     fn old_platform(&self) -> bool {
-        self.sdk < SDK_DOCUMENT_TREES
+        self.sdk < SDK_SCOPED_STORAGE
     }
 
     fn use_tree(&self, tree: Uri) -> Work<Result<(), Failure>> {

@@ -63,12 +63,12 @@ impl fmt::Display for Error {
             Self::Preferences(error) => error.fmt(f),
             Self::SettingType(key) => write!(f, "setting {key} holds a value of another type"),
             Self::FavoriteCategories => {
-                f.write_str("the favorites page does not name ten categories")
+                f.write_str("a page of the site does not give ten favorite categories or counts")
             }
             Self::InvalidInput => f.write_str("invalid input"),
             Self::Pattern => f.write_str("a comment filter is not a valid regular expression"),
             Self::NeedLogin => f.write_str("sign-in required"),
-            Self::Interrupted => f.write_str("the session change was interrupted"),
+            Self::Interrupted => f.write_str("a task did not finish"),
         }
     }
 }

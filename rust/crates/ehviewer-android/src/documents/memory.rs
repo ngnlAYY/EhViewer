@@ -25,7 +25,7 @@ struct Node {
 pub(crate) struct MemoryStore {
     nodes: Mutex<HashMap<String, Node>>,
     next: AtomicUsize,
-    /// Every call that returns a `Result` fails with a permission error.
+    /// Every call but `is_directory` and `file` fails with a permission error.
     pub(crate) revoked: AtomicBool,
     /// A rename changes the document, then reports a failure.
     pub(crate) rename_fails_after: AtomicBool,
@@ -60,7 +60,7 @@ fn denied() -> io::Error {
 /// `name`, numbered before its extension while a document of `parent` other
 /// than `document` has it, as providers keep names unique.
 fn free_name(nodes: &HashMap<String, Node>, parent: &str, name: &str, document: &str) -> String {
-    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    let (stem, extension) = name.rfind('.').map_or((name, ""), |dot| name.split_at(dot));
     let mut free = name.to_owned();
     let mut number = 0;
     while nodes
@@ -68,7 +68,7 @@ fn free_name(nodes: &HashMap<String, Node>, parent: &str, name: &str, document: 
         .any(|(id, node)| id != document && node.parent == parent && node.name == free)
     {
         number += 1;
-        free = format!("{stem} ({number}).{extension}");
+        free = format!("{stem} ({number}){extension}");
     }
     free
 }

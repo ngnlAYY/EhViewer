@@ -54,6 +54,14 @@ fn creating_an_existing_name_replaces_the_content_in_place() {
 }
 
 #[test]
+fn a_taken_name_without_an_extension_is_numbered_without_a_dot() {
+    let (store, _) = rig();
+    store.create_directory(ROOT, "sub").unwrap();
+    store.create_directory(ROOT, "sub").unwrap();
+    assert!(store.find(ROOT, "sub (1)").is_some());
+}
+
+#[test]
 fn a_rename_replaces_the_target() {
     let (_, directory) = rig();
     directory.write_file("a.jpg.tmp", b"new").unwrap();
