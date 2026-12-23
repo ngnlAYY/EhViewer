@@ -200,11 +200,11 @@ fn tap_keeps_rtl_and_webtoon_distinct() {
                 } else {
                     let (step, pan) = match zone {
                         Zone::Previous => {
-                            (Step::Previous, if rtl { Side::Left } else { Side::Right })
+                            (Step::Previous, if rtl { Side::Right } else { Side::Left })
                         }
-                        Zone::Next => (Step::Next, if rtl { Side::Right } else { Side::Left }),
-                        Zone::Left => (if rtl { Step::Next } else { Step::Previous }, Side::Right),
-                        Zone::Right => (if rtl { Step::Previous } else { Step::Next }, Side::Left),
+                        Zone::Next => (Step::Next, if rtl { Side::Left } else { Side::Right }),
+                        Zone::Left => (if rtl { Step::Next } else { Step::Previous }, Side::Left),
+                        Zone::Right => (if rtl { Step::Previous } else { Step::Next }, Side::Right),
                     };
                     Tap {
                         step: Some(step),

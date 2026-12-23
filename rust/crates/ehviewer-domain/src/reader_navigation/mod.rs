@@ -271,16 +271,16 @@ pub fn tap(
         match zone {
             Zone::Previous => tap(
                 Step::Previous,
-                Some(if rtl { Side::Left } else { Side::Right }),
+                Some(if rtl { Side::Right } else { Side::Left }),
             ),
-            Zone::Next => tap(Step::Next, Some(if rtl { Side::Right } else { Side::Left })),
+            Zone::Next => tap(Step::Next, Some(if rtl { Side::Left } else { Side::Right })),
             Zone::Left => tap(
                 if rtl { Step::Next } else { Step::Previous },
-                Some(Side::Right),
+                Some(Side::Left),
             ),
             Zone::Right => tap(
                 if rtl { Step::Previous } else { Step::Next },
-                Some(Side::Left),
+                Some(Side::Right),
             ),
         }
     })

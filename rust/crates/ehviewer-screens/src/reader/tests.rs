@@ -304,7 +304,7 @@ async fn taps_turn_pages_pan_or_open_the_bars() {
     model.tap(0.9, 0.5, None);
     assert_eq!(model.take_moves(), [Move::To(3)]);
     model.tap(0.1, 0.5, Some(3.0));
-    assert_eq!(model.take_moves(), [Move::Pan(Side::Right)]);
+    assert_eq!(model.take_moves(), [Move::Pan(Side::Left)]);
     model.tap(0.1, 0.5, Some(0.5));
     assert_eq!(model.take_moves(), [Move::To(5)]);
     model.set(Setting::Flag(Flag::NavigateToPan, false));
@@ -782,7 +782,7 @@ async fn inputs_before_the_pages_open_do_nothing() {
 async fn a_tap_names_the_side_it_pans_toward() {
     let host = Host::new();
     let (model, _loader) = reading(&host, 10, 4).await;
-    assert_eq!(model.pan_side(0.1, 0.5), Some(Side::Right));
-    assert_eq!(model.pan_side(0.9, 0.5), Some(Side::Left));
+    assert_eq!(model.pan_side(0.1, 0.5), Some(Side::Left));
+    assert_eq!(model.pan_side(0.9, 0.5), Some(Side::Right));
     assert_eq!(model.pan_side(0.5, 0.5), None);
 }
