@@ -45,5 +45,4 @@ module-specific error enum.
 
 Unit tests sit beside each module in `tests.rs`. They are offline and
 deterministic. Fixture tables used by tests live in `test_data/` next to the
-module that reads them. Every coverage owner needs 95% line and function
-coverage (`cargo xtask coverage --run`).
+module that reads them.

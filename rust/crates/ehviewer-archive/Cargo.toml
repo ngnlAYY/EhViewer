@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Safe CBZ writing, validation and bounded ZIP reading for EhViewer"
 publish.workspace = true
 
 [dependencies]
@@ -16,7 +15,7 @@ lzma-rust2 = { version = "=0.18.0", default-features = false, features = ["std",
 rars = "=0.4.8"
 rawzip = "=0.5.1"
 rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
-sevenz-rust2 = { version = "=0.21.4", default-features = false, features = ["aes256", "bzip2", "ppmd", "util"] }
+sevenz-rust2 = { version = "=0.21.4", default-features = false, features = ["aes256", "bzip2", "ppmd"] }
 tar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true

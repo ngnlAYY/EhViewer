@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-thumbnail"
-description = "The thumbnail and image loader: typed requests, memory and disk caches, network fetch, downloaded thumbnails and decoding"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

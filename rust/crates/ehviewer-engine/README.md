@@ -56,5 +56,4 @@ history, local favorites, the event notice) are in `ehviewer-data`.
 Tests run every operation against loopback servers on `127.0.0.1` that serve
 the parser fixtures of `ehviewer-net`: `Config::routes` sends the site's hosts
 to them, so no request leaves the machine. Each operation has a success test
-and one for each failure it maps. The coverage gate requires 95% line and
-function coverage per source file.
+and one for each failure it maps.

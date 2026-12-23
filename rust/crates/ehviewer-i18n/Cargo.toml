@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-i18n"
-description = "The application's string catalog: typed keys over the resource strings and plurals of every shipped locale"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

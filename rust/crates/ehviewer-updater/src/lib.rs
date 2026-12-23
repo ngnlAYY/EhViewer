@@ -1,13 +1,5 @@
 //! The application updater.
 //!
-//! - `check` finds a newer release (or CI build) of the installed
-//!   application on the update server, at most once per configured interval.
-//! - `download` stages the package, extracts an update ZIP and publishes the
-//!   APK only when it declares the running application's id.
-//! - `install` is the install of the downloaded package as data: the
-//!   file-provider intent and the screen that allows installing packages.
-//! - `settings` reads and writes the update preferences.
-//!
 //! The server, its releases and the installed build are configuration
 //! ([`Endpoint`], [`Installed`]); nothing here contacts a fixed address.
 

@@ -51,4 +51,4 @@ type (`ehviewer-reader`).
 ## Evidence and gates
 
 Tests use loopback servers on 127.0.0.1, temp directories and the images in
-`test_data/reader/`. The crate has the 95% line and function coverage gate.
+`test_data/reader/`.

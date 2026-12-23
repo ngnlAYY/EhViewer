@@ -144,5 +144,4 @@ Where the syntax differs:
 
 Tests run against temporary databases and settings files and loopback servers on
 `127.0.0.1` that serve the parser fixtures of `ehviewer-net`; each rule has a
-test. The coverage gate (`cargo xtask coverage`) requires 95% line and function
-coverage per source file.
+test.

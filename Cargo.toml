@@ -71,9 +71,9 @@ log = "0.4"
 jni = { version = "0.22", default-features = false }
 rustls-platform-verifier = { version = "0.7", default-features = false }
 
-# Storage. Operator-approved 2026-12-11: bundled SQLite pins one engine (with FTS4)
-# for every Android API level instead of the platform library. "functions" (no new
-# packages) registers the ICU-compatible LIKE Android's platform SQLite provides.
+# Storage. Bundled SQLite pins one engine (with FTS4) for every Android API level
+# instead of the platform library. "functions" registers the ICU-compatible LIKE
+# Android's platform SQLite provides.
 rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "functions"] }
 
 [workspace.lints.rust]
@@ -121,7 +121,6 @@ opt-level = 2
 opt-level = 2
 
 [profile.release]
-panic = "unwind"
 strip = "debuginfo"
 lto = "fat"
 codegen-units = 1

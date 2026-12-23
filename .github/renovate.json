@@ -58,8 +58,7 @@
       "groupName": "AGP",
       "matchDepNames": [
         "com.android.application",
-        "com.android.settings",
-        "com.android.test"
+        "com.android.kotlin.multiplatform.library"
       ],
       "allowedVersions": "/^[\\d.]+$/"
     },

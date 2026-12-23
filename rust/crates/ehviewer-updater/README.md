@@ -59,5 +59,4 @@ is an `Installed`, both supplied by the host. Depends on `ehviewer-domain`
 ## Checks
 
 Tests run against loopback servers on `127.0.0.1`, temporary directories and
-preferences files; none reaches another host. The coverage gate requires 95%
-line and function coverage per source file.
+preferences files; none reaches another host.

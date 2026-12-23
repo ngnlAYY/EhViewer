@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer"
-description = "The EhViewer application: application services, Android entry point and the UniFFI surface the Compose UI binds"
 version.workspace = true
 edition.workspace = true
 repository.workspace = true
@@ -47,7 +46,6 @@ ehviewer-domain = { workspace = true, features = ["testing"] }
 ehviewer-effects = { workspace = true, features = ["testing"] }
 ehviewer-testing.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 zip = { workspace = true, features = ["aes-crypto"] }
 
 [lints]

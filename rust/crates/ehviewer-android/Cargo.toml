@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-android"
-description = "Android platform adapter: JNI access, TLS trust, WebView cookies, document storage, the platform image decoder and the entry points"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

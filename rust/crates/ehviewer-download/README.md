@@ -66,5 +66,4 @@ adapter renders; the crate makes no platform call. Depends on
 ## Checks
 
 Tests use temporary databases and directories and loopback servers for the
-site and the image hosts. The coverage gate requires 95% line and function
-coverage per source file.
+site and the image hosts.

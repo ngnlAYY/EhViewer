@@ -28,7 +28,7 @@ through `tools/parity/tools/original.py`; see [the UI contract](docs/ui-parity.m
 - Rust: `1.100.1` stable, components and Android targets pinned in
   `rust-toolchain.toml`.
 - JDK 25 LTS (`.java-version`) for Gradle and the JVM oracles, found through
-  `JAVA_HOME`; Python 3.12 or newer for the remaining parity lanes, which also
+  `JAVA_HOME`; Python 3.12 or newer for the parity lanes, which also
   need a C compiler.
 - `curl`, for `cargo xtask parity fetch`: it downloads the lanes' pinned jars
   and ICU ([`tools/parity/inputs.json`](tools/parity/inputs.json)) that are

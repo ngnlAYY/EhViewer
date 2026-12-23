@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-download"
-description = "The download manager: queue, labels, progress, archives and notification data"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

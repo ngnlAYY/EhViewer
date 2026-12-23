@@ -8,7 +8,8 @@ fn open(data: Vec<u8>) -> Result<AnimationDecoder> {
 
 #[test]
 fn a_decoder_is_shown_without_its_bytes() {
-    let decoder = open(include_bytes!("test_data/lossless-blend.webp").to_vec()).unwrap();
+    let decoder =
+        open(include_bytes!("../../../../test_data/reader/animated.webp").to_vec()).unwrap();
     let shown = format!("{decoder:?}");
     assert!(shown.starts_with("AnimationDecoder { info: ImageInfo {"));
     assert!(!shown.contains("data"));
@@ -18,7 +19,7 @@ fn a_decoder_is_shown_without_its_bytes() {
 fn pinned_c_animation_golden_pixels_timing_blend_dispose_and_reset() {
     for (encoded, expected) in [
         (
-            include_bytes!("test_data/lossless-blend.webp").as_slice(),
+            include_bytes!("../../../../test_data/reader/animated.webp").as_slice(),
             include_bytes!("test_data/lossless-blend.rgba").as_slice(),
         ),
         (
@@ -86,7 +87,7 @@ fn riff(chunks: &[u8]) -> Vec<u8> {
 #[test]
 fn static_metadata_in_place_rgb_expansion_and_zero_timestamp() {
     for bytes in [
-        include_bytes!("test_data/lossless-blend.webp").as_slice(),
+        include_bytes!("../../../../test_data/reader/animated.webp").as_slice(),
         include_bytes!("test_data/lossy-alpha.webp").as_slice(),
     ] {
         let animation = open(bytes.to_vec()).unwrap();
@@ -130,7 +131,8 @@ fn frame_metadata_chunk_order_and_resource_errors_are_explicit() {
         assert!(open(data).is_err());
     }
     assert!(open(vec![0; MAX_INPUT_BYTES + 1]).is_err());
-    let decoder = open(include_bytes!("test_data/lossless-blend.webp").to_vec()).unwrap();
+    let decoder =
+        open(include_bytes!("../../../../test_data/reader/animated.webp").to_vec()).unwrap();
     let frame = &decoder.frames[0];
     let payload = &decoder.data[frame.payload.clone()];
     assert!(validate_payload(payload, 0..payload.len(), 1, 1).is_err());
@@ -155,7 +157,7 @@ fn frame_metadata_chunk_order_and_resource_errors_are_explicit() {
 
 #[test]
 fn codec_allocation_gate_and_callback_failure_preserve_live_decoder_state() {
-    let bytes = include_bytes!("test_data/lossless-blend.webp");
+    let bytes = include_bytes!("../../../../test_data/reader/animated.webp");
     let mut decoder = open(bytes.to_vec()).unwrap();
     AllocationBudget::new(0).run(|| assert!(decoder.next_frame(false, |_, _, _| Ok(())).is_err()));
     assert_eq!(decoder.next, 0);

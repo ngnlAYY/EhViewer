@@ -5,35 +5,6 @@
 //! platform API, filesystem access or networking; dependencies point from those
 //! crates toward this one.
 //!
-//! - [`contracts`]: the page and detail values the network parsers return.
-//! - [`destination`], [`system_bars`]: navigation targets, link grammars and
-//!   system-bar contracts shared across the network, effects and UI layers.
-//! - [`download`], [`download_catalog`], [`download_metadata`],
-//!   [`download_startup`]: the download queue, catalog ordering, metadata
-//!   backfill and restart normalization.
-//! - [`spider_info`], [`download_files`], [`thumbnail_flow`],
-//!   [`transfer_speed`]: the download metadata file, page file naming,
-//!   thumbnail phases and rolling transfer speed.
-//! - [`reader`], [`reader_policy`], [`reader_navigation`], [`preview_tokens`]:
-//!   page scheduling, image fetch transitions, reader policy, taps, keys and
-//!   reading modes, and preview token planning.
-//! - [`entry_actions`], [`favorite_batch`]: download and favourite entry
-//!   decisions, and favourite batches across the local and cloud stores.
-//! - [`session`]: lifecycle transitions, sign-in follow-up and the
-//!   classification of failed responses.
-//! - [`library`], [`backup_import`], [`label_rules`], [`list_order`],
-//!   [`quick_search`], [`storage_rules`]: persistence-facing plans.
-//! - [`gallery_filter`], [`gallery_rules`], [`gallery_enrichment`],
-//!   [`catalog_state`], [`search`], [`daily`], [`settings`],
-//!   [`update_policy`]: catalog, search and settings rules.
-//! - [`gallery_actions`], [`comment_display`], [`display_rules`],
-//!   [`preview_paging`]: gallery detail menus, comment links, display labels
-//!   and preview paging.
-//! - [`reader_options`]: the reader's stored orientation and tap inversion.
-//! - [`readable_time`]: how long ago an instant was, spans and dates.
-//! - [`bbcode`], [`text_spans`], [`file_rules`], [`comic_info`],
-//!   [`comic_info_policy`]: text, file name and archive metadata rules.
-//!
 //! Inputs that violate a rule are reported as [`InvalidInput`] or a
 //! module-specific error enum; the modules never log or echo the input.
 //!

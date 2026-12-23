@@ -19,10 +19,6 @@ the legacy identity hash with Room 2.8.4's algorithm (MD5 of the sorted create
 queries and index queries joined by `¯\_(ツ)_/¯`) and requires it to match.
 MD5 is Room's identity function here, not a security claim.
 
-EhDatabase 25 is 24 without `DOWNLOAD_RECOVERY_CANDIDATES`; its identity equals
-version 23's and its normalized descriptors are identical to 23's. Lookup stays
-exact per version.
-
 ## Generated files
 
 `export.py --generate` writes `rust/crates/ehviewer-database/src/schema/data.rs`

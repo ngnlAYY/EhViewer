@@ -58,7 +58,7 @@ cargo xtask parity ktor-cookies
 `cargo xtask parity ktor-cookies` checks the SHA-256 of each jar in the Gradle cache, compiles and
 runs the oracle in a temporary directory and compares its output with
 `rust/crates/ehviewer-net/test_data/ktor_cookies.tsv` byte for byte. `--update` rewrites them after a deliberate
-change. Recorded run: OpenJDK 25.0.5.1.
+change.
 
 Not covered: Android itself (the differences above were read from the ART and
 ICU sources, not run on a device), WebView's `CookieManager`, and the storage

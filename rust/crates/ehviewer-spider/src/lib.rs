@@ -7,15 +7,6 @@
 //! only being read. Page requests run on a bounded number of workers in the
 //! order they were made; every state change is an [`Event`] the caller
 //! observes through a channel.
-//!
-//! - [`config`]: [`Config`] and [`Services`], what a queen is built from.
-//! - [`gallery`]: [`Gallery`], the gallery facts the spider reads and refreshes.
-//! - [`event`]: [`Event`] and [`Mode`].
-//! - [`error`]: [`Error`] and [`Fatal`].
-//! - [`storage`]: the [`Directory`], [`BlobCache`] and [`Downloads`] traits
-//!   and their host (`std::fs`) implementations.
-//! - [`queen`]: [`Queen`], the queue and its workers.
-//! - [`registry`]: [`Registry`], one queen per gallery with reference counts.
 
 pub mod config;
 pub mod error;

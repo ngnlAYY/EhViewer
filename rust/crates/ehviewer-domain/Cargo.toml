@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Domain rules and shared types of the EhViewer application"
 publish.workspace = true
 
 [features]

@@ -38,22 +38,14 @@ theme, harmonized category colors), and rows carry their category badge with its
 color from `ehviewer_domain::gallery_rules`. A screen's surface is a handle object for one entry ([ADR
 0013](adr/0013-compose-multiplatform-ui.md)).
 
-### Sign-in screens
+### Platform `WebView`
 
-`SignInScreen` and `WebViewSignInScreen` (`client/shared/.../ui/login`) show the
-snapshots of the handles of the same names and send the inputs back; the form's
-rules are `ehviewer-signin`'s, the texts the catalog's. The
-platform `WebView` is the Rust adapter's, which Compose only gives its window
-area. The view lies above the composition, so Compose gives it an empty area,
-which hides it, while the application lock covers the window and once its screen
-leaves the composition.
-
-### Site pages
-
-`SitePageScreen` (`client/shared/.../ui/settings`) shows my tags and the user
-configuration page over the handle of the same name: the bar and the apply
-action are Compose's, the page and its cookies Rust's; Compose gives the
-`WebView` its window area.
+The `WebView` of the sign-in and site pages (`SignInScreen`,
+`WebViewSignInScreen` and `SitePageScreen` in `client/shared/.../ui`) and its
+cookies are the Rust adapter's; Compose draws the bar and its actions and gives
+the view its window area. The view lies above the composition, so Compose gives
+it an empty area, which hides it, while the application lock covers the window
+and once its screen leaves the composition.
 
 ### Theme and components
 
@@ -95,7 +87,7 @@ visibility and dialogs come from Rust.
 │   └── android/          Android application module: manifest, resources, activity, platform classes
 ├── tools/
 │   ├── parity/           evidence lanes bound to the original application
-│   └── xtask/            workspace gates and JVM/rustc parity runners (`cargo xtask`)
+│   └── xtask/            workspace gates and JVM parity runners (`cargo xtask`)
 ├── docs/                 this guide
 └── build/, target/       ignored outputs
 ```
@@ -206,8 +198,8 @@ licenses page shows `rust/apps/ehviewer/licenses.tsv`, the dependency list
 - A crate `src/` root holds only `lib.rs` or `main.rs`. Top-level modules are
   directories (`name/mod.rs`); nested leaves are `name.rs`.
 - No `#[path]` attribute. Integration tests live in `rust/crates/<name>/tests/`.
-- Directory names state their responsibility; `common`, `helpers`, `misc`,
-  `shared`, `util` and `utils` are rejected.
+- Directory names inside a Rust package state their responsibility; `common`,
+  `helpers`, `misc`, `shared`, `util` and `utils` are rejected.
 - Production lines (before the first `#[cfg(test)]` module) are limited to 600
   per file and 500 per `mod.rs`. Files whose first line starts with
   `// Generated` are exempt; their exporters check them.
@@ -216,17 +208,12 @@ licenses page shows `rust/apps/ehviewer/licenses.tsv`, the dependency list
   benchmarks).
 - The limits have no exceptions.
 
-## Lints
-
-`[workspace.lints]` denies `missing_docs`, `unsafe_code`, `rust_2018_idioms`,
-`unused_lifetimes`, Clippy `all` and `pedantic`. See [style](style.md).
-
 ## Evidence lanes
 
 Lanes under `tools/parity/` bind sources by path and hash. The original
 application's files are read from commit `11c2e80c3` through
-`tools/parity/tools/original.py`. Std-only lanes (jvm-utf8,
-database-schema) compile owner sources with rustc through a harness rlib that
-carries the real crate name. The datastore-serializer lane runs a JVM oracle
-whose corpus the preferences tests replay. Moving a bound source rebinds its
-lane in the same commit.
+`tools/parity/tools/original.py`. The database-schema lane compiles the owner
+module with rustc through a harness rlib that carries the real crate name. The
+jvm-utf8 and datastore-serializer lanes run JVM oracles whose corpora the
+preferences tests replay. Moving a bound source rebinds its lane in the same
+commit.

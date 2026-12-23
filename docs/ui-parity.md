@@ -61,8 +61,8 @@ from the original's `drawable-{mdpi,hdpi,xhdpi,xxhdpi}` files, full width,
 then the entries. `EhNavHostTest` checks that the header starts at the top of the sheet
 and ends above the first entry.
 
-`IconsTest` renders each icon the components draw themselves (`EhIcons`) beside
-Material's extended icon: all are pixel-identical.
+`IconsTest` renders a part of the icons the components draw themselves
+(`EhIcons`) beside Material's extended icons: those are pixel-identical.
 
 No original baseline exists for the fast scroller, the app bar variants, the
 rating input, the list states or the grid card alone, and the wallpaper-seed
@@ -105,17 +105,6 @@ filter's second row.
   guest mode, the links, the page decisions and completion outcomes, the
   generation rules of the session and the four follow-up requests with the
   `ExHentai` probe.
-- `rust/crates/ehviewer-screens/src/gallery_list` is the model of the gallery list
-  destinations. Its tests port the paging cases of `ListPagingTest` and
-  `ListPullTest` (page size 25, prefetch 20, numbered and linked loads, the pull
-  at the start and elsewhere) at commit `11c2e80c3`.
-- `rust/crates/ehviewer-screens/src/reader` is the model of the reader. Its tests
-  follow `ReaderScreen.kt`, `ReaderScreenState.kt`, `SliderPagerDoubleSync.kt`,
-  `KeyEventHandler.kt`, `PageActionsState.kt`, `Utils.kt` and the settings
-  pages at commit `11c2e80c3`: the first pages and the navigation overlay, the
-  archive password dialog, the slider and pager sync, the volume keys, the
-  window effects of the orientation and the brightness, the color overlay
-  modes and every page action with its messages.
 
 Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77-379`.
 
@@ -204,6 +193,12 @@ the list stops hiding them, as the original delays them, and a selection shows
 them at once. An empty list shows the sad robot of `ErrorTip` and the first
 load the wavy spinner, as the original's `GalleryList`; while a side sheet is
 open the drawer takes no swipe, as the original's `gesturesEnabled`.
+
+`rust/crates/ehviewer-screens/src/gallery_list` is the model of the gallery list
+destinations. Its tests port the paging cases of `ListPagingTest` and
+`ListPullTest` (page size 25, prefetch 20, numbered and linked loads, the pull
+at the start and elsewhere) at commit `11c2e80c3`.
+
 ## Application root surfaces
 
 The snackbar host, the startup dialogs and the shell's snackbars are compared
@@ -410,6 +405,14 @@ on a device.
 Below Android 9 the color filter offers the default, multiply and screen blends,
 as the original's list does. A stored overlay, lighten or darken blend is shown
 and drawn as the default there, and the stored value stays.
+
+`rust/crates/ehviewer-screens/src/reader` is the model of the reader. Its tests
+follow `ReaderScreen.kt`, `ReaderScreenState.kt`, `SliderPagerDoubleSync.kt`,
+`KeyEventHandler.kt`, `PageActionsState.kt`, `Utils.kt` and the settings
+pages at commit `11c2e80c3`: the first pages and the navigation overlay, the
+archive password dialog, the slider and pager sync, the volume keys, the
+window effects of the orientation and the brightness, the color overlay
+modes and every page action with its messages.
 
 ## Downloads
 

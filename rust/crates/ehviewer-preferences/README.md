@@ -28,8 +28,6 @@ writes it, and one file as `DataStoreImpl` uses `FileStorage` and
   directories under the system temporary directory, including a failed scratch
   write, a failed rename and a failed initialization write.
 - [`tools/parity/jvm-utf8`](../../../tools/parity/jvm-utf8/README.md) for the decoder.
-- `cargo xtask coverage` holds every source file with code at 95% lines and
-  functions or more.
 
 Kept bound: a string value or set member that is not UTF-8 and is longer than
 one MiB before or after replacement is `LimitExceeded`; the JVM writes only

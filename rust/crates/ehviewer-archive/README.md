@@ -50,5 +50,4 @@ lzma-rust2 and sevenz-rust2 crates are patched in `vendor/` for that. 7z uses
 Format fixtures sit beside their tests and in `test_data/`; the RAR
 fixtures there are adapted from libarchive's reference archives (see
 `NOTICE.txt`). The encrypted fixtures carry the test-only passwords
-`secret` and `password`. `cargo xtask coverage` holds every source with code
-to 95% line and function coverage.
+`secret` and `password`.

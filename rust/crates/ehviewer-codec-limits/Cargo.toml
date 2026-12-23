@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Thread-scoped resource policy for untrusted native codec input"
 publish.workspace = true
 
 [lints]

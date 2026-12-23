@@ -23,8 +23,8 @@ toolkit.
   models and send their inputs. Kotlin holds UI and thin platform glue only: the
   activity, the Java and Kotlin classes whose natives Rust registers, and the
   theme source of the platform.
-- **Bindings.** UniFFI generates the Kotlin API with `gobley-uniffi-bindgen`
-  0.3.7, which writes Kotlin Multiplatform bindings for Android (JNA) and
+- **Bindings.** UniFFI generates the Kotlin API with `gobley-uniffi-bindgen`,
+  which writes Kotlin Multiplatform bindings for Android (JNA) and
   Kotlin/Native and pins `uniffi_bindgen` =0.29.4, so `uniffi` =0.29.4 on the
   Rust side. The boundary is coarse: the UI reads a typed view snapshot per
   change, sends its inputs as calls and learns of a change through a callback
@@ -77,7 +77,7 @@ toolkit.
   which floating buttons add to their bottom padding (`snackbarPadding`). The
   platform supplies only the toast, the page the assistant sees and the
   activity's resumed state (`RootPlatform`).
-- **Layout.** One Gradle build at the repository root (wrapper 9.9.4).
+- **Layout.** One Gradle build at the repository root.
   `client/shared` (`:shared`) is the Kotlin Multiplatform library
   (`com.android.kotlin.multiplatform.library`): the shared Compose UI and the
   generated bindings, with the `androidLibrary` target and the `iosArm64` and
@@ -89,9 +89,8 @@ toolkit.
   build with the repository's plugins. The iOS targets cannot build on Linux: the
   Linux build leaves them out (`kotlin.native.ignoreDisabledTargets`) and the
   iOS build waits for macOS.
-- **Toolchain.** Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0, Compose Multiplatform
-  1.11.0, JDK 25, compileSdk and targetSdk 37, minSdk 23, NDK 30.0.16248370,
-  build tools 37.0.0.
+- **Toolchain.** Versions are pinned in `gradle/libs.versions.toml`, the Gradle
+  wrapper, `rust-toolchain.toml` and `.java-version`.
 - **Rust in Gradle.** The repository owns the tasks that build the Rust
   library and generate the bindings; they are typed tasks of `gradle/build-logic`
   (`ehviewer.rust-jni-libs`, `ehviewer.uniffi-bindings`), and no Gradle plugin
@@ -108,10 +107,11 @@ toolkit.
     `ANDROID_NDK_HOME` or the `ndkVersion` below the SDK of `sdk.dir`.
     `libjnidispatch.so` comes from the JNA AAR.
   - `installUniffiBindgen` (module `shared`) runs `cargo install --locked
-    gobley-uniffi-bindgen --version =0.3.7` into
-    `.gradle/uniffi-bindgen/0.3.7/`, or copies a binary of that version from
+    gobley-uniffi-bindgen --version` at the version of the catalog into
+    `.gradle/uniffi-bindgen/<version>/`, or copies a binary of that version from
     Cargo's bin directory. The published crate carries its lockfile, so the
-    generator's dependencies are fixed by the crate's version. A member crate of the workspace would put the
+    generator's dependencies are fixed by the crate's version. A member crate of
+    the workspace would put the
     generator's dependency tree into the application's `Cargo.lock`, its
     licenses list and every workspace gate for a tool that never ships.
   - `generateUniffiBindings` runs the generator in library mode over a host
@@ -129,25 +129,20 @@ toolkit.
     run on macOS only and are skipped elsewhere; they have not run.
   - The generated Kotlin needs JNA (Android), `kotlinx-coroutines-core` and
     `atomicfu` at run time; `shared` declares them.
-- **Theme.** The theme is Compose's Material 3 with the original's colors:
-  dynamic color on Android 12 and later, the scheme materialkolor 4.1.1 seeds
-  from the wallpaper's colors on Android 8.1 to 11, the baseline dark scheme and
-  the expressive light scheme otherwise, black surfaces in the dark scheme when
-  `black_dark_theme` is set. Typography and shapes are Material 3's defaults and
-  the motion scheme is the expressive one with the effects spring for spatial
-  motion. The dark mode (`theme_2`), `black_dark_theme` and
-  `harmonize_category_color` reach Kotlin as `ThemeSnapshot` of the
-  `Appearance` object of the `ffi` module; each row's category badge
-  reaches it with its color from `ehviewer_domain::gallery_rules`.
-  The Material 3 libraries are the original's: `org.jetbrains.compose.material3`
-  1.9.0 in common code, resolved to Material 3 1.5.0-alpha19 on Android through
-  the Compose BOM 2026.05.00.
+- **Theme.** The theme is Compose's Material 3 with the original's colors,
+  typography, shapes and motion
+  ([architecture](../architecture.md#theme-and-components)). The dark mode
+  (`theme_2`), `black_dark_theme` and `harmonize_category_color` reach Kotlin as
+  `ThemeSnapshot` of the `Appearance` object of the `ffi` module; each row's
+  category badge reaches it with its color from
+  `ehviewer_domain::gallery_rules`. The Material 3 libraries are the original's,
+  through `org.jetbrains.compose.material3` and the Compose BOM.
 - **Colors in the core.** The Material 3 values (colors, typography, shapes,
   motion, dynamic and wallpaper schemes, CAM16, HCT) are the Compose library's;
   the core holds the badge color of each category, which `gallery_rules` owns.
   The harmonized badge color depends on the theme's primary container, which
   exists in Compose only, so the chip computes it with materialkolor's `Hct`.
-- **Screenshots.** Roborazzi 1.82.0 with Robolectric 4.18.1 native graphics
+- **Screenshots.** Roborazzi with Robolectric native graphics
   (Android 16, a 411x891 dp window at xhdpi) records a baseline for the theme and
   every shared component under `client/android/src/test/screenshots`; the unit tests
   verify them with no tolerance. The comparison with the original's baselines is
@@ -223,21 +218,10 @@ toolkit.
   cross the boundary once per page, never per frame. A path to the decoded
   file would not reach an archive entry or a page not yet on disk, and would
   leave the decoding limits and the page budget with the platform.
-- **Gates.** Gradle builds and verifies the debug APK (`./gradlew assembleDebug`):
-  `:android:verifyDebugApk` checks identity, SDK levels, permissions, exported components,
-  native libraries (ABIs, exports, 16-KiB alignment), the DEX inventory (the
-  application's reviewed classes and classes of hash-recorded artifacts of
-  reviewed Maven groups), the manifest, resources and signature, and publishes
-  `build/android/ehviewer-rust.apk`. Kotlin unit
-  tests run with Robolectric and verify the screenshots. `./gradlew spotlessCheck` holds the Kotlin and
-  Gradle sources of `client/shared`, `client/android` and `gradle/build-logic` to ktfmt's Google style.
-  Kover measures the unit tests over `:shared` and `:android`;
-  `./gradlew checkKotlinCoverage` requires 95% of the lines of every source
-  file with code (Kover reports lines per file; a file of `expect` declarations
-  or bodiless interfaces has no record), except the device-only code
-  [testing](../testing.md#coverage) lists. The UI takes the session
-  (the shell and the theme settings) as the `ShellSession` interface, so the
-  tests drive it with a fake.
+- **Gates.** The debug APK is verified by `:android:verifyDebugApk`
+  ([README](../../README.md)); the Kotlin unit tests run with Robolectric and
+  verify the screenshots, and `spotlessCheck` and `checkKotlinCoverage` hold the
+  Kotlin sources ([testing](../testing.md#coverage)).
 
 ## Consequences
 

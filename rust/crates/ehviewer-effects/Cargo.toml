@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-effects"
-description = "The platform effects the screens request: a typed port, its events and its rules"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

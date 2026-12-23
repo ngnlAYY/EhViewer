@@ -37,6 +37,9 @@ Java classes whose natives Rust registers:
 ./gradlew checkKotlinCoverage
 ```
 
+Kover reports lines per file; a file of `expect` declarations or bodiless
+interfaces has no record.
+
 ## Before a commit
 
 The commands are in the README. Every gate runs, the unit tests twice (the

@@ -35,9 +35,7 @@ them. A later version therefore needs, outside the generated files, a
 hand-written migration step that `migrations` lists, the `Delegate` (version,
 identity hashes, table creation and expected tables) that `delegate` returns,
 and the schema descriptor `delegate::tests` compares it with.
-`ehviewer-storage` migrates to the delegate's version. How the identity hashes
-of a version without a Room build are chosen, and whether such a database still
-has to open in the original, are the owner's decisions.
+`ehviewer-storage` migrates to the delegate's version.
 
 ## Checks
 

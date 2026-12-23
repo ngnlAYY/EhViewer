@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Image analysis and decoding for EhViewer"
 publish.workspace = true
 
 [dependencies]

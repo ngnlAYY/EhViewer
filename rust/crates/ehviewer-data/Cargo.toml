@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-data"
-description = "Data services around the site engine: list enrichment, library bookkeeping, filters and quick searches"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

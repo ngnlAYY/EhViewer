@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-http"
-description = "HTTP transport for EhViewer's request plans"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

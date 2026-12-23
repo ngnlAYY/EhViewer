@@ -18,5 +18,3 @@ codec and `ehviewer-codec-limits` for its allocation budget.
 ## Evidence and gates
 
 Golden images and their README are in `src/webp/test_data/`.
-`cargo xtask coverage` holds every source with code to 95% line and function
-coverage.

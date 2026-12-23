@@ -18,12 +18,6 @@
 //! Decoded images are not kept here: the UI caches them within
 //! [`MemoryBudget`](memory::MemoryBudget). Crossfade, clipping and drawing
 //! belong to the UI too; the request carries the clip as data.
-//!
-//! [`request`] has the typed [`Request`](request::Request), [`loader`] the
-//! [`Thumbnails`](loader::Thumbnails) with their services, [`memory`] the size of
-//! the UI's image cache, [`downloaded`] the port to the download directories,
-//! [`error`] the [`Error`](error::Error) and [`prefetch`] the prefetch windows of
-//! the lists and the preview grid.
 
 pub mod downloaded;
 pub mod error;

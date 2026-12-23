@@ -13,10 +13,10 @@ The steps run in this order. Kotlin paths are under
 `client/shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/` unless they name
 `client/android/`; original paths are under
 `app/src/main/kotlin/com/hippo/ehviewer/` (or name their package) at `11c2e80c3` (`git show 11c2e80c3:<path>`). Each commit is one bounded
-feature: it runs every gate of the README "Checks" twice (the coverage scripts
-only from step 7 on) and keeps or adds the small Rust or Robolectric test that
-shows its fix. A screenshot baseline changes only for an intended UI change,
-after the new image was looked at next to the original's.
+feature: it runs every gate of the README "Checks", the unit tests twice (the
+coverage scripts only from step 7 on), and keeps or adds the small Rust or
+Robolectric test that shows its fix. A screenshot baseline changes only for an
+intended UI change, after the new image was looked at next to the original's.
 
 ### 1. Reader details
 
@@ -164,9 +164,7 @@ Open device checks:
 ## Rules
 
 - One finished, bounded feature per commit.
-- Every gate runs twice before a commit ([testing](testing.md)).
 - Credentials never cross into Rust logs.
-- Tests make no network requests.
 - Every device run needs fresh permission.
 - No cutover, live-data access, network credentials or APK installation or
   publication without the owner's explicit permission.

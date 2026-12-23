@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-storage"
-description = "SQLite storage for EhViewer's Room databases"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

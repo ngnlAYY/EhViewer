@@ -68,5 +68,4 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
 ## Checks
 
 Tests run the queen against loopback servers (`Config::routes` sends the site's
-hosts to them) and temporary directories. The coverage gate requires 95% line
-and function coverage per source file.
+hosts to them) and temporary directories.

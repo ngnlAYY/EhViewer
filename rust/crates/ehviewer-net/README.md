@@ -26,5 +26,4 @@ Depends on `ehviewer-domain` for the page types it produces.
 ## Checks
 
 Fixtures are pages recorded offline in `test_data/`; tests never reach the
-network. The coverage gate requires 95% line and function coverage per owner
-file.
+network.

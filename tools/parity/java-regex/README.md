@@ -40,11 +40,7 @@ differing:
 The Rust engine (`fancy-regex`) follows ICU on Unicode shorthands and case
 folding. The Rust test replays `expected.tsv` and lists, in
 `KNOWN_DIFFERENCES`, the patterns on which it differs from the JDK and ICU;
-the crate README describes them. The Oniguruma binding (`onig`, Java syntax)
-was compared first: it has no named groups (`(?<n>..)`), no `(?iu)`, no
-`\p{IsLatin}` scripts, and rejects `\x{..}` ranges in classes; it differs
-on more cases than `fancy-regex` and adds a C build to the three Android
-targets.
+the crate README describes them.
 
 ## Check
 

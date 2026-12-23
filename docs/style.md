@@ -14,7 +14,7 @@
 `cargo xtask names` is the naming gate. Names state
 responsibility: it rejects `common`, `helpers`, `manager`, `misc`, `util`
 and `utils` as module names, and `cargo xtask layout` also rejects directories
-named `shared`. Inside a module prefer short names (`State`,
+named `shared` inside a Rust package. Inside a module prefer short names (`State`,
 `Action`, `View`, `Effect`, `Error`) over repeating the module name.
 
 ## Source layout

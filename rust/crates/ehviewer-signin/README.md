@@ -8,6 +8,7 @@ and no I/O; it depends on `ehviewer-screen-rules` (the `WebView` sign-in reducer
 
 - `state`: SignIn interaction reducer. Owns no credentials, HTTP,
   cookies or session authority. Regressions: `tests/state.rs`.
+  `LoginState::parts` and `from_parts` let a host rebuild a recreated screen.
 - `web_page`: the site's sign-in page in a platform `WebView`. `Area` is the
   rectangle in pixels the UI gives (below the app bar, inside the insets),
   `Settings` the `WebView` configuration (scripts, pinch zoom without buttons,
@@ -22,10 +23,3 @@ and no I/O; it depends on `ehviewer-screen-rules` (the `WebView` sign-in reducer
   `Request`s the host runs (begin the attempt, turn "Desktop site" off,
   complete the attempt, leave). Back goes through the page's history first.
   Regressions: `tests/web_page.rs`.
-
-## Checks
-
-`cargo xtask coverage --run` requires 95% line and function coverage of every
-source.
-
-`LoginState::parts` and `from_parts` let a host rebuild a recreated screen.

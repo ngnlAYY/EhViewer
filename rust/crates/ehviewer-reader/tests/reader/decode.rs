@@ -226,6 +226,35 @@ fn an_animated_webp_keeps_its_frames_and_durations() {
     assert!(content.is_animated());
 }
 
+/// A 1x1 animated WebP whose only frame has an alpha chunk and a VP8
+/// bitstream that declares `width` by `height`.
+fn alpha_frame_webp(width: u8, height: u8) -> Vec<u8> {
+    let hex = concat!(
+        "524946468800000057454250565038580a00000012000000000000000000414e494d",
+        "06000000000000000000414e4d465c000000000000000000000000000000",
+        "0a000000414c5048020000000000565038203a0000001005009d012a",
+    );
+    let mut file: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+        .collect();
+    file.extend([width, 0, height, 0]);
+    file.resize(144, 0);
+    file
+}
+
+#[test]
+fn a_first_frame_whose_bitstream_disagrees_with_its_frame_size_fails() {
+    let options = DecodeOptions {
+        first_frame_only: true,
+        ..options()
+    };
+    for (width, height) in [(1, 0), (2, 2)] {
+        let decoded = decode(alpha_frame_webp(width, height), &options);
+        assert!(decoded.is_err(), "{width}x{height}");
+    }
+}
+
 #[test]
 fn an_animated_gif_has_a_frame_per_image_and_the_files_loop_count() {
     let content = decode(bytes("animated.gif"), &options()).unwrap();

@@ -4,16 +4,6 @@
 //! database. A [`Manager`] runs the queue over it: one download at a time,
 //! each driven through the spider's queens, with progress, events, archives
 //! and the data a foreground service and its notifications need.
-//!
-//! - [`library`]: [`Library`], the list, labels, ordering and metadata.
-//! - [`item`]: [`Item`], one download.
-//! - [`queue`]: [`Manager`], the commands, the worker and the progress.
-//! - [`event`]: [`Event`], the typed stream of what happens.
-//! - [`archive`]: CBZ archives and export.
-//! - [`notification`]: the content of the notifications, as data.
-//! - [`service`]: the commands and keep-alive decisions of the service.
-//! - [`settings`], [`sort_mode`]: what the settings select.
-//! - [`location`]: where the download directories live.
 
 pub mod archive;
 pub mod error;

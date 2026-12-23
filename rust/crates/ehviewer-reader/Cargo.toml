@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-reader"
-description = "The reader's page loaders: page states, preload window, decoded image cache, gallery and archive sources"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,7 +13,7 @@ ehviewer-image.workspace = true
 ehviewer-locks.workspace = true
 ehviewer-spider.workspace = true
 anyhow.workspace = true
-image = { workspace = true, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
+image = { workspace = true, features = ["bmp", "gif", "ico", "png", "webp"] }
 log.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
@@ -28,6 +27,7 @@ ehviewer-http.workspace = true
 ehviewer-net.workspace = true
 ehviewer-testing.workspace = true
 flate2.workspace = true
+image = { workspace = true, features = ["jpeg"] }
 tar.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }

@@ -78,5 +78,4 @@ before that initialization fails its handshakes with `Error::Connect`.
 ## Checks
 
 Tests run against loopback servers on `127.0.0.1` (plain HTTP, and HTTPS with
-a generated self-signed root); none reaches another host. The coverage gate
-requires 95% line and function coverage per source file.
+a generated self-signed root); none reaches another host.

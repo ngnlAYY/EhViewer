@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-spider"
-description = "The per-gallery page fetcher the reader and the downloads share"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

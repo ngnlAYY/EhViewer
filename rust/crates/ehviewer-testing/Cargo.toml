@@ -6,7 +6,6 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "The loopback HTTP server and scratch directories the tests of the workspace share"
 
 [dependencies]
 tempfile.workspace = true

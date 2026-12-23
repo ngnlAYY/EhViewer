@@ -1,6 +1,5 @@
 [package]
 name = "ehviewer-screens"
-description = "The screen models: navigation stack, per-screen work and platform answers, independent of any UI toolkit"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

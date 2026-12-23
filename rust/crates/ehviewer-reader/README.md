@@ -62,5 +62,4 @@ API serves a gallery fetched by the spider and an archive on disk.
 ## Evidence and gates
 
 Tests use loopback servers on 127.0.0.1, archives built in temp directories and
-the images in `test_data/reader/`. The crate has the 95% line and function
-coverage gate.
+the images in `test_data/reader/`.
