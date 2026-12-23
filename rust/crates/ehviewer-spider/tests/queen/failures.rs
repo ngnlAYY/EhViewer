@@ -85,12 +85,7 @@ async fn an_empty_answer_is_a_ban() {
     let rig = Rig::new(&site).await;
     let (_, seen, message) = failing(&rig, 0).await;
     assert_eq!(message.as_deref(), Some("IP banned"));
-    assert!(
-        seen.contains(&Event::Fatal(Fatal::IpBanned("IP banned".to_owned()))) || {
-            // The fatal event precedes the failure event the helper waited for.
-            true
-        }
-    );
+    assert!(seen.contains(&Event::Fatal(Fatal::IpBanned("IP banned".to_owned()))));
 }
 
 #[tokio::test]

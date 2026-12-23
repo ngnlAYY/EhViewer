@@ -653,7 +653,7 @@ async fn events_become_paced_notifications() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn destroying_the_service_posts_the_last_notification_and_releases_the_lock() {
+async fn destroying_the_service_posts_the_last_notification_once() {
     let fixture = fixture(true);
     fixture.controller.on_create();
     fixture.downloads.emit(Event::Fatal(Fatal::QuotaExceeded));

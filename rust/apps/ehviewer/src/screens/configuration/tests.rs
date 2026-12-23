@@ -321,9 +321,8 @@ fn the_build_and_the_update_steps_use_the_updater() {
     assert!(refused.is_err());
 
     assert!(fixture.runtime.block_on(config.download_location_valid()));
-    let install_task = config.install_update();
-    config.resumed();
-    assert!(fixture.runtime.block_on(install_task).is_err());
+    assert!(fixture.runtime.block_on(config.install_update()).is_err());
+    assert_eq!(fixture.recorder.requests(), [] as [_; 0]);
 }
 
 #[test]

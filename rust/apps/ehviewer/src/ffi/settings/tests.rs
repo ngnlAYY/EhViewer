@@ -744,10 +744,6 @@ fn the_dialogs_and_messages_of_the_pages_are_texts() {
         dialogs::about_notice(catalog, &about::Notice::Failed(reason())),
         "because"
     );
-    assert_eq!(
-        dialogs::about_notice(catalog, &about::Notice::Failed(reason())),
-        "because"
-    );
 }
 
 #[test]

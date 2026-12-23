@@ -20,9 +20,9 @@ fn put(settings: &SharedPreferences, key: &str, value: Value) {
 }
 
 struct Rig {
-    _directory: tempfile::TempDir,
     settings: SharedPreferences,
     library: Arc<Library>,
+    _directory: tempfile::TempDir,
 }
 
 fn rig() -> Rig {
@@ -43,9 +43,9 @@ fn rig() -> Rig {
     )
     .unwrap();
     Rig {
-        _directory: directory,
         settings,
         library,
+        _directory: directory,
     }
 }
 

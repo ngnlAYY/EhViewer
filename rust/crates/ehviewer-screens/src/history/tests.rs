@@ -302,6 +302,7 @@ async fn clearing_asks_first_and_then_empties_the_list() {
     assert_eq!(model.view().dialog, Some(Dialog::ConfirmClear));
     model.answer_clear(false);
     assert_eq!(model.view().dialog, None);
+    model.answer_clear(true);
     settle().await;
     assert_eq!(host.history.calls().len(), 1);
 

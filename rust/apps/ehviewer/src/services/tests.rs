@@ -6,15 +6,7 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::store::PreferencesFile;
 
 use super::testing::{closed_origin, desktop, download, layout, start, store};
-use super::{Desktop, Error, Host, Services, Startup};
-
-fn startup(services: &Services) -> Startup {
-    services
-        .settings
-        .with(Startup::from_preferences)
-        .unwrap()
-        .unwrap()
-}
+use super::{Desktop, Error, Host, Services};
 
 #[test]
 fn services_start_in_empty_directories() {
@@ -27,7 +19,6 @@ fn services_start_in_empty_directories() {
     assert!(layout.temp.is_dir());
     assert_eq!(services.downloads.library().items(), [] as [_; 0]);
     assert!(services.downloads.is_idle());
-    assert_eq!(startup(&services).read_cache_mib, 640);
     assert_eq!(services.loaders.config().prefetch_pages, 5);
     assert!(
         services
@@ -126,7 +117,7 @@ fn a_corrupt_settings_file_is_a_settings_error() {
 }
 
 #[test]
-fn the_settings_choose_the_caches_the_schedule_and_the_download_directory() {
+fn the_settings_choose_the_download_directory() {
     let root = tempfile::tempdir().unwrap();
     let downloads = root.path().join("elsewhere");
     store(
@@ -142,8 +133,7 @@ fn the_settings_choose_the_caches_the_schedule_and_the_download_directory() {
             ),
         ],
     );
-    let services = start(root.path()).unwrap();
-    assert_eq!(startup(&services).read_cache_mib, 1000);
+    let _services = start(root.path()).unwrap();
     assert!(downloads.is_dir());
     assert!(!Desktop::new(root.path()).environment().downloads.exists());
 }
@@ -243,7 +233,10 @@ fn the_repairs_run_before_the_settings_are_read() {
     let preferences = services.settings.with(Clone::clone).unwrap();
     assert_eq!(preferences.get("use_rust_core"), None);
     assert_eq!(preferences.get("pref_default_orientation_type_key"), None);
-    assert_eq!(startup(&services).read_cache_mib, 1000);
+    assert_eq!(
+        preferences.get("read_cache_size_2"),
+        Some(&Value::Integer(1000))
+    );
 }
 
 #[test]

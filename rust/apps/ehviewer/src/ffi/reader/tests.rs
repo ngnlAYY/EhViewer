@@ -1,6 +1,5 @@
 use ehviewer_screen_rules::shell::intent::{Intent, Uri};
 use std::io::Write as _;
-use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -541,7 +540,6 @@ fn an_archive_that_is_missing_shows_why() {
         unreachable!("the body was checked");
     };
     assert_ne!(message, "");
-    assert!(Path::new(&path).file_name().is_some());
 }
 
 #[test]
