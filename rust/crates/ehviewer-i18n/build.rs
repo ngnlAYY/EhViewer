@@ -38,10 +38,6 @@ const QUANTITIES: [(&str, &str); 6] = [
     ("other", "Other"),
 ];
 
-/// The elements of a resource whose styling the catalog does not keep: their
-/// content is part of the text.
-const MARKUP: [&str; 4] = ["b", "i", "u", "strike"];
-
 struct Resource {
     name: String,
     translatable: bool,
@@ -147,12 +143,15 @@ fn close(stack: &mut [Open], closed: Open, parsed: &mut Parsed, path: &str) {
             parent.items.push((quantity.to_owned(), closed.text));
         }
         ("resources" | "plurals", other) => panic!("{path}: unexpected <{other}>"),
-        (_, name) => {
-            assert!(
-                MARKUP.contains(&name),
-                "{path}: unsupported element <{name}>"
+        (_, element) => {
+            let key: Vec<&str> = stack
+                .iter()
+                .filter_map(|open| attribute(open, "name").or_else(|| attribute(open, "quantity")))
+                .collect();
+            panic!(
+                "{path}: {}: <{element}> is markup, values are plain text",
+                key.join("/")
             );
-            parent.text.push_str(&closed.text);
         }
     }
 }

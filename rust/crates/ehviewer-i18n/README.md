@@ -21,7 +21,7 @@ resource files of the application: `base` (English, the unqualified resources),
 - the compiled text of every resource of every locale.
 
 The build fails when a resource breaks a rule: an unescaped apostrophe, a bad
-`\u` escape, an element other than the inline markup, a string the base does not define, a
+`\u` escape, a markup element inside a value, a string the base does not define, a
 translatable string with several arguments that are not all positional, a
 locale whose arguments differ from the base's, a plural without `other` or
 with an argument other than the count.
@@ -29,7 +29,8 @@ with an argument other than the count.
 ## Values
 
 A value is what Android's resource compiler (aapt2, `ResourceParser` and
-`ResourceUtils::StringBuilder`) gives the application, as plain text.
+`ResourceUtils::StringBuilder`) gives the application. Values are plain text: a
+markup element fails the build.
 
 | Rule | Shipped strings |
 | --- | --- |
@@ -38,7 +39,6 @@ A value is what Android's resource compiler (aapt2, `ResourceParser` and
 | The text loses leading and trailing whitespace | used |
 | `\'`, `\"`, `\n`, `\uXXXX`, `\?` | used |
 | A bare `"` toggles quoting and disappears | used (`filter_tip` in `es`) |
-| Inline `<b>`, `<i>`, `<u>`, `<strike>`: the content is part of the text, the styling is not kept | used (`format_*`) |
 | `\t`, `\\`, `\@`, `\#`, any other escaped character, quoted whitespace | not used |
 
 An unescaped apostrophe outside quotes is an error. A text ending in a lone `%`

@@ -239,7 +239,7 @@ fn entities_resolve_before_the_text_is_compiled() {
 }
 
 #[test]
-fn inline_markup_is_not_part_of_the_text() {
+fn the_names_of_the_text_formats_are_translated() {
     assert_eq!(text(Locale::Base, Str::FormatBold), "Bold");
     assert_eq!(text(Locale::Base, Str::FormatItalic), "Italic");
     assert_eq!(text(Locale::Base, Str::FormatUnderline), "Underline");
