@@ -764,6 +764,17 @@ fn unreadable_settings_surface_as_errors() {
     );
 }
 
+#[test]
+fn unreadable_settings_still_let_imported_downloads_join_the_lists() {
+    let fixture = fixture(&[("download_delay_3", Value::Integer(-1))]);
+    let row = Item::new(&summary(5, "Five"), "5-Five".to_owned(), None, 5).to_row();
+    assert!(matches!(
+        fixture.library.adopt_imported(Vec::new(), vec![row]),
+        Err(Error::Setting(_))
+    ));
+    assert!(fixture.library.item(5).is_some());
+}
+
 fn platform() -> ehviewer_storage::writer::Platform {
     ehviewer_storage::writer::Platform {
         journal: ehviewer_storage::writer::JournalMode::WriteAheadLogging,

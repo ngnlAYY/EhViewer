@@ -341,15 +341,17 @@ impl Library {
         labels: Vec<DownloadLabel>,
         imported: Vec<DownloadInfo>,
     ) -> Result<(), Error> {
-        let settings = self.settings()?;
+        let settings = self.settings();
         let mut lists = self.lists.locked();
         lists.labels.extend(labels);
         if !imported.is_empty() {
             lists.items.extend(imported.into_iter().map(Item::from_row));
-            ordering::arrange(&mut lists.items, settings);
-            lists.rebuild_index();
+            if let Ok(settings) = &settings {
+                ordering::arrange(&mut lists.items, *settings);
+            }
         }
-        Ok(())
+        lists.rebuild_index();
+        settings.map(drop)
     }
 }
 

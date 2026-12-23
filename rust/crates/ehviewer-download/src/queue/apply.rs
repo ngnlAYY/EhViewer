@@ -35,7 +35,8 @@ impl Manager {
     /// Applies `plan` while the caller holds the gate.
     ///
     /// A failed write of the states does not stop the plan: it is returned after
-    /// the next download has started.
+    /// the next download has started. When the start fails too, the start error
+    /// is returned and the write error is logged.
     pub(super) async fn apply(
         self: &Arc<Self>,
         plan: DownloadQueuePlan,
@@ -92,8 +93,13 @@ impl Manager {
             self.library.emit(&Event::Changed(item));
         }
 
-        if let Some(gallery_id) = plan.start_gallery_id {
-            self.start(gallery_id).await?;
+        if let Some(gallery_id) = plan.start_gallery_id
+            && let Err(error) = self.start(gallery_id).await
+        {
+            if let Err(persist_error) = persisted {
+                log::error!("download states not stored: {persist_error}");
+            }
+            return Err(error);
         }
         persisted
     }
