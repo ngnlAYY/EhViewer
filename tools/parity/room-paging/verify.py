@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """room-paging lane: prove the storage paging port against the pinned jars.
 
-Room's `LimitOffsetPagingSource` (room-paging 2.8.4, the app's Room version) is
-what `HistoryDao.joinListLazy` and `LocalFavoritesDao.joinListLazy` return. The
-lane compiles Oracle.java against the pinned room-paging, paging-common 3.5.0,
-room-runtime, androidx.sqlite and kotlin-stdlib artifacts (``../inputs.json``)
-and runs `RoomPagingUtil.queryDatabase` on a fixed set of refresh and append
-loads: a realistic grid plus seeded extremes over the whole `Int` range. The
-committed fixture is replayed by the Rust unit test through real SQLite.
+Room's `LimitOffsetPagingSource` (room-paging 2.8.4, the original
+application's Room version) is what the original's `HistoryDao.joinListLazy` and
+`LocalFavoritesDao.joinListLazy` return. The lane compiles Oracle.java against
+the pinned room-paging, paging-common 3.5.0, room-runtime, androidx.sqlite and
+kotlin-stdlib artifacts (``../inputs.json``) and runs
+`RoomPagingUtil.queryDatabase` on a fixed set of refresh and append loads: a
+realistic grid plus seeded extremes over the whole `Int` range. The committed
+fixture is replayed by the Rust unit test through real SQLite.
 
 Offline only: nothing here touches application data or the network.
 """
@@ -55,7 +56,7 @@ HEADER = [
 
 
 def fail(message: str) -> None:
-    """Fail closed with one redacted line."""
+    """Fail closed with one line."""
     raise SystemExit(f"room-paging lane failed: {message}")
 
 

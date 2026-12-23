@@ -215,7 +215,10 @@ internal fun readyPage(index: Int, width: Int = 300, height: Int = 400) =
     PageSize(width.toUInt(), height.toUInt()),
   )
 
-/** The defaults of the stored settings, but with fullscreen off and landscape zoom on. */
+/**
+ * The defaults of the stored settings, but with fullscreen off, landscape zoom on and a transparent
+ * white color filter.
+ */
 internal fun settingsView() =
   ReaderSettingsView(
     showPageNumber = true,

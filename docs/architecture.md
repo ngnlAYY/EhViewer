@@ -40,12 +40,12 @@ color from `ehviewer_domain::gallery_rules`. A screen's surface is a handle obje
 
 ### Platform `WebView`
 
-The `WebView` of the sign-in and site pages (`SignInScreen`,
-`WebViewSignInScreen` and `SitePageScreen` in `client/shared/.../ui`) and its
-cookies are the Rust adapter's; Compose draws the bar and its actions and gives
-the view its window area. The view lies above the composition, so Compose gives
-it an empty area, which hides it, while the application lock covers the window
-and once its screen leaves the composition.
+The `WebView` of the sign-in page (`WebViewSignInScreen`) and of the site
+pages (`SitePageScreen`), in `client/shared/.../ui`, and its cookies are the
+Rust adapter's; Compose gives the view its window area, below the top bar and
+apply action it draws on a site page. The view lies above the composition, so
+Compose gives it an empty area, which hides it, while the application lock
+covers the window and once its screen leaves the composition.
 
 ### Theme and components
 

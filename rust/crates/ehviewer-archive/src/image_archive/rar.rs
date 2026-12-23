@@ -130,8 +130,8 @@ pub(super) fn extract(
 }
 
 /// The archive holding only member `position`, when that member decodes without
-/// the ones before it: neither the archive nor the member is solid, and no
-/// member continues in another volume (such a set fails as a whole).
+/// the ones before it: the archive is not solid (nor, in RAR 5, the member), and
+/// no member continues in another volume (such a set fails as a whole).
 pub(super) fn only_member(archive: &Archive, position: usize) -> Option<Archive> {
     if archive
         .members()

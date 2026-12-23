@@ -77,8 +77,8 @@ fun scaleFactor(type: Int, source: Size, target: Size): Float {
 }
 
 /**
- * Where a zoomed page starts for the zoom start setting [value]: 1 aligns left, 0 centers, -1
- * aligns right.
+ * The side a zoomed page starts at under the zoom start setting [value], returned as 1 for left, 0
+ * for center or -1 for right.
  */
 fun zoomStartAlignment(value: Int, rtl: Boolean, vertical: Boolean): Float =
   when (value) {

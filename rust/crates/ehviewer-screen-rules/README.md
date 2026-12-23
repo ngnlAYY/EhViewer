@@ -16,6 +16,9 @@ and `destination`) and `serde`; has no UI, filesystem or network access.
   `reader`.
 - Settings and account: `about`, `advanced`, `eh_settings`, `filter`,
   `image_limits`, `privacy`, `security` and `web_view_sign_in`.
+- `testing`: the startup values (`PLATFORM`, `CONFIG`) that tests of this
+  crate and its callers begin from. Callers enable the `testing` feature for
+  their tests only.
 
 ## Checks
 

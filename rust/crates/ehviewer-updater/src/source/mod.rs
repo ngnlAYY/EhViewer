@@ -42,7 +42,7 @@ impl Endpoint {
     }
 
     /// The endpoint with a bearer token that every request carries; a redirect
-    /// to another host drops it.
+    /// to another origin drops it.
     #[cfg(test)]
     #[must_use]
     pub fn with_token(mut self, token: impl Into<String>) -> Self {

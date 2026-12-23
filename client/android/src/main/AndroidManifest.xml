@@ -6,9 +6,9 @@
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
-    <!-- Network for HTTP; foreground data sync and notifications for the download service; package
-         installation for the downloaded update, which the file provider serves. androidx.work
-         declares the job scheduler's permissions. -->
+    <!-- Network for HTTP; foreground data sync for the download service; notifications for it and
+         for the daily check's event notice; package installation for the downloaded update, which
+         the file provider serves. androidx.work declares the job scheduler's permissions. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

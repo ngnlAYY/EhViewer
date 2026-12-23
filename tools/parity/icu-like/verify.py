@@ -134,7 +134,7 @@ int main(void) {
 
 
 def fail(message: str) -> None:
-    """Fail closed with one redacted line."""
+    """Fail closed with one line."""
     raise SystemExit(f"ICU LIKE lane failed: {message}")
 
 

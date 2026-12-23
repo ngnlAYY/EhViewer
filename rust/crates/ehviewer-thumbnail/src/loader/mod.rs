@@ -101,9 +101,9 @@ impl Thumbnails {
     /// disk cache.
     ///
     /// Requests of one disk key take turns at the disk cache, so those that
-    /// come during a fetch read its answer there; they decode at the same time.
-    /// Dropping the future cancels the request and lets the next one of its key
-    /// run.
+    /// come during a fetch read there what it stored, and fetch at the same
+    /// time when it stored nothing; they decode at the same time. Dropping the
+    /// future cancels the request and lets the next one of its key run.
     ///
     /// # Errors
     /// [`Error`] with the reason.

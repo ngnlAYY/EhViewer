@@ -9,7 +9,7 @@ use ehviewer_storage::writer::OpenError;
 /// or cookies.
 #[derive(Debug)]
 pub enum Error {
-    /// The platform's directories or facts could not be read.
+    /// The JNI runtime is not installed.
     Platform(io::ErrorKind),
     /// A platform call failed.
     PlatformCall {

@@ -8,6 +8,9 @@
   `pedantic`. CI runs Clippy with `-D warnings`. A suppression sits on the
   narrowest item and states why; crate-wide allows are not used.
 - Rustdoc builds with `-D warnings`.
+- `./gradlew spotlessCheck` holds the Kotlin and Gradle sources of
+  `client/shared`, `client/android` and `gradle/build-logic` to ktfmt's Google
+  style.
 
 ## Naming
 

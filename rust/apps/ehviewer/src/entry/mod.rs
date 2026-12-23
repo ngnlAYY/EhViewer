@@ -7,8 +7,8 @@
 //!
 //! `NativeHost.install(Activity)` is the one call the activity makes before
 //! the UI starts: it installs the JNI runtime and the platform TLS trust,
-//! registers the native methods of the activity classes and queues the
-//! activity's launch intent unless it is the launcher's start intent.
+//! registers the native methods of the activity classes and queues what the
+//! activity's launch intent asks of the shell, if anything.
 //! `NativeHost.release(Activity)` ends the runtime's reference to a destroyed
 //! activity.
 //! `DownloadService.attach(Context)` is the call the service makes before its

@@ -95,7 +95,8 @@ pub struct HostDownloads {
 }
 
 impl HostDownloads {
-    /// Download directories under `root`, which must exist.
+    /// Download directories under `root`, which the first directory made creates
+    /// if it is missing.
     #[must_use]
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self {

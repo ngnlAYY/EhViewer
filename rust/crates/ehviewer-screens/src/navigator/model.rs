@@ -155,8 +155,7 @@ pub trait Model: Any + Send {
     /// on the window: the new window needs it again.
     fn on_attached(&mut self) {}
 
-    /// Called when a navigation, a pop or a sign-in leaves this entry on top,
-    /// a newly pushed entry included.
+    /// Called on the top entry after a push, a pop or a sign-in.
     fn on_resume(&mut self) {}
 
     /// Called when the dictionary of tag translations changed, for a model

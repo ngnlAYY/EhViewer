@@ -40,8 +40,9 @@ pub enum Error {
     /// The original-image response has no `Location`; the response is the
     /// evidence for the caller's session-failure classification.
     MissingLocation(Box<Response>),
-    /// A `Set-Cookie` header could not be parsed, and none of the response's
-    /// cookies is stored, or rendered, and only those before it are.
+    /// A `Set-Cookie` header could not be parsed, so none of the response's
+    /// cookies is stored; or a cookie could not be rendered, so only those
+    /// before it are.
     Cookie(ehviewer_net::cookie::CookieError),
 }
 

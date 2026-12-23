@@ -2,11 +2,11 @@
 //! page.
 //!
 //! Launching begins a session attempt, whose presence shows the `WebView`,
-//! then watches the page's loading state. A page that finishes loading turns
+//! then watches the page's loading state. Each page that finishes loading turns
 //! the "Desktop site" setting off when the cookie store holds a Cloudflare
 //! clearance, and starts the completion when it holds the identity cookies;
-//! later pages do nothing. A committed sign-in destroys the `WebView`; a
-//! superseded or failed one also leaves the screen.
+//! once the completion starts, pages do nothing. A committed sign-in destroys
+//! the `WebView`; a superseded or failed one also leaves the screen.
 //!
 //! The caller keeps the attempt's token, reads the cookie store and runs the
 //! effects. An action that arrives in a phase that does not expect it changes

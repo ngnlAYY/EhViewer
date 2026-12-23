@@ -38,8 +38,8 @@ pub fn entries() -> Option<&'static Entries> {
 /// started the main activity and returns the queue; later calls return the
 /// installed queue.
 ///
-/// The application calls this at startup, on the thread that owns the
-/// activity reference `runtime` was installed with.
+/// The application calls this at startup. `runtime` must hold its activity on
+/// the first call, or the launch intent is lost.
 ///
 /// # Errors
 /// [`Error`] when an activity class is not in the application, its native

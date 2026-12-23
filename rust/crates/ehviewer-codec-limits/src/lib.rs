@@ -73,7 +73,9 @@ struct AllocationState {
     used: AtomicUsize,
 }
 
-/// Shared heap budget for simultaneously live nested decoders across threads.
+/// A heap budget shared by the decoders of one operation, across threads.
+/// A [`DictionaryReservation`] gives its bytes back when dropped; what
+/// [`charge_allocation`] takes stays taken for as long as the budget lives.
 #[derive(Clone)]
 pub struct AllocationBudget(Arc<AllocationState>);
 

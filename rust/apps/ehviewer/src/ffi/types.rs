@@ -115,8 +115,8 @@ pub struct RootSnapshot {
 /// One entry of the back stack.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct StackEntry {
-    /// The entry's identity, never reused; screen handles and change notices
-    /// name the entry by it.
+    /// The entry's identity, kept by the saved stack and not reused while the
+    /// process runs; screen handles and change notices name the entry by it.
     pub id: u64,
     /// The destination with its arguments.
     pub destination: Destination,
@@ -134,8 +134,9 @@ pub enum Phase {
     Starting,
     /// The services run and the navigator shows the back stack.
     Ready,
-    /// The services did not start; the message carries no path, value or
-    /// cookie.
+    /// The services or the navigator did not start; the message carries no path
+    /// or cookie, and no stored value but a launch page number that names no
+    /// drawer item.
     Failed {
         /// What failed.
         message: String,

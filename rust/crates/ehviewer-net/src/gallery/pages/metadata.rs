@@ -156,10 +156,11 @@ impl<'de> Deserialize<'de> for RawMetadataItem {
 
 /// Parses and normalizes a complete Gallery List metadata response.
 ///
-/// Unknown fields are ignored, a duplicated field takes its last value, numbers may
-/// be quoted and a null or missing uploader is `None`. Item order and repeated
-/// gallery identifiers are kept, and one bad item rejects the whole batch. Titles
-/// and uploaders have only the seven entities of `unescape_site_entities` decoded.
+/// Unknown fields are ignored, a duplicated field takes its last value, `posted`,
+/// `filecount` and `rating` may be quoted, and a null or missing uploader is
+/// `None`. Item order and repeated gallery identifiers are kept, and one bad item
+/// rejects the whole batch. Titles and uploaders have only the seven entities of
+/// `unescape_site_entities` decoded.
 ///
 /// # Errors
 ///

@@ -73,7 +73,9 @@ implements `CookieManager` over `android.webkit.CookieManager`; the verifier's
 Java classes come from the `org.rustls:rustls-platform-verifier` artifact that
 `client/android/build.gradle.kts` depends on. A `Transport` built
 before that initialization fails its handshakes with `Error::Connect`.
-`Config::extra_roots` adds DER roots to the platform's.
+`Config::extra_roots` stays empty on Android: `reqwest` adds roots to the
+platform verifier on the other platforms only, and with any the client is not
+built.
 
 ## Checks
 

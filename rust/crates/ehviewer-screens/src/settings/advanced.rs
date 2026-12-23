@@ -40,7 +40,7 @@ pub enum Notice {
     ExportFailed,
     /// The database was imported.
     Imported,
-    /// The document could not be read.
+    /// The import failed.
     ImportFailed,
     /// The backup stored `received` of `total` favorites.
     BackupProgress {

@@ -87,7 +87,8 @@ impl Catalog {
     }
 
     /// `bytes` as `N B` below 1 KiB, else with one decimal of the catalog's
-    /// locale and the largest binary prefix that keeps the value under 1024.
+    /// locale and the smallest binary prefix that brings the value, before
+    /// rounding, under 1024.
     #[must_use]
     #[allow(
         clippy::cast_precision_loss,

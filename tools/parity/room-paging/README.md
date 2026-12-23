@@ -2,9 +2,10 @@
 
 Proves `ehviewer_storage::paging` against Room's own paging arithmetic.
 
-`HistoryDao.joinListLazy` and `LocalFavoritesDao.joinListLazy` (with and without a
-title) return room-paging 2.8.4 `LimitOffsetPagingSource`s. Their keys, `LIMIT`,
-`OFFSET`, `prevKey`/`nextKey` and `itemsBefore`/`itemsAfter` come from
+In the original application, `HistoryDao.joinListLazy` and
+`LocalFavoritesDao.joinListLazy` (with and without a title) return room-paging
+2.8.4 `LimitOffsetPagingSource`s. Their keys, `LIMIT`, `OFFSET`,
+`prevKey`/`nextKey` and `itemsBefore`/`itemsAfter` come from
 `androidx.room.paging.util.RoomPagingUtil`.
 
 ## Reproduce
@@ -17,10 +18,10 @@ python3 -I tools/parity/room-paging/verify.py --write  # regenerate
 The verifier checks the SHA-256 of each artifact in the Gradle cache against
 `../inputs.json` (`cargo xtask parity fetch` downloads them):
 room-paging 2.8.4, paging-common 3.5.0, room-runtime 2.8.4, androidx.sqlite
-2.6.2 (classpath only) and kotlin-stdlib 2.4.0. These are the versions the app
-resolves. It takes `classes.jar` out of each AAR into a private temporary
-directory and compiles `Oracle.java` with the JDK under `JAVA_HOME` (or the one on the
-`PATH`). The oracle runs
+2.6.2 (classpath only) and kotlin-stdlib 2.4.0. These are the versions the
+original application resolves. It takes `classes.jar` out of each AAR into a
+private temporary directory and compiles `Oracle.java` with the JDK under
+`JAVA_HOME` (or the one on the `PATH`). The oracle runs
 `RoomPagingUtil.queryDatabase` on 2,054 refresh and append loads (the
 application never prepends):
 

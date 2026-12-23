@@ -232,7 +232,8 @@ impl Desk {
     }
 
     /// The page to decode next and the bytes its image is expected to take;
-    /// `None` while no decoder is free or no page waits.
+    /// `None` while no decoder is free, or when no held page waits and the
+    /// cache has room for no waiting page of the window.
     pub(super) fn next(
         &self,
         pages: &[Page],

@@ -40,7 +40,7 @@ pub struct Config {
     /// The most bytes a page read buffers.
     pub body_limit: usize,
     /// DER-encoded root certificates trusted in addition to the platform's
-    /// trust store.
+    /// trust store. With any, the client is not built on Android.
     pub extra_roots: Vec<Vec<u8>>,
     /// The hosts whose requests go to another origin.
     pub routes: Vec<Route>,

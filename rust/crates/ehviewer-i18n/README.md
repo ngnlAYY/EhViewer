@@ -57,8 +57,8 @@ anything else is a build error. A missing or mistyped argument is a
 
 `Catalog::one_decimal(value)` is a number with one decimal after the same
 separator, for the sizes and speeds that are built outside a template.
-`Catalog::byte_count(bytes)` is a size in binary units (`B`, `KiB`, `MiB`,
-`GiB`), with that one decimal above bytes.
+`Catalog::byte_count(bytes)` is a size in binary units (`B`, then `KiB` up to
+`EiB`), with that one decimal above bytes.
 
 ## Plurals
 

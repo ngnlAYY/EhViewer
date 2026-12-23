@@ -23,8 +23,8 @@ import uniffi.ehviewer.SitePageSnapshot
 const val APPLY_TAG = "site-page-apply"
 
 /**
- * One of the site's own pages, my tags or the user configuration. Rust owns the WebView, gives it
- * the page events and the cookies, and is told the area [WebViewArea] fills.
+ * One of the site's own pages, my tags or the user configuration. Rust owns the WebView and
+ * receives its page events; this screen tells Rust the area [WebViewArea] fills.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

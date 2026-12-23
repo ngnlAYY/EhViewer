@@ -20,7 +20,7 @@ pub enum BackTarget {
 #[must_use]
 #[allow(
     clippy::fn_params_excessive_bools,
-    reason = "the four independent facts the surfaces' handlers register on"
+    reason = "four independent facts, one for each surface that can take Back"
 )]
 pub const fn back_target(
     nav_drawer_open: bool,

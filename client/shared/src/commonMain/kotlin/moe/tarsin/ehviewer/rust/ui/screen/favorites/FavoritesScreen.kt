@@ -118,10 +118,7 @@ private fun FavoritesFab.icon() =
     FavoritesFab.MOVE -> EhIcons.DriveFileMove
   }
 
-/**
- * A favorite's card: in detail mode its note, when it has one, stands in place of the favorite mark
- * and name.
- */
+/** A favorite's card has no favorite mark or name; in detail mode it shows the note, if any. */
 private fun FavoritesItem.card(grid: Boolean) =
   item.card(grid).copy(favorite = !grid && note != null, favoriteText = note, favoriteNote = true)
 

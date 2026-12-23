@@ -2,8 +2,8 @@
 //!
 //! Read opens the reader where reading stopped once the page is loaded or
 //! the gallery is downloaded. Download starts a download of the loaded
-//! gallery, updates the download when the gallery gained pages, or asks to
-//! remove the download it has. The category chip lists
+//! gallery, updates the download when the gallery's page count changed, or asks
+//! to remove the download it has. The category chip lists
 //! the category, unless the gallery is private or its category none or
 //! unknown; the uploader chip lists the uploader's galleries, and its icon
 //! asks to filter the uploader out, then remembers the filter and says so,
@@ -31,7 +31,7 @@ pub enum Page {
     Loaded {
         /// Whether the gallery is downloaded.
         downloaded: bool,
-        /// Whether the downloaded gallery has fewer pages than the page.
+        /// Whether the downloaded gallery's page count differs from the page's.
         outdated: bool,
     },
 }

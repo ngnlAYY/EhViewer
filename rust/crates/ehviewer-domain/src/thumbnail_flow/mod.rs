@@ -1,8 +1,8 @@
 //! Download thumbnail phases.
 //!
-//! A downloaded thumbnail is read from the gallery's download directory when
-//! the file exists and otherwise fetched, then written to the cache. Each
-//! function decides what follows one completed effect.
+//! A downloaded thumbnail is read from a file in the gallery's download
+//! directory when there is one that decodes. Otherwise it is fetched, and
+//! copied into that directory if the directory exists.
 
 use crate::text_spans::is_text_whitespace;
 

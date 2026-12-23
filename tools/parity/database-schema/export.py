@@ -499,7 +499,8 @@ def check(root=ROOT):
         keys = ('name', 'version', 'identity', 'legacy_identity', 'source_sha256')
         require({k: rust[k] for k in keys} == {k: source[k] for k in keys})
         require(rust['database'] == normalized_database(source['database']))
-        # Compares the catalog and seeded behaviour the DDL produces, not its text.
+        # Compares what both DDL lists produce: the catalog, with the stored CREATE text,
+        # and any seeded behaviour.
         require(replay(source, rust['ddl'], rust['version']) == replay(source))
 
 

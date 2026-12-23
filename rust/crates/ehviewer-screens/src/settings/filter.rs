@@ -39,7 +39,7 @@ pub struct View {
     pub loaded: bool,
     /// The modes that hold a filter, in their order.
     pub groups: Vec<Group>,
-    /// The list loaded empty, so it shows the tip.
+    /// The loaded list is empty, so it shows the tip.
     pub show_tip: bool,
     /// The add dialog.
     pub add: Option<AddDialog>,

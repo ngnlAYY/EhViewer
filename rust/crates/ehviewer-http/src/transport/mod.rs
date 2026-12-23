@@ -35,8 +35,8 @@ type DesktopSite = Arc<dyn Fn() -> bool + Send + Sync>;
 /// its connections; redirects are followed here, for the plans that ask for it.
 ///
 /// Trust comes from the platform's verifier plus [`Config::extra_roots`]. On
-/// Android the platform verifier must be initialized first; see the crate
-/// README.
+/// Android the platform verifier must be initialized first and takes no extra
+/// roots; see the crate README.
 pub struct Transport {
     client: reqwest::Client,
     jar: Arc<dyn CookieJar>,
