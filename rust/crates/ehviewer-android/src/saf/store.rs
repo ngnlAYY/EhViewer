@@ -10,7 +10,7 @@ use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::{document_uri, parse, text, with_resolver};
 use crate::documents::{DocumentStore, Entry, Kind, encode_uri_segment};
-use crate::framework::optional_java_string;
+use crate::framework::{after, optional_java_string};
 use crate::runtime::{Error, Runtime};
 
 /// `Document.MIME_TYPE_DIR`.
@@ -129,6 +129,23 @@ fn close(env: &mut Env<'_>, cursor: &JObject<'_>) -> Result<(), Error> {
     Ok(())
 }
 
+/// The first column of the first row of `cursor`, when it has a row.
+fn first_value(env: &mut Env<'_>, cursor: &JObject<'_>) -> Result<Option<String>, Error> {
+    let found = env
+        .call_method(
+            cursor,
+            jni_str!("moveToFirst"),
+            jni_sig!(() -> boolean),
+            &[],
+        )?
+        .z()?;
+    if found {
+        column(env, cursor, 0)
+    } else {
+        Ok(None)
+    }
+}
+
 fn refused(what: &str) -> io::Error {
     io::Error::other(format!("the provider refused to {what}"))
 }
@@ -208,8 +225,7 @@ impl DocumentStore for ContentStore {
             }
             let entries =
                 document_prefix(env, &parent).and_then(|prefix| rows(env, &cursor, &prefix));
-            close(env, &cursor)?;
-            entries.map(Some)
+            after(env, entries, |env| close(env, &cursor)).map(Some)
         })?
         .ok_or_else(|| refused("list the directory"))
     }
@@ -221,21 +237,9 @@ impl DocumentStore for ContentStore {
             if cursor.is_null() {
                 return Ok(false);
             }
-            let found = env
-                .call_method(
-                    &cursor,
-                    jni_str!("moveToFirst"),
-                    jni_sig!(() -> boolean),
-                    &[],
-                )?
-                .z()?;
-            let mime = if found {
-                column(env, &cursor, 0)
-            } else {
-                Ok(None)
-            };
-            close(env, &cursor)?;
-            Ok(mime?.is_some_and(|mime| mime == DIRECTORY_MIME))
+            let mime = first_value(env, &cursor);
+            let mime = after(env, mime, |env| close(env, &cursor))?;
+            Ok(mime.is_some_and(|mime| mime == DIRECTORY_MIME))
         })
         .unwrap_or(false)
     }
@@ -247,21 +251,8 @@ impl DocumentStore for ContentStore {
             if cursor.is_null() {
                 return Ok(None);
             }
-            let found = env
-                .call_method(
-                    &cursor,
-                    jni_str!("moveToFirst"),
-                    jni_sig!(() -> boolean),
-                    &[],
-                )?
-                .z()?;
-            let name = if found {
-                column(env, &cursor, 0)
-            } else {
-                Ok(None)
-            };
-            close(env, &cursor)?;
-            name
+            let name = first_value(env, &cursor);
+            after(env, name, |env| close(env, &cursor))
         })
     }
 

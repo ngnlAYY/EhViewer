@@ -4,6 +4,7 @@ use jni::objects::{JByteArray, JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::{Bitmap, BitmapDecoder, Failure};
+use crate::framework::after;
 use crate::runtime::{Error, Runtime};
 
 /// The thin Java class of the APK that sets the target of one decode.
@@ -50,10 +51,13 @@ fn decode(
 ) -> Result<Bitmap, Error> {
     let bitmap = decode_bitmap(env, runtime, source, target_edge)?;
     let pixels = argb_pixels(env, &bitmap);
-    let recycled = env.call_method(&bitmap, jni_str!("recycle"), jni_sig!(() -> void), &[]);
-    let pixels = pixels?;
-    recycled?;
-    Ok(pixels)
+    after(env, pixels, |env| recycle(env, &bitmap))
+}
+
+/// `Bitmap.recycle`.
+fn recycle(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<(), Error> {
+    env.call_method(bitmap, jni_str!("recycle"), jni_sig!(() -> void), &[])?;
+    Ok(())
 }
 
 /// `ImageDecoder.decodeBitmap` of `source`; `ImageTarget` asks for the
@@ -123,10 +127,7 @@ fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
         )?
         .l()?;
     let pixels = copy_pixels(env, &converted);
-    let recycled = env.call_method(&converted, jni_str!("recycle"), jni_sig!(() -> void), &[]);
-    let pixels = pixels?;
-    recycled?;
-    Ok(pixels)
+    after(env, pixels, |env| recycle(env, &converted))
 }
 
 /// `Bitmap.copyPixelsToBuffer` of an `ARGB_8888` bitmap into a Java array.

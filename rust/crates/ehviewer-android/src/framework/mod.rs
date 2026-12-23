@@ -17,6 +17,27 @@ const PERMISSION_GRANTED: jint = 0;
 /// The first API level with a list of locales in the configuration.
 const LOCALE_LIST_SDK: u32 = 24;
 
+/// Runs `cleanup` after `result`, also when a Java exception is pending, during
+/// which JNI calls are refused: the exception is set aside for `cleanup` and
+/// thrown again. The failure of `result` comes before that of `cleanup`.
+pub(crate) fn after<T>(
+    env: &mut Env<'_>,
+    result: Result<T, Error>,
+    cleanup: impl FnOnce(&mut Env<'_>) -> Result<(), Error>,
+) -> Result<T, Error> {
+    let pending = env.exception_occurred();
+    env.exception_clear();
+    let cleaned = cleanup(env);
+    if let Some(thrown) = pending {
+        env.exception_clear();
+        // Success is reported as `Error::JavaException`; `result` carries it.
+        let _ = env.throw(thrown);
+    }
+    let value = result?;
+    cleaned?;
+    Ok(value)
+}
+
 /// The text of `object`, a Java string that is not null.
 pub(crate) fn java_string(env: &mut Env<'_>, object: JObject<'_>) -> Result<String, JniError> {
     let string = env.cast_local::<JString<'_>>(object)?;
@@ -131,8 +152,11 @@ pub(crate) fn register_natives(
     class: &JClass<'_>,
     methods: &[NativeMethod<'static>],
 ) -> Result<(), JniError> {
-    // SAFETY: native_method! checks each Rust function, its receiver or class
-    // parameter included, against the signature declared for the Java method.
+    // SAFETY: every entry comes from native_method!, which checks the Rust
+    // function, its receiver or class parameter included, against the
+    // declaration written in Rust; the JVM matches only name and descriptor with
+    // the Java method, so each declaration is `static` exactly when the Java
+    // method is.
     unsafe { env.register_native_methods(class, methods) }
 }
 

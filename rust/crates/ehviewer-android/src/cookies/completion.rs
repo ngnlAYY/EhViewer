@@ -21,8 +21,8 @@ const COMPLETE: NativeMethod<'static> = native_method! {
 /// callback. A start that fails is logged and returns at once.
 pub(super) async fn remove_all(runtime: &'static Runtime) {
     let (sender, receiver) = oneshot::channel::<()>();
-    let token = Box::into_raw(Box::new(sender)) as jlong;
     runtime.run_on_main_thread(move || {
+        let token = Box::into_raw(Box::new(sender)) as jlong;
         if let Err(error) = runtime.with_env(|env, _| start(env, runtime, token)) {
             log::error!("WebView cookie removal: {error}");
             reclaim(token);
