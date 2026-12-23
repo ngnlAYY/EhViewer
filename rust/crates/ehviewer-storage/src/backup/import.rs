@@ -30,7 +30,8 @@ use std::{fmt, fs, io, path::Path};
 const UNEXPECTED_OBJECTS: &str = "
     SELECT 1 FROM sqlite_master WHERE type = 'view'
         OR (type = 'trigger'
-            AND NOT (name LIKE 'room_fts_content_sync_%' AND tbl_name = 'GALLERIES'))
+            AND NOT (name GLOB 'room_fts_content_sync_*' AND name NOT GLOB '*[^A-Za-z0-9_]*'
+                AND tbl_name = 'GALLERIES'))
         OR (type = 'table' AND coalesce(rootpage, 0) = 0
             AND name NOT IN ('GALLERIES_FTS', 'GalleryFts'))
     UNION ALL

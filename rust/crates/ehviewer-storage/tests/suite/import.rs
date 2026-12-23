@@ -349,6 +349,10 @@ fn a_copy_with_unexpected_schema_objects_is_refused_and_deleted() {
         "CREATE TABLE IF NOT EXISTS android_metadata (locale TEXT);
          CREATE TRIGGER room_fts_content_sync_x AFTER INSERT ON android_metadata
          BEGIN SELECT 1; END;",
+        "CREATE TRIGGER ROOM_FTS_CONTENT_SYNC_x AFTER INSERT ON GALLERIES
+         BEGIN SELECT 1; END;",
+        "CREATE TRIGGER \"room_fts_content_sync_y --z\" AFTER INSERT ON GALLERIES
+         BEGIN SELECT 1; END;",
         "CREATE VIRTUAL TABLE extra USING fts4(x);",
         "ALTER TABLE FILTER ADD COLUMN extra AS (1);",
     ] {
