@@ -60,15 +60,13 @@ fn vote_values_and_feedback_follow_direction_and_server_vote() {
 }
 
 #[test]
-fn tag_menu_uses_the_first_colon_raw_value_and_the_vote_status() {
+fn tag_menu_compares_the_text_after_the_first_colon_and_follows_the_vote_status() {
     use TagAction as T;
     let menu = tag_menu("female:big:x", "big:x", false, None);
-    assert_eq!(menu.raw, "big:x");
-    assert_eq!(menu.actions, [T::Search, T::Copy, T::Definition, T::Filter]);
+    assert_eq!(menu, [T::Search, T::Copy, T::Definition, T::Filter]);
     let menu = tag_menu("plain", "翻译", true, None);
-    assert_eq!(menu.raw, "plain");
     assert_eq!(
-        menu.actions,
+        menu,
         [
             T::Search,
             T::Copy,
@@ -80,7 +78,7 @@ fn tag_menu_uses_the_first_colon_raw_value_and_the_vote_status() {
         ]
     );
     assert_eq!(
-        tag_menu("a:b", "b", true, Some(Up)).actions,
+        tag_menu("a:b", "b", true, Some(Up)),
         [
             T::Search,
             T::Copy,
@@ -90,9 +88,8 @@ fn tag_menu_uses_the_first_colon_raw_value_and_the_vote_status() {
         ]
     );
     let menu = tag_menu("a:", "x", true, Some(Down));
-    assert_eq!(menu.raw, "");
     assert_eq!(
-        menu.actions,
+        menu,
         [
             T::Search,
             T::Copy,
@@ -102,7 +99,7 @@ fn tag_menu_uses_the_first_colon_raw_value_and_the_vote_status() {
             T::Withdraw(Down)
         ]
     );
-    assert_eq!(tag_menu("", "", false, Some(Up)).actions.len(), 4);
+    assert_eq!(tag_menu("", "", false, Some(Up)).len(), 4);
 }
 
 fn rows(text: &str) -> Vec<(&str, &str)> {

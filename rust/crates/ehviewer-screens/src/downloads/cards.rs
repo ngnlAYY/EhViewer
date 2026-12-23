@@ -27,7 +27,7 @@ pub(super) fn card(
         thumbnail: Request::gallery(&gallery.thumbnail_key, ex_hentai, None),
         title: item.title(japanese_title).to_owned(),
         state: item.state,
-        status: status(item, read),
+        status: status(item),
         read,
         button: match item.state {
             DownloadState::Waiting | DownloadState::Downloading => Button::Stop,
@@ -39,7 +39,7 @@ pub(super) fn card(
     }
 }
 
-fn status(item: &DownloadItem, read: Option<i32>) -> Status {
+fn status(item: &DownloadItem) -> Status {
     match item.state {
         DownloadState::Invalid => Status::Invalid,
         DownloadState::None => Status::NotStarted,
@@ -49,7 +49,6 @@ fn status(item: &DownloadItem, read: Option<i32>) -> Status {
         },
         DownloadState::Finished => Status::Finished {
             pages: item.gallery.pages,
-            read,
         },
         DownloadState::Downloading if item.total <= 0 || item.finished < 0 => Status::Preparing,
         DownloadState::Downloading => Status::Transferring {

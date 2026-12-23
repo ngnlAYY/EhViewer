@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use ehviewer_http::{Config, CookieJar, Transport};
 
-pub(crate) use classify::{Rejection, failure_of};
+pub(crate) use classify::Rejection;
 pub use parse_errors::ParseErrorSink;
 pub(crate) use read::Parsed;
 

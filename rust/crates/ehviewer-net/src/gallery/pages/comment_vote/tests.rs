@@ -8,11 +8,7 @@ const RESPONSE: &str = include_str!("../../../../test_data/gallery_comment_vote.
 fn parses_the_offline_fixture_and_ignores_unknown_fields() {
     assert_eq!(
         parse(RESPONSE).expect("checked-in comment-vote JSON should parse"),
-        GalleryCommentVote {
-            id: 1_234_567_890_123,
-            score: -7,
-            vote: 1,
-        }
+        GalleryCommentVote { vote: 1 }
     );
 }
 
@@ -28,7 +24,7 @@ fn preserves_complete_signed_ranges_without_domain_or_identity_validation() {
             format!(r#"{{"comment_id":{id},"comment_score":{score},"comment_vote":{vote}}}"#);
         assert_eq!(
             parse(&input).expect("signed fields should parse"),
-            GalleryCommentVote { id, score, vote }
+            GalleryCommentVote { vote }
         );
     }
 }
@@ -38,11 +34,7 @@ fn accepts_quoted_numeric_fields() {
     assert_eq!(
         parse(r#"{"comment_id":"-1","comment_score":"-7","comment_vote":"0"}"#)
             .expect("quoted numeric fields should parse"),
-        GalleryCommentVote {
-            id: -1,
-            score: -7,
-            vote: 0,
-        }
+        GalleryCommentVote { vote: 0 }
     );
 }
 
@@ -59,11 +51,7 @@ fn duplicate_fields_use_the_last_value_and_unrelated_errors_are_ignored() {
         }"#;
     assert_eq!(
         parse(input).expect("last duplicate values should win"),
-        GalleryCommentVote {
-            id: -9,
-            score: -8,
-            vote: 7,
-        }
+        GalleryCommentVote { vote: 7 }
     );
 }
 
@@ -95,7 +83,7 @@ fn rejects_every_invalid_shape_with_one_body_free_error() {
     ];
     for input in inputs {
         let error = parse(&input).expect_err("invalid comment-vote response should fail");
-        assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
+        assert_eq!(error, Error::Other(INVALID_RESPONSE.to_owned()));
         assert!(!error.to_string().contains(secret));
     }
 }

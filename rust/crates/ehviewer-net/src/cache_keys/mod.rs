@@ -1,7 +1,7 @@
 //! Thumbnail and image cache keys, timed-preview normalization and thumbnail
 //! URL reconstruction.
-const THUMB_E: &str = "https://ehgt.org/";
-const THUMB_EX: &str = "https://s.exhentai.org/";
+pub(crate) const THUMB_E: &str = "https://ehgt.org/";
+pub(crate) const THUMB_EX: &str = "https://s.exhentai.org/";
 const THUMB_EX_PATH: &str = "https://s.exhentai.org/t/";
 
 /// Cache key of one gallery page image.

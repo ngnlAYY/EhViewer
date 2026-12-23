@@ -1,7 +1,7 @@
 use super::{Action, Effect, Message, Outcome, State, View};
 
 use Effect::{OpenGallery, RequestToken};
-use Outcome::{Accepted, Cancelled};
+use Outcome::Accepted;
 
 const GID: i64 = 2_000_000;
 const TOKEN: &str = "0123456789";
@@ -81,10 +81,7 @@ fn each_invalid_argument_shows_the_error_without_a_request() {
 #[test]
 fn a_token_replaces_the_screen_with_the_gallery() {
     let mut state = requesting();
-    assert_eq!(
-        state.update(completed(1, Accepted)),
-        vec![OpenGallery { job: 1 }]
-    );
+    assert_eq!(state.update(completed(1, Accepted)), vec![OpenGallery]);
     assert_eq!(state.view(), SPINNER);
     assert_eq!(state.update(completed(1, Accepted)), [] as [_; 0]);
 }
@@ -122,14 +119,6 @@ fn blank_or_empty_failures_leave_the_spinner() {
 }
 
 #[test]
-fn a_cancelled_request_changes_nothing_else() {
-    let mut state = requesting();
-    assert_eq!(state.update(completed(1, Cancelled)), [] as [_; 0]);
-    assert_eq!(state.view(), SPINNER);
-    assert_eq!(state.update(retry()), [] as [_; 0]);
-}
-
-#[test]
 fn an_empty_invalid_text_leaves_the_spinner() {
     let mut state = State::new(-1, TOKEN, PAGE);
     assert_eq!(
@@ -160,10 +149,7 @@ fn a_job_other_than_the_running_one_is_ignored() {
     assert_eq!(state.update(completed(7, Accepted)), [] as [_; 0]);
     assert_eq!(state.update(failed(7, FAILURE)), [] as [_; 0]);
     assert_eq!(state.view(), SPINNER);
-    assert_eq!(
-        state.update(completed(1, Accepted)),
-        vec![OpenGallery { job: 1 }]
-    );
+    assert_eq!(state.update(completed(1, Accepted)), vec![OpenGallery]);
 }
 
 #[test]

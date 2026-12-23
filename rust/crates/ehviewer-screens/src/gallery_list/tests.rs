@@ -3,9 +3,7 @@ use std::sync::Arc;
 use ehviewer_domain::destination::Destination;
 use ehviewer_thumbnail::request::Request;
 
-use super::{
-    Body, Fab, Footer, GalleryListModel, ListSaved, Mode, SearchHint, TOPLISTS, Title, query,
-};
+use super::{Body, Fab, Footer, GalleryListModel, ListSaved, SearchHint, TOPLISTS, Title, query};
 use crate::env::{Failure, LoadError};
 use crate::navigator::{Command, Context, EntryId, Model, Saved, Target};
 use crate::testing::{Host, gallery, page, settle};
@@ -48,10 +46,7 @@ async fn the_home_list_loads_its_first_page() {
     let mut list = list(&host, &Destination::HomePage);
 
     let view = list.view();
-    assert_eq!(
-        (view.mode, view.body, view.title),
-        (Mode::Normal, Body::Spinner, Title::AppName)
-    );
+    assert_eq!((view.body, view.title), (Body::Spinner, Title::AppName));
     assert_eq!(view.search_hint, SearchHint::ExHentai);
     assert_eq!(
         view.fabs.buttons,
@@ -378,7 +373,7 @@ async fn a_mode_outside_the_list_modes_shows_as_the_home_list() {
     let host = Host::new();
     host.lists.pages.expect();
     let list = list(&host, &Destination::GalleryList(query::blank(9)));
-    assert_eq!(list.view().mode, Mode::Normal);
+    assert_eq!(list.view().title, Title::AppName);
 }
 
 #[tokio::test(start_paused = true)]

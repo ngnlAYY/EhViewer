@@ -1,6 +1,6 @@
 use ehviewer_domain::destination::Destination;
 use ehviewer_screen_rules::shell::intent::Intent;
-use ehviewer_screen_rules::shell::{Config, Platform};
+use ehviewer_screen_rules::testing::CONFIG;
 
 use super::rows::{Id, Kind};
 use super::support::{context, ids};
@@ -44,26 +44,12 @@ async fn the_hub_lists_the_pages_and_opens_each() {
 #[tokio::test(start_paused = true)]
 async fn the_factory_builds_the_hub_and_each_page() {
     let host = Host::new();
-    let config = Config {
-        need_sign_in: false,
-        launch_page: 0,
-        has_network: true,
-        benchmark: false,
-        authentication_supported: false,
-        app_link_verify_tip_shown: true,
-        metered_warning: false,
-        platform: Platform {
-            at_least_r: true,
-            at_least_q: true,
-            at_least_s: true,
-        },
-    };
     host.lists.pages.expect();
     let (mut navigator, _) = Navigator::start(
         host.clone(),
         Box::new(Screens),
         host.take_events(),
-        config,
+        CONFIG,
         None,
         Intent::Main,
     )
@@ -102,10 +88,4 @@ async fn the_factory_builds_the_hub_and_each_page() {
         entry.saved,
         None | Some(Saved::Blank | Saved::GalleryList(_))
     )));
-}
-
-#[test]
-#[should_panic(expected = "no row")]
-fn missing_settings_row_lookup_panics() {
-    super::support::find(&[], Id::Eh);
 }

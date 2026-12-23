@@ -11,8 +11,8 @@ use ehviewer_signin::web_page::Area;
 use super::Shell;
 use super::launch;
 use super::tests::{FACTS, Notice, PATIENCE, rooted};
-use crate::services::testing::{closed_origin, routes};
-use crate::services::{Desktop, Environment, Host, Identity, Services, Target};
+use crate::services::testing::{TestHost, closed_origin, routes};
+use crate::services::{Desktop, Services};
 
 /// What the page's surface was asked, in order.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -103,43 +103,6 @@ impl WebPages for Pages {
     }
 }
 
-/// A desktop platform whose `WebView` is [`Pages`].
-struct Paged {
-    desktop: Desktop,
-    pages: Option<Pages>,
-}
-
-impl Host for Paged {
-    fn environment(&self) -> &Environment {
-        self.desktop.environment()
-    }
-
-    fn cookies(&self) -> Arc<dyn ehviewer_http::CookieJar> {
-        self.desktop.cookies()
-    }
-
-    fn identity(&self) -> Arc<dyn Identity> {
-        self.desktop.identity()
-    }
-
-    fn zone(&self) -> Arc<dyn ehviewer_data::clock::Zone> {
-        self.desktop.zone()
-    }
-
-    fn download_location(
-        &self,
-        target: &Target,
-    ) -> std::io::Result<Arc<dyn ehviewer_download::Location>> {
-        self.desktop.download_location(target)
-    }
-
-    fn web_pages(&self) -> Option<Arc<dyn WebPages>> {
-        self.pages
-            .clone()
-            .map(|pages| Arc::new(pages) as Arc<dyn WebPages>)
-    }
-}
-
 /// A shell over services whose session needs a sign-in; the sites are a
 /// closed loopback port.
 pub(super) struct Rig {
@@ -160,12 +123,12 @@ impl Rig {
         restored: Option<ehviewer_screens::navigator::SavedStack>,
     ) -> Self {
         let pages = Pages::default();
-        let page_host = with_page.then(|| pages.clone());
+        let page_host = with_page.then(|| Arc::new(pages.clone()) as Arc<dyn WebPages>);
         let (shell, notices) = rooted(locales, move |root| {
             let desktop = Desktop::new(root).with_routes(routes(&closed_origin()));
-            let services = Services::start(&Paged {
-                desktop,
-                pages: page_host,
+            let services = Services::start(&TestHost {
+                web_pages: page_host,
+                ..TestHost::new(desktop)
             })
             .unwrap();
             services.wait_for_background();

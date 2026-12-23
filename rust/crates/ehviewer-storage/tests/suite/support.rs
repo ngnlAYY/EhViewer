@@ -1,8 +1,28 @@
 use ehviewer_database::schema::{Database, schema};
+use ehviewer_storage::library::Gallery;
 use ehviewer_storage::writer::{self, JournalMode, Platform, Writer};
 use ehviewer_testing::scratch;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
+
+/// A gallery row of `gid` with the token `t{gid}` and every other column empty.
+pub fn gallery(gid: i64) -> Gallery {
+    Gallery {
+        gid,
+        token: format!("t{gid}"),
+        title: None,
+        title_jpn: None,
+        thumb_key: None,
+        category: 0,
+        posted: None,
+        uploader: None,
+        rating: 0.0,
+        simple_tags: None,
+        pages: 0,
+        simple_language: None,
+        favorite_slot: 0,
+    }
+}
 
 /// A device with 4 KiB `/data` blocks and an `en_US` default locale.
 pub fn platform(journal: JournalMode) -> Platform {

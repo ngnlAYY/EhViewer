@@ -1,6 +1,6 @@
 //! Download writes over synthetic copies of the current `EhDatabase`.
 
-use super::support::open_writer;
+use super::support::{self, open_writer};
 use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     downloads::{self, Artist, Dirname, Download, DownloadInfo},
@@ -20,19 +20,13 @@ fn current() -> Writer {
 
 fn gallery(gid: i64) -> Gallery {
     Gallery {
-        gid,
         token: format!("token{gid}"),
         title: Some(format!("title{gid}")),
-        title_jpn: None,
-        thumb_key: None,
         category: 1,
-        posted: None,
-        uploader: None,
         rating: 2.5,
-        simple_tags: None,
         pages: 3,
-        simple_language: None,
         favorite_slot: -2,
+        ..support::gallery(gid)
     }
 }
 

@@ -1,18 +1,18 @@
 //! Authenticated account-profile response parsing.
 
 use crate::Error;
+use crate::error::invalid;
+use crate::exchange::FORUMS_ORIGIN;
 use crate::html::{first_by_class, first_descendant_attr, handle_attr, parse as parse_html};
 use crate::text::unescape;
 use ehviewer_domain::contracts::AccountProfile;
-
-const FORUMS_ORIGIN: &str = "https://forums.e-hentai.org";
 
 /// Extracts the authenticated user's profile URL from the forum landing page.
 ///
 /// # Errors
 ///
 /// Returns [`Error::NeedLogin`] when the authenticated user-links section or
-/// its first link is absent. Malformed HTML syntax returns [`Error::Invalid`].
+/// its first link is absent. Malformed HTML syntax returns [`Error::Other`].
 pub fn parse_url(html: &str) -> Result<String, Error> {
     let dom = parse_html(html, false)?;
     let parser = dom.parser();
@@ -32,13 +32,12 @@ pub fn parse_url(html: &str) -> Result<String, Error> {
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`] when HTML parsing fails or required profile fields
+/// Returns [`Error::Other`] when HTML parsing fails or required profile fields
 /// are absent.
 pub fn parse(html: &str) -> Result<AccountProfile, Error> {
     let dom = parse_html(html, false)?;
     let parser = dom.parser();
-    let row =
-        first_by_class(&dom, "row1").ok_or_else(|| Error::invalid("profile row is missing"))?;
+    let row = first_by_class(&dom, "row1").ok_or_else(|| invalid("profile row is missing"))?;
     let mut sections = row
         .as_tag()
         .and_then(|tag| tag.query_selector(parser, "div"))
@@ -47,7 +46,7 @@ pub fn parse(html: &str) -> Result<AccountProfile, Error> {
     let display_node = sections
         .next()
         .and_then(|handle| handle.get(parser))
-        .ok_or_else(|| Error::invalid("profile display name is missing"))?;
+        .ok_or_else(|| invalid("profile display name is missing"))?;
     let raw_name = display_node.inner_text(parser);
     let display_name = unescape(&raw_name)
         .as_deref()
@@ -55,7 +54,7 @@ pub fn parse(html: &str) -> Result<AccountProfile, Error> {
         .trim()
         .to_owned();
     if display_name.is_empty() {
-        return Err(Error::invalid("profile display name is empty"));
+        return Err(invalid("profile display name is empty"));
     }
 
     let avatar = sections

@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use log::{Level, Log, Metadata, Record};
 
-use super::{Stderr, Switch};
+use super::Switch;
 
 struct Collect(Arc<Mutex<Vec<(Level, String, String)>>>);
 
@@ -107,7 +107,7 @@ fn the_platform_logger_decides_what_is_enabled_and_is_set_once() {
     };
     assert!(switch.enabled(&metadata("ehviewer")));
     assert!(!switch.enabled(&metadata("refused")));
-    assert!(!switch.set_platform(Box::new(Stderr)));
+    assert!(!switch.set_platform(Box::new(Collect(Arc::default()))));
     switch.flush();
     assert_eq!(seen.lock().unwrap().last().unwrap().1, "flush");
     switch.set_on(false);
@@ -127,25 +127,4 @@ fn a_switch_without_a_platform_logger_hears_nothing() {
         )
     );
     switch.flush();
-}
-
-#[test]
-fn the_standard_error_logger_accepts_every_record() {
-    let stderr = Stderr;
-    assert!(
-        stderr.enabled(
-            &Metadata::builder()
-                .level(Level::Trace)
-                .target("any")
-                .build()
-        )
-    );
-    stderr.log(
-        &Record::builder()
-            .args(format_args!("a line on standard error"))
-            .level(Level::Info)
-            .target("ehviewer")
-            .build(),
-    );
-    stderr.flush();
 }

@@ -424,7 +424,7 @@ fn archive_dialog(page: &ArchiveListPage) -> Dialog {
         .collect();
     let hath = rows.split_off(layout.regular);
     Dialog::Archives {
-        funds: page.funds.clone(),
+        funds: page.funds,
         regular: rows,
         hath,
     }

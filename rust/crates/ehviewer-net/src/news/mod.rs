@@ -16,7 +16,7 @@ use crate::html::{is_document, parse as parse_html};
 /// # Errors
 ///
 /// Returns [`Error::IpBanned`] with a fixed, body-free message when the
-/// response is not HTML, and [`Error::Invalid`] when the HTML parser rejects
+/// response is not HTML, and [`Error::Other`] when the HTML parser rejects
 /// an unsupported input size. No response content is copied into diagnostics.
 pub fn parse(html: &str) -> Result<NewsPage, Error> {
     let dom = parse_html(html, true)?;

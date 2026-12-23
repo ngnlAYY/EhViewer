@@ -196,7 +196,7 @@ fn invalid_second_stage_escapes_return_a_sanitized_error() {
     for invalid in ["%", "%1", "%GG", "%E6%ZZ"] {
         assert_eq!(
             Parts::new(&["tag", invalid], &[]).parse(),
-            Err(Error::Invalid(
+            Err(Error::Other(
                 "invalid encoded gallery-list path value".to_owned()
             ))
         );
@@ -268,7 +268,7 @@ fn uploader_and_tag_paths_decode_in_two_stages() {
 fn a_bad_second_stage_escape_is_an_error() {
     assert!(matches!(
         parse("https://e-hentai.org/tag/a%25zz"),
-        Err(Error::Invalid(_))
+        Err(Error::Other(_))
     ));
 }
 

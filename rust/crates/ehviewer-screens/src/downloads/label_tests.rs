@@ -106,12 +106,7 @@ async fn the_grouping_menu_switches_between_labels_and_artists() {
     assert_eq!(host.downloads.calls(), [] as [_; 0]);
     model.select_group(Some("a"));
     model.choose_grouping();
-    assert_eq!(
-        model.view().dialog,
-        Some(Dialog::Grouping {
-            selected: FilterMode::Custom
-        })
-    );
+    assert_eq!(model.view().dialog, Some(Dialog::Grouping));
     model.grouping_picked(FilterMode::Artist);
     assert_eq!(model.view().dialog, None);
     assert_eq!(model.view().title, Title::All);

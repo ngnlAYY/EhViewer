@@ -46,7 +46,7 @@ pub struct ArchiveOption {
 }
 
 /// Account balances displayed alongside archive-download choices.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArchiveFunds {
     /// Gallery Points expressed in thousands, matching the UI.
     pub gp: i32,

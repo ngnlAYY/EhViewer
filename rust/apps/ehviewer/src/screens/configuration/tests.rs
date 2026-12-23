@@ -6,21 +6,17 @@ use std::time::{Duration, Instant};
 
 use ehviewer_domain::settings::catalog;
 use ehviewer_download::{HostLocation, Location};
-use ehviewer_effects::event::Sink;
-use ehviewer_effects::port::Effects;
 use ehviewer_effects::recorder::Recorder;
 use ehviewer_effects::request::Uri;
 use ehviewer_i18n::Locale;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_screens::env::{Configuration, Env, Offer};
-use ehviewer_updater::Endpoint;
 use url::Url;
 
-use crate::services::tags::Source;
-use crate::services::testing::{Reply, Server, closed_origin, routes};
-use crate::services::{
-    Desktop, FileLocations, Host, Locations, Services, SystemLog, TagDatabase, Target,
+use crate::services::testing::{
+    Reply, Server, TestHost, closed_origin, desktop, start_at, tag_database,
 };
+use crate::services::{FileLocations, Locations, Services, SystemLog, Target};
 
 mod apk;
 mod host;
@@ -77,58 +73,6 @@ impl SystemLog for DeviceLog {
     }
 }
 
-/// A desktop platform whose releases come from `api` and whose locations are
-/// `Granting`.
-struct Platform {
-    desktop: Desktop,
-    api: String,
-    locations: Arc<Granting>,
-    recorder: Mutex<Option<Arc<Recorder>>>,
-}
-
-impl Host for Platform {
-    fn environment(&self) -> &crate::services::Environment {
-        self.desktop.environment()
-    }
-
-    fn cookies(&self) -> Arc<dyn ehviewer_http::CookieJar> {
-        self.desktop.cookies()
-    }
-
-    fn identity(&self) -> Arc<dyn crate::services::Identity> {
-        self.desktop.identity()
-    }
-
-    fn zone(&self) -> Arc<dyn ehviewer_data::clock::Zone> {
-        self.desktop.zone()
-    }
-
-    fn download_location(
-        &self,
-        target: &Target,
-    ) -> io::Result<Arc<dyn ehviewer_download::Location>> {
-        self.desktop.download_location(target)
-    }
-
-    fn update_endpoint(&self) -> Endpoint {
-        Endpoint::at(&self.api)
-    }
-
-    fn locations(&self) -> Arc<dyn Locations> {
-        self.locations.clone()
-    }
-
-    fn system_log(&self) -> Option<Arc<dyn SystemLog>> {
-        Some(Arc::new(DeviceLog))
-    }
-
-    fn effects(&self, sink: Sink) -> Arc<dyn Effects> {
-        let recorder = Arc::new(Recorder::new(sink));
-        *self.recorder.lock().unwrap() = Some(Arc::clone(&recorder));
-        recorder
-    }
-}
-
 fn fixture(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../crates/ehviewer-net/test_data")
@@ -139,11 +83,11 @@ fn fixture(name: &str) -> String {
 struct Fixture {
     runtime: tokio::runtime::Runtime,
     server: Server,
-    _root: tempfile::TempDir,
     services: Services,
     locations: Arc<Granting>,
     recorder: Arc<Recorder>,
     tree_root: PathBuf,
+    _root: tempfile::TempDir,
 }
 
 impl Fixture {
@@ -179,11 +123,14 @@ fn start() -> Fixture {
         released: Mutex::default(),
         tree_root: tree_root.clone(),
     });
-    let platform = Platform {
-        desktop: Desktop::new(root.path()).with_routes(routes(&server.origin())),
-        api: format!("{}/repos/owner/name", server.origin()),
-        locations: locations.clone(),
-        recorder: Mutex::default(),
+    // A desktop platform whose releases come from the server and whose
+    // locations are `Granting`.
+    let platform = TestHost {
+        record_effects: true,
+        locations: Some(locations.clone()),
+        system_log: Some(Arc::new(DeviceLog)),
+        update_api: Some(format!("{}/repos/owner/name", server.origin())),
+        ..TestHost::new(desktop(root.path(), &server.origin()))
     };
     let services = Services::start(&platform).unwrap();
     services.wait_for_background();
@@ -325,17 +272,7 @@ fn switching_tag_translations_on_fetches_the_dictionary() {
             }));
     let origin = dictionary.origin();
     let directory = tempfile::tempdir().unwrap();
-    let tags = Arc::new(TagDatabase::new(
-        directory.path(),
-        Source {
-            checksum_file: "tags.sha1".to_owned(),
-            checksum_url: format!("{origin}/sha"),
-            data_file: "tags.json".to_owned(),
-            data_url: format!("{origin}/data"),
-            max_bytes: 1024,
-            idle_limit: Duration::from_secs(10),
-        },
-    ));
+    let tags = tag_database(&origin, directory.path());
     fixture.services.tags = Arc::clone(&tags);
     let config = fixture.config();
     let mut loads = tags.loads();
@@ -411,9 +348,7 @@ fn the_favorites_backup_loads_a_page_and_stores_its_galleries() {
 #[test]
 fn a_backup_without_a_site_fails() {
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &closed_origin()).unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let backup = Env::configuration(&services).favorites_backup();
     assert!(runtime.block_on(backup.load(false)).is_err());

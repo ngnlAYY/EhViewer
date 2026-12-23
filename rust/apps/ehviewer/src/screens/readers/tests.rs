@@ -21,7 +21,7 @@ use zip::write::SimpleFileOptions;
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
 use super::downloaded::{archive_in, copy_out, save_password, saved_passwords};
-use crate::services::testing::{Posted, Reply, Server, routes};
+use crate::services::testing::{Posted, Reply, Server, start_at};
 use crate::services::{Desktop, Services};
 
 const DETAIL: &str =
@@ -51,9 +51,7 @@ fn rig_posting(notices: Option<Arc<Posted>>) -> Rig {
         }
     }));
     let root = tempfile::tempdir().unwrap();
-    let mut services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
-    services.wait_for_background();
+    let mut services = start_at(root.path(), &server.origin()).unwrap();
     services.notices = notices.map(|posted| posted as _);
     Rig {
         runtime,

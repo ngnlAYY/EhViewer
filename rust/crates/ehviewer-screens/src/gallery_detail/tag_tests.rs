@@ -36,7 +36,7 @@ async fn titled(
     let answer = host.details.fetches.expect();
     let mut model = model(host);
     let mut page = fetched();
-    let edited = std::sync::Arc::make_mut(&mut page.page);
+    let edited = std::sync::Arc::make_mut(&mut page);
     edited.detail.gallery_info.title = title.to_owned();
     edited.detail.gallery_info.uploader = uploader.map(str::to_owned);
     edited.tag_groups = groups;

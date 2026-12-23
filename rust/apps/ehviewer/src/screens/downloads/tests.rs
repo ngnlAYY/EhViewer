@@ -9,8 +9,8 @@ use ehviewer_screens::env::{DefaultLabel, DownloadEvent, Downloads, Env};
 use tokio::runtime::Runtime;
 
 use super::Queue;
-use crate::services::testing::{Reply, Server, routes};
-use crate::services::{Desktop, Services};
+use crate::services::Services;
+use crate::services::testing::{Reply, Server, start_at};
 
 const DETAIL: &str =
     include_str!("../../../../../crates/ehviewer-net/test_data/gallery_detail.html");
@@ -27,9 +27,7 @@ fn rig() -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|_| Reply::status(404, "")));
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &server.origin()).unwrap();
     let services = Arc::new(services);
     let queue = Queue {
         downloads: Arc::clone(&services.downloads),

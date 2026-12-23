@@ -6,6 +6,7 @@
 //! functions return back to the store for that URL.
 
 use super::{Cookie, CookieError, client, codec, server};
+use crate::gallery::GallerySite;
 
 /// The `Set-Cookie` header that clears `igneous` for `https://exhentai.org`:
 /// the rendering of an empty URI-encoded `igneous` with `Max-Age=0`,
@@ -13,7 +14,7 @@ use super::{Cookie, CookieError, client, codec, server};
 pub const CLEAR_IGNEOUS: &str =
     "igneous=; Max-Age=0; Domain=exhentai.org; Path=/; $x-enc=URI_ENCODING";
 
-const E_HENTAI_HOST: &str = "e-hentai.org";
+const E_HENTAI_HOST: &str = GallerySite::Public.host();
 const MEMBER_ID: &str = "ipb_member_id";
 const PASS_HASH: &str = "ipb_pass_hash";
 const IGNEOUS: &str = "igneous";
@@ -77,7 +78,7 @@ pub fn request_header(host: &str, stored: Option<&str>) -> Option<String> {
     (!cookies.is_empty()).then(|| {
         cookies
             .iter()
-            .map(|(name, value)| format!("{name}={}", codec::encode_url_parameter(value, true)))
+            .map(|(name, value)| format!("{name}={}", codec::encode_url_parameter(value)))
             .collect::<Vec<_>>()
             .join("; ")
     })

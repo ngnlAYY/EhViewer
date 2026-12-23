@@ -1,5 +1,5 @@
 use super::*;
-use crate::services::testing::{Reply, Server, layout};
+use crate::services::testing::{Reply, Server, TestHost, layout};
 use crate::services::{Desktop, Host, Services};
 use ehviewer_preferences::preferences::Value;
 
@@ -32,41 +32,6 @@ fn a_release_build_is_not_a_snapshot() {
     assert!(!installed.snapshot);
 }
 
-/// A desktop platform whose releases are served from `api`.
-struct Releases {
-    desktop: Desktop,
-    api: String,
-}
-
-impl Host for Releases {
-    fn environment(&self) -> &crate::services::Environment {
-        self.desktop.environment()
-    }
-
-    fn cookies(&self) -> std::sync::Arc<dyn ehviewer_http::CookieJar> {
-        self.desktop.cookies()
-    }
-
-    fn identity(&self) -> std::sync::Arc<dyn crate::services::Identity> {
-        self.desktop.identity()
-    }
-
-    fn zone(&self) -> std::sync::Arc<dyn ehviewer_data::clock::Zone> {
-        self.desktop.zone()
-    }
-
-    fn download_location(
-        &self,
-        target: &crate::services::Target,
-    ) -> std::io::Result<std::sync::Arc<dyn ehviewer_download::Location>> {
-        self.desktop.download_location(target)
-    }
-
-    fn update_endpoint(&self) -> Endpoint {
-        Endpoint::at(&self.api)
-    }
-}
-
 #[test]
 fn the_updater_checks_the_host_endpoint_and_stores_the_check_in_the_shared_settings() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -83,9 +48,9 @@ fn the_updater_checks_the_host_endpoint_and_stores_the_check_in_the_shared_setti
         }
     }));
     let root = tempfile::tempdir().unwrap();
-    let host = Releases {
-        desktop: Desktop::new(root.path()),
-        api: format!("{}/repos/owner/name", server.origin()),
+    let host = TestHost {
+        update_api: Some(format!("{}/repos/owner/name", server.origin())),
+        ..TestHost::new(Desktop::new(root.path()))
     };
     let services = Services::start(&host).unwrap();
     services.wait_for_background();

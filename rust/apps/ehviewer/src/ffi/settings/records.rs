@@ -288,10 +288,6 @@ pub struct HelpDialog {
 
 /// Everything the filter page shows at one moment.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each flag is an independent part of the view"
-)]
 pub struct FilterSnapshot {
     /// The filters loaded, so the list shows.
     pub loaded: bool,

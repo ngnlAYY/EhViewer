@@ -6,7 +6,16 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::store::PreferencesFile;
 
 use super::testing::{closed_origin, desktop, download, layout, start, store};
-use super::{Desktop, Error, Host, Services};
+use super::{Desktop, Error, Host, Services, Startup};
+
+/// The start-up steps' view of the settings the services opened.
+fn startup(services: &Services) -> Startup {
+    services
+        .settings
+        .with(Startup::from_preferences)
+        .unwrap()
+        .unwrap()
+}
 
 #[test]
 fn services_start_in_empty_directories() {
@@ -19,7 +28,7 @@ fn services_start_in_empty_directories() {
     assert!(layout.temp.is_dir());
     assert_eq!(services.downloads.library().items(), [] as [_; 0]);
     assert!(services.downloads.is_idle());
-    assert_eq!(services.startup.read_cache_mib, 640);
+    assert_eq!(startup(&services).read_cache_mib, 640);
     assert_eq!(services.loaders.config().prefetch_pages, 5);
     assert!(
         services
@@ -135,7 +144,7 @@ fn the_settings_choose_the_caches_the_schedule_and_the_download_directory() {
         ],
     );
     let services = start(root.path()).unwrap();
-    assert_eq!(services.startup.read_cache_mib, 1000);
+    assert_eq!(startup(&services).read_cache_mib, 1000);
     assert!(downloads.is_dir());
     assert!(!Desktop::new(root.path()).environment().downloads.exists());
 }
@@ -215,7 +224,7 @@ fn the_services_return_before_the_background_tasks_end() {
     // Whatever the tasks have done so far, the services are usable.
     assert!(services.downloads.is_idle());
     services.wait_for_background();
-    assert!(services.initialized());
+    assert!(ehviewer_screens::env::Env::downloads(&services).initialized());
     // A second wait returns at once.
     services.wait_for_background();
 }
@@ -235,7 +244,7 @@ fn the_repairs_run_before_the_settings_are_read() {
     let preferences = services.settings.with(Clone::clone).unwrap();
     assert_eq!(preferences.get("use_rust_core"), None);
     assert_eq!(preferences.get("pref_default_orientation_type_key"), None);
-    assert_eq!(services.startup.read_cache_mib, 1000);
+    assert_eq!(startup(&services).read_cache_mib, 1000);
 }
 
 #[test]

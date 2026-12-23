@@ -9,8 +9,8 @@ use ehviewer_domain::spider_info::SpiderInfo;
 
 use crate::storage::{BlobCache, Directory};
 
-/// The name of the metadata file in a download directory.
-pub(crate) const FILE_NAME: &str = ".ehviewer";
+pub(crate) use ehviewer_domain::spider_info::FILE_NAME;
+
 /// The largest metadata file that is read.
 const MAX_BYTES: u64 = 512 * 1024;
 

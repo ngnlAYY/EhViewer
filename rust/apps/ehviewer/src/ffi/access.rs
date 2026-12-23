@@ -28,26 +28,10 @@ impl Access {
         Self { inner, entry }
     }
 
-    /// The entry the handle serves.
-    #[must_use]
-    pub const fn entry(&self) -> EntryId {
-        self.entry
-    }
-
     /// The catalog of the shell's locale, for the texts a snapshot carries.
     #[must_use]
     pub fn catalog(&self) -> Catalog {
         Catalog::new(self.inner.state().locale)
-    }
-
-    /// The clock in the device's time zone; `None` until the services run.
-    #[must_use]
-    pub fn clock(&self) -> Option<Arc<dyn Clock>> {
-        let state = self.inner.state();
-        state
-            .services
-            .as_ref()
-            .map(|services| Arc::clone(&services.clock))
     }
 
     /// The Android API level of the device; 0 on another platform and until

@@ -29,46 +29,12 @@ use std::fmt;
 
 use ehviewer_domain::catalog_state::valid_toplist_page;
 
+pub use ehviewer_domain::catalog_state::GalleryListMode as Mode;
+
 /// A query without a category.
 const NO_CATEGORY: i32 = -1;
 /// The advanced search bits when it is off.
 const NO_ADVANCED_SEARCH: i32 = -1;
-
-/// The list's mode, from the home list to the toplists.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Mode {
-    /// The home list (mode 0).
-    Normal,
-    /// An uploader's galleries (mode 1).
-    Uploader,
-    /// A tag's galleries (mode 2).
-    Tag,
-    /// What's hot (mode 3).
-    WhatsHot,
-    /// An image search (mode 4).
-    ImageSearch,
-    /// The subscriptions (mode 5).
-    Subscription,
-    /// A toplist (mode 6).
-    Toplist,
-}
-
-impl Mode {
-    /// The mode a numeric list code names, `None` outside `0..=6`.
-    #[must_use]
-    pub const fn from_code(code: i32) -> Option<Self> {
-        Some(match code {
-            0 => Self::Normal,
-            1 => Self::Uploader,
-            2 => Self::Tag,
-            3 => Self::WhatsHot,
-            4 => Self::ImageSearch,
-            5 => Self::Subscription,
-            6 => Self::Toplist,
-            _ => return None,
-        })
-    }
-}
 
 /// A query's keyword: a missing keyword and an empty one differ.
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -47,7 +47,7 @@ fn bulk_preserves_signed_ids_and_source_omission() {
 
 #[test]
 fn out_of_range_destinations_are_rejected_with_a_fixed_error() {
-    let expected = Err(Error::Invalid(INVALID_DESTINATION.into()));
+    let expected = Err(Error::Other(INVALID_DESTINATION.into()));
     assert_eq!(
         build(GallerySite::Public, &single(1, "x", 99, "")),
         expected

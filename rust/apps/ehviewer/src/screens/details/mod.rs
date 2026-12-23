@@ -23,8 +23,8 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screen_rules::shell::clipboard::text_hash;
 use ehviewer_screens::env::{
-    Borrowed, Details, Download, Failure, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings,
-    ReadFeed, Work,
+    Borrowed, Details, Download, Failure, FavoriteChange, FavoriteFeed, PreviewSettings, ReadFeed,
+    Work,
 };
 use ehviewer_spider::{Gallery, Registry};
 use ehviewer_storage::lists::Filter;
@@ -126,16 +126,18 @@ impl Details for Pages {
         self.data.forget_detail(gallery_id);
     }
 
-    fn fetch(&self, gallery_id: i64, token: String) -> Work<Result<Fetched, Failure>> {
+    fn fetch(
+        &self,
+        gallery_id: i64,
+        token: String,
+    ) -> Work<Result<Arc<GalleryDetailPage>, Failure>> {
         let url = self.url(gallery_id, &token);
         let data = Arc::clone(&self.data);
         let notices = self.notices.clone();
         Box::pin(async move {
             detail_reads::read(&data, notices, &url)
                 .await
-                .map(|page| Fetched {
-                    page: Arc::new(page),
-                })
+                .map(Arc::new)
                 .map_err(failure)
         })
     }

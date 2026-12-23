@@ -93,7 +93,7 @@ pub struct State {
     metered_warning: bool,
     nav_drawer_open: bool,
     side_sheet_open: bool,
-    drawer_handles: Vec<i64>,
+    drawer_wanted: bool,
     snackbar_padding_dp: f32,
 }
 
@@ -139,7 +139,7 @@ impl State {
             metered_warning: config.metered_warning,
             nav_drawer_open: false,
             side_sheet_open: false,
-            drawer_handles: Vec::new(),
+            drawer_wanted: false,
             snackbar_padding_dp: 0.0,
         };
         Ok((state, setup))
@@ -197,10 +197,10 @@ impl State {
         self.current
     }
 
-    /// Whether a screen registered for the drawer.
+    /// Whether the screen on top has the drawer and lets swipes move it.
     #[must_use]
-    pub fn drawer_enabled(&self) -> bool {
-        !self.drawer_handles.is_empty()
+    pub const fn drawer_enabled(&self) -> bool {
+        self.drawer_wanted
     }
 
     /// The surface that takes a Back press.
@@ -255,12 +255,7 @@ impl State {
             }
             Action::NavDrawerSettled { open } => self.nav_drawer_open = open,
             Action::SideSheetSettled { open } => self.side_sheet_open = open,
-            Action::DrawerHandleAdded(key) => self.drawer_handles.push(key),
-            Action::DrawerHandleRemoved(key) => {
-                if let Some(index) = self.drawer_handles.iter().position(|&held| held == key) {
-                    self.drawer_handles.remove(index);
-                }
-            }
+            Action::DrawerWanted(wanted) => self.drawer_wanted = wanted,
             Action::BackPressed {
                 screen_handles_back,
                 can_pop,

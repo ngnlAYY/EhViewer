@@ -52,7 +52,7 @@ impl Received {
             return Some(Entry::Shortcut(shortcut));
         }
         let intent = match action {
-            ACTION_VIEW => Intent::View(Some(self.uri()?)),
+            ACTION_VIEW => Intent::View(self.uri()?),
             ACTION_SEND => Intent::Send(self.shared()?),
             OPEN_DOWNLOADS_ACTION => Intent::StartDownloadScene {
                 clear_download_service: self.clear,
@@ -89,11 +89,9 @@ impl Received {
     fn shared(&self) -> Option<Shared> {
         let mime = self.mime_type.as_deref()?;
         if mime == TEXT_PLAIN {
-            self.text.clone().map(|text| Shared::Text(Some(text)))
+            self.text.clone().map(Shared::Text)
         } else if mime.starts_with(IMAGE_PREFIX) {
-            self.stream
-                .clone()
-                .map(|stream| Shared::Image(Some(stream)))
+            self.stream.clone().map(Shared::Image)
         } else {
             None
         }

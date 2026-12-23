@@ -48,7 +48,11 @@ fn title(catalog: Catalog, title: &Title) -> String {
     with_text(catalog, Str::SceneDownloadTitle, &group)
 }
 
-pub(super) fn status(catalog: Catalog, status: &Status) -> (String, DownloadsProgress) {
+pub(super) fn status(
+    catalog: Catalog,
+    status: &Status,
+    read: Option<i32>,
+) -> (String, DownloadsProgress) {
     let idle = |key: Str| (text(catalog, key), DownloadsProgress::Idle);
     match status {
         Status::Invalid => (String::new(), DownloadsProgress::Idle),
@@ -61,7 +65,7 @@ pub(super) fn status(catalog: Catalog, status: &Status) -> (String, DownloadsPro
                 .unwrap_or_default(),
             DownloadsProgress::Idle,
         ),
-        Status::Finished { pages, read } => (
+        Status::Finished { pages } => (
             read.map_or_else(|| format!("{pages}P"), |read| format!("{read}/{pages}P")),
             DownloadsProgress::Idle,
         ),
@@ -101,7 +105,7 @@ fn badge_pages(card: &Card) -> Option<String> {
 
 fn card(catalog: Catalog, card: &Card) -> DownloadsCard {
     let gallery = &card.gallery;
-    let (status, progress) = status(catalog, &card.status);
+    let (status, progress) = status(catalog, &card.status, card.read);
     DownloadsCard {
         gid: gallery.gallery_id,
         title: card.title.clone(),
@@ -228,7 +232,7 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> DownloadsDialog {
                 .collect(),
             selected: narrow(*selected),
         },
-        Dialog::Grouping { .. } => DownloadsDialog::Grouping {
+        Dialog::Grouping => DownloadsDialog::Grouping {
             title: text(catalog, Str::SelectGroupingMode),
             rows: vec![
                 text(catalog, Str::SelectGroupingModeCustom),

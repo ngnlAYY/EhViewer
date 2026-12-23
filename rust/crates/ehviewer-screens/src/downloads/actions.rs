@@ -255,7 +255,6 @@ impl DownloadsModel {
         for effect in operations::update(operations::Action::MoveRequested) {
             if effect == operations::Effect::PickLabel {
                 self.dialog = Some(Dialog::MoveSelected {
-                    count: self.pending.len(),
                     labels: self.downloads.labels(),
                 });
             }

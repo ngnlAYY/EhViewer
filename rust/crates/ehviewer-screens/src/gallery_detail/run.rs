@@ -11,7 +11,7 @@ use ehviewer_thumbnail::request::Request;
 use super::view::open_reader;
 use super::view::{Dialog, Notice};
 use super::{GalleryDetailModel, Message, Shown};
-use crate::env::{Details, Failure, Fetched};
+use crate::env::{Details, Failure};
 
 /// The media type of the exported comic book archive.
 const EXPORT_CBZ_MIME: &str = "application/vnd.comicbook+zip";
@@ -98,10 +98,10 @@ impl GalleryDetailModel {
     }
 
     /// The page the load asked for arrived.
-    pub(super) fn fetched(&mut self, result: Result<Fetched, Failure>) {
+    pub(super) fn fetched(&mut self, result: Result<Arc<GalleryDetailPage>, Failure>) {
         let listed = matches!(self.shown, Shown::Listed(_));
         let (fetch, error) = match result {
-            Ok(Fetched { page }) => {
+            Ok(page) => {
                 self.staged = Some(page);
                 (Fetch::Page, None)
             }

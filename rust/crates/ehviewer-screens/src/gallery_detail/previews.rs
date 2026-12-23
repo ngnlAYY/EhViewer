@@ -46,8 +46,6 @@ pub enum LoadState {
 /// One position of the grid.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
-    /// The position in the gallery, from zero.
-    pub position: i32,
     /// The preview's image once its page loaded.
     pub thumbnail: Option<Request>,
 }
@@ -131,7 +129,6 @@ impl Previews {
             .ok()
             .filter(|position| *position < self.first.total)?;
         Some(Item {
-            position,
             thumbnail: self.cached.get(&position).map(Request::preview),
         })
     }

@@ -33,15 +33,16 @@ fn push_percent(output: &mut String, byte: u8) {
     output.push(char::from(HEX[usize::from(byte & 0xf)]));
 }
 
-/// `String.encodeURLParameter(spaceToPlus)`: letters, digits and `-._~` stay,
-/// every other UTF-8 byte is percent-encoded in upper case.
+/// `String.encodeURLParameter(spaceToPlus = true)`: letters, digits and
+/// `-._~` stay, a space becomes `+`, and every other UTF-8 byte is
+/// percent-encoded in upper case.
 #[must_use]
-pub fn encode_url_parameter(value: &str, space_to_plus: bool) -> String {
+pub fn encode_url_parameter(value: &str) -> String {
     let mut output = String::with_capacity(value.len());
     for &byte in value.as_bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
             output.push(char::from(byte));
-        } else if space_to_plus && byte == b' ' {
+        } else if byte == b' ' {
             output.push('+');
         } else {
             push_percent(&mut output, byte);
@@ -57,16 +58,15 @@ fn hex_digit(unit: u16) -> Option<u8> {
         .and_then(|digit| u8::try_from(digit).ok())
 }
 
-/// `String.decodeURLQueryComponent(plusIsSpace)`. Indexes in messages count
-/// UTF-16 units.
+/// `String.decodeURLQueryComponent(plusIsSpace = true)`. Indexes in messages
+/// count UTF-16 units.
 ///
 /// # Errors
 ///
 /// `URLDecodeException` for a truncated or non-hexadecimal escape.
-pub fn decode_url_query_component(value: &str, plus_is_space: bool) -> Result<String, CookieError> {
+pub fn decode_url_query_component(value: &str) -> Result<String, CookieError> {
     let units: Vec<u16> = value.encode_utf16().collect();
-    let is_escape =
-        |unit: u16| unit == u16::from(b'%') || (plus_is_space && unit == u16::from(b'+'));
+    let is_escape = |unit: u16| unit == u16::from(b'%') || unit == u16::from(b'+');
     let Some(prefix) = units.iter().position(|&unit| is_escape(unit)) else {
         return Ok(value.to_owned());
     };
@@ -75,7 +75,7 @@ pub fn decode_url_query_component(value: &str, plus_is_space: bool) -> Result<St
     let mut index = prefix;
     while index < end {
         let unit = units[index];
-        if plus_is_space && unit == u16::from(b'+') {
+        if unit == u16::from(b'+') {
             output.push(u16::from(b' '));
             index += 1;
         } else if unit == u16::from(b'%') {
@@ -136,7 +136,7 @@ pub fn encode_cookie_value(value: &str, encoding: CookieEncoding) -> Result<Stri
             }
         }
         CookieEncoding::Base64Encoding => base64::encode(value.as_bytes()),
-        CookieEncoding::UriEncoding => encode_url_parameter(value, true),
+        CookieEncoding::UriEncoding => encode_url_parameter(value),
     })
 }
 
@@ -159,7 +159,7 @@ pub fn decode_cookie_value(encoded: &str, encoding: CookieEncoding) -> Result<St
                 encoded.to_owned()
             })
         }
-        CookieEncoding::UriEncoding => decode_url_query_component(encoded, true),
+        CookieEncoding::UriEncoding => decode_url_query_component(encoded),
         CookieEncoding::Base64Encoding => {
             base64::decode(encoded).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         }

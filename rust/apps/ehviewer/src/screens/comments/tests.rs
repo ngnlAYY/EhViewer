@@ -6,8 +6,8 @@ use ehviewer_net::gallery::detail;
 use ehviewer_screens::env::Env;
 use tokio::runtime::Runtime;
 
-use crate::services::testing::{Posted, Reply, Server, closed_origin, routes};
-use crate::services::{Desktop, Services};
+use crate::services::Services;
+use crate::services::testing::{Posted, Reply, Server, closed_origin, start_at};
 
 const DETAIL: &str =
     include_str!("../../../../../crates/ehviewer-net/test_data/gallery_detail.html");
@@ -38,9 +38,7 @@ fn rig_posting(origin: Option<&str>, notices: Option<Arc<Posted>>) -> Rig {
     }));
     let root = tempfile::tempdir().unwrap();
     let origin = origin.map_or_else(|| server.origin(), str::to_owned);
-    let mut services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&origin))).unwrap();
-    services.wait_for_background();
+    let mut services = start_at(root.path(), &origin).unwrap();
     services.notices = notices.map(|posted| posted as _);
     Rig {
         runtime,
@@ -117,7 +115,7 @@ fn a_vote_returns_the_sites_answer() {
                 .vote(Arc::new(page()), 1_234_567_890_123, true),
         )
         .unwrap();
-    assert_eq!((vote.id, vote.vote), (1_234_567_890_123, 1));
+    assert_eq!(vote.vote, 1);
 }
 
 #[test]

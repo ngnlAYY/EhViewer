@@ -2,7 +2,8 @@ use ehviewer_domain::destination::Destination;
 use ehviewer_download::service::Command;
 use ehviewer_net::gallery::list_url_parser::GalleryListUrlState;
 use ehviewer_screen_rules::shell::intent::{Intent, Shared, Uri};
-use ehviewer_screen_rules::shell::{Action, Config, Effect, Platform, State};
+use ehviewer_screen_rules::shell::{Action, Effect, State};
+use ehviewer_screen_rules::testing::CONFIG;
 
 use super::{CAPACITY, Data, Entries, Entry, Received, Shortcut, SiteLinks};
 use crate::service::OPEN_DOWNLOADS_ACTION;
@@ -45,15 +46,15 @@ fn shell(intent: Intent) -> Option<Entry> {
 fn view_intents_are_classified_by_scheme() {
     assert_eq!(
         view(data("file:///sdcard/a%20b.cbz", "file", "/sdcard/a b.cbz")).entry(),
-        shell(Intent::View(Some(Uri::File {
+        shell(Intent::View(Uri::File {
             path: "/sdcard/a b.cbz".to_owned()
-        })))
+        }))
     );
     assert_eq!(
         view(data("content://media/1", "content", "/1")).entry(),
-        shell(Intent::View(Some(Uri::Content {
+        shell(Intent::View(Uri::Content {
             text: "content://media/1".to_owned()
-        })))
+        }))
     );
     assert_eq!(
         view(data(
@@ -62,15 +63,15 @@ fn view_intents_are_classified_by_scheme() {
             "/g/1/0123456789/"
         ))
         .entry(),
-        shell(Intent::View(Some(Uri::Other {
+        shell(Intent::View(Uri::Other {
             text: "https://e-hentai.org/g/1/0123456789/".to_owned()
-        })))
+        }))
     );
     let mut schemeless = data("x", "x", "/x");
     schemeless.scheme = None;
     assert!(matches!(
         view(schemeless).entry(),
-        Some(Entry::Shell(Intent::View(Some(Uri::Other { .. }))))
+        Some(Entry::Shell(Intent::View(Uri::Other { .. })))
     ));
 }
 
@@ -88,13 +89,11 @@ fn a_view_intent_without_data_or_a_file_path_is_no_entry() {
 fn send_intents_carry_text_or_an_image() {
     assert_eq!(
         send("text/plain", Some("cats"), None).entry(),
-        shell(Intent::Send(Shared::Text(Some("cats".to_owned()))))
+        shell(Intent::Send(Shared::Text("cats".to_owned())))
     );
     assert_eq!(
         send("image/png", None, Some("content://media/2")).entry(),
-        shell(Intent::Send(Shared::Image(Some(
-            "content://media/2".to_owned()
-        ))))
+        shell(Intent::Send(Shared::Image("content://media/2".to_owned())))
     );
     for ignored in [
         send("text/plain", None, Some("content://x")),
@@ -202,29 +201,12 @@ fn shortcuts_start_their_commands_and_leave_the_other_entries() {
     entries.apply_shortcuts(|_| unreachable!("no shortcut waits"));
 }
 
-fn config() -> Config {
-    Config {
-        need_sign_in: false,
-        launch_page: 0,
-        has_network: true,
-        benchmark: false,
-        authentication_supported: false,
-        app_link_verify_tip_shown: true,
-        metered_warning: false,
-        platform: Platform {
-            at_least_r: true,
-            at_least_q: true,
-            at_least_s: true,
-        },
-    }
-}
-
 /// The effects the shell returns for an entry's intent.
 fn opened(entry: Option<Entry>) -> Vec<Effect<GalleryListUrlState>> {
     let Some(Entry::Shell(intent)) = entry else {
         panic!("a shell entry")
     };
-    let (mut state, _) = State::create(config(), None, Intent::Main).unwrap();
+    let (mut state, _) = State::create(CONFIG, None, Intent::Main).unwrap();
     state.update(&SiteLinks, Action::Initialized);
     state.update(&SiteLinks, Action::NewIntent(intent))
 }
@@ -352,8 +334,11 @@ fn the_shell_takes_its_intents_and_leaves_the_shortcuts() {
     let entries = Entries::new();
     entries.push(Entry::Shell(Intent::Main));
     entries.push(Entry::Shortcut(Shortcut::StopAll));
-    entries.push(Entry::Shell(Intent::Other));
-    assert_eq!(entries.take_shell(), [Intent::Main, Intent::Other]);
+    let downloads = Intent::StartDownloadScene {
+        clear_download_service: false,
+    };
+    entries.push(Entry::Shell(downloads.clone()));
+    assert_eq!(entries.take_shell(), [Intent::Main, downloads]);
     assert_eq!(entries.take_shell(), [] as [_; 0]);
     assert_eq!(entries.take(), [Entry::Shortcut(Shortcut::StopAll)]);
 }

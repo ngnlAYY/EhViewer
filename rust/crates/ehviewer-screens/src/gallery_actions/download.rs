@@ -80,7 +80,7 @@ impl GalleryActions {
                 exists: labels.contains(label),
             },
         };
-        let start = match default_start(false, known, !labels.is_empty()) {
+        let start = match default_start(known, !labels.is_empty()) {
             Start::Ask => LabelStart::Ask,
             Start::Default => LabelStart::Default,
             Start::Unlabeled => LabelStart::Unlabelled,

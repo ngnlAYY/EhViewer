@@ -1,7 +1,8 @@
 use super::*;
+use crate::error::invalid;
 
 fn invalid_text() -> Error {
-    Error::invalid(INVALID_RESPONSE)
+    invalid(INVALID_RESPONSE)
 }
 
 #[test]

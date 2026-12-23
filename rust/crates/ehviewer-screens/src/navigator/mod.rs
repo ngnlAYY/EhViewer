@@ -56,11 +56,6 @@ pub use entry::{Entry, EntryId, Query, Target};
 pub use model::{Answer, Command, Context, Factory, Model, Saved, Tag};
 pub use saved::{SavedEntry, SavedStack};
 
-/// The key a screen's drawer registration has in the shell.
-fn handle_key(id: EntryId) -> i64 {
-    i64::try_from(id.number()).unwrap_or(i64::MAX)
-}
-
 /// The back stack, its models and the shell.
 pub struct Navigator {
     env: Arc<dyn Env>,
@@ -289,33 +284,18 @@ impl Navigator {
         }
     }
 
-    /// Registers the drawer of the top screen when it wants it and drops
-    /// every other registration: the drawer is swiped only over a screen that
-    /// has it, never over one pushed on top of such a screen. `true` when a
-    /// registration changed.
+    /// Tells the shell whether the top screen wants the drawer: the drawer is
+    /// swiped only over a screen that has it, never over one pushed on top of
+    /// such a screen. `true` when that changed.
     fn sync_drawer(&mut self) -> bool {
-        let mut moved = false;
-        let top = self.stack.len().checked_sub(1);
-        for (index, entry) in self.stack.iter_mut().enumerate() {
-            if !drawer_screen(entry.destination.screen()) {
-                continue;
-            }
-            let wanted = Some(index) == top && entry.model.drawer_wanted();
-            if wanted != entry.drawer {
-                entry.drawer = wanted;
-                let key = handle_key(entry.id);
-                self.shell.update(
-                    &self.links,
-                    if wanted {
-                        Action::DrawerHandleAdded(key)
-                    } else {
-                        Action::DrawerHandleRemoved(key)
-                    },
-                );
-                moved = true;
-            }
+        let wanted = self.stack.last().is_some_and(|top| {
+            drawer_screen(top.destination.screen()) && top.model.drawer_wanted()
+        });
+        if wanted == self.shell.drawer_enabled() {
+            return false;
         }
-        moved
+        self.shell.update(&self.links, Action::DrawerWanted(wanted));
+        true
     }
 
     fn apply(&mut self, owner: EntryId, command: Command) {
@@ -368,29 +348,17 @@ impl Navigator {
             changes: changes.clone(),
         };
         let model = self.factory.create(context, &destination, saved);
-        let drawer = drawer_screen(destination.screen());
-        if drawer {
-            self.shell
-                .update(&self.links, Action::DrawerHandleAdded(handle_key(id)));
-        }
         self.stack.push(Entry {
             id,
             destination,
             model,
             changes,
-            drawer,
         });
     }
 
     fn truncate(&mut self, len: usize) {
         for entry in self.stack.drain(len..) {
             self.router.forget(entry.id);
-            if entry.drawer {
-                self.shell.update(
-                    &self.links,
-                    Action::DrawerHandleRemoved(handle_key(entry.id)),
-                );
-            }
         }
     }
 

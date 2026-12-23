@@ -10,6 +10,9 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// The name of the metadata file in a download directory.
+pub const FILE_NAME: &str = ".ehviewer";
+
 /// The metadata file is malformed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Malformed;

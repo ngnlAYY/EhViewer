@@ -76,8 +76,8 @@ pub(crate) use view::{list, open_reader};
 
 use crate::base::Base;
 use crate::env::{
-    Details, DownloadEvent, DownloadFeed, Failure, FavoriteChange, FavoriteFeed, Fetched, Lists,
-    ReadFeed, Torrents,
+    Details, DownloadEvent, DownloadFeed, Failure, FavoriteChange, FavoriteFeed, Lists, ReadFeed,
+    Torrents,
 };
 use crate::gallery_actions::{GalleryActions, feed_next};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
@@ -88,7 +88,7 @@ use run::take_cached_comments;
 use transfers::Transfer;
 
 enum Message {
-    Fetched(Result<Fetched, Failure>),
+    Fetched(Result<Arc<GalleryDetailPage>, Failure>),
     Voted(Result<Arc<GalleryDetailPage>, Failure>),
     Rated(Result<GalleryRating, Failure>),
     Cleared,

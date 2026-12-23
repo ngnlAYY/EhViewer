@@ -332,16 +332,36 @@ fn exercise_downloads_filters_search_and_delete(
         }
         notices.recv_timeout(PATIENCE).unwrap();
     }
+    let deleted = screen.snapshot(0).unwrap().bar.suggestions[0]
+        .keyword
+        .clone();
     search.delete_suggestion(0);
-    let _ = screen.snapshot(0);
-    if matches!(
+    assert!(matches!(
         screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::DeleteSearch { .. })
-    ) {
-        search.answer_delete(true);
+    ));
+    search.answer_delete(true);
+    loop {
+        if let Some(s) = screen.snapshot(0)
+            && s.dialog.is_none()
+            && s.bar.suggestions.iter().all(|row| row.keyword != deleted)
+        {
+            break;
+        }
+        notices.recv_timeout(PATIENCE).unwrap();
     }
     search.set_text("Gallery");
-    let _ = notices.recv_timeout(Duration::from_secs(2));
+    loop {
+        if let Some(s) = screen.snapshot(0)
+            && s.bar
+                .suggestions
+                .iter()
+                .any(|row| row.keyword == "Gallery 1")
+        {
+            break;
+        }
+        notices.recv_timeout(PATIENCE).unwrap();
+    }
     search.tap_suggestion(0);
     search.submit("");
     search.open_image_search();
@@ -384,7 +404,7 @@ fn the_speed_of_a_card_takes_the_decimal_separator_of_the_language() {
         total: 2,
         speed: 1_572_864,
     };
-    let (_, progress) = convert::status(Catalog::new(Locale::De), &running);
+    let (_, progress) = convert::status(Catalog::new(Locale::De), &running, None);
     assert!(matches!(
         progress,
         DownloadsProgress::Running { speed, .. } if speed == "1,5 MiB/S"

@@ -22,13 +22,12 @@ fn partitions_every_boolean_pattern_stably_including_repeated_selections() {
 }
 
 #[test]
-fn default_start_follows_force_default_and_label_availability() {
-    for bits in 0_u32..32 {
-        let force = bits & 1 != 0;
-        let has_default = bits & 2 != 0;
-        let default_null = bits & 4 != 0;
-        let default_exists = bits & 8 != 0;
-        let has_labels = bits & 16 != 0;
+fn default_start_follows_default_and_label_availability() {
+    for bits in 0_u32..16 {
+        let has_default = bits & 1 != 0;
+        let default_null = bits & 2 != 0;
+        let default_exists = bits & 4 != 0;
+        let has_labels = bits & 8 != 0;
         let default = if !has_default {
             DefaultLabel::Unset
         } else if default_null {
@@ -38,9 +37,9 @@ fn default_start_follows_force_default_and_label_availability() {
                 exists: default_exists,
             }
         };
-        let mut direct = force;
+        let mut direct = false;
         let mut used = false;
-        if !direct && has_default {
+        if has_default {
             direct = default_null || default_exists;
             used = direct;
         }
@@ -53,7 +52,7 @@ fn default_start_follows_force_default_and_label_availability() {
             (true, true) => Start::Default,
             (true, false) => Start::Unlabeled,
         };
-        assert_eq!(default_start(force, default, has_labels), expected);
+        assert_eq!(default_start(default, has_labels), expected);
     }
 }
 

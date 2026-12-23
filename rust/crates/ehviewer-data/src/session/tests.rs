@@ -81,7 +81,6 @@ impl SessionStore for Fake {
             has_auth_cookies: state.has_cookies,
             stored_signed_in: state.signed_in,
             sign_in_required: state.sign_in_required,
-            username: state.name.clone(),
             site: state.site,
         })
     }

@@ -3,15 +3,40 @@
 //! and logger.
 
 use std::fs;
+use std::io::Write as _;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use ehviewer::ffi::record_crash;
 use ehviewer::services::Package;
-use ehviewer::services::crash::{self, LOG, Reporter, Stderr};
+use ehviewer::services::crash::{self, LOG, Reporter};
 use ehviewer_data::clock::UtcClock;
 use ehviewer_locks::Locked;
+use log::{Log, Metadata, Record};
 
 static TURN: Mutex<()> = Mutex::new(());
+
+/// A platform logger that writes to standard error.
+struct Stderr;
+
+impl Log for Stderr {
+    fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, record: &Record<'_>) {
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "{} {}: {}",
+            record.level(),
+            record.target(),
+            record.args()
+        );
+    }
+
+    fn flush(&self) {
+        let _ = std::io::stderr().flush();
+    }
+}
 
 fn turn() -> MutexGuard<'static, ()> {
     TURN.locked()

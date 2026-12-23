@@ -4,6 +4,7 @@
 use ehviewer_domain::contracts::{
     AccountProfile, ArchiveFunds, FavoriteCategories, ImageLimits, SignInIdentity,
 };
+use ehviewer_domain::session::Failure;
 use ehviewer_http::Credentials;
 use ehviewer_net::exchange::Exchange;
 use ehviewer_net::gallery::GallerySite;
@@ -105,9 +106,7 @@ impl Engine {
     pub async fn reset_image_limits(&self) -> Result<(), Error> {
         let plan = Exchange::ResetImageLimits.plan(SITE);
         self.change(&plan, |text| {
-            home::parse_reset_limits(text)
-                .map(|_| ())
-                .map_err(Rejection::from)
+            home::parse_reset_limits(text).map_err(Rejection::from)
         })
         .await
     }
@@ -140,7 +139,7 @@ impl Engine {
 /// site's.
 pub(crate) fn unparsed_message(error: ehviewer_net::Error) -> Rejection {
     match error {
-        ehviewer_net::Error::Invalid(message) => Rejection::Unparsed(message),
+        Failure::Other(message) => Rejection::Unparsed(message),
         other => other.into(),
     }
 }

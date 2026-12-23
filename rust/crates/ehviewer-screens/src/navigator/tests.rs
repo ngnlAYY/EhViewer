@@ -9,7 +9,8 @@ use ehviewer_effects::request::Request;
 use ehviewer_locks::Locked;
 use ehviewer_screen_rules::shell::back::BackTarget;
 use ehviewer_screen_rules::shell::intent::{Intent, Shared as Share, Uri};
-use ehviewer_screen_rules::shell::{Action, Config, Effect, Error, Platform};
+use ehviewer_screen_rules::shell::{Action, Config, Effect, Error};
+use ehviewer_screen_rules::testing::CONFIG;
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
@@ -232,23 +233,6 @@ impl Factory for Probes {
     }
 }
 
-fn config() -> Config {
-    Config {
-        need_sign_in: false,
-        launch_page: 0,
-        has_network: true,
-        benchmark: false,
-        authentication_supported: false,
-        app_link_verify_tip_shown: true,
-        metered_warning: false,
-        platform: Platform {
-            at_least_r: true,
-            at_least_q: true,
-            at_least_s: true,
-        },
-    }
-}
-
 struct Rig {
     configuration: Arc<crate::testing::ScriptedConfiguration>,
     downloads: Arc<crate::testing::ScriptedDownloads>,
@@ -295,7 +279,7 @@ fn rig_with(config: Config, restored: Option<SavedStack>) -> Result<Rig, Error> 
 }
 
 fn rig() -> Rig {
-    rig_with(config(), None).unwrap()
+    rig_with(CONFIG, None).unwrap()
 }
 
 fn screens(rig: &Rig) -> Vec<Screen> {
@@ -323,7 +307,7 @@ async fn a_fresh_launch_starts_where_the_shell_says() {
     let sign_in = rig_with(
         Config {
             need_sign_in: true,
-            ..config()
+            ..CONFIG
         },
         None,
     )
@@ -333,7 +317,7 @@ async fn a_fresh_launch_starts_where_the_shell_says() {
     let offline = rig_with(
         Config {
             has_network: false,
-            ..config()
+            ..CONFIG
         },
         None,
     )
@@ -343,7 +327,7 @@ async fn a_fresh_launch_starts_where_the_shell_says() {
     let page = rig_with(
         Config {
             launch_page: 6,
-            ..config()
+            ..CONFIG
         },
         None,
     )
@@ -353,7 +337,7 @@ async fn a_fresh_launch_starts_where_the_shell_says() {
     let bad = rig_with(
         Config {
             launch_page: 8,
-            ..config()
+            ..CONFIG
         },
         None,
     );
@@ -374,7 +358,7 @@ async fn a_saved_stack_is_restored_with_what_its_models_kept() {
             saved: None,
         },
     ]);
-    let rig = rig_with(config(), Some(stack.clone())).unwrap();
+    let rig = rig_with(CONFIG, Some(stack.clone())).unwrap();
     assert_eq!(screens(&rig), [Screen::Favourites, Screen::GalleryDetail]);
     assert_eq!(rig.navigator.shell().current(), Screen::GalleryDetail);
     assert_eq!(rig.probes.saved(0), Some(Saved::Blank));
@@ -393,9 +377,9 @@ async fn a_stack_that_cannot_be_restored_falls_back_to_the_start() {
         version: SavedStack::VERSION + 1,
         entries: vec![entry],
     };
-    let rig = rig_with(config(), Some(old)).unwrap();
+    let rig = rig_with(CONFIG, Some(old)).unwrap();
     assert_eq!(screens(&rig), [Screen::HomePage]);
-    let empty = rig_with(config(), Some(SavedStack::new(Vec::new()))).unwrap();
+    let empty = rig_with(CONFIG, Some(SavedStack::new(Vec::new()))).unwrap();
     assert_eq!(screens(&empty), [Screen::HomePage]);
 }
 
@@ -406,7 +390,7 @@ async fn saving_and_restoring_round_trips_the_stack() {
     rig.navigator.navigate(detail(9), false);
     let saved = rig.navigator.save();
     assert!(saved.usable());
-    let again = rig_with(config(), Some(saved.clone())).unwrap();
+    let again = rig_with(CONFIG, Some(saved.clone())).unwrap();
     assert_eq!(again.navigator.save(), saved);
     assert_eq!(again.navigator.shell().current(), Screen::GalleryDetail);
 }
@@ -490,9 +474,9 @@ async fn urls_open_a_list_a_detail_or_a_page() {
         "https://e-hentai.org/g/1/0123456789/",
         "https://exhentai.org/s/0123456789/1-3",
     ] {
-        rig.navigator.deliver(Intent::View(Some(Uri::Other {
+        rig.navigator.deliver(Intent::View(Uri::Other {
             text: url.to_owned(),
-        })));
+        }));
     }
     assert_eq!(
         screens(&rig),
@@ -676,7 +660,7 @@ async fn the_blank_factory_builds_screens_without_state() {
         }),
         Box::new(Blanks),
         events,
-        config(),
+        CONFIG,
         None,
         Intent::Main,
     )
@@ -723,7 +707,7 @@ async fn signing_in_replaces_the_gated_stack_with_the_start_destination() {
     let gated = Config {
         need_sign_in: true,
         launch_page: 2,
-        ..config()
+        ..CONFIG
     };
     let mut rig = rig_with(gated, None).unwrap();
     assert_eq!(rig.navigator.root.gate(), SignInGate::Closed);
@@ -791,7 +775,7 @@ async fn a_launch_page_outside_the_drawer_keeps_the_gate_closed() {
     let gated = Config {
         need_sign_in: true,
         launch_page: 9,
-        ..config()
+        ..CONFIG
     };
     let mut rig = rig_with(gated, None).unwrap();
     rig.probes
@@ -809,7 +793,7 @@ async fn the_drawer_follows_the_screens_that_registered_for_it() {
     let mut rig = rig_with(
         Config {
             launch_page: 7,
-            ..config()
+            ..CONFIG
         },
         None,
     )
@@ -850,7 +834,7 @@ async fn an_open_side_sheet_holds_the_drawer_gestures() {
     let mut rig = rig_with(
         Config {
             launch_page: 7,
-            ..config()
+            ..CONFIG
         },
         None,
     )
@@ -867,7 +851,7 @@ async fn a_screen_can_withdraw_its_drawer_registration_and_take_it_back() {
     let mut rig = rig_with(
         Config {
             launch_page: 7,
-            ..config()
+            ..CONFIG
         },
         None,
     )
@@ -947,9 +931,9 @@ async fn intents_wait_for_the_content_then_navigate() {
     assert_eq!(screens(&rig), [Screen::HomePage]);
     rig.navigator.initialized();
     assert_eq!(screens(&rig), [Screen::HomePage, Screen::Downloads]);
-    rig.navigator.deliver(Intent::Send(Share::Text(Some(
+    rig.navigator.deliver(Intent::Send(Share::Text(
         "https://e-hentai.org/g/1/0123456789/".to_owned(),
-    ))));
+    )));
     assert_eq!(rig.navigator.shell().current(), Screen::GalleryDetail);
 }
 
@@ -977,9 +961,9 @@ async fn a_link_nobody_reads_is_offered_as_text_to_edit() {
     let mut rig = rig();
     rig.navigator.initialized();
     let other = |text: &str| {
-        Intent::View(Some(Uri::Other {
+        Intent::View(Uri::Other {
             text: text.to_owned(),
-        }))
+        })
     };
     rig.navigator.deliver(other("nonsense"));
     assert_eq!(
@@ -1040,9 +1024,9 @@ async fn a_copy_is_announced_where_the_system_does_not() {
     assert_eq!(shown(&mut rig).as_deref(), Some("Copied"));
 
     // The text the URL prompt puts on the clipboard is a copy too.
-    rig.navigator.deliver(Intent::View(Some(Uri::Other {
+    rig.navigator.deliver(Intent::View(Uri::Other {
         text: "nonsense".to_owned(),
-    })));
+    }));
     rig.navigator.confirm_url_text("edited".to_owned());
     assert_eq!(shown(&mut rig).as_deref(), Some("Copied"));
 
@@ -1057,9 +1041,9 @@ async fn a_startup_dialog_replaces_the_url_prompt() {
     let mut rig = rig();
     rig.configuration.offer_release();
     rig.navigator.initialized();
-    rig.navigator.deliver(Intent::View(Some(Uri::Other {
+    rig.navigator.deliver(Intent::View(Uri::Other {
         text: "nonsense".to_owned(),
-    })));
+    }));
     assert!(rig.navigator.root_view().url_prompt.is_some());
     // The download location check, then the update check, answer.
     for _ in 0..2 {
@@ -1079,7 +1063,7 @@ async fn the_lock_covers_the_composed_application_until_the_user_authenticates()
     let mut rig = rig_with(
         Config {
             authentication_supported: true,
-            ..config()
+            ..CONFIG
         },
         None,
     )
@@ -1285,7 +1269,7 @@ async fn host_effects_sync_settings_dialogs_toasts_and_updates_work_end_to_end()
         Config {
             app_link_verify_tip_shown: false,
             metered_warning: true,
-            ..config()
+            ..CONFIG
         },
         None,
     )
@@ -1399,7 +1383,7 @@ async fn host_effects_intents_clipboard_and_error_paths_work() {
     let mut rig = rig_with(
         Config {
             metered_warning: true,
-            ..config()
+            ..CONFIG
         },
         None,
     )
@@ -1413,21 +1397,21 @@ async fn host_effects_intents_clipboard_and_error_paths_work() {
     rig.navigator.initialized();
 
     // Intents: PromptUrlText, HashImage (Ok + Err), StartDownloadScene.
-    rig.navigator.deliver(Intent::View(Some(Uri::Other {
+    rig.navigator.deliver(Intent::View(Uri::Other {
         text: "nonsense".to_owned(),
-    })));
+    }));
     assert!(rig.navigator.root_view().url_prompt.is_some());
     rig.navigator
         .confirm_url_text("https://e-hentai.org/".to_owned());
     let img_ok = rig.searches.hashes.expect();
     rig.navigator
-        .deliver(Intent::Send(Share::Image(Some("content://img".to_owned()))));
+        .deliver(Intent::Send(Share::Image("content://img".to_owned())));
     img_ok.send(Ok("abcdef".to_owned())).unwrap();
     tokio::task::yield_now().await;
     rig.navigator.pump();
     let img_err = rig.searches.hashes.expect();
     rig.navigator
-        .deliver(Intent::Send(Share::Image(Some("content://bad".to_owned()))));
+        .deliver(Intent::Send(Share::Image("content://bad".to_owned())));
     img_err.send(Err(crate::env::Failure::new("bad"))).unwrap();
     tokio::task::yield_now().await;
     rig.navigator.pump();
@@ -1515,7 +1499,7 @@ async fn restored_entries_keep_their_identities_and_new_ones_get_none_of_them() 
         stack.iter().map(|entry| entry.id().number()).collect()
     };
     assert_eq!(ids(&rig), [0, 1, 3]);
-    let mut again = rig_with(config(), Some(rig.navigator.save())).unwrap();
+    let mut again = rig_with(CONFIG, Some(rig.navigator.save())).unwrap();
     assert_eq!(ids(&again), [0, 1, 3]);
     again.navigator.navigate(detail(3), false);
     assert_eq!(ids(&again), [0, 1, 3, 4]);
@@ -1529,7 +1513,7 @@ async fn an_entry_saved_without_an_identity_of_its_own_gets_a_new_one() {
         saved: None,
     };
     let stack = SavedStack::new(vec![entry(None), entry(Some(7)), entry(Some(7))]);
-    let rig = rig_with(config(), Some(stack)).unwrap();
+    let rig = rig_with(CONFIG, Some(stack)).unwrap();
     let ids: Vec<u64> = rig
         .navigator
         .stack()

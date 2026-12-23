@@ -12,6 +12,8 @@
 //! The loaded limits stay with the caller; each action carries the facts its
 //! step reads.
 
+pub use ehviewer_domain::contracts::{ArchiveFunds as Funds, ImageLimits as Limits};
+
 /// What happened to the account button, or to an effect the caller ran.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
@@ -34,26 +36,6 @@ pub enum Action {
     },
     /// The dialog's reset button.
     ResetTapped,
-}
-
-/// The account's image limits, as the home page shows them.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Limits {
-    /// Images viewed.
-    pub current: i32,
-    /// The limit: `-1` when restricted, `0` when normal.
-    pub maximum: i32,
-    /// What a reset costs, in GP.
-    pub reset_cost: i32,
-}
-
-/// The account's funds.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Funds {
-    /// Gallery points.
-    pub gp: i32,
-    /// Credits.
-    pub credit: i32,
 }
 
 /// What the caller runs.

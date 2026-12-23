@@ -55,7 +55,7 @@ fn returns_typed_empty_and_warning_errors() {
     );
     assert_eq!(
         parse("<!doctype html><html><body><p class='searchwarn'>Invalid query</p></body></html>"),
-        Err(Error::Invalid("Invalid query".to_owned()))
+        Err(Error::Other("Invalid query".to_owned()))
     );
     assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
 }

@@ -19,8 +19,8 @@ use crate::ffi::launch;
 use crate::ffi::tests::deliver;
 use crate::ffi::tests::{FACTS, Notice, PATIENCE, signed_in, started, until};
 use crate::ffi::{Destination, Phase, Shell};
-use crate::services::testing::{closed_origin, routes};
-use crate::services::{Desktop, Services};
+use crate::services::Services;
+use crate::services::testing::{closed_origin, start_at};
 
 const PAGE: &[u8] = include_bytes!("../../../../../test_data/reader/page.png");
 
@@ -38,9 +38,7 @@ fn rig() -> Rig {
 /// A rig whose services `setup` prepares before the shell starts.
 fn rig_over(setup: impl FnOnce(&Services)) -> Rig {
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &closed_origin()).unwrap();
     signed_in(&services);
     setup(&services);
     let services = Arc::new(services);
@@ -78,9 +76,9 @@ impl Rig {
         });
         deliver(
             &self.shell,
-            Intent::View(Some(Uri::File {
+            Intent::View(Uri::File {
                 path: path.to_owned(),
-            })),
+            }),
         );
         let snapshot = self.shell.snapshot();
         let top = snapshot.stack.last().unwrap();

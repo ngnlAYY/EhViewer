@@ -40,8 +40,6 @@ pub struct Entry {
     pub(super) destination: Target,
     pub(super) model: Box<dyn Model>,
     pub(super) changes: Changes,
-    /// Whether the entry's drawer registration is held in the shell.
-    pub(super) drawer: bool,
 }
 
 impl Entry {

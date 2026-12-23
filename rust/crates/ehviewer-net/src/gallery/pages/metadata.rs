@@ -168,7 +168,7 @@ impl<'de> Deserialize<'de> for RawMetadataItem {
 ///
 /// # Errors
 ///
-/// Returns one fixed [`Error::Invalid`] for malformed JSON, an invalid root or item
+/// Returns one fixed [`Error::Other`] for malformed JSON, an invalid root or item
 /// shape, integer overflow, or a rating not representable as a finite `f32`. Response
 /// text and gallery capabilities are never copied into the error.
 pub fn parse(input: &str) -> Result<GalleryMetadataBatch, Error> {
@@ -195,7 +195,7 @@ pub fn parse(input: &str) -> Result<GalleryMetadataBatch, Error> {
 }
 
 fn invalid_response() -> Error {
-    Error::Invalid(INVALID_RESPONSE.to_owned())
+    Error::Other(INVALID_RESPONSE.to_owned())
 }
 
 #[cfg(test)]

@@ -82,11 +82,8 @@ pub enum Action {
         /// The sheet is open.
         open: bool,
     },
-    /// A screen registered for the drawer under a key.
-    DrawerHandleAdded(i64),
-    /// A screen's registration ended; the first registration with the key
-    /// goes.
-    DrawerHandleRemoved(i64),
+    /// Whether the screen on top has the drawer and lets swipes move it.
+    DrawerWanted(bool),
     /// Back was pressed.
     BackPressed {
         /// The current screen has an enabled Back handler.
@@ -249,10 +246,6 @@ pub struct DrawerEntry {
 
 /// What the shell renders.
 #[derive(Clone, Debug, PartialEq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "one flag per rendered switch"
-)]
 pub struct View {
     /// The drawer's rows, in order.
     pub drawer_items: [DrawerEntry; 8],

@@ -110,20 +110,6 @@ pub enum Navigation {
         /// Optional original-image reload parameter; blank values are omitted.
         nl: Option<String>,
     },
-    /// Multi-page-viewer navigation URL.
-    Mpv {
-        /// Gallery identifier.
-        gid: i64,
-        /// Gallery token.
-        token: String,
-    },
-    /// Add-favorites popup URL.
-    AddFavorites {
-        /// Gallery identifier.
-        gid: i64,
-        /// Gallery token.
-        token: String,
-    },
     /// Torrent-list URL.
     Torrent {
         /// Gallery identifier.
@@ -298,7 +284,6 @@ pub fn navigation_url(site: GallerySite, navigation: &Navigation) -> String {
             index,
             nl,
         } => page_url(&origin, *gid, *index, token, nl.as_deref()),
-        Navigation::AddFavorites { gid, token } => add_favorites_url(&origin, *gid, token),
         Navigation::Torrent { gid, token } => torrent_url(&origin, *gid, token),
         Navigation::Tracker { gid, key } => {
             let mut url = format!("https://ehtracker.org/{gid}/");
@@ -312,7 +297,6 @@ pub fn navigation_url(site: GallerySite, navigation: &Navigation) -> String {
         Navigation::TagDefinition { tag } => {
             format!("{WIKI_PREFIX}{}", tag.replace(' ', "_"))
         }
-        Navigation::Mpv { gid, token } => mpv_url(&origin, *gid, token),
     }
 }
 

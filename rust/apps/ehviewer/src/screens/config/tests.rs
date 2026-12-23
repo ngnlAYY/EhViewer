@@ -6,8 +6,8 @@ use ehviewer_preferences::shared::SharedPreferences;
 
 use super::{Facts, from_settings, shell_config};
 use crate::screens::Error;
-use crate::services::testing::{closed_origin, routes};
-use crate::services::{Desktop, Services};
+use crate::services::Services;
+use crate::services::testing::{closed_origin, start_at};
 
 const FACTS: Facts = Facts {
     has_network: true,
@@ -16,9 +16,7 @@ const FACTS: Facts = Facts {
 };
 
 fn services(root: &std::path::Path) -> Arc<Services> {
-    let services =
-        Services::start(&Desktop::new(root).with_routes(routes(&closed_origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root, &closed_origin()).unwrap();
     Arc::new(services)
 }
 

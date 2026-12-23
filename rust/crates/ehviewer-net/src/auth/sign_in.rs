@@ -10,8 +10,8 @@ const INVALID_RESPONSE: &str = "unrecognized sign-in response";
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`] with the server-provided message when sign-in is
-/// rejected. An unrecognized response also returns [`Error::Invalid`] and must
+/// Returns [`Error::Other`] with the server-provided message when sign-in is
+/// rejected. An unrecognized response also returns [`Error::Other`] and must
 /// be presented without logging its HTML.
 pub fn parse(html: &str) -> Result<SignInIdentity, Error> {
     if let Some(captures) = regex!(r"<p>You are now logged in as: (.+?)<").captures(html) {
@@ -26,7 +26,7 @@ pub fn parse(html: &str) -> Result<SignInIdentity, Error> {
     .captures(html)
     .and_then(|captures| captures.get(1).or_else(|| captures.get(2)))
     .map(|capture| capture.as_str().to_owned());
-    Err(Error::Invalid(
+    Err(Error::Other(
         error.unwrap_or_else(|| INVALID_RESPONSE.to_owned()),
     ))
 }

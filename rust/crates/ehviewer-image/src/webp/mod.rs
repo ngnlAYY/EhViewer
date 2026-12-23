@@ -156,17 +156,16 @@ impl AnimationDecoder {
         self.next = self.frames.len();
     }
 
-    /// Decode the next frame; restart on explicit reset or exhaustion.
+    /// Decode the next frame; restart on exhaustion.
     /// Callback failure keeps the consumed frame's state, so a later call continues from it.
     ///
     /// # Errors
     /// Returns codec, memory, timestamp or callback errors.
     pub fn next_frame<R>(
         &mut self,
-        reset: bool,
         consume: impl FnOnce(&[u8], ImageInfo, i32) -> Result<R>,
     ) -> Result<R> {
-        if reset || self.next == self.frames.len() {
+        if self.next == self.frames.len() {
             self.canvas.fill(0);
             self.next = 0;
             self.timestamp = 0;

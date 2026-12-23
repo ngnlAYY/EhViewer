@@ -1,7 +1,7 @@
+use crate::error::invalid;
 use ehviewer_domain::contracts::MpvTokens;
 
 use super::{INVALID_IMAGE_LIST, parse};
-use crate::Error;
 
 #[test]
 fn parses_offline_mpv_fixture_in_page_order() {
@@ -45,7 +45,7 @@ fn uses_the_first_marker_and_first_following_semicolon() {
     );
     assert_eq!(
         parse(r#"var imagelist = [{"k":"before;after"}];"#),
-        Err(Error::invalid(INVALID_IMAGE_LIST))
+        Err(invalid(INVALID_IMAGE_LIST))
     );
 }
 
@@ -66,7 +66,7 @@ fn rejects_missing_boundaries_and_invalid_json_shapes_without_leaking_input() {
         &format!("var imagelist = [{{\"k\":\"{secret}}} trailing];"),
     ] {
         let error = parse(input).expect_err("invalid MPV input should fail");
-        assert_eq!(error, Error::invalid(INVALID_IMAGE_LIST));
+        assert_eq!(error, invalid(INVALID_IMAGE_LIST));
         assert!(!error.to_string().contains(secret));
     }
 }

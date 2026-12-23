@@ -45,7 +45,7 @@ fn source_error_string_wins_without_copying_the_remaining_response() {
     let secret = "sensitive-gallery-token";
     let input = format!(r#"{{"error":"{message}","tagpane":"{secret}","ignored":"{secret}"}}"#);
     let error = parse(&input).expect_err("source error should win");
-    assert_eq!(error, Error::Invalid(message.to_owned()));
+    assert_eq!(error, Error::Other(message.to_owned()));
     assert!(!error.to_string().contains(secret));
 }
 
@@ -65,7 +65,7 @@ fn rejects_invalid_json_shapes_and_tag_grammar_with_one_fixed_error() {
         ];
     for input in inputs {
         let error = parse(&input).expect_err("invalid tag-vote response should fail");
-        assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
+        assert_eq!(error, Error::Other(INVALID_RESPONSE.to_owned()));
         assert!(!error.to_string().contains(secret));
     }
 }

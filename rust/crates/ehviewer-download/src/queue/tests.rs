@@ -1,22 +1,17 @@
-use std::io::Write;
-use std::sync::Arc;
-
 use ehviewer_domain::download::progress::DownloadProgressSnapshot;
 use ehviewer_domain::download::{
     DownloadEntry, DownloadQueueError, DownloadQueuePlan, DownloadQueueSnapshot, DownloadState,
     DownloadStateChange,
 };
-use ehviewer_engine::Engine;
-use ehviewer_http::{Config as HttpConfig, MemoryJar};
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_spider::storage::DiskCache;
-use ehviewer_spider::{Config, Downloads, Gallery, Mode, Queen, Registry, Services};
+use ehviewer_spider::{Config, Downloads, Gallery, Mode, Queen};
+use std::io::Write;
 use tokio::sync::watch;
 
 use super::commands::Completion;
-use super::{Current, Held, Manager, Pacing};
+use super::{Current, Held, Manager};
 use crate::error::Error;
-use crate::testing::{Fixture, add, fixture, summary};
+use crate::testing::{add, fixture, manager, summary};
 use ehviewer_locks::Locked;
 
 const GID: i64 = 7;
@@ -40,33 +35,6 @@ static NOOP_LOGGER: NoopLogger = NoopLogger;
 fn install_logger() {
     let _ = log::set_logger(&NOOP_LOGGER);
     log::set_max_level(log::LevelFilter::Trace);
-}
-
-fn build(fixture: &Fixture) -> (Arc<Manager>, Services) {
-    let engine = Engine::new(
-        HttpConfig::new("141.0.7390.122"),
-        Arc::new(MemoryJar::new()),
-    )
-    .unwrap();
-    let services = Services {
-        engine: engine.clone(),
-        downloads: fixture.library.clone(),
-        image_cache: Arc::new(DiskCache::images(fixture.temp.path().join("images"), 64).unwrap()),
-        info_cache: Arc::new(DiskCache::info(fixture.temp.path().join("info")).unwrap()),
-    };
-    let registry = Arc::new(Registry::new(
-        services.clone(),
-        Config::new(GallerySite::Public).fixed(),
-    ));
-    let manager = Manager::new(
-        fixture.library.clone(),
-        registry,
-        engine,
-        Arc::new(|| GallerySite::Public),
-        Pacing::default(),
-    )
-    .unwrap();
-    (manager, services)
 }
 
 fn waiting_plan(
@@ -93,7 +61,7 @@ fn waiting_plan(
 async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
-    let (manager, _services) = build(&fixture);
+    let (manager, _services) = manager(&fixture);
     manager.queue.lock().unwrap().current = Some(Current {
         gallery_id: GID,
         token: 1,
@@ -172,7 +140,7 @@ async fn complete_and_detach_reject_mismatched_plan_and_current_entry() {
 async fn apply_rejects_unknown_gallery_ids_and_attach_ignores_stale_tokens() {
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
-    let (manager, _services) = build(&fixture);
+    let (manager, _services) = manager(&fixture);
     let empty_plan = DownloadQueuePlan {
         snapshot: DownloadQueueSnapshot {
             entries: Vec::new(),
@@ -245,7 +213,7 @@ async fn apply_rejects_unknown_gallery_ids_and_attach_ignores_stale_tokens() {
 fn take_progress_updates_an_existing_item() {
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
-    let (manager, _services) = build(&fixture);
+    let (manager, _services) = manager(&fixture);
     manager.take_progress(
         GID,
         &DownloadProgressSnapshot {
@@ -266,7 +234,7 @@ async fn apply_defers_a_failed_persist_and_returns_it_after_emitting_events() {
     install_logger();
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
-    let (manager, _services) = build(&fixture);
+    let (manager, _services) = manager(&fixture);
     fixture.library.lists().get_mut(GID).unwrap().label = Some("missing-label".to_owned());
     let mut events = fixture.library.subscribe();
     let plan = DownloadQueuePlan {
@@ -298,7 +266,7 @@ async fn start_propagates_unreadable_settings() {
     install_logger();
     let fixture = fixture(&[]);
     let item = add(&fixture.library, GID, "Title", 1);
-    let (manager, _services) = build(&fixture);
+    let (manager, _services) = manager(&fixture);
     fixture.library.preferences_mut(|preferences| {
         preferences.set(
             ehviewer_domain::settings::catalog::SAVE_AS_CBZ
@@ -324,7 +292,7 @@ async fn apply_maps_blocking_join_errors() {
     install_logger();
     let dead = fixture(&[]);
     add(&dead.library, GID, "Title", 1);
-    let (manager, _services) = build(&dead);
+    let (manager, _services) = manager(&dead);
     let dead_rt = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -356,7 +324,7 @@ async fn apply_settles_when_queen_cannot_be_obtained() {
     install_logger();
     let held = fixture(&[]);
     add(&held.library, GID, "Title", 1);
-    let (manager, _services) = build(&held);
+    let (manager, _services) = manager(&held);
     let _reader = manager
         .registry
         .obtain(
@@ -380,7 +348,7 @@ async fn release_logs_unregistered_queen_and_corrupt_archive_cleanup_errors() {
     install_logger();
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
-    let (manager, services) = build(&fixture);
+    let (manager, services) = manager(&fixture);
     let item = summary(GID, "Title");
     let gallery = Gallery {
         summary: item.clone(),
@@ -478,7 +446,7 @@ async fn a_deferred_start_waits_for_a_stop_registered_after_the_one_it_awaited()
     directory
         .write_file(&format!("{GID}.cbz"), b"corrupt")
         .unwrap();
-    let (manager, _services) = build(&fixture);
+    let (manager, _services) = manager(&fixture);
     let first = pending_stop(&manager);
 
     let gate = manager.gate.lock().await;
@@ -508,7 +476,7 @@ async fn a_deferred_start_waits_for_a_stop_registered_after_the_one_it_awaited()
 async fn a_pending_stop_counts_only_while_its_gallery_is_listed() {
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
-    let (manager, _services) = build(&fixture);
+    let (manager, _services) = manager(&fixture);
     let pending = pending_stop(&manager);
     assert!(manager.is_stopping());
 
@@ -524,7 +492,7 @@ async fn a_pending_stop_counts_only_while_its_gallery_is_listed() {
 async fn a_cleanup_waits_for_a_pending_stop_of_its_gallery() {
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
-    let (manager, services) = build(&fixture);
+    let (manager, services) = manager(&fixture);
     let mut gallery = Gallery {
         summary: summary(GID, "Title"),
         tag_groups: None,

@@ -54,7 +54,7 @@ pub struct GalleryListUrlState {
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] for an invalid second-stage percent escape in an
+/// [`Error::Other`] for an invalid second-stage percent escape in an
 /// uploader or tag value. Error text never includes the path or query value.
 pub fn parse(url: &str) -> Result<Option<GalleryListUrlState>, Error> {
     let Ok(url) = Url::parse(url) else {
@@ -228,7 +228,7 @@ fn decode_query_component(value: &str) -> Result<String, Error> {
 }
 
 fn invalid_path_value<T>() -> Result<T, Error> {
-    Err(Error::Invalid(
+    Err(Error::Other(
         "invalid encoded gallery-list path value".to_owned(),
     ))
 }

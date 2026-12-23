@@ -80,3 +80,8 @@ fn an_archive_is_named_by_gallery_and_title_and_saved_under_the_application_dire
     );
     assert!(archive_public_path("...").is_err());
 }
+
+#[test]
+fn a_download_directory_names_its_cbz_archive_by_the_gallery_id() {
+    assert_eq!(cbz_name(7), "7.cbz");
+}

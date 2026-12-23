@@ -2,12 +2,18 @@ use regex_lite::{Captures, Regex};
 use tl::{Bytes, HTMLTag, Node, NodeHandle, Parser, ParserOptions, VDom};
 
 use crate::Error;
+use crate::error::invalid;
+
+/// The most levels of nested elements a parsed document holds.
+const MAX_DEPTH: u32 = 512;
 
 /// Parses `html`, indexing ids when `track_ids` is set.
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`] for a text the parser cannot hold.
+/// Returns [`Error::Other`] for a text the parser cannot hold and for elements
+/// nested past a bound: the parsed tree's readers recurse once per level, so a
+/// deeper one overflows the stack.
 pub(crate) fn parse(html: &str, track_ids: bool) -> Result<VDom<'_>, Error> {
     let options = ParserOptions::default();
     let options = if track_ids {
@@ -15,7 +21,36 @@ pub(crate) fn parse(html: &str, track_ids: bool) -> Result<VDom<'_>, Error> {
     } else {
         options
     };
-    Ok(tl::parse(html, options)?)
+    let dom = tl::parse(html, options).map_err(too_long)?;
+    if too_deep(&dom) {
+        return Err(invalid("response HTML is nested too deeply"));
+    }
+    Ok(dom)
+}
+
+/// Whether an element nests past [`MAX_DEPTH`]. A child follows its parent in
+/// the parser's node list, so one pass over the list reaches every level.
+fn too_deep(dom: &VDom<'_>) -> bool {
+    let nodes = dom.nodes();
+    let mut depth = vec![1_u32; nodes.len()];
+    for (index, node) in nodes.iter().enumerate() {
+        let Some(tag) = node.as_tag() else {
+            continue;
+        };
+        let below = depth[index] + 1;
+        for child in tag.children().top().iter() {
+            if below > MAX_DEPTH {
+                return true;
+            }
+            depth[child.get_inner() as usize] = below;
+        }
+    }
+    false
+}
+
+/// The parser refuses only a text longer than its 32-bit offsets reach.
+pub(crate) fn too_long(_: tl::ParseError) -> Error {
+    invalid("response HTML is too long")
 }
 
 /// Whether the parsed text is an HTML document; the site's ban notices are
@@ -105,3 +140,6 @@ pub(crate) fn node_attr<'a>(node: &'a Node<'_>, attribute: &'a str) -> Option<&'
         .get(attribute)??
         .try_as_utf8_str()
 }
+
+#[cfg(test)]
+mod tests;

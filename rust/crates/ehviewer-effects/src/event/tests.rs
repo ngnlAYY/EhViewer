@@ -69,9 +69,7 @@ fn a_registered_wake_is_called_for_every_later_event() {
 #[test]
 fn a_dropped_receiver_ends_the_sending() {
     let (sink, events) = channel();
-    assert!(!sink.is_closed());
     drop(events);
-    assert!(sink.is_closed());
     sink.send(Event::Unavailable {
         ticket: Ticket::new(0),
     });

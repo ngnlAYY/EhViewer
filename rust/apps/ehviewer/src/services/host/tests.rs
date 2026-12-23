@@ -1,47 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use crate::services::testing::{closed_origin, desktop, start};
-use crate::services::{Desktop, Host, Services};
-
-/// A desktop platform whose effects are a recorder.
-struct Effecting {
-    desktop: Desktop,
-    recorder: Mutex<Option<Arc<ehviewer_effects::recorder::Recorder>>>,
-}
-
-impl Host for Effecting {
-    fn environment(&self) -> &crate::services::Environment {
-        self.desktop.environment()
-    }
-
-    fn cookies(&self) -> Arc<dyn ehviewer_http::CookieJar> {
-        self.desktop.cookies()
-    }
-
-    fn identity(&self) -> Arc<dyn crate::services::Identity> {
-        self.desktop.identity()
-    }
-
-    fn zone(&self) -> Arc<dyn ehviewer_data::clock::Zone> {
-        self.desktop.zone()
-    }
-
-    fn download_location(
-        &self,
-        target: &crate::services::Target,
-    ) -> std::io::Result<Arc<dyn ehviewer_download::Location>> {
-        self.desktop.download_location(target)
-    }
-
-    fn effects(
-        &self,
-        sink: ehviewer_effects::event::Sink,
-    ) -> Arc<dyn ehviewer_effects::port::Effects> {
-        let recorder = Arc::new(ehviewer_effects::recorder::Recorder::new(sink));
-        *self.recorder.lock().unwrap() = Some(Arc::clone(&recorder));
-        recorder
-    }
-}
+use crate::services::testing::{TestHost, closed_origin, desktop, start};
+use crate::services::{Host, Services};
 
 #[test]
 fn the_host_supplies_the_effects_and_their_answers_arrive_as_events() {
@@ -50,9 +10,9 @@ fn the_host_supplies_the_effects_and_their_answers_arrive_as_events() {
     use ehviewer_effects::request::{Permission, Request};
 
     let root = tempfile::tempdir().unwrap();
-    let host = Effecting {
-        desktop: desktop(root.path(), &closed_origin()),
-        recorder: Mutex::new(None),
+    let host = TestHost {
+        record_effects: true,
+        ..TestHost::new(desktop(root.path(), &closed_origin()))
     };
     let services = Services::start(&host).unwrap();
     services.wait_for_background();
@@ -97,45 +57,12 @@ fn a_host_without_effects_answers_every_request_with_unsupported() {
     );
 }
 
-/// A desktop platform with a `WebView` for the sign-in page.
-struct Paged {
-    desktop: Desktop,
-}
-
+/// A sign-in page that never opens.
 struct Pages;
 
 impl ehviewer_screens::env::WebPages for Pages {
     fn open(&self, _events: ehviewer_screens::env::Sink) -> Option<ehviewer_screens::env::WebPage> {
         None
-    }
-}
-
-impl Host for Paged {
-    fn environment(&self) -> &crate::services::Environment {
-        self.desktop.environment()
-    }
-
-    fn cookies(&self) -> Arc<dyn ehviewer_http::CookieJar> {
-        self.desktop.cookies()
-    }
-
-    fn identity(&self) -> Arc<dyn crate::services::Identity> {
-        self.desktop.identity()
-    }
-
-    fn zone(&self) -> Arc<dyn ehviewer_data::clock::Zone> {
-        self.desktop.zone()
-    }
-
-    fn download_location(
-        &self,
-        target: &crate::services::Target,
-    ) -> std::io::Result<Arc<dyn ehviewer_download::Location>> {
-        self.desktop.download_location(target)
-    }
-
-    fn web_pages(&self) -> Option<Arc<dyn ehviewer_screens::env::WebPages>> {
-        Some(Arc::new(Pages))
     }
 }
 
@@ -146,8 +73,9 @@ fn the_host_supplies_the_sign_in_page() {
     assert!(plain.web_pages.is_none());
 
     let other = tempfile::tempdir().unwrap();
-    let services = Services::start(&Paged {
-        desktop: desktop(other.path(), &closed_origin()),
+    let services = Services::start(&TestHost {
+        web_pages: Some(Arc::new(Pages)),
+        ..TestHost::new(desktop(other.path(), &closed_origin()))
     })
     .unwrap();
     assert!(services.web_pages.is_some());
@@ -159,9 +87,7 @@ fn a_host_without_effects_refuses_every_request() {
     use ehviewer_effects::request::Request;
 
     let (sink, _events) = ehviewer_effects::event::channel();
-    let plain = Paged {
-        desktop: desktop(tempfile::tempdir().unwrap().path(), &closed_origin()),
-    };
+    let plain = desktop(tempfile::tempdir().unwrap().path(), &closed_origin());
     assert_eq!(
         plain.effects(sink).perform(Request::PickImage),
         Err(EffectError::Unsupported)

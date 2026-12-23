@@ -5,8 +5,6 @@ use std::fmt;
 use ehviewer_domain::session::{Failure, GallerySite};
 use ehviewer_i18n::{Catalog, Locale, Str};
 
-use crate::engine::failure_of;
-
 /// The message of an empty response from `exhentai.org`.
 pub const SAD_PANDA: &str = "Sad Panda\n(without panda)";
 
@@ -67,12 +65,6 @@ impl From<ehviewer_http::Error> for Error {
             ehviewer_http::Error::InsufficientGp => Self::InsufficientGp,
             other => Self::Http(other),
         }
-    }
-}
-
-impl From<ehviewer_net::Error> for Error {
-    fn from(error: ehviewer_net::Error) -> Self {
-        Self::Failure(failure_of(error))
     }
 }
 

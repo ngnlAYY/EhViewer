@@ -2,69 +2,9 @@ use super::clipboard::ClipboardSnapshot;
 use super::intent::{Intent, Shared, Uri};
 use super::snackbar::{Duration, Message, Snackbar, SnackbarResult};
 use super::{Action, CLIPBOARD_READ_DELAY_MS, Config, Effect, Error, Platform, Setup, State};
-use ehviewer_domain::destination::{Destination, DrawerItem, GalleryRef, Links, PageRef, Screen};
-
-/// Links whose lists are strings: a URL containing `/list` is a list, `g/<gid>/<token>`
-/// a detail and `s/<token>/<gid>-<page>` a page; strict matching needs `https://`.
-pub(crate) struct FakeLinks;
-
-impl Links for FakeLinks {
-    type List = String;
-
-    fn list(&self, url: &str) -> Option<String> {
-        url.contains("/list").then(|| url.to_owned())
-    }
-
-    fn detail(&self, url: &str, strict: bool) -> Option<GalleryRef> {
-        if strict && !url.starts_with("https://") {
-            return None;
-        }
-        let rest = &url[url.find("g/")? + 2..];
-        let mut parts = rest.split('/');
-        let gid = parts.next()?.parse().ok()?;
-        let token = parts.next()?.get(..10)?.to_owned();
-        Some(GalleryRef { gid, token })
-    }
-
-    fn page(&self, url: &str, strict: bool) -> Option<PageRef> {
-        if strict && !url.starts_with("https://") {
-            return None;
-        }
-        let rest = &url[url.find("s/")? + 2..];
-        let (token, numbers) = rest.split_once('/')?;
-        let (gid, page) = numbers.split_once('-')?;
-        Some(PageRef {
-            gid: gid.parse().ok()?,
-            token: token.to_owned(),
-            page_index: page.parse::<i32>().ok()? - 1,
-        })
-    }
-
-    fn keyword_list(&self, keyword: &str) -> String {
-        format!("keyword:{keyword}")
-    }
-
-    fn image_search_list(&self, hash: &str) -> String {
-        format!("image:{hash}")
-    }
-}
-
-pub(crate) const PLATFORM: Platform = Platform {
-    at_least_r: true,
-    at_least_q: true,
-    at_least_s: true,
-};
-
-pub(crate) const CONFIG: Config = Config {
-    need_sign_in: false,
-    launch_page: 0,
-    has_network: true,
-    benchmark: false,
-    authentication_supported: false,
-    app_link_verify_tip_shown: true,
-    metered_warning: false,
-    platform: PLATFORM,
-};
+use crate::testing::{CONFIG, PLATFORM};
+use ehviewer_domain::destination::testing::FakeLinks;
+use ehviewer_domain::destination::{Destination, DrawerItem, Screen};
 
 pub(crate) type Effects = Vec<Effect<String>>;
 
@@ -194,7 +134,7 @@ fn creation_enables_edge_to_edge_and_clears_the_layout_stable_flag_before_api_30
 
 #[test]
 fn the_launch_intent_is_handled_once_the_content_composes_unless_the_launch_restores() {
-    let intent = Intent::Send(Shared::Text(Some("cats".to_owned())));
+    let intent = Intent::Send(Shared::Text("cats".to_owned()));
     let (mut fresh, _) = State::create(CONFIG, None, intent.clone()).unwrap();
     let effects = run(&mut fresh, Action::Initialized);
     assert!(effects.contains(&navigate(Destination::GalleryList(
@@ -219,7 +159,7 @@ fn a_shared_keyword_is_cut_to_a_length_the_saved_state_holds() {
         let mut state = composed(CONFIG);
         let effects = run(
             &mut state,
-            Action::NewIntent(Intent::Send(Shared::Text(Some(shared)))),
+            Action::NewIntent(Intent::Send(Shared::Text(shared))),
         );
         assert_eq!(
             effects,
@@ -273,7 +213,7 @@ fn only_the_newest_four_intents_wait_for_the_collector() {
     for keyword in ["a", "b", "c", "d", "e"] {
         let effects = run(
             &mut state,
-            Action::NewIntent(Intent::Send(Shared::Text(Some(keyword.to_owned())))),
+            Action::NewIntent(Intent::Send(Shared::Text(keyword.to_owned()))),
         );
         assert_eq!(effects, [] as [_; 0]);
     }
@@ -336,17 +276,12 @@ fn clicking_a_drawer_item_navigates_and_closes_the_drawer() {
 }
 
 #[test]
-fn drawer_gestures_follow_the_registrations_and_the_side_sheet() {
+fn drawer_gestures_follow_the_top_screen_and_the_side_sheet() {
     let mut state = created(CONFIG);
     assert!(!state.drawer_enabled() && !state.view().nav_gestures_enabled);
 
-    run(&mut state, Action::DrawerHandleAdded(7));
-    run(&mut state, Action::DrawerHandleAdded(7));
-    assert!(state.view().nav_gestures_enabled);
-    run(&mut state, Action::DrawerHandleRemoved(7));
-    assert!(state.drawer_enabled());
-    run(&mut state, Action::DrawerHandleRemoved(9));
-    assert!(state.drawer_enabled());
+    run(&mut state, Action::DrawerWanted(true));
+    assert!(state.drawer_enabled() && state.view().nav_gestures_enabled);
 
     run(&mut state, Action::SideSheetSettled { open: true });
     assert!(!state.view().nav_gestures_enabled);
@@ -354,8 +289,8 @@ fn drawer_gestures_follow_the_registrations_and_the_side_sheet() {
     assert!(state.view().nav_gestures_enabled);
     run(&mut state, Action::NavDrawerSettled { open: false });
     run(&mut state, Action::SideSheetSettled { open: false });
-    run(&mut state, Action::DrawerHandleRemoved(7));
-    assert!(!state.view().nav_gestures_enabled);
+    run(&mut state, Action::DrawerWanted(false));
+    assert!(!state.drawer_enabled() && !state.view().nav_gestures_enabled);
 }
 
 #[test]
@@ -738,9 +673,9 @@ fn a_file_view_intent_opens_the_reader_on_top() {
     let mut state = composed(CONFIG);
     let effects = run(
         &mut state,
-        Action::NewIntent(Intent::View(Some(Uri::File {
+        Action::NewIntent(Intent::View(Uri::File {
             path: "/a.cbz".to_owned(),
-        }))),
+        })),
     );
     assert_eq!(
         effects,

@@ -45,8 +45,6 @@ pub enum Outcome {
     Accepted,
     /// The request failed, with the error's text.
     Failed(Message),
-    /// The job was cancelled.
-    Cancelled,
 }
 
 /// What happened on the screen, or to an effect the caller ran.
@@ -91,11 +89,8 @@ pub enum Effect {
         /// The job the request starts.
         job: u64,
     },
-    /// Replace the screen with the gallery, using the token `job` got.
-    OpenGallery {
-        /// The job that got the token.
-        job: u64,
-    },
+    /// Replace the screen with the gallery, using the token the request got.
+    OpenGallery,
 }
 
 /// The screen's state: the link, the saved error and the running request.
@@ -197,12 +192,11 @@ impl State {
         }
         self.job = None;
         match outcome {
-            Outcome::Accepted => vec![Effect::OpenGallery { job }],
+            Outcome::Accepted => vec![Effect::OpenGallery],
             Outcome::Failed(message) => {
                 self.error = message;
                 Vec::new()
             }
-            Outcome::Cancelled => Vec::new(),
         }
     }
 }

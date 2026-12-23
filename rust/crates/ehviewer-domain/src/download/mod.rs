@@ -93,8 +93,6 @@ pub enum DownloadCommand {
     },
     /// Starts every idle or failed task in snapshot entry order.
     StartAll,
-    /// Starts the next waiting task only when the worker is idle.
-    ActivateNext,
     /// Stops one active or waiting task and advances the queue when necessary.
     StopOne {
         /// Gallery identifier selected by the caller.
@@ -281,7 +279,6 @@ pub fn reduce_download_queue(
             queue.start_all();
             (queue.activate_next()?, None)
         }
-        DownloadCommand::ActivateNext => (queue.activate_next()?, None),
         DownloadCommand::StopOne { gallery_id } => {
             validate_gallery_id(gallery_id)?;
             let (stopped, cancel_gallery_id) = queue.stop_one(gallery_id);

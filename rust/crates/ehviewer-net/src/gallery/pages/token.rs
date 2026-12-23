@@ -22,7 +22,7 @@ const REQUEST_FAILED: &str = "Gallery token request failed";
 ///
 /// # Errors
 ///
-/// Returns a fixed [`Error::Invalid`] for source-declared failures or malformed
+/// Returns a fixed [`Error::Other`] for source-declared failures or malformed
 /// JSON. Response text, service messages, and gallery tokens are never included
 /// in the error.
 pub fn parse(input: &str) -> Result<GalleryToken, Error> {
@@ -42,14 +42,14 @@ pub fn parse(input: &str) -> Result<GalleryToken, Error> {
 
 fn classify_failure(value: &Value) -> Error {
     if FailureResponse::deserialize(value).is_ok() {
-        Error::Invalid(REQUEST_FAILED.to_owned())
+        Error::Other(REQUEST_FAILED.to_owned())
     } else {
         invalid_response()
     }
 }
 
 fn invalid_response() -> Error {
-    Error::Invalid(INVALID_RESPONSE.to_owned())
+    Error::Other(INVALID_RESPONSE.to_owned())
 }
 
 #[derive(Deserialize)]

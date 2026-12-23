@@ -30,6 +30,7 @@ use url::Url;
 use crate::services::changes::Changes;
 use crate::services::cleanup::keep_no_media;
 use crate::services::crash::Info;
+use crate::services::runtime::update::GITHUB;
 use crate::services::{Layout, Locations, Moving, SystemLog, TagDatabase, Target};
 use ehviewer_storage::writer::Platform;
 
@@ -41,14 +42,13 @@ mod database;
 mod favorites;
 mod logs;
 
-const E_HENTAI: &str = "https://e-hentai.org";
+const E_HENTAI: &str = GallerySite::Public.origin();
 const EX_HENTAI: &str = "https://exhentai.org";
 const CI_CHANNEL: &str = catalog::CI_UPDATE_CHANNEL.key;
 /// The first API level with the document picker for trees.
 const SDK_DOCUMENT_TREES: u32 = 29;
 /// The first API level with hardware bitmaps.
 const SDK_HARDWARE_BITMAPS: u32 = 26;
-const GITHUB: &str = "https://github.com/";
 
 /// The services the settings screens use.
 pub(super) struct Configured {
@@ -235,11 +235,7 @@ impl Configuration for Configured {
     }
 
     fn set_gallery_site(&self, site: i32) -> Work<Result<(), Failure>> {
-        let site = if site == 1 {
-            GallerySite::ExHentai
-        } else {
-            GallerySite::Public
-        };
+        let site = GallerySite::from_setting(site);
         let changes = self.changes.clone();
         Box::pin(async move { changes.set_gallery_site(site).await.map_err(failure) })
     }

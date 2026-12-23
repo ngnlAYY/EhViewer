@@ -1,5 +1,51 @@
 //! Search controls and cursor transitions.
 
+/// The mode of a gallery list, from the home list to the toplists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GalleryListMode {
+    /// Main gallery catalog.
+    Normal,
+    /// Galleries from one uploader.
+    Uploader,
+    /// Galleries carrying one tag.
+    Tag,
+    /// Site-specific popular catalog.
+    WhatsHot,
+    /// Reverse image-search form.
+    ImageSearch,
+    /// Watched-tag subscription catalog.
+    Subscription,
+    /// Public-site toplist.
+    Toplist,
+}
+
+impl GalleryListMode {
+    /// Every mode, at the position of its code.
+    const ALL: [Self; 7] = [
+        Self::Normal,
+        Self::Uploader,
+        Self::Tag,
+        Self::WhatsHot,
+        Self::ImageSearch,
+        Self::Subscription,
+        Self::Toplist,
+    ];
+
+    /// The number that stands for the mode in saved and passed list states.
+    #[must_use]
+    pub const fn code(self) -> i32 {
+        self as i32
+    }
+
+    /// The mode of `code`, `None` outside the list modes.
+    #[must_use]
+    pub fn from_code(code: i32) -> Option<Self> {
+        usize::try_from(code)
+            .ok()
+            .and_then(|index| Self::ALL.get(index).copied())
+    }
+}
+
 /// Cursor fields shared by gallery and favorites lists.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct Navigation {
@@ -30,8 +76,6 @@ pub enum Action {
     /// Replace only the seek value with the one-based page, using wrapping
     /// 32-bit arithmetic.
     Page(i32),
-    /// Restore a quick search name's final `@` suffix as the next cursor.
-    SavedProgress(String),
 }
 
 impl Navigation {
@@ -62,12 +106,6 @@ impl Navigation {
             Action::Page(page) => {
                 let page = page.wrapping_sub(1);
                 state.seek = (page != 0).then(|| page.to_string());
-            }
-            Action::SavedProgress(name) => {
-                state.next = name
-                    .rsplit_once('@')
-                    .map(|(_, suffix)| suffix.to_string())
-                    .filter(|suffix| !suffix.is_empty());
             }
         }
         state

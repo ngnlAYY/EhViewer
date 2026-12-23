@@ -2,12 +2,6 @@ use std::cell::RefCell;
 
 use super::{Notice, Notifier, Outcome, run};
 
-#[test]
-fn only_success_is_recorded_as_success() {
-    assert!(Outcome::Success.is_success());
-    assert!(!Outcome::Retry.is_success());
-}
-
 #[derive(Default)]
 struct Recorder {
     posted: RefCell<Vec<Notice<String>>>,

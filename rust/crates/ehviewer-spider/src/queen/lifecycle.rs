@@ -3,6 +3,7 @@
 use std::io;
 use std::sync::Arc;
 
+use ehviewer_domain::file_rules::cbz_name;
 use ehviewer_domain::reader::MAX_READER_PAGE_COUNT;
 use ehviewer_domain::spider_info::SpiderInfo;
 
@@ -169,11 +170,8 @@ fn read_local(den: &Den, info_cache: &dyn BlobCache, gid: i64, token: &str) -> O
 
 /// Whether the download directory holds the archive of the gallery.
 fn archived(den: &Den, gallery_id: i64) -> bool {
-    den.directory().is_some_and(|directory| {
-        directory
-            .exists(&format!("{gallery_id}.cbz"))
-            .unwrap_or(false)
-    })
+    den.directory()
+        .is_some_and(|directory| directory.exists(&cbz_name(gallery_id)).unwrap_or(false))
 }
 
 /// Stores the metadata in the download directory and the cache.

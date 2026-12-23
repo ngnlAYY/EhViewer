@@ -89,7 +89,6 @@ use ehviewer_i18n::Locale;
 use ehviewer_locks::Locked;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::WebPages;
-use ehviewer_spider::storage::DiskCache;
 use ehviewer_spider::{BlobCache, Downloads, Registry};
 use ehviewer_storage::writer::Platform;
 use ehviewer_updater::Updater;
@@ -141,8 +140,6 @@ pub struct Services {
     pub(crate) starter: Option<Starter>,
     /// The reader's page loaders.
     pub loaders: Loaders,
-    /// The settings read while starting.
-    pub startup: Startup,
     /// The updater: the release check, the package download and the install
     /// steps. Nothing runs by itself; the screens call it.
     pub updater: Arc<Updater>,
@@ -156,8 +153,6 @@ pub struct Services {
     pub visits: VisitLog,
     /// The tag translations.
     pub tags: Arc<TagDatabase>,
-    /// The cache of thumbnails, limited to 80 MiB.
-    pub thumbs: Arc<DiskCache>,
     /// The thumbnail and image loader over the cache of thumbnails.
     pub images: Images,
     /// The clock in the time zone of the device.
@@ -356,11 +351,10 @@ impl Services {
             host.platform_decoder(),
         )
         .spooling_into(environment.cache.clone());
-        let thumbs = Arc::new(caches.thumbs);
         let images = Images::new(
             environment,
             engine.clone(),
-            Arc::clone(&thumbs) as Arc<dyn BlobCache>,
+            Arc::new(caches.thumbs) as Arc<dyn BlobCache>,
             Arc::clone(downloads.library()),
             host.platform_decoder(),
         );
@@ -410,12 +404,10 @@ impl Services {
             downloads,
             starter,
             loaders,
-            startup,
             updater,
             layout,
             settings,
             tags,
-            thumbs,
             images,
             clock,
             effects,
@@ -457,12 +449,6 @@ impl Services {
             .expect("the runtime lives as long as the services")
             .handle()
             .clone()
-    }
-
-    /// Whether the download list is prepared for the screens.
-    #[must_use]
-    pub fn initialized(&self) -> bool {
-        self.progress.initialized()
     }
 
     /// The answers of the platform effects that wait for the user (a picked

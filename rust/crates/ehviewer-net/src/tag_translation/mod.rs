@@ -17,10 +17,6 @@ use ehviewer_domain::text_spans::is_text_whitespace;
 
 /// The most bytes of dictionary JSON an index is built from.
 pub const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024;
-/// The most rows one query returns.
-pub const MAX_SUGGESTIONS: usize = 50;
-/// The longest keyword, in bytes, a query accepts.
-pub const MAX_KEYWORD_BYTES: usize = 16 * 1024;
 
 /// One query against an index.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -411,7 +407,7 @@ fn contains_space_prefixed_folded(value: &str, query: &[char]) -> bool {
         .any(|(offset, _)| starts_folded(&value[offset + 1..], query))
 }
 fn invalid() -> Error {
-    Error::invalid("Invalid tag translation input")
+    crate::error::invalid("Invalid tag translation input")
 }
 
 #[cfg(test)]

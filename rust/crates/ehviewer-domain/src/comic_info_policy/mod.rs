@@ -131,20 +131,13 @@ pub fn prepare(
 ///
 /// # Errors
 /// Returns [`Error::InvalidPages`] when no positive page count is available.
-pub fn resolve_export(
-    has_directory: bool,
-    gallery_pages: i32,
-    metadata: Metadata,
-) -> Result<Step, Error> {
+pub fn resolve_export(gallery_pages: i32, metadata: Metadata) -> Result<Step, Error> {
     if gallery_pages > 0 {
         return Ok(step(
             Action::ResolvePages,
             Some(gallery_pages),
             FetchMode::None,
         ));
-    }
-    if !has_directory {
-        return Err(Error::InvalidPages);
     }
     match metadata {
         Metadata::Unread => Ok(step(Action::ReadMetadata, None, FetchMode::None)),

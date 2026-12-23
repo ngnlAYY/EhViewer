@@ -77,7 +77,7 @@ fn rejects_every_invalid_shape_with_one_body_free_error() {
     ];
     for input in inputs {
         let error = parse(&input).expect_err("invalid gallery rating should fail");
-        assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
+        assert_eq!(error, Error::Other(INVALID_RESPONSE.to_owned()));
         assert!(!error.to_string().contains(secret));
     }
 }

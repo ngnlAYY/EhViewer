@@ -5,8 +5,8 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_screens::env::Env;
 use tokio::runtime::Runtime;
 
-use crate::services::testing::{Reply, Server, closed_origin, routes};
-use crate::services::{Desktop, Services};
+use crate::services::Services;
+use crate::services::testing::{Reply, Server, closed_origin, start_at};
 
 const TORRENTS: &str =
     include_str!("../../../../../crates/ehviewer-net/test_data/torrent_list.html");
@@ -27,9 +27,7 @@ fn rig(origin: Option<&str>, reply: impl Fn(&str) -> Reply + Send + Sync + 'stat
     let server = runtime.block_on(Server::start(move |request| reply(&request.target)));
     let root = tempfile::tempdir().unwrap();
     let origin = origin.map_or_else(|| server.origin(), str::to_owned);
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&origin))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &origin).unwrap();
     Rig {
         runtime,
         services: Arc::new(services),

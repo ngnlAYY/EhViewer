@@ -30,7 +30,7 @@ use cbz::{page_name, split_page_name};
 /// The name of the comic metadata file of a download directory.
 pub const COMIC_INFO_FILE: &str = ehviewer_archive::COMIC_INFO_ENTRY_NAME;
 /// The name of the page metadata file of a download directory.
-pub const SPIDER_INFO_FILE: &str = ".ehviewer";
+pub const SPIDER_INFO_FILE: &str = ehviewer_domain::spider_info::FILE_NAME;
 /// The most files a directory may hold when its pages are cleaned up.
 const MAX_CLEANUP_FILES: usize = 100_000;
 
@@ -93,11 +93,7 @@ pub struct Context<'a> {
     pub downloads: &'a dyn Downloads,
 }
 
-/// The name of the archive of a gallery.
-#[must_use]
-pub fn archive_name(gallery_id: i64) -> String {
-    format!("{gallery_id}.cbz")
-}
+pub use ehviewer_domain::file_rules::cbz_name as archive_name;
 
 /// The archive of a gallery in `directory`: `<gid>.cbz`, else `<gid>.zip`.
 ///

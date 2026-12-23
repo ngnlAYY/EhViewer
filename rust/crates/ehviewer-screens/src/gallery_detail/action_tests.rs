@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
+use ehviewer_domain::contracts::GalleryDetailPage;
 use ehviewer_domain::download::DownloadState;
 use ehviewer_effects::request::Request as Platform;
 
 use super::tests::{fetched, loaded, pumped};
-use super::{CommentsFooter, Fetched, GalleryDetailModel, open_reader};
+use super::{CommentsFooter, GalleryDetailModel, open_reader};
 use crate::env::{Download, Failure, FavoriteChange};
 use crate::gallery_actions::{Notice, Sheet};
 use crate::navigator::{Command, Model as _, Target};
@@ -208,9 +209,9 @@ async fn removing_a_download_asks_remembers_the_box_and_says_a_failure() {
     );
 }
 
-fn with_comments(count: i64) -> Fetched {
+fn with_comments(count: i64) -> Arc<GalleryDetailPage> {
     let mut fetched = fetched();
-    Arc::make_mut(&mut fetched.page).comments.comments =
+    Arc::make_mut(&mut fetched).comments.comments =
         (1..=count).map(|id| comment(id, "someone")).collect();
     fetched
 }

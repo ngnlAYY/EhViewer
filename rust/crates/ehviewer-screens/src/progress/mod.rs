@@ -123,7 +123,7 @@ impl ProgressModel {
                         }
                     });
                 }
-                Effect::OpenGallery { .. } => {}
+                Effect::OpenGallery => {}
             }
         }
     }
@@ -150,7 +150,7 @@ impl Model for ProgressModel {
                 }
             };
             for effect in self.state.update(Action::TokenCompleted { job, outcome }) {
-                if let (Effect::OpenGallery { .. }, Ok(token)) = (effect, &result) {
+                if let (Effect::OpenGallery, Ok(token)) = (effect, &result) {
                     self.base.command(Command::Pop);
                     self.base.navigate(Destination::GalleryDetail {
                         gid: self.gallery_id,

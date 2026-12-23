@@ -150,26 +150,18 @@ pub enum TagAction {
     Withdraw(Direction),
 }
 
-/// A tag's menu.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TagMenu<'a> {
-    /// The tag after its first colon, or the whole tag without one.
-    pub raw: &'a str,
-    /// The ordered entries.
-    pub actions: Vec<TagAction>,
-}
-
-/// The tag menu: search, copy, copy translation (only when the translation
-/// differs from the raw value), definition and filter; a signed-in user
+/// A tag's menu, in order: search, copy, copy translation (only when the translation
+/// differs from the raw value, the tag after its first colon), definition and
+/// filter; a signed-in user
 /// also gets both votes when the tag has no vote of theirs, else a
 /// withdrawal of the vote `vote` names.
 #[must_use]
-pub fn tag_menu<'a>(
-    tag: &'a str,
+pub fn tag_menu(
+    tag: &str,
     translation: &str,
     signed_in: bool,
     vote: Option<Direction>,
-) -> TagMenu<'a> {
+) -> Vec<TagAction> {
     let raw = tag.split_once(':').map_or(tag, |(_, raw)| raw);
     let mut actions = vec![TagAction::Search, TagAction::Copy];
     if raw != translation {
@@ -185,7 +177,7 @@ pub fn tag_menu<'a>(
             Some(direction) => actions.push(TagAction::Withdraw(direction)),
         }
     }
-    TagMenu { raw, actions }
+    actions
 }
 
 /// One vote-status row.

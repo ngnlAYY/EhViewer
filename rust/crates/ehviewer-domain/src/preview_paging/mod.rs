@@ -36,27 +36,19 @@ pub fn refresh_key(anchor: Option<i32>, initial_load_size: i32) -> Option<i32> {
     anchor.map(|anchor| anchor.wrapping_sub(initial_load_size / 2).max(0))
 }
 
-/// One load window, its keys and placeholder counts.
+/// One load window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Window {
     /// First requested position.
     pub start: i32,
     /// Last requested position; the window is empty when it precedes `start`.
     pub end: i32,
-    /// Previous key, absent at the first position or for an empty window.
-    pub previous: Option<i32>,
-    /// Next key, absent when `end` is the final position.
-    pub next: Option<i32>,
-    /// Placeholders before the window.
-    pub items_before: i32,
-    /// Placeholders after the window.
-    pub items_after: i32,
 }
 
 /// Plans one load: its offset and limit, the end clamped to the last
-/// position, the keys and the placeholder counts. A refresh past the end
-/// starts one load before it; a prepend closer to the start than the load
-/// size loads just the positions before the key.
+/// position. A refresh past the end starts one load before it; a prepend
+/// closer to the start than the load size loads just the positions before
+/// the key.
 #[must_use]
 pub fn window(load: Load, key: i32, load_size: i32, item_count: i32) -> Window {
     let (start, limit) = match load {
@@ -69,14 +61,7 @@ pub fn window(load: Load, key: i32, load_size: i32, item_count: i32) -> Window {
     };
     let last = item_count.wrapping_sub(1);
     let end = start.wrapping_add(limit).wrapping_sub(1).min(last);
-    Window {
-        start,
-        end,
-        previous: (start > 0 && start <= end).then_some(start),
-        next: (end != last).then(|| end.wrapping_add(1)),
-        items_before: start,
-        items_after: item_count.wrapping_sub(end).wrapping_sub(1),
-    }
+    Window { start, end }
 }
 
 /// The distinct preview pages of the positions `start` through `end` that

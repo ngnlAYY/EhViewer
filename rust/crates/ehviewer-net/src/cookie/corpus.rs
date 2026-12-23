@@ -171,8 +171,8 @@ fn run(op: &str, input: &str) -> Vec<String> {
         return vec![attempt(codec::decode_cookie_value(input, encoding))];
     }
     match op {
-        "encode" => vec![codec::encode_url_parameter(input, true)],
-        "decode" => vec![attempt(codec::decode_url_query_component(input, true))],
+        "encode" => vec![codec::encode_url_parameter(input)],
+        "decode" => vec![attempt(codec::decode_url_query_component(input))],
         "date" => vec![http_date(date::from_cookie_to_gmt_date(input).as_ref())],
         "client" => client(input),
         "split" => server::split_set_cookie_header(input)

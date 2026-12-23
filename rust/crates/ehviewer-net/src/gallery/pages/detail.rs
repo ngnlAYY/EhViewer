@@ -25,7 +25,7 @@ use crate::text::unescape;
 ///
 /// Returns [`Error::GalleryUnavailable`] for the remote unavailable panel,
 /// [`Error::IpBanned`] when the response is not HTML, and
-/// [`Error::Invalid`] for malformed required detail, tag, comment, or preview
+/// [`Error::Other`] for malformed required detail, tag, comment, or preview
 /// markup.
 pub fn parse(html: &str) -> Result<GalleryDetailPage, Error> {
     let mut dom = parse_html(html, true)?;
@@ -45,7 +45,7 @@ pub fn parse(html: &str) -> Result<GalleryDetailPage, Error> {
         (detail, tag_groups, previews, event_html)
     };
     if detail.gallery_info.page_count != previews.total {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery detail and preview page counts do not match".to_owned(),
         ));
     }
@@ -68,7 +68,7 @@ fn parse_metadata(dom: &VDom<'_>, parser: &Parser<'_>, html: &str) -> Result<Gal
         html,
         "var gid = ",
     )
-    .ok_or_else(|| Error::Invalid("gallery detail script metadata is malformed".to_owned()))?;
+    .ok_or_else(|| Error::Other("gallery detail script metadata is malformed".to_owned()))?;
     let mut detail = GalleryDetail {
         gallery_info: empty_gallery_info(),
         api_uid: parse_number(&script[3], "gallery API user identifier")?,
@@ -103,13 +103,13 @@ fn parse_torrent_count(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<i32, Error
         .query_selector(parser, "a[onclick]")
         .and_then(|mut matches| matches.nth(1))
         .and_then(|handle| handle.get(parser))
-        .ok_or(Error::Invalid(
+        .ok_or(Error::Other(
             "gallery torrent control is missing".to_owned(),
         ))?;
     let text = torrent.inner_text(parser);
     let captures = regex!(r"[^(]+\(([^)]+)")
         .captures(&text)
-        .ok_or(Error::Invalid(
+        .ok_or(Error::Other(
             "gallery torrent count is malformed".to_owned(),
         ))?;
     parse_number(&captures[1], "gallery torrent count")
@@ -125,12 +125,12 @@ fn parse_thumbnail(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<String, Error>
                 .flatten()
                 .and_then(|value| value.try_as_utf8_str())
         })
-        .ok_or(Error::Invalid(
+        .ok_or(Error::Other(
             "gallery thumbnail style is missing".to_owned(),
         ))?;
     let captures = regex!(r"[^(]+\(([^)]+)")
         .captures(style)
-        .ok_or(Error::Invalid(
+        .ok_or(Error::Other(
             "gallery thumbnail style is malformed".to_owned(),
         ))?;
     Ok(thumbnail_key(&captures[1]))
@@ -145,7 +145,7 @@ fn parse_titles_category_and_uploader(
     detail.gallery_info.title = match unescape(&title) {
         Ok(title) => title.into_owned(),
         Err(_) => {
-            return Err(Error::Invalid(
+            return Err(Error::Other(
                 "gallery title contains an invalid entity".to_owned(),
             ));
         }
@@ -184,7 +184,7 @@ fn parse_detail_rows(
     let table = required_tag(dom, parser, "gdd", "gallery detail table")?;
     let rows = table
         .query_selector(parser, "tr")
-        .ok_or(Error::Invalid("gallery detail row query failed".to_owned()))?;
+        .ok_or(Error::Other("gallery detail row query failed".to_owned()))?;
     for row in rows {
         apply_detail_row(detail, row, parser);
     }
@@ -287,7 +287,7 @@ fn parse_favorite_slot(style: &str) -> Result<Option<i32>, Error> {
     };
     let position: i32 = parse_number(&captures[1], "gallery favorite slot")?;
     if position < 2 {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery favorite slot is malformed".to_owned(),
         ));
     }
@@ -324,7 +324,7 @@ fn required_tag<'a>(
     dom.get_element_by_id(element_id)
         .and_then(|handle| handle.get(parser))
         .and_then(Node::as_tag)
-        .ok_or_else(|| Error::Invalid(format!("{description} is missing")))
+        .ok_or_else(|| Error::Other(format!("{description} is missing")))
 }
 
 fn required_text<'a>(
@@ -336,7 +336,7 @@ fn required_text<'a>(
     dom.get_element_by_id(element_id)
         .and_then(|handle| handle.get(parser))
         .map(|node| node.inner_text(parser))
-        .ok_or_else(|| Error::Invalid(format!("{description} is missing")))
+        .ok_or_else(|| Error::Other(format!("{description} is missing")))
 }
 
 fn parse_number<T>(value: &str, description: &str) -> Result<T, Error>
@@ -345,7 +345,7 @@ where
 {
     match value.parse() {
         Ok(value) => Ok(value),
-        Err(_) => Err(Error::Invalid(format!("{description} is malformed"))),
+        Err(_) => Err(Error::Other(format!("{description} is malformed"))),
     }
 }
 

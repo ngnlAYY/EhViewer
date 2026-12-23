@@ -52,28 +52,24 @@ fn preparation_covers_presence_page_and_detail_branches() {
 #[test]
 fn export_prefers_gallery_pages_and_only_reads_xml_when_needed() {
     for gallery_pages in [i32::MIN, -1, 0, 1, 2, i32::MAX] {
-        for has_directory in [false, true] {
-            for metadata in observations() {
-                let result = resolve_export(has_directory, gallery_pages, metadata);
-                let expected = if gallery_pages > 0 {
-                    Ok(step(
-                        Action::ResolvePages,
-                        Some(gallery_pages),
-                        FetchMode::None,
-                    ))
-                } else if !has_directory {
-                    Err(Error::InvalidPages)
-                } else if metadata == Metadata::Unread {
-                    Ok(step(Action::ReadMetadata, None, FetchMode::None))
-                } else if let Metadata::Present { pages } = metadata
-                    && pages > 0
-                {
-                    Ok(step(Action::ResolvePages, Some(pages), FetchMode::None))
-                } else {
-                    Err(Error::InvalidPages)
-                };
-                assert_eq!(result, expected);
-            }
+        for metadata in observations() {
+            let result = resolve_export(gallery_pages, metadata);
+            let expected = if gallery_pages > 0 {
+                Ok(step(
+                    Action::ResolvePages,
+                    Some(gallery_pages),
+                    FetchMode::None,
+                ))
+            } else if metadata == Metadata::Unread {
+                Ok(step(Action::ReadMetadata, None, FetchMode::None))
+            } else if let Metadata::Present { pages } = metadata
+                && pages > 0
+            {
+                Ok(step(Action::ResolvePages, Some(pages), FetchMode::None))
+            } else {
+                Err(Error::InvalidPages)
+            };
+            assert_eq!(result, expected);
         }
     }
 }

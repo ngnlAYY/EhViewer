@@ -96,12 +96,6 @@ impl Sink {
             wake();
         }
     }
-
-    /// Whether nobody receives events any more.
-    #[must_use]
-    pub fn is_closed(&self) -> bool {
-        self.sender.is_closed()
-    }
 }
 
 /// The receiving side of the events, in the order they were sent.
@@ -114,6 +108,7 @@ pub struct Events {
 impl Events {
     /// Waits for the next event; `None` once every sink is gone and the
     /// events are read.
+    #[cfg(any(test, feature = "testing"))]
     pub async fn recv(&mut self) -> Option<Event> {
         self.receiver.recv().await
     }

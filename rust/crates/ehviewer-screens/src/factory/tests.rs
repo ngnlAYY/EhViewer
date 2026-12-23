@@ -3,7 +3,8 @@ use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::request::{Request, Uri};
 use ehviewer_screen_rules::shell::back::BackTarget;
 use ehviewer_screen_rules::shell::intent::Intent;
-use ehviewer_screen_rules::shell::{Action, Config, Platform};
+use ehviewer_screen_rules::shell::{Action, Config};
+use ehviewer_screen_rules::testing::CONFIG;
 
 use super::Screens;
 use crate::downloads::DownloadsModel;
@@ -19,29 +20,15 @@ use crate::sign_in::{REGISTRATION_URL, SignInModel};
 use crate::testing::{Call, Host, gallery, page, settle};
 use crate::web_view_sign_in::WebViewSignInModel;
 
-fn config(need_sign_in: bool) -> Config {
-    Config {
-        need_sign_in,
-        launch_page: 0,
-        has_network: true,
-        benchmark: false,
-        authentication_supported: false,
-        app_link_verify_tip_shown: true,
-        metered_warning: false,
-        platform: Platform {
-            at_least_r: true,
-            at_least_q: true,
-            at_least_s: true,
-        },
-    }
-}
-
 fn start(host: &std::sync::Arc<Host>, need_sign_in: bool) -> Navigator {
     Navigator::start(
         host.clone(),
         Box::new(Screens),
         host.take_events(),
-        config(need_sign_in),
+        Config {
+            need_sign_in,
+            ..CONFIG
+        },
         None,
         Intent::Main,
     )

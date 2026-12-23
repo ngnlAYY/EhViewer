@@ -13,7 +13,7 @@ use crate::html::{first_by_class, handle_attr, is_document, parse as parse_html}
 ///
 /// Returns [`Error::GalleryUnavailable`] when the remote page contains its
 /// gallery-unavailable panel, [`Error::IpBanned`] when the response is not
-/// HTML, and [`Error::Invalid`] for missing or malformed preview/page markup.
+/// HTML, and [`Error::Other`] for missing or malformed preview/page markup.
 pub fn parse(html: &str) -> Result<GalleryPreviewPage, Error> {
     let dom = parse_html(html, false)?;
     if !is_document(&dom) {
@@ -34,7 +34,7 @@ pub(crate) fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryPr
         .get_element_by_id("gdt")
         .and_then(|handle| handle.get(parser))
         .and_then(Node::as_tag)
-        .ok_or_else(|| Error::Invalid("gallery preview container is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery preview container is missing".to_owned()))?;
     let preview_children = preview_container.children();
     let preview_handles = preview_children
         .top()
@@ -44,13 +44,13 @@ pub(crate) fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryPr
         .map(|handle| parse_preview(handle.get(parser), parser))
         .collect::<Result<Vec<_>, _>>()?;
     if previews.is_empty() {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery preview container has no previews".to_owned(),
         ));
     }
     let total = parse_total_pages(dom, parser)?;
     if previews.iter().any(|preview| preview.position >= total) {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery preview position exceeds the total page count".to_owned(),
         ));
     }
@@ -59,35 +59,35 @@ pub(crate) fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryPr
 }
 
 fn parse_preview(node: Option<&Node<'_>>, parser: &Parser<'_>) -> Result<GalleryPreview, Error> {
-    let anchor = node.and_then(Node::as_tag).ok_or_else(|| {
-        Error::Invalid("gallery preview entry is not an anchor element".to_owned())
-    })?;
+    let anchor = node
+        .and_then(Node::as_tag)
+        .ok_or_else(|| Error::Other("gallery preview entry is not an anchor element".to_owned()))?;
     let href = anchor
         .attributes()
         .get("href")
         .flatten()
         .and_then(|value| value.try_as_utf8_str())
-        .ok_or_else(|| Error::Invalid("gallery preview link is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery preview link is missing".to_owned()))?;
     let link = regex!(r##"(?:https?://[^"#]+/s/([0-9a-f]{10})/\d+-|#page)(\d+)"##)
         .captures(href)
-        .ok_or_else(|| Error::Invalid("gallery preview link is malformed".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery preview link is malformed".to_owned()))?;
     let page_token = link.get(1).map_or("", |value| value.as_str());
     let position = link[2]
         .parse::<i32>()
         .ok()
         .and_then(|page| page.checked_sub(1))
         .filter(|position| *position >= 0)
-        .ok_or_else(|| Error::Invalid("gallery preview position is invalid".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery preview position is invalid".to_owned()))?;
 
     let preview = anchor
         .query_selector(parser, "div[title]")
         .and_then(|mut matches| matches.next())
-        .ok_or_else(|| Error::Invalid("gallery preview image is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery preview image is missing".to_owned()))?;
     let style = handle_attr(preview, parser, "style")
-        .ok_or_else(|| Error::Invalid("gallery preview style is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery preview style is missing".to_owned()))?;
     let style = regex!(r"\D+(\d+)\D+(\d+)[^(]+\(([^)]+)\)(?: -(\d+))?")
         .captures(style)
-        .ok_or_else(|| Error::Invalid("gallery preview style is malformed".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery preview style is malformed".to_owned()))?;
     let clip_width = parse_positive_dimension(&style[1], "width")?;
     let clip_height = parse_positive_dimension(&style[2], "height")?;
     let url = style[3].to_owned();
@@ -96,7 +96,7 @@ fn parse_preview(node: Option<&Node<'_>>, parser: &Parser<'_>) -> Result<Gallery
         let offset_x = offset
             .as_str()
             .parse::<i32>()
-            .map_err(|_| Error::Invalid("gallery preview offset is invalid".to_owned()))?;
+            .map_err(|_| Error::Other("gallery preview offset is invalid".to_owned()))?;
         Ok(GalleryPreview::v2(
             url,
             position,
@@ -115,7 +115,7 @@ fn parse_positive_dimension(value: &str, name: &str) -> Result<i32, Error> {
         .parse::<i32>()
         .ok()
         .filter(|value| *value > 0)
-        .ok_or_else(|| Error::Invalid(format!("gallery preview {name} is invalid")))
+        .ok_or_else(|| Error::Other(format!("gallery preview {name} is invalid")))
 }
 
 fn parse_total_pages(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<i32, Error> {
@@ -123,7 +123,7 @@ fn parse_total_pages(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<i32, Error> 
         .get_element_by_id("gdd")
         .and_then(|handle| handle.get(parser))
         .and_then(Node::as_tag)
-        .ok_or_else(|| Error::Invalid("gallery detail table is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery detail table is missing".to_owned()))?;
     table
         .query_selector(parser, "td.gdt2")
         .and_then(|matches| {
@@ -134,7 +134,7 @@ fn parse_total_pages(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<i32, Error> 
                 })
                 .find(|total| *total > 0)
         })
-        .ok_or_else(|| Error::Invalid("gallery page count is missing or invalid".to_owned()))
+        .ok_or_else(|| Error::Other("gallery page count is missing or invalid".to_owned()))
 }
 
 #[cfg(test)]

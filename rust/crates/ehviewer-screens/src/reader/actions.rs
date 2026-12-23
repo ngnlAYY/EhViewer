@@ -146,10 +146,6 @@ impl ReaderModel {
         self.waiting = Some((tag, waiting));
     }
 
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one arm per effect of the page actions' plan"
-    )]
     fn effect(&mut self, effect: Effect) -> Flow {
         let platform = self.readers.platform();
         let loader = self.reading_ref().map(|open| open.loader.clone());

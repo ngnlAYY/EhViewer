@@ -105,7 +105,7 @@ struct Comparison {
 /// Decodes the repository's default branch.
 ///
 /// # Errors
-/// Returns [`Error::Invalid`] with [`INVALID_RESPONSE`] for malformed JSON,
+/// Returns [`Error::Other`] with [`INVALID_RESPONSE`] for malformed JSON,
 /// missing fields or an over-budget value.
 pub fn parse_repo(json: &str) -> Result<String, Error> {
     let repo: Repo = parse(json)?;
@@ -116,7 +116,7 @@ pub fn parse_repo(json: &str) -> Result<String, Error> {
 /// Decodes the latest release.
 ///
 /// # Errors
-/// Returns [`Error::Invalid`] with [`INVALID_RESPONSE`] for malformed JSON,
+/// Returns [`Error::Other`] with [`INVALID_RESPONSE`] for malformed JSON,
 /// missing fields or an over-budget value.
 pub fn parse_release(json: &str) -> Result<Release, Error> {
     let release: Release = parse(json)?;
@@ -138,7 +138,7 @@ pub fn parse_release(json: &str) -> Result<Release, Error> {
 /// Decodes the workflow runs in server order.
 ///
 /// # Errors
-/// Returns [`Error::Invalid`] with [`INVALID_RESPONSE`] for malformed JSON,
+/// Returns [`Error::Other`] with [`INVALID_RESPONSE`] for malformed JSON,
 /// missing fields or an over-budget value.
 pub fn parse_workflow_runs(json: &str) -> Result<Vec<WorkflowRun>, Error> {
     let runs: Runs = parse(json)?;
@@ -154,7 +154,7 @@ pub fn parse_workflow_runs(json: &str) -> Result<Vec<WorkflowRun>, Error> {
 /// Decodes the workflow artifacts in server order.
 ///
 /// # Errors
-/// Returns [`Error::Invalid`] with [`INVALID_RESPONSE`] for malformed JSON,
+/// Returns [`Error::Other`] with [`INVALID_RESPONSE`] for malformed JSON,
 /// missing fields or an over-budget value.
 pub fn parse_artifacts(json: &str) -> Result<Vec<Artifact>, Error> {
     let artifacts: Artifacts = parse(json)?;
@@ -169,7 +169,7 @@ pub fn parse_artifacts(json: &str) -> Result<Vec<Artifact>, Error> {
 /// Decodes the commits of a comparison.
 ///
 /// # Errors
-/// Returns [`Error::Invalid`] with [`INVALID_RESPONSE`] for malformed JSON,
+/// Returns [`Error::Other`] with [`INVALID_RESPONSE`] for malformed JSON,
 /// missing fields or an over-budget value.
 pub fn parse_comparison(json: &str) -> Result<Vec<Commit>, Error> {
     let comparison: Comparison = parse(json)?;
@@ -209,7 +209,7 @@ fn count(size: usize) -> Result<(), Error> {
 }
 
 fn invalid() -> Error {
-    Error::invalid(INVALID_RESPONSE)
+    crate::error::invalid(INVALID_RESPONSE)
 }
 
 #[cfg(test)]

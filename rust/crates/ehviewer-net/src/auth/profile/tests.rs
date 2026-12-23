@@ -1,5 +1,6 @@
 use super::{parse, parse_url};
 use crate::Error;
+use crate::error::invalid;
 
 const PROFILE_URL: &str = include_str!("../../../../../test_data/profile_url.html");
 const PROFILE: &str = include_str!("../../../test_data/auth/profile.html");
@@ -52,15 +53,12 @@ fn accepts_missing_avatar_and_rejects_missing_or_empty_name() {
     );
     assert_eq!(
         parse("<!doctype html><html><body></body></html>"),
-        Err(Error::invalid("profile row is missing"))
+        Err(invalid("profile row is missing"))
     );
     assert_eq!(
         parse("<!doctype html><html><body><section class='row1'></section></body></html>"),
-        Err(Error::invalid("profile display name is missing"))
+        Err(invalid("profile display name is missing"))
     );
     let empty = PROFILE.replace("Reader &amp; Artist", "   ");
-    assert_eq!(
-        parse(&empty),
-        Err(Error::invalid("profile display name is empty"))
-    );
+    assert_eq!(parse(&empty), Err(invalid("profile display name is empty")));
 }

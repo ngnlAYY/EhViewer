@@ -9,7 +9,7 @@ use super::super::{Destination, DrawerDestination, EntryActions, EntrySearch};
 use super::{HistoryBody, HistoryDialog, HistoryScreen};
 use crate::ffi::launch;
 use crate::ffi::rows::Held;
-use crate::services::testing::{Reply, Server, routes};
+use crate::services::testing::{Reply, Server, start_at};
 use crate::services::{Desktop, Services};
 
 fn gallery(gid: i64) -> GalleryItemSummary {
@@ -38,9 +38,7 @@ fn history_screen_covers_rows_search_clear_dismiss_and_actions() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|_| Reply::status(404, "")));
     let root = tempfile::tempdir().unwrap();
-    let desktop = Desktop::new(root.path()).with_routes(routes(&server.origin()));
-    let services = Arc::new(Services::start(&desktop).unwrap());
-    services.wait_for_background();
+    let services = Arc::new(start_at(root.path(), &server.origin()).unwrap());
     signed_in(&services);
     services
         .settings
@@ -122,16 +120,33 @@ fn exercise_history_search_and_clear(
         }
         notices.recv_timeout(PATIENCE).unwrap();
     }
+    let deleted = screen.snapshot(0).unwrap().bar.suggestions[0]
+        .keyword
+        .clone();
     search.delete_suggestion(0);
-    let _ = screen.snapshot(0);
-    if matches!(
+    assert!(matches!(
         screen.snapshot(0).unwrap().dialog,
         Some(HistoryDialog::DeleteSearch { .. })
-    ) {
-        search.answer_delete(true);
+    ));
+    search.answer_delete(true);
+    loop {
+        if let Some(s) = screen.snapshot(0)
+            && s.dialog.is_none()
+            && s.bar.suggestions.iter().all(|row| row.keyword != deleted)
+        {
+            break;
+        }
+        notices.recv_timeout(PATIENCE).unwrap();
     }
     search.set_text("H");
-    let _ = notices.recv_timeout(Duration::from_secs(2));
+    loop {
+        if let Some(s) = screen.snapshot(0)
+            && s.bar.suggestions.iter().any(|row| row.keyword == "Hist")
+        {
+            break;
+        }
+        notices.recv_timeout(PATIENCE).unwrap();
+    }
     search.tap_suggestion(0);
     search.submit("no-such-match");
     let empty_match = loop {

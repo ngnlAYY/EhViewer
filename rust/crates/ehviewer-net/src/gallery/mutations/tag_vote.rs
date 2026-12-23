@@ -23,13 +23,13 @@ const INVALID_RESPONSE: &str = "Gallery tag vote response is invalid";
 ///
 /// # Errors
 ///
-/// Returns the source error string as [`Error::Invalid`] when present. Malformed
+/// Returns the source error string as [`Error::Other`] when present. Malformed
 /// JSON, a missing/non-string `tagpane`, malformed fragment HTML, or an invalid tag
 /// row returns a fixed error that never contains response JSON or HTML.
 pub fn parse(input: &str) -> Result<GalleryTags, Error> {
     let value: Value = serde_json::from_str(input).map_err(|_| invalid_response())?;
     if let Some(error) = value.get("error").and_then(Value::as_str) {
-        return Err(Error::Invalid(error.to_owned()));
+        return Err(Error::Other(error.to_owned()));
     }
     let tag_pane = value
         .get("tagpane")
@@ -41,7 +41,7 @@ pub fn parse(input: &str) -> Result<GalleryTags, Error> {
 }
 
 fn invalid_response() -> Error {
-    Error::Invalid(INVALID_RESPONSE.to_owned())
+    Error::Other(INVALID_RESPONSE.to_owned())
 }
 
 #[cfg(test)]

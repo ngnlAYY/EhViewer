@@ -1,3 +1,4 @@
+use crate::error::invalid;
 use ehviewer_domain::contracts::ReaderPage;
 
 use super::{decode_entities, parse};
@@ -50,6 +51,6 @@ fn returns_typed_errors_for_non_html_and_missing_image_markup() {
     assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
     assert_eq!(
         parse("<!doctype html><html><body>missing</body></html>"),
-        Err(Error::invalid("reader page image URL is missing"))
+        Err(invalid("reader page image URL is missing"))
     );
 }

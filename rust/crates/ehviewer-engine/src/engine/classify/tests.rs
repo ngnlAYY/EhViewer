@@ -84,28 +84,3 @@ fn a_rethrown_error_survives_a_good_response() {
     );
     assert!(matches!(error, Error::InsufficientGp), "{error:?}");
 }
-
-#[test]
-fn parser_errors_become_business_failures() {
-    use ehviewer_net::Error as Net;
-    let failure = |rejection: Rejection| match rejection {
-        Rejection::Failure(failure) => failure,
-        other => panic!("{other:?}"),
-    };
-    let cases = [
-        (Net::NoHits, Failure::NoHits),
-        (Net::NoWatched, Failure::NoWatched),
-        (Net::NoHathClient, Failure::NoHathClient),
-        (Net::InsufficientFunds, Failure::InsufficientFunds),
-        (Net::NeedLogin, Failure::NeedLogin),
-        (
-            Net::GalleryUnavailable("r".into()),
-            Failure::GalleryUnavailable("r".into()),
-        ),
-        (Net::IpBanned("d".into()), Failure::IpBanned("d".into())),
-        (Net::Invalid("m".into()), Failure::Other("m".into())),
-    ];
-    for (error, expected) in cases {
-        assert_eq!(failure(error.into()), expected);
-    }
-}

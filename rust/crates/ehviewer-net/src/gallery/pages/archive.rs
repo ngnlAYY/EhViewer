@@ -1,5 +1,6 @@
 //! Gallery archive-list and final-download response parsing.
 
+use crate::error::invalid;
 use ehviewer_domain::contracts::{
     ArchiveDownloadTarget, ArchiveFunds, ArchiveListPage, ArchiveOption,
 };
@@ -23,7 +24,7 @@ const ERROR_INSUFFICIENT_FUNDS: &str = "You do not have enough funds to download
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`] when required archive markup or requested balance
+/// Returns [`Error::Other`] when required archive markup or requested balance
 /// values are missing or malformed.
 pub fn parse_list(html: &str, include_funds: bool) -> Result<ArchiveListPage, Error> {
     let dom = parse_html(html)?;
@@ -44,7 +45,7 @@ pub fn parse_list(html: &str, include_funds: bool) -> Result<ArchiveListPage, Er
 /// # Errors
 ///
 /// Returns typed H@H/funds failures for the two established remote messages and
-/// [`Error::Invalid`] for malformed or unsafe final targets.
+/// [`Error::Other`] for malformed or unsafe final targets.
 pub fn parse_target(html: &str) -> Result<ArchiveDownloadTarget, Error> {
     if html.contains(ERROR_NEED_HATH_CLIENT) {
         return Err(Error::NoHathClient);
@@ -58,20 +59,20 @@ pub fn parse_target(html: &str) -> Result<ArchiveDownloadTarget, Error> {
     let Some(continue_handle) = dom.get_element_by_id("continue") else {
         return Ok(ArchiveDownloadTarget { url: None });
     };
-    let continue_node = continue_handle.get(parser).ok_or(Error::Invalid(
+    let continue_node = continue_handle.get(parser).ok_or(Error::Other(
         "gallery archive continue element is missing".to_owned(),
     ))?;
-    let continue_tag = continue_node.as_tag().ok_or(Error::Invalid(
+    let continue_tag = continue_node.as_tag().ok_or(Error::Other(
         "gallery archive continue element is malformed".to_owned(),
     ))?;
     let anchor = first_descendant(continue_tag, parser, "a")
-        .ok_or_else(|| Error::Invalid("gallery archive continue link is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery archive continue link is missing".to_owned()))?;
     let href = anchor
         .attributes()
         .get("href")
         .flatten()
         .and_then(|value| value.try_as_utf8_str())
-        .ok_or_else(|| Error::Invalid("gallery archive target is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery archive target is missing".to_owned()))?;
     let href = href.replace("&amp;", "&");
     let url = validate_target(&href)?;
     Ok(ArchiveDownloadTarget { url: Some(url) })
@@ -80,7 +81,7 @@ pub fn parse_target(html: &str) -> Result<ArchiveDownloadTarget, Error> {
 fn parse_html(html: &str) -> Result<VDom<'_>, Error> {
     let dom = parse_document(html, true)?;
     if !is_document(&dom) {
-        return Err(Error::invalid("gallery archive response is not HTML"));
+        return Err(invalid("gallery archive response is not HTML"));
     }
     Ok(dom)
 }
@@ -91,7 +92,7 @@ fn parse_direct_options(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<Vec<Archi
         .and_then(|handle| handle.get(parser))
         .and_then(Node::as_tag)
         .and_then(|database| first_descendant(database, parser, "div"))
-        .ok_or_else(|| Error::Invalid("gallery archive choices are missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery archive choices are missing".to_owned()))?;
     let children = container.children();
     Ok(children
         .top()
@@ -146,7 +147,7 @@ fn parse_hath_options(html: &str) -> Vec<ArchiveOption> {
 fn parse_funds(html: &str) -> Result<ArchiveFunds, Error> {
     let regex = regex!(r"<p>([\d,]+) GP \[[^]]*] &nbsp; ([\d,]+) Credits \[[^]]*]</p>");
     let capture = captures_from(regex, html, "<p>")
-        .ok_or_else(|| Error::Invalid("gallery archive funds are missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery archive funds are missing".to_owned()))?;
     Ok(ArchiveFunds {
         gp: grouped_i32(&capture[1]) / 1_000,
         credit: grouped_i32(&capture[2]),
@@ -155,29 +156,29 @@ fn parse_funds(html: &str) -> Result<ArchiveFunds, Error> {
 
 fn validate_target(href: &str) -> Result<String, Error> {
     if href.trim() != href || href.chars().any(char::is_control) {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery archive target contains invalid characters".to_owned(),
         ));
     }
     let mut url = Url::parse(href)
-        .map_err(|_| Error::Invalid("gallery archive target is malformed".to_owned()))?;
+        .map_err(|_| Error::Other("gallery archive target is malformed".to_owned()))?;
     if url.scheme() != "https" {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery archive target must use HTTPS".to_owned(),
         ));
     }
     if url.host_str().is_none() {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery archive target host is missing".to_owned(),
         ));
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery archive target credentials are forbidden".to_owned(),
         ));
     }
     if url.fragment().is_some() {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery archive target fragment is forbidden".to_owned(),
         ));
     }
@@ -192,7 +193,7 @@ fn validate_target(href: &str) -> Result<String, Error> {
         }
         [value] if value == "1" => {}
         _ => {
-            return Err(Error::Invalid(
+            return Err(Error::Other(
                 "gallery archive target has a conflicting start query".to_owned(),
             ));
         }

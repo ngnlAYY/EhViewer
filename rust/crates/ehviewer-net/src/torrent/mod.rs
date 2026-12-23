@@ -6,7 +6,7 @@
 //! canonicalized to lowercase.
 
 use crate::Error;
-use crate::html::parse as parse_html;
+use crate::html::too_long;
 use crate::text::unescape;
 use ehviewer_domain::contracts::{TorrentEntry, TorrentListPage};
 
@@ -16,10 +16,11 @@ use ehviewer_domain::contracts::{TorrentEntry, TorrentListPage};
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`] only for input the HTML parser cannot hold. Error
+/// Returns [`Error::Other`] only for input the HTML parser cannot hold. Error
 /// text never includes response data.
 pub fn parse(html: &str) -> Result<TorrentListPage, Error> {
-    let dom = parse_html(html, false)?;
+    // No nesting bound: nothing here walks the tree recursively.
+    let dom = tl::parse(html, tl::ParserOptions::default()).map_err(too_long)?;
     let parser = dom.parser();
     let torrents = dom
         .query_selector("table")

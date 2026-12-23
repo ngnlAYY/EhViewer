@@ -133,10 +133,11 @@ pub(super) fn resolve_export_pages(
     gallery: &mut Gallery,
 ) -> Result<usize, Error> {
     let pages = gallery.summary.page_count;
-    let first = resolve_export(true, pages, Metadata::Unread).map_err(Error::Pages)?;
+    let first = resolve_export(pages, Metadata::Unread).map_err(Error::Pages)?;
     let step = match first.action {
-        Action::ReadMetadata => resolve_export(true, pages, metadata(observe(directory).as_ref()))
-            .map_err(Error::Pages)?,
+        Action::ReadMetadata => {
+            resolve_export(pages, metadata(observe(directory).as_ref())).map_err(Error::Pages)?
+        }
         _ => first,
     };
     let resolved = step.page_count.ok_or(Error::Pages(

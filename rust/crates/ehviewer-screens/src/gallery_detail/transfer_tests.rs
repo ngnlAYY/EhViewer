@@ -130,12 +130,12 @@ async fn the_torrent_button_says_why_nothing_shows() {
 
 fn model_without_torrents(
     host: &std::sync::Arc<Host>,
-    answer: tokio::sync::oneshot::Sender<Result<crate::env::Fetched, Failure>>,
+    answer: tokio::sync::oneshot::Sender<
+        Result<std::sync::Arc<ehviewer_domain::contracts::GalleryDetailPage>, Failure>,
+    >,
 ) -> GalleryDetailModel {
     let mut page = fetched();
-    std::sync::Arc::make_mut(&mut page.page)
-        .detail
-        .torrent_count = 0;
+    std::sync::Arc::make_mut(&mut page).detail.torrent_count = 0;
     answer.send(Ok(page)).unwrap();
     model(host)
 }
@@ -209,9 +209,7 @@ async fn the_archive_button_says_why_nothing_shows() {
     let host = Host::new();
     let answer = host.details.fetches.expect();
     let mut guest_page = fetched();
-    std::sync::Arc::make_mut(&mut guest_page.page)
-        .detail
-        .api_uid = -1;
+    std::sync::Arc::make_mut(&mut guest_page).detail.api_uid = -1;
     answer.send(Ok(guest_page)).unwrap();
     let mut guest = model(&host);
     pumped(&mut guest).await;
@@ -345,7 +343,7 @@ async fn the_metadata_of_a_delivered_archive_is_written_when_the_setting_asks() 
     let written = host.transfers.written.lock().unwrap().clone();
     assert_eq!(written.len(), 1);
     assert_eq!(written[0].0, 5);
-    assert_eq!(written[0].1, fetched().page.tag_groups);
+    assert_eq!(written[0].1, fetched().tag_groups);
 }
 
 #[tokio::test(start_paused = true)]

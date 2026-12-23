@@ -7,8 +7,8 @@ use ehviewer_data::dawn::Schedule;
 use ehviewer_preferences::preferences::Value;
 
 use super::{DailyScheduler, plan};
-use crate::services::testing::{closed_origin, desktop, start, store};
-use crate::services::{Desktop, Error, Host, Services};
+use crate::services::testing::{TestHost, closed_origin, desktop, start, store};
+use crate::services::{Error, Services};
 
 struct Noon;
 
@@ -66,44 +66,10 @@ impl DailyScheduler for Refusing {
 }
 
 /// A desktop platform with a scheduler.
-struct Scheduling {
-    desktop: Desktop,
-    scheduler: Arc<dyn DailyScheduler>,
-}
-
-impl Host for Scheduling {
-    fn environment(&self) -> &crate::services::Environment {
-        self.desktop.environment()
-    }
-
-    fn cookies(&self) -> Arc<dyn ehviewer_http::CookieJar> {
-        self.desktop.cookies()
-    }
-
-    fn identity(&self) -> Arc<dyn crate::services::Identity> {
-        self.desktop.identity()
-    }
-
-    fn zone(&self) -> Arc<dyn ehviewer_data::clock::Zone> {
-        self.desktop.zone()
-    }
-
-    fn download_location(
-        &self,
-        target: &crate::services::Target,
-    ) -> std::io::Result<Arc<dyn ehviewer_download::Location>> {
-        self.desktop.download_location(target)
-    }
-
-    fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {
-        Some(Arc::clone(&self.scheduler))
-    }
-}
-
-fn scheduling(root: &Path, scheduler: Arc<dyn DailyScheduler>) -> Scheduling {
-    Scheduling {
-        desktop: desktop(root, &closed_origin()),
-        scheduler,
+fn scheduling(root: &Path, scheduler: Arc<dyn DailyScheduler>) -> TestHost {
+    TestHost {
+        scheduler: Some(scheduler),
+        ..TestHost::new(desktop(root, &closed_origin()))
     }
 }
 
@@ -154,7 +120,7 @@ fn a_process_started_for_the_download_service_does_not_schedule_the_job() {
     let recorder = Arc::new(Recorder::default());
     let services = Services::start_for_service(&scheduling(root.path(), recorder.clone())).unwrap();
     services.wait_for_background();
-    assert!(services.initialized());
+    assert!(ehviewer_screens::env::Env::downloads(&services).initialized());
     assert!(recorder.0.lock().unwrap().is_empty());
 }
 

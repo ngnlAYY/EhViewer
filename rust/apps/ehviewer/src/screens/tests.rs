@@ -2,35 +2,17 @@ use std::sync::Arc;
 
 use ehviewer_domain::destination::Screen;
 use ehviewer_screen_rules::shell::intent::Intent;
-use ehviewer_screen_rules::shell::{self, Config, Platform};
+use ehviewer_screen_rules::shell::{self, Config};
+use ehviewer_screen_rules::testing::CONFIG;
 use ehviewer_screens::env::Env;
 use ehviewer_screens::navigator::Target;
 
 use super::{Error, start_navigator};
-use crate::services::testing::{closed_origin, routes};
-use crate::services::{Desktop, Services};
-
-fn config(launch_page: i32) -> Config {
-    Config {
-        need_sign_in: false,
-        launch_page,
-        has_network: true,
-        benchmark: false,
-        authentication_supported: false,
-        app_link_verify_tip_shown: true,
-        metered_warning: false,
-        platform: Platform {
-            at_least_r: true,
-            at_least_q: true,
-            at_least_s: true,
-        },
-    }
-}
+use crate::services::Services;
+use crate::services::testing::{closed_origin, start_at};
 
 fn services(root: &std::path::Path) -> Arc<Services> {
-    let services =
-        Services::start(&Desktop::new(root).with_routes(routes(&closed_origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root, &closed_origin()).unwrap();
     Arc::new(services)
 }
 
@@ -56,14 +38,31 @@ fn the_services_are_the_environment_of_the_screens() {
 fn one_navigator_starts_over_the_services() {
     let root = tempfile::tempdir().unwrap();
     let services = services(root.path());
-    let (mut navigator, setup) = start_navigator(&services, config(2), None, Intent::Main).unwrap();
+    let (mut navigator, setup) = start_navigator(
+        &services,
+        Config {
+            launch_page: 2,
+            ..CONFIG
+        },
+        None,
+        Intent::Main,
+    )
+    .unwrap();
     assert_ne!(setup, [] as [_; 0]);
     assert_eq!(navigator.shell().current(), Screen::Whatshot);
     navigator.navigate(Target::Settings, false);
     assert_eq!(navigator.stack().len(), 2);
     navigator.pump();
 
-    let again = start_navigator(&services, config(2), None, Intent::Main);
+    let again = start_navigator(
+        &services,
+        Config {
+            launch_page: 2,
+            ..CONFIG
+        },
+        None,
+        Intent::Main,
+    );
     assert!(matches!(again, Err(Error::EventsTaken)));
 }
 
@@ -71,7 +70,15 @@ fn one_navigator_starts_over_the_services() {
 fn a_launch_page_outside_the_drawer_does_not_start() {
     let root = tempfile::tempdir().unwrap();
     let services = services(root.path());
-    let started = start_navigator(&services, config(9), None, Intent::Main);
+    let started = start_navigator(
+        &services,
+        Config {
+            launch_page: 9,
+            ..CONFIG
+        },
+        None,
+        Intent::Main,
+    );
     assert!(matches!(
         started,
         Err(Error::Shell(shell::Error::LaunchPageOutOfRange(9)))

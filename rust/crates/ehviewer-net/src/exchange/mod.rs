@@ -11,12 +11,12 @@
 use crate::gallery::GallerySite;
 use crate::gallery::request::{add_favorites_url, detail_url, mpv_url, torrent_url};
 
-const PUBLIC_ORIGIN: &str = "https://e-hentai.org";
+const PUBLIC_ORIGIN: &str = GallerySite::Public.origin();
 const HOME: &str = "https://e-hentai.org/home.php";
 const FUNDS: &str = "https://e-hentai.org/exchange.php?t=gp";
 const NEWS: &str = "https://e-hentai.org/news.php";
 const FORUMS: &str = "https://forums.e-hentai.org/";
-const FORUMS_ORIGIN: &str = "https://forums.e-hentai.org";
+pub(crate) const FORUMS_ORIGIN: &str = "https://forums.e-hentai.org";
 const SIGN_IN: &str = "https://forums.e-hentai.org/index.php?act=Login&CODE=01";
 const SIGN_IN_REFERER: &str = "https://forums.e-hentai.org/index.php?act=Login&CODE=00";
 

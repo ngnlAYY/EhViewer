@@ -205,6 +205,8 @@ fn every_failure_has_its_own_message() {
 fn each_site_has_its_own_host_and_pages() {
     assert_eq!(GallerySite::Public.host(), "e-hentai.org");
     assert_eq!(GallerySite::ExHentai.host(), "exhentai.org");
+    assert_eq!(GallerySite::Public.origin(), "https://e-hentai.org");
+    assert_eq!(GallerySite::ExHentai.origin(), "https://exhentai.org");
     assert_eq!(
         GallerySite::Public.user_config_url(),
         "https://e-hentai.org/uconfig.php"

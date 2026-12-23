@@ -17,7 +17,7 @@ const INVALID_RESPONSE: &str = "Favorite note response is invalid";
 ///
 /// # Errors
 ///
-/// Returns one fixed [`Error::Invalid`] when no complete matching textarea exists.
+/// Returns one fixed [`Error::Other`] when no complete matching textarea exists.
 /// Source HTML and note contents are never copied into the error.
 pub fn parse(html: &str) -> Result<String, Error> {
     let regex = regex!(r"<textarea[^>]*>([^<]*)</textarea>");
@@ -26,7 +26,7 @@ pub fn parse(html: &str) -> Result<String, Error> {
 }
 
 fn invalid_response() -> Error {
-    Error::Invalid(INVALID_RESPONSE.to_owned())
+    Error::Other(INVALID_RESPONSE.to_owned())
 }
 
 #[cfg(test)]

@@ -263,21 +263,3 @@ fn a_chosen_page_outside_the_toplist_is_refused() {
         "page 0 is not a toplist page"
     );
 }
-
-#[test]
-fn a_mode_code_names_one_of_the_seven_lists() {
-    let modes = [
-        HOME,
-        Uploader,
-        Tag,
-        WhatsHot,
-        ImageSearch,
-        Subscription,
-        Toplist,
-    ];
-    for (code, mode) in (0..).zip(modes) {
-        assert_eq!(Mode::from_code(code), Some(mode));
-    }
-    assert_eq!(Mode::from_code(-1), None);
-    assert_eq!(Mode::from_code(7), None);
-}

@@ -91,21 +91,19 @@ pub enum Start {
 
 /// Decides how new downloads pick their label.
 ///
-/// A forced download starts without a label. Otherwise a usable default
-/// starts them in it (the default of no label, or a label that exists), and
-/// when there are no labels to pick from they start without one. In every
-/// other case the label is asked for.
+/// A usable default starts them in it (the default of no label, or a label
+/// that exists), and when there are no labels to pick from they start without
+/// one. In every other case the label is asked for.
 #[must_use]
-pub fn default_start(force: bool, default: DefaultLabel, has_labels: bool) -> Start {
-    let usable = !force
-        && match default {
-            DefaultLabel::Unset => false,
-            DefaultLabel::Unlabeled => true,
-            DefaultLabel::Label { exists } => exists,
-        };
+pub fn default_start(default: DefaultLabel, has_labels: bool) -> Start {
+    let usable = match default {
+        DefaultLabel::Unset => false,
+        DefaultLabel::Unlabeled => true,
+        DefaultLabel::Label { exists } => exists,
+    };
     if usable {
         Start::Default
-    } else if force || !has_labels {
+    } else if !has_labels {
         Start::Unlabeled
     } else {
         Start::Ask

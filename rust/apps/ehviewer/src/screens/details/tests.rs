@@ -13,8 +13,8 @@ use ehviewer_screens::env::{Details, Env, ReadFeed as _};
 use ehviewer_thumbnail::request::Request;
 use tokio::runtime::Runtime;
 
-use crate::services::testing::{Posted, Reply, Server, closed_origin, routes};
-use crate::services::{Desktop, Services};
+use crate::services::Services;
+use crate::services::testing::{Posted, Reply, Server, closed_origin, start_at};
 
 const DETAIL: &str =
     include_str!("../../../../../crates/ehviewer-net/test_data/gallery_detail.html");
@@ -54,9 +54,7 @@ fn rig_posting(notices: Option<Arc<Posted>>) -> Rig {
         }
     }));
     let root = tempfile::tempdir().unwrap();
-    let mut services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
-    services.wait_for_background();
+    let mut services = start_at(root.path(), &server.origin()).unwrap();
     services.notices = notices.map(|posted| posted as _);
     Rig {
         runtime,
@@ -185,7 +183,7 @@ fn the_page_and_its_previews_load_from_the_site() {
         .runtime
         .block_on(details.fetch(info.gallery_id, info.token.clone()))
         .unwrap();
-    assert_eq!(fetched.page.detail.gallery_info.gallery_id, info.gallery_id);
+    assert_eq!(fetched.detail.gallery_info.gallery_id, info.gallery_id);
     let previews = rig
         .runtime
         .block_on(details.previews(info.gallery_id, info.token.clone(), 2))
@@ -208,9 +206,7 @@ fn the_page_and_its_previews_load_from_the_site() {
 fn a_site_that_fails_gives_a_reason() {
     let runtime = Runtime::new().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &closed_origin()).unwrap();
     let details = Arc::new(services).details();
     let failure = runtime
         .block_on(details.fetch(1, "x".to_owned()))
@@ -312,9 +308,7 @@ fn the_token_of_a_page_comes_from_the_api() {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|_| Reply::ok(TOKEN)));
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &server.origin()).unwrap();
     let details = Arc::new(services).details();
     let token = runtime
         .block_on(details.gallery_token(618_395, "pagetoken".to_owned(), 2))
@@ -327,9 +321,7 @@ fn a_rating_returns_the_sites_answer() {
     let runtime = Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|_| Reply::ok(RATE)));
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &server.origin()).unwrap();
     let details = Arc::new(services).details();
     let rating = runtime
         .block_on(details.rate(Arc::new(page()), 4.5))

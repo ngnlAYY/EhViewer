@@ -1,6 +1,7 @@
 use crate::shell::snackbar::{Message, Snackbar, SnackbarResult};
-use crate::shell::tests::{CONFIG, PLATFORM, composed, navigate, run};
+use crate::shell::tests::{composed, navigate, run};
 use crate::shell::{Action, Config, Effect, Platform};
+use crate::testing::{CONFIG, PLATFORM};
 use ehviewer_domain::destination::Destination;
 
 const WITH_TIP_PENDING: Config = Config {
@@ -246,11 +247,11 @@ fn a_new_dialog_replaces_the_one_on_screen_and_ends_its_flow() {
     run(&mut state, Action::DownloadLocationChecked { valid: false });
     let effects = run(
         &mut state,
-        Action::NewIntent(crate::shell::intent::Intent::View(Some(
+        Action::NewIntent(crate::shell::intent::Intent::View(
             crate::shell::intent::Uri::Other {
                 text: "https://nowhere".to_owned(),
             },
-        ))),
+        )),
     );
     assert_eq!(
         effects,
@@ -269,11 +270,11 @@ fn replacing_the_update_offer_ends_the_checks() {
     run(&mut state, Action::UpdateChecked(Ok(true)));
     let effects = run(
         &mut state,
-        Action::NewIntent(crate::shell::intent::Intent::View(Some(
+        Action::NewIntent(crate::shell::intent::Intent::View(
             crate::shell::intent::Uri::Other {
                 text: "https://nowhere".to_owned(),
             },
-        ))),
+        )),
     );
     assert_eq!(
         effects,
@@ -298,11 +299,11 @@ fn replacing_the_app_link_prompt_goes_on_to_the_update_check() {
     run(&mut state, Action::AppLinksRead(Some(true)));
     let effects = run(
         &mut state,
-        Action::NewIntent(crate::shell::intent::Intent::View(Some(
+        Action::NewIntent(crate::shell::intent::Intent::View(
             crate::shell::intent::Uri::Other {
                 text: "https://nowhere".to_owned(),
             },
-        ))),
+        )),
     );
     assert_eq!(effects[0], Effect::CheckForUpdate);
 }

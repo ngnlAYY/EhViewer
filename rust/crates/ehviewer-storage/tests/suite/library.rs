@@ -1,30 +1,14 @@
 //! Gallery library records over synthetic current copies.
 
-use super::support::{current_unchecked as current, forged_eh as forged, search_store};
+use super::support::{
+    current_unchecked as current, forged_eh as forged, gallery as plain, search_store,
+};
 use ehviewer_storage::{
     library::{self, Gallery, Progress, TimeRecord},
     query::Error,
 };
 
 const GALLERY_COLUMNS: &str = "(GID,TOKEN,TITLE,TITLE_JPN,THUMB,CATEGORY,POSTED,UPLOADER,RATING,SIMPLE_TAGS,PAGES,SIMPLE_LANGUAGE,FAVORITE_SLOT)";
-
-fn plain(gid: i64) -> Gallery {
-    Gallery {
-        gid,
-        token: format!("t{gid}"),
-        title: None,
-        title_jpn: None,
-        thumb_key: None,
-        category: 0,
-        posted: None,
-        uploader: None,
-        rating: 0.0,
-        simple_tags: None,
-        pages: 0,
-        simple_language: None,
-        favorite_slot: 0,
-    }
-}
 
 fn plain_rows(gids: &[i64]) -> String {
     let values: Vec<_> = gids

@@ -27,27 +27,6 @@ impl From<Failure> for Rejection {
     }
 }
 
-impl From<ehviewer_net::Error> for Rejection {
-    fn from(error: ehviewer_net::Error) -> Self {
-        Self::Failure(failure_of(error))
-    }
-}
-
-/// The business failure a parser or planner reports.
-pub(crate) fn failure_of(error: ehviewer_net::Error) -> Failure {
-    use ehviewer_net::Error as Net;
-    match error {
-        Net::NoHits => Failure::NoHits,
-        Net::NoWatched => Failure::NoWatched,
-        Net::NoHathClient => Failure::NoHathClient,
-        Net::InsufficientFunds => Failure::InsufficientFunds,
-        Net::NeedLogin => Failure::NeedLogin,
-        Net::GalleryUnavailable(reason) => Failure::GalleryUnavailable(reason),
-        Net::IpBanned(details) => Failure::IpBanned(details),
-        Net::Invalid(message) => Failure::Other(message),
-    }
-}
-
 impl Engine {
     /// The error of a rejected `response`, by the precedence of
     /// [`session::classify_failure`]. A parse failure is handed to the

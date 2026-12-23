@@ -7,15 +7,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use ehviewer_data::clock::Zone;
+use ehviewer_domain::session::GallerySite;
 use ehviewer_http::{CookieJar, MemoryJar, Route};
 use ehviewer_net::cookie::store::site_cookies;
 use ehviewer_reader::decode::Device;
 use ehviewer_storage::writer::{JournalMode, Platform};
 use url::Url;
-
-// The attribute tells the coverage gate that this is test code.
-#[cfg(test)]
-mod memory;
 
 use crate::services::layout::APPLICATION_ID;
 use crate::services::{Environment, Host, Identity, Package};
@@ -32,7 +29,10 @@ struct JarIdentity(Arc<MemoryJar>);
 
 impl Identity for JarIdentity {
     fn has_signed_in(&self) -> bool {
-        let site: Url = "https://e-hentai.org/".parse().expect("a constant URL");
+        let site: Url = GallerySite::Public
+            .origin()
+            .parse()
+            .expect("a constant URL");
         site_cookies(self.0.stored(&site).as_deref()).signed_in
     }
 
@@ -89,7 +89,7 @@ impl Desktop {
                 },
                 low_ram: false,
                 app_max_memory: 0,
-                total_memory: memory::total_bytes(),
+                total_memory: -1,
                 package: Package {
                     name: APPLICATION_ID.to_owned(),
                     version_name: env!("CARGO_PKG_VERSION").to_owned(),

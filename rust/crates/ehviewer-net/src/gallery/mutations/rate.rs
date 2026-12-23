@@ -22,7 +22,7 @@ const INVALID_RESPONSE: &str = "Gallery rating response is invalid";
 ///
 /// # Errors
 ///
-/// Returns a fixed [`Error::Invalid`] for malformed JSON, a non-object root,
+/// Returns a fixed [`Error::Other`] for malformed JSON, a non-object root,
 /// missing/null/wrong fields, a non-finite `f32` conversion, or a count outside the
 /// signed 32-bit range. Response text is never included in the error.
 pub fn parse(input: &str) -> Result<GalleryRating, Error> {
@@ -57,7 +57,7 @@ pub fn parse(input: &str) -> Result<GalleryRating, Error> {
 }
 
 fn invalid_response() -> Error {
-    Error::Invalid(INVALID_RESPONSE.to_owned())
+    Error::Other(INVALID_RESPONSE.to_owned())
 }
 
 #[cfg(test)]

@@ -6,10 +6,10 @@
 //! session controller of `ehviewer-data`. [`JobId`] correlates
 //! UI callbacks only; it is not a session attempt or authority to commit authentication.
 //!
-//! Intentional behaviour: accepted sign-in and cancellation leave the spinner visible;
+//! Intentional behaviour: accepted sign-in leaves the spinner visible;
 //! obsolete sign-in hides it; a failed sign-in remains busy through its confirmation dialog. The
 //! host owns navigation and screen destruction after successful authentication. This module does
-//! not invent that navigation or reset surviving UI state on cancellation.
+//! not invent that navigation.
 //!
 //! Explicit job IDs reject late or duplicate callbacks, and explicit dialog completion represents
 //! the suspended sign-in job. IDs belong to one state instance; never route
@@ -36,12 +36,6 @@ impl JobId {
     pub const fn new(id: u64) -> Self {
         Self(id)
     }
-
-    /// Number a host carries from an effect to its completion action.
-    #[must_use]
-    pub const fn get(self) -> u64 {
-        self.0
-    }
 }
 
 /// Outcome of the host's password request plus `post_login` handoff.
@@ -53,8 +47,6 @@ pub enum SignInOutcome {
     Obsolete,
     /// Ordinary failure; host retains error text until the failure dialog completes.
     Failed,
-    /// Cancellation; spinner visibility is unchanged.
-    Cancelled,
 }
 
 /// Credential-free input to one screen instance.
@@ -348,7 +340,7 @@ impl LoginState {
             return Vec::new();
         }
         match outcome {
-            SignInOutcome::Accepted | SignInOutcome::Cancelled => {
+            SignInOutcome::Accepted => {
                 self.active_job = None;
                 Vec::new()
             }

@@ -48,7 +48,7 @@ fn rejects_missing_case_changed_and_incomplete_markup_without_leaking_input() {
         "<textarea",
     ] {
         let error = parse(html).expect_err("nonmatching textarea grammar should fail");
-        assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
+        assert_eq!(error, Error::Other(INVALID_RESPONSE.to_owned()));
         assert!(!error.to_string().contains(secret));
     }
 }

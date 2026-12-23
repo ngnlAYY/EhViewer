@@ -1,6 +1,6 @@
 use super::{
     NeedLogin, SessionLifecycleCommand, SessionLifecyclePlan, SessionLifecycleSnapshot,
-    SessionLifecycleState, SessionMode, SessionProfileUpdate, plan_session_lifecycle,
+    SessionMode, SessionProfileUpdate, plan_session_lifecycle,
 };
 use crate::session::GallerySite;
 
@@ -21,8 +21,7 @@ fn restore_normalizes_every_persisted_mode_and_cookie_combination() {
         SessionLifecycleCommand::Restore,
     )
     .expect("restore should plan");
-    assert_eq!(authenticated.state.mode, SessionMode::Authenticated);
-    assert_eq!(authenticated.state.username.as_deref(), Some("reader"));
+    assert_eq!(authenticated.mode, SessionMode::Authenticated);
     assert_eq!(authenticated.site, GallerySite::ExHentai);
     assert_eq!(authenticated.profile_update, SessionProfileUpdate::Keep);
     assert!(!authenticated.clear_cookies);
@@ -62,8 +61,7 @@ fn completed_sign_in_requires_cookies_and_updates_only_known_profile_data() {
         },
     )
     .expect("identity cookies should allow authentication");
-    assert_eq!(known.state.mode, SessionMode::Authenticated);
-    assert_eq!(known.state.username.as_deref(), Some("canonical"));
+    assert_eq!(known.mode, SessionMode::Authenticated);
     assert_eq!(known.site, GallerySite::ExHentai);
     assert_eq!(
         known.profile_update,
@@ -80,7 +78,6 @@ fn completed_sign_in_requires_cookies_and_updates_only_known_profile_data() {
         },
     )
     .expect("WebView authentication may not know a username yet");
-    assert_eq!(unknown.state.username.as_deref(), Some("reader"));
     assert_eq!(unknown.profile_update, SessionProfileUpdate::Keep);
 
     let error = plan(
@@ -121,10 +118,7 @@ fn restore_covers_all_eight_flag_combinations_and_anonymous_state() {
                     non_authenticated(SessionMode::SignInRequired, has_auth_cookies)
                 } else if stored_signed_in && has_auth_cookies {
                     SessionLifecyclePlan {
-                        state: SessionLifecycleState {
-                            mode: SessionMode::Authenticated,
-                            username: Some("reader".to_owned()),
-                        },
+                        mode: SessionMode::Authenticated,
                         site: GallerySite::ExHentai,
                         clear_cookies: false,
                         profile_update: SessionProfileUpdate::Keep,
@@ -139,7 +133,6 @@ fn restore_covers_all_eight_flag_combinations_and_anonymous_state() {
         }
     }
     let anonymous = SessionLifecycleSnapshot {
-        username: None,
         site: GallerySite::Public,
         ..snapshot(false, false, false)
     };
@@ -169,17 +162,13 @@ fn snapshot(
         has_auth_cookies,
         stored_signed_in,
         sign_in_required,
-        username: Some("reader".to_owned()),
         site: GallerySite::ExHentai,
     }
 }
 
 fn non_authenticated(mode: SessionMode, clear_cookies: bool) -> SessionLifecyclePlan {
     SessionLifecyclePlan {
-        state: SessionLifecycleState {
-            mode,
-            username: None,
-        },
+        mode,
         site: GallerySite::Public,
         clear_cookies,
         profile_update: SessionProfileUpdate::Clear,

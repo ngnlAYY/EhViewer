@@ -23,18 +23,6 @@ fn http_errors_map_to_the_engine_errors_that_name_them() {
 }
 
 #[test]
-fn net_errors_map_to_business_failures() {
-    assert!(matches!(
-        Error::from(ehviewer_net::Error::NoHits),
-        Error::Failure(Failure::NoHits)
-    ));
-    assert!(matches!(
-        Error::from(ehviewer_net::Error::Invalid("m".into())),
-        Error::Failure(Failure::Other(message)) if message == "m"
-    ));
-}
-
-#[test]
 fn every_error_has_a_text_without_data() {
     let cases = [
         (Error::Http(ehviewer_http::Error::Timeout), "timeout"),

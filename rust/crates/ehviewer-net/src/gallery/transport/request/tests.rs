@@ -33,14 +33,6 @@ fn navigation_urls_encode_opaque_values_exactly() {
     const ALPHABET: &str = ":@!$&'()*+,;=-._~[]\\\r\n";
     let cases = [
         (
-            GallerySite::ExHentai,
-            Navigation::AddFavorites {
-                gid: i64::MIN,
-                token: TOKEN.into(),
-            },
-            "https://exhentai.org/gallerypopups.php?gid=-9223372036854775808&t=a+b%2F%2B%25%23%3F%E4%B8%AD%E6%96%87%F0%9F%98%80&act=addfav",
-        ),
-        (
             GallerySite::Public,
             Navigation::Torrent {
                 gid: i64::MAX,
@@ -75,14 +67,6 @@ fn navigation_urls_encode_opaque_values_exactly() {
                 tag: "a b/+%#?中文😀\t\n".into(),
             },
             "https://ehwiki.org/wiki/a_b/+%#?中文😀\t\n",
-        ),
-        (
-            GallerySite::Public,
-            Navigation::AddFavorites {
-                gid: 0,
-                token: String::new(),
-            },
-            "https://e-hentai.org/gallerypopups.php?gid=0&t=&act=addfav",
         ),
         (
             GallerySite::ExHentai,
@@ -124,6 +108,14 @@ fn navigation_urls_encode_opaque_values_exactly() {
     for (site, navigation, expected) in cases {
         assert_eq!(navigation_url(site, &navigation), expected);
     }
+    assert_eq!(
+        add_favorites_url("https://exhentai.org", i64::MIN, TOKEN),
+        "https://exhentai.org/gallerypopups.php?gid=-9223372036854775808&t=a+b%2F%2B%25%23%3F%E4%B8%AD%E6%96%87%F0%9F%98%80&act=addfav"
+    );
+    assert_eq!(
+        add_favorites_url("https://e-hentai.org", 0, ""),
+        "https://e-hentai.org/gallerypopups.php?gid=0&t=&act=addfav"
+    );
 }
 
 #[test]
@@ -166,16 +158,10 @@ fn urls_keep_signed_indices_page_wrap_and_order() {
     );
     assert!(!url_of(&page(i32::MAX, Some("  "))).contains('?'));
     assert!(url_of(&page(i32::MAX, Some("a b+&*~"))).ends_with("?nl=a+b%2B%26%2A~"));
-    let mpv = |token: &str| Navigation::Mpv {
-        gid: -7,
-        token: token.into(),
-    };
+    let mpv = |token: &str| mpv_url("https://exhentai.org", -7, token);
+    assert_eq!(mpv("abc"), "https://exhentai.org/mpv/-7/abc");
     assert_eq!(
-        navigation_url(GallerySite::ExHentai, &mpv("abc")),
-        "https://exhentai.org/mpv/-7/abc"
-    );
-    assert_eq!(
-        navigation_url(GallerySite::ExHentai, &mpv("a b/?#[];%")),
+        mpv("a b/?#[];%"),
         "https://exhentai.org/mpv/-7/a%20b%2F%3F%23%5B%5D;%25"
     );
 }

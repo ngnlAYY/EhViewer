@@ -7,8 +7,8 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_screens::env::{CloudQuery, Env, LOCAL_PAGE_SIZE};
 use tokio::runtime::Runtime;
 
-use crate::services::testing::{Reply, Server, closed_origin, routes};
-use crate::services::{Desktop, Services};
+use crate::services::Services;
+use crate::services::testing::{Reply, Server, closed_origin, start_at};
 
 const FAVORITES: &str =
     include_str!("../../../../../crates/ehviewer-net/test_data/gallery_favorites.html");
@@ -25,9 +25,7 @@ fn rig_over(origin: impl FnOnce(&Runtime) -> Server) -> Rig {
     let runtime = Runtime::new().unwrap();
     let server = origin(&runtime);
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &server.origin()).unwrap();
     Rig {
         runtime,
         services: Arc::new(services),
@@ -132,9 +130,7 @@ fn a_cloud_page_lists_galleries_and_its_categories_are_remembered_on_request() {
 #[test]
 fn an_unreachable_site_is_a_failure() {
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &closed_origin()).unwrap();
     let services = Arc::new(services);
     let loaded = services
         .handle()

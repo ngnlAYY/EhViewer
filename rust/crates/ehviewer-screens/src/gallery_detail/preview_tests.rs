@@ -153,7 +153,7 @@ async fn answer_every_read(
 async fn long(host: &Arc<Host>) -> GalleryDetailModel {
     let mut model = open(host).await;
     let mut next = fetched();
-    Arc::make_mut(&mut next.page).previews.total = 80;
+    Arc::make_mut(&mut next).previews.total = 80;
     let refreshed = host.details.fetches.expect();
     model.refresh();
     refreshed.send(Ok(next)).unwrap();
@@ -289,7 +289,7 @@ async fn a_load_of_the_replaced_grid_does_not_land_in_the_new_one() {
     let refreshed = host.details.fetches.expect();
     model.refresh();
     let mut next = fetched();
-    Arc::make_mut(&mut next.page).previews.previews = previews(0, 3);
+    Arc::make_mut(&mut next).previews.previews = previews(0, 3);
     refreshed.send(Ok(next)).unwrap();
     pumped(&mut model).await;
 

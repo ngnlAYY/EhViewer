@@ -2,15 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{Process, process};
-use crate::services::testing::{closed_origin, routes};
-use crate::services::{Desktop, Error, Services};
-
-/// Services whose hosts are a loopback port nobody listens on.
-fn start(root: &std::path::Path) -> Result<Services, Error> {
-    let services = Services::start(&Desktop::new(root).with_routes(routes(&closed_origin())))?;
-    services.wait_for_background();
-    Ok(services)
-}
+use crate::services::Error;
+use crate::services::testing::start;
 
 #[test]
 fn every_caller_gets_the_services_the_first_start_built() {

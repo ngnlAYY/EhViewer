@@ -23,8 +23,6 @@ pub enum Outcome {
     Superseded,
     /// Flushing the cookies or the follow-up requests failed.
     Failed,
-    /// The screen left while it ran.
-    Cancelled,
 }
 
 /// What happened on the screen, or to an effect the caller ran.
@@ -143,7 +141,6 @@ impl State {
                     Outcome::Superseded | Outcome::Failed => {
                         effects.extend([Effect::DestroyWebView, Effect::PopBack]);
                     }
-                    Outcome::Cancelled => {}
                 }
             }
             _ => {}

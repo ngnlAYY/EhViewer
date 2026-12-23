@@ -101,6 +101,18 @@ impl Shell {
     }
 }
 
+/// A test's temporary directory lives in the listener, so the test's own
+/// thread is the last to release it.
+#[cfg(test)]
+impl Drop for Shell {
+    fn drop(&mut self) {
+        let begun = std::time::Instant::now();
+        while Arc::strong_count(&self.inner) > 1 && begun.elapsed().as_secs() < 2 {
+            thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+}
+
 fn snapshot_of(navigator: Option<&Navigator>, catalog: Catalog) -> (Vec<StackEntry>, RootSnapshot) {
     let view = navigator.map(Navigator::root_view);
     let items = view.as_ref().map_or_else(

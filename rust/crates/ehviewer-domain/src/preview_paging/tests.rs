@@ -30,7 +30,7 @@ fn limit(load: Load, key: i32, load_size: i32) -> i32 {
 }
 
 #[test]
-fn windows_match_offset_limit_keys_and_counts_for_extreme_values() {
+fn windows_match_offset_and_limit_for_extreme_values() {
     let values = [
         i32::MIN,
         -7,
@@ -56,19 +56,7 @@ fn windows_match_offset_limit_keys_and_counts_for_extreme_values() {
                         .wrapping_add(limit(load, key, load_size))
                         .wrapping_sub(1)
                         .min(count.wrapping_sub(1));
-                    let empty = up > end;
-                    let expected = Window {
-                        start: up,
-                        end,
-                        previous: if up <= 0 || empty { None } else { Some(up) },
-                        next: if end == count.wrapping_sub(1) {
-                            None
-                        } else {
-                            Some(end.wrapping_add(1))
-                        },
-                        items_before: up,
-                        items_after: count.wrapping_sub(end).wrapping_sub(1),
-                    };
+                    let expected = Window { start: up, end };
                     assert_eq!(window(load, key, load_size, count), expected);
                 }
             }
@@ -77,27 +65,16 @@ fn windows_match_offset_limit_keys_and_counts_for_extreme_values() {
 }
 
 #[test]
-fn ordinary_detail_pages_keep_previous_and_next_keys() {
-    let refresh = window(Load::Refresh, 0, 20, 45);
-    assert_eq!(
-        (refresh.start, refresh.end, refresh.previous, refresh.next),
-        (0, 19, None, Some(20))
-    );
-    assert_eq!((refresh.items_before, refresh.items_after), (0, 25));
-    let append = window(Load::Append, 40, 20, 45);
-    assert_eq!(
-        (append.start, append.end, append.previous, append.next),
-        (40, 44, Some(40), None)
-    );
-    let prepend = window(Load::Prepend, 5, 20, 45);
-    assert_eq!((prepend.start, prepend.end, prepend.previous), (0, 4, None));
-    let beyond = window(Load::Refresh, 99, 20, 45);
-    assert_eq!((beyond.start, beyond.end), (25, 44));
-    let empty = window(Load::Refresh, 0, 20, 0);
-    assert_eq!(
-        (empty.start, empty.end, empty.previous, empty.next),
-        (0, -1, None, None)
-    );
+fn ordinary_detail_pages_load_the_positions_around_the_key() {
+    let bounds = |load, key, count| {
+        let window = window(load, key, 20, count);
+        (window.start, window.end)
+    };
+    assert_eq!(bounds(Load::Refresh, 0, 45), (0, 19));
+    assert_eq!(bounds(Load::Append, 40, 45), (40, 44));
+    assert_eq!(bounds(Load::Prepend, 5, 45), (0, 4));
+    assert_eq!(bounds(Load::Refresh, 99, 45), (25, 44));
+    assert_eq!(bounds(Load::Refresh, 0, 0), (0, -1));
 }
 
 #[test]

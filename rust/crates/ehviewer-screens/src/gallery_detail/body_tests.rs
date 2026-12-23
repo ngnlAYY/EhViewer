@@ -283,7 +283,7 @@ async fn private_and_disowned_galleries_list_nothing() {
     model.category();
     model.uploader();
     let mut page = fetched();
-    let detail = &mut Arc::make_mut(&mut page.page).detail;
+    let detail = &mut Arc::make_mut(&mut page).detail;
     detail.gallery_info.category = CATEGORY_PRIVATE;
     detail.gallery_info.uploader = Some("(Disowned)".to_owned());
     answer.send(Ok(page)).unwrap();
@@ -342,7 +342,7 @@ async fn rating_asks_a_guest_to_sign_in_and_sends_the_rating_of_anyone_else() {
     model.rate();
     assert_eq!(model.view().dialog, None);
     let mut guest = fetched();
-    Arc::make_mut(&mut guest.page).detail.api_uid = -1;
+    Arc::make_mut(&mut guest).detail.api_uid = -1;
     answer.send(Ok(guest)).unwrap();
     pumped(&mut model).await;
     model.rate();
@@ -394,11 +394,7 @@ async fn a_newer_version_opens_its_own_screen() {
         title: "v2".to_owned(),
         posted: "2026".to_owned(),
     }];
-    answer
-        .send(Ok(super::Fetched {
-            page: Arc::new(page),
-        }))
-        .unwrap();
+    answer.send(Ok(Arc::new(page))).unwrap();
     pumped(&mut model).await;
     model.newer_version(3);
     model.newer_version(0);
@@ -422,7 +418,7 @@ async fn a_rating_answered_after_new_comments_keeps_them() {
     let answer = host.details.rates.expect();
     model.rate();
     model.rating_chosen(4.0);
-    let mut newer = (*fetched().page).clone();
+    let mut newer = (*fetched()).clone();
     newer.comments.comments = vec![crate::testing::comment(9, "z")];
     host.details.cache(Arc::new(newer));
     answer

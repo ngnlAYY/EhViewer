@@ -22,6 +22,4 @@ pub enum BarsEffect {
     ShowNavigationBar,
     /// Hide the navigation bar.
     HideNavigationBar,
-    /// Draw the status bar's icons dark (`true`) or light.
-    SetDarkStatusBarContent(bool),
 }

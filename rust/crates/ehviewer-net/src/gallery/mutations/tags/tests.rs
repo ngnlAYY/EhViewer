@@ -18,7 +18,7 @@ fn detail_entrypoint_requires_taglist_and_parses_its_rows() {
         .expect("missing-table HTML should parse");
     assert_eq!(
         parse_detail(&missing, missing.parser()),
-        Err(Error::Invalid("gallery tag table is missing".to_owned()))
+        Err(Error::Other("gallery tag table is missing".to_owned()))
     );
 }
 
@@ -57,7 +57,7 @@ fn detail_and_vote_response_keep_their_distinct_text_and_marker_rules() {
     assert!(parse_one(empty_text, TagGrammar::VoteResponse).is_ok());
     assert_eq!(
         parse_one(empty_text, TagGrammar::Detail),
-        Err(Error::Invalid("gallery tag text is empty".to_owned()))
+        Err(Error::Other("gallery tag text is empty".to_owned()))
     );
 
     let missing_marker =
@@ -65,7 +65,7 @@ fn detail_and_vote_response_keep_their_distinct_text_and_marker_rules() {
     assert!(parse_one(missing_marker, TagGrammar::Detail).is_ok());
     assert_eq!(
         parse_one(missing_marker, TagGrammar::VoteResponse),
-        Err(Error::Invalid(
+        Err(Error::Other(
             "gallery tag vote marker is missing".to_owned()
         ))
     );
@@ -101,13 +101,13 @@ fn parse_one(
     grammar: TagGrammar,
 ) -> Result<ehviewer_domain::contracts::GalleryTagGroup, Error> {
     let Ok(dom) = tl::parse(html, ParserOptions::default()) else {
-        return Err(Error::Invalid("test tag HTML is invalid".to_owned()));
+        return Err(Error::Other("test tag HTML is invalid".to_owned()));
     };
     let Some(mut rows) = dom.query_selector("tr") else {
-        return Err(Error::Invalid("test tag row is missing".to_owned()));
+        return Err(Error::Other("test tag row is missing".to_owned()));
     };
     let Some(row) = rows.next() else {
-        return Err(Error::Invalid("test tag row is missing".to_owned()));
+        return Err(Error::Other("test tag row is missing".to_owned()));
     };
     parse_group(row, dom.parser(), grammar)
 }

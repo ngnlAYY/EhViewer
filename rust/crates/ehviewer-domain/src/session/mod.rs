@@ -59,6 +59,15 @@ impl GallerySite {
         }
     }
 
+    /// The site's origin: its host over HTTPS.
+    #[must_use]
+    pub const fn origin(self) -> &'static str {
+        match self {
+            Self::Public => "https://e-hentai.org",
+            Self::ExHentai => "https://exhentai.org",
+        }
+    }
+
     /// The site's own configuration page.
     #[must_use]
     pub fn user_config_url(self) -> String {

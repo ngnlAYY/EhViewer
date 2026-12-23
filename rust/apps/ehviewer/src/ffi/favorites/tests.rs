@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 
@@ -7,8 +6,7 @@ use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until};
 use super::super::{Destination, DrawerDestination, EntryAccount, EntryActions, EntrySearch};
 use super::{FavoritesDialog, FavoritesFab, FavoritesScreen};
 use crate::ffi::launch;
-use crate::services::testing::{Reply, Server, routes};
-use crate::services::{Desktop, Services};
+use crate::services::testing::{Reply, Server, start_at};
 
 fn gallery(gid: i64) -> GalleryItemSummary {
     GalleryItemSummary {
@@ -34,9 +32,7 @@ fn favorites_screen_covers_local_favorites_selection_search_dialogs_and_actions(
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(|_| Reply::status(404, "")));
     let root = tempfile::tempdir().unwrap();
-    let desktop = Desktop::new(root.path()).with_routes(routes(&server.origin()));
-    let services = Arc::new(Services::start(&desktop).unwrap());
-    services.wait_for_background();
+    let services = Arc::new(start_at(root.path(), &server.origin()).unwrap());
     signed_in(&services);
     services
         .data
@@ -87,12 +83,11 @@ fn favorites_screen_covers_local_favorites_selection_search_dialogs_and_actions(
 
     screen.long_press(2);
     screen.fab(FavoritesFab::Move);
-    if matches!(
+    assert!(matches!(
         screen.snapshot(0).unwrap().dialog,
         Some(FavoritesDialog::Move { .. })
-    ) {
-        screen.cancel_dialog();
-    }
+    ));
+    screen.cancel_dialog();
     screen.long_press(3);
     screen.fab(FavoritesFab::Delete);
     assert!(matches!(
@@ -126,16 +121,33 @@ fn exercise_favorites_search_and_actions(
         }
         notices.recv_timeout(PATIENCE).unwrap();
     }
+    let deleted = screen.snapshot(0).unwrap().bar.suggestions[0]
+        .keyword
+        .clone();
     search.delete_suggestion(0);
-    let _ = screen.snapshot(0);
-    if matches!(
+    assert!(matches!(
         screen.snapshot(0).unwrap().dialog,
         Some(FavoritesDialog::DeleteSearch { .. })
-    ) {
-        search.answer_delete(true);
+    ));
+    search.answer_delete(true);
+    loop {
+        if let Some(s) = screen.snapshot(0)
+            && s.dialog.is_none()
+            && s.bar.suggestions.iter().all(|row| row.keyword != deleted)
+        {
+            break;
+        }
+        notices.recv_timeout(PATIENCE).unwrap();
     }
     search.set_text("Fav");
-    let _ = notices.recv_timeout(Duration::from_secs(2));
+    loop {
+        if let Some(s) = screen.snapshot(0)
+            && s.bar.suggestions.iter().any(|row| row.keyword == "Fav 1")
+        {
+            break;
+        }
+        notices.recv_timeout(PATIENCE).unwrap();
+    }
     search.tap_suggestion(0);
     search.submit("Fav 1");
     let _ = screen.snapshot(0);
@@ -154,12 +166,11 @@ fn exercise_favorites_search_and_actions(
     let _ = screen.snapshot(0);
     screen.pick_category(0);
     screen.fab(FavoritesFab::GoTo);
-    if matches!(
+    assert!(matches!(
         screen.snapshot(0).unwrap().dialog,
         Some(FavoritesDialog::Date { .. })
-    ) {
-        screen.pick_date("2025-01-01");
-    }
+    ));
+    screen.pick_date("2025-01-01");
     screen.fab(FavoritesFab::LastPage);
     screen.fab(FavoritesFab::Refresh);
     screen.pick_category(-2);
@@ -194,9 +205,7 @@ fn cloud_favorites_delete_failure_shows_notice() {
         }
     }));
     let root = tempfile::tempdir().unwrap();
-    let desktop = Desktop::new(root.path()).with_routes(routes(&server.origin()));
-    let services = Arc::new(Services::start(&desktop).unwrap());
-    services.wait_for_background();
+    let services = Arc::new(start_at(root.path(), &server.origin()).unwrap());
     signed_in(&services);
     services
         .settings

@@ -38,8 +38,6 @@ pub enum Error {
     LowSpeed,
     /// The APK declares another application id than the running application.
     WrongPackage,
-    /// The user did not allow installing packages.
-    PermissionDenied,
 }
 
 impl fmt::Display for Error {
@@ -58,7 +56,6 @@ impl fmt::Display for Error {
             Self::ConnectTimeout => f.write_str("The update server did not answer in time"),
             Self::LowSpeed => f.write_str("The update download is too slow"),
             Self::WrongPackage => f.write_str("The update is for another application"),
-            Self::PermissionDenied => f.write_str("Installing packages is not allowed"),
         }
     }
 }

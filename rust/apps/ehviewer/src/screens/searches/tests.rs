@@ -8,16 +8,15 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_screens::env::{Env, QuickSearch, Searches, Work};
 
 use super::Stores;
-use crate::services::tags::Source;
-use crate::services::testing::{Reply, Server, closed_origin, engine, routes};
-use crate::services::{Desktop, Services, TagDatabase};
+use crate::services::Services;
+use crate::services::testing::{
+    Reply, Server, TAG_DATASET, closed_origin, engine, start_at, tag_database,
+};
 
-fn start() -> (Arc<Services>, tempfile::TempDir) {
+fn start() -> (tempfile::TempDir, Arc<Services>) {
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin()))).unwrap();
-    services.wait_for_background();
-    (Arc::new(services), root)
+    let services = start_at(root.path(), &closed_origin()).unwrap();
+    (root, Arc::new(services))
 }
 
 fn run<T>(services: &Services, work: Work<T>) -> T {
@@ -38,7 +37,7 @@ fn snapshot(keyword: &str) -> QuickSearchSnapshot {
 
 #[test]
 fn recorded_searches_are_suggested_newest_first_and_deleted() {
-    let (services, _root) = start();
+    let (_root, services) = start();
     let searches = services.searches();
     assert_eq!(
         run(&services, searches.history(String::new(), 10)),
@@ -67,7 +66,7 @@ fn recorded_searches_are_suggested_newest_first_and_deleted() {
 
 #[test]
 fn a_host_without_the_history_database_has_no_suggestions() {
-    let (services, _root) = start();
+    let (_root, services) = start();
     let stores = Stores {
         data: Arc::clone(&services.data),
         history: None,
@@ -85,7 +84,7 @@ fn a_host_without_the_history_database_has_no_suggestions() {
 
 #[test]
 fn quick_searches_are_added_removed_and_reordered() {
-    let (services, _root) = start();
+    let (_root, services) = start();
     let searches = services.searches();
     assert_eq!(run(&services, searches.quick_searches()), [] as [_; 0]);
 
@@ -148,7 +147,7 @@ fn quick_searches_are_added_removed_and_reordered() {
 
 #[test]
 fn the_save_progress_choice_is_a_setting_that_starts_on() {
-    let (services, _root) = start();
+    let (_root, services) = start();
     let searches = services.searches();
     assert!(searches.save_progress());
     searches.set_save_progress(false);
@@ -170,13 +169,13 @@ fn the_save_progress_choice_is_a_setting_that_starts_on() {
 
 #[test]
 fn no_tags_are_suggested_before_the_dictionary_loads() {
-    let (services, _root) = start();
+    let (_root, services) = start();
     assert_eq!(services.searches().tags("cat"), [] as [_; 0]);
 }
 
 #[test]
 fn the_fingerprint_is_the_sha1_of_the_picked_file() {
-    let (services, root) = start();
+    let (root, services) = start();
     let (sink, _events) = channel();
     let recorder = Arc::new(Recorder::new(sink));
     let stores = Stores {
@@ -219,29 +218,18 @@ fn the_fingerprint_is_the_sha1_of_the_picked_file() {
 
 #[test]
 fn a_loaded_dictionary_suggests_tags_with_their_hints() {
-    const DATASET: &str = r#"{"data":[{"namespace":"rows","data":{"female":{"name":"F"}}},{"namespace":"female","data":{"aa":{"name":"hint"}}}]}"#;
-    let (services, _root) = start();
+    let (_root, services) = start();
     let dictionary =
         services
             .handle()
             .block_on(Server::start(|request| match request.target.as_str() {
                 "/sha" => Reply::ok("one"),
-                "/data" => Reply::ok(DATASET),
+                "/data" => Reply::ok(TAG_DATASET),
                 _ => Reply::status(404, ""),
             }));
     let origin = dictionary.origin();
     let directory = tempfile::tempdir().unwrap();
-    let tags = Arc::new(TagDatabase::new(
-        directory.path(),
-        Source {
-            checksum_file: "tags.sha1".to_owned(),
-            checksum_url: format!("{origin}/sha"),
-            data_file: "tags.json".to_owned(),
-            data_url: format!("{origin}/data"),
-            max_bytes: 1024,
-            idle_limit: std::time::Duration::from_secs(10),
-        },
-    ));
+    let tags = tag_database(&origin, directory.path());
     services.handle().block_on(tags.refresh(&engine(&origin)));
     let stores = Stores {
         data: Arc::clone(&services.data),
@@ -293,7 +281,7 @@ fn a_failing_store_is_logged_and_gives_nothing() {
 
 #[test]
 fn unreadable_settings_fall_back_to_the_defaults() {
-    let (services, root) = start();
+    let (root, services) = start();
     let directory = root.path().join("settings-directory");
     std::fs::create_dir(&directory).unwrap();
     let settings = ehviewer_preferences::shared::SharedPreferences::deferred(&directory);

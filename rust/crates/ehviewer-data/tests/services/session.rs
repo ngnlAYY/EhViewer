@@ -56,7 +56,6 @@ impl SessionStore for Store {
             has_auth_cookies: true,
             stored_signed_in: stored.signed_in,
             sign_in_required: !stored.signed_in,
-            username: stored.name.clone(),
             site: stored.site.unwrap_or(SessionSite::Public),
         })
     }

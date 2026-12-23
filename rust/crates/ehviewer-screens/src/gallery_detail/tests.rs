@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
+use ehviewer_domain::contracts::{
+    GalleryDetailPage, GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote,
+};
 use ehviewer_domain::download::DownloadState;
 use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::port;
@@ -9,7 +11,7 @@ use ehviewer_thumbnail::request::Decode;
 
 use super::{Body, Detail, Dialog, GalleryDetailModel, Notice, open_reader};
 use crate::env::Details as _;
-use crate::env::{Download, Failure, FavoriteChange, Fetched};
+use crate::env::{Download, Failure, FavoriteChange};
 use crate::gallery_actions::Sheet;
 use crate::navigator::{Answer, Command, Context, EntryId, Model, Saved};
 use crate::testing::{Host, detail_page, gallery, previews, settle};
@@ -32,10 +34,8 @@ pub(super) async fn pumped(model: &mut GalleryDetailModel) -> Vec<Command> {
     model.pump()
 }
 
-pub(super) fn fetched() -> Fetched {
-    Fetched {
-        page: Arc::new(detail_page(5, previews(0, 4), 10)),
-    }
+pub(super) fn fetched() -> Arc<GalleryDetailPage> {
+    Arc::new(detail_page(5, previews(0, 4), 10))
 }
 
 /// A screen whose page loaded.
@@ -87,7 +87,7 @@ async fn the_page_loads_is_cached_and_recorded() {
 #[tokio::test(start_paused = true)]
 async fn a_cached_page_shows_at_once_without_a_request() {
     let host = Host::new();
-    host.details.cache.lock().unwrap().insert(5, fetched().page);
+    host.details.cache.lock().unwrap().insert(5, fetched());
     let model = model(&host);
     assert!(matches!(content(&model).detail, Detail::Loaded(_)));
     assert_eq!(*host.details.history.lock().unwrap(), [5]);
@@ -162,9 +162,7 @@ async fn refresh_forgets_the_cached_page_and_loads_again() {
     assert!(host.details.cached(5).is_none());
     assert!(matches!(content(&model).detail, Detail::Loading));
     answer
-        .send(Ok(Fetched {
-            page: Arc::new(detail_page(5, previews(0, 4), 10)),
-        }))
+        .send(Ok(Arc::new(detail_page(5, previews(0, 4), 10))))
         .unwrap();
     pumped(&mut model).await;
     assert!(matches!(content(&model).detail, Detail::Loaded(_)));
@@ -201,7 +199,7 @@ async fn adding_tags_asks_a_guest_to_sign_in_and_votes_for_anyone_else() {
     model.add_tag();
     assert_eq!(model.view().dialog, None);
     let mut guest = fetched();
-    Arc::make_mut(&mut guest.page).detail.api_uid = -1;
+    Arc::make_mut(&mut guest).detail.api_uid = -1;
     answer.send(Ok(guest)).unwrap();
     pumped(&mut model).await;
     model.add_tag();
@@ -388,7 +386,7 @@ async fn declining_the_offer_opens_nothing() {
 async fn the_comments_written_on_the_screen_above_are_previewed_and_stay_cached() {
     let host = Host::new();
     let mut model = loaded(&host).await;
-    let mut newer = (*fetched().page).clone();
+    let mut newer = (*fetched()).clone();
     newer.comments.comments = vec![crate::testing::comment(9, "z")];
     host.details.cache(Arc::new(newer));
     model.on_resume();
@@ -402,10 +400,10 @@ async fn a_vote_that_started_before_new_comments_keeps_them() {
     let mut model = loaded(&host).await;
     let answer = host.details.votes.expect();
     model.vote_tag("artist:a", 1);
-    let mut newer = (*fetched().page).clone();
+    let mut newer = (*fetched()).clone();
     newer.comments.comments = vec![crate::testing::comment(9, "z")];
     host.details.cache(Arc::new(newer));
-    answer.send(Ok(fetched().page)).unwrap();
+    answer.send(Ok(fetched())).unwrap();
     pumped(&mut model).await;
     assert_eq!(
         host.details.cached(5).unwrap().comments.comments.len(),
@@ -424,10 +422,7 @@ async fn an_export_proposes_the_title_the_screen_shows() {
     host.lists.display.lock().unwrap().japanese_title = true;
     let answer = host.details.fetches.expect();
     let mut page = fetched();
-    Arc::make_mut(&mut page.page)
-        .detail
-        .gallery_info
-        .title_japanese = Some("nihongo".to_owned());
+    Arc::make_mut(&mut page).detail.gallery_info.title_japanese = Some("nihongo".to_owned());
     answer.send(Ok(page)).unwrap();
     let mut model = model(&host);
     pumped(&mut model).await;

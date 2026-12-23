@@ -217,14 +217,6 @@ fn apply_bars(
         BarsEffect::HideNavigationBar => {
             show_or_hide(env, runtime, &controller, Bar::Navigation, false)?;
         }
-        BarsEffect::SetDarkStatusBarContent(dark) => {
-            env.call_method(
-                &controller,
-                jni_str!("setAppearanceLightStatusBars"),
-                jni_sig!((light: jboolean) -> void),
-                &[JValue::Bool(dark)],
-            )?;
-        }
     }
     Ok(())
 }

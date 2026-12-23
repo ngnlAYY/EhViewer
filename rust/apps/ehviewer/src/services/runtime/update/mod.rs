@@ -4,7 +4,7 @@ use ehviewer_updater::{Endpoint, Installed};
 
 use crate::services::{Build, Environment};
 
-const GITHUB: &str = "https://github.com/";
+pub(crate) const GITHUB: &str = "https://github.com/";
 
 /// The GitHub API of the repository the package metadata names.
 #[must_use]

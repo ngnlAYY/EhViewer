@@ -192,7 +192,7 @@ impl Forward for webp::AnimationDecoder {
     }
 
     fn advance(&mut self) -> Result<(), Error> {
-        Ok(self.next_frame(false, |_, _, _| Ok(()))?)
+        Ok(self.next_frame(|_, _, _| Ok(()))?)
     }
 
     fn canvas(&self) -> &[u8] {

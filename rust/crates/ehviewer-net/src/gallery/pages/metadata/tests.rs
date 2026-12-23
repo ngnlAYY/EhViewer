@@ -163,7 +163,7 @@ fn rejects_every_invalid_shape_with_one_body_free_error() {
     ];
     for input in inputs {
         let error = parse(&input).expect_err("invalid gallery metadata should fail");
-        assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
+        assert_eq!(error, Error::Other(INVALID_RESPONSE.to_owned()));
         assert!(!error.to_string().contains(secret));
     }
 }
@@ -207,7 +207,7 @@ fn accepts_quoted_numeric_ratings() {
             r#"{"gmetadata":"x"}"#.to_owned(),
         ] {
             let err = parse(&bad).expect_err("invalid lenient/shape should fail");
-            assert_eq!(err, Error::Invalid(INVALID_RESPONSE.to_owned()));
+            assert_eq!(err, Error::Other(INVALID_RESPONSE.to_owned()));
         }
 }
 

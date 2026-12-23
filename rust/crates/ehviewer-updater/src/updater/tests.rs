@@ -46,7 +46,7 @@ async fn a_release_is_checked_downloaded_and_prepared_for_install() {
     .await;
     *announced.lock().unwrap() = release(&server);
     let directory = TempDir::new().unwrap();
-    let updater = updater(&server, &directory).with_timing(Timing::default());
+    let updater = updater(&server, &directory);
     assert_eq!(updater.installed().package, PACKAGE);
 
     let found = updater.check(true).await.unwrap().unwrap();

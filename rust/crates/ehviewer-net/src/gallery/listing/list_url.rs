@@ -9,6 +9,8 @@ use crate::gallery::GallerySite;
 use ehviewer_domain::gallery_rules::{CATEGORY_NON_H, invert_category};
 use url::Url;
 
+pub use ehviewer_domain::catalog_state::GalleryListMode;
+
 /// The query field of each advanced-search option, by its mask bit.
 pub(super) const ADVANCED_SEARCH_FIELDS: [(i32, &str); 5] = [
     (1, "f_sh"),
@@ -17,52 +19,6 @@ pub(super) const ADVANCED_SEARCH_FIELDS: [(i32, &str); 5] = [
     (8, "f_sfu"),
     (16, "f_sft"),
 ];
-
-/// Catalog URL mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GalleryListMode {
-    /// Main gallery catalog.
-    Normal,
-    /// Galleries from one uploader.
-    Uploader,
-    /// Galleries carrying one tag.
-    Tag,
-    /// Site-specific popular catalog.
-    WhatsHot,
-    /// Reverse image-search form.
-    ImageSearch,
-    /// Watched-tag subscription catalog.
-    Subscription,
-    /// Public-site toplist.
-    Toplist,
-}
-
-impl GalleryListMode {
-    /// Every mode, at the position of its code.
-    const ALL: [Self; 7] = [
-        Self::Normal,
-        Self::Uploader,
-        Self::Tag,
-        Self::WhatsHot,
-        Self::ImageSearch,
-        Self::Subscription,
-        Self::Toplist,
-    ];
-
-    /// The number that stands for the mode in saved and passed list states.
-    #[must_use]
-    pub const fn code(self) -> i32 {
-        self as i32
-    }
-
-    /// The mode of `code`, `None` outside the list modes.
-    #[must_use]
-    pub fn from_code(code: i32) -> Option<Self> {
-        usize::try_from(code)
-            .ok()
-            .and_then(|index| Self::ALL.get(index).copied())
-    }
-}
 
 /// Complete state needed to construct one gallery-list URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,7 +66,7 @@ pub struct GalleryListUrlPlan {
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`] when a mode requires a missing keyword or
+/// Returns [`Error::Other`] when a mode requires a missing keyword or
 /// image hash. Field values are deliberately excluded from error messages.
 pub fn build(request: &GalleryListUrlRequest) -> Result<GalleryListUrlPlan, Error> {
     let url = match request.mode {
@@ -254,7 +210,7 @@ pub(super) fn append(url: &mut Url, name: &str, value: &str) {
 }
 
 fn required<'a>(value: Option<&'a str>, message: &str) -> Result<&'a str, Error> {
-    value.ok_or_else(|| Error::Invalid(message.to_owned()))
+    value.ok_or_else(|| Error::Other(message.to_owned()))
 }
 
 #[cfg(test)]

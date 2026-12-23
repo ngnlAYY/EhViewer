@@ -330,5 +330,7 @@ pub fn url_destination<K: Links>(links: &K, url: &str) -> Option<Destination<K::
     )
 }
 
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;

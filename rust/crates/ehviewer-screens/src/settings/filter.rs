@@ -35,10 +35,6 @@ pub struct Confirm {
 
 /// What the page shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each flag is an independent part of the view"
-)]
 pub struct View {
     /// The filters loaded, so the list shows.
     pub loaded: bool,

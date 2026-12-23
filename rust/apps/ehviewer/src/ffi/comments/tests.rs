@@ -5,10 +5,10 @@ use ehviewer_i18n::{Catalog, Locale};
 use ehviewer_screens::env::Failure;
 use ehviewer_screens::gallery_comments::Notice;
 
+use super::super::Destination;
 use super::super::gallery_detail::tests::{loaded, rig};
 use super::super::gallery_list::tests::Rig;
 use super::super::tests::{PATIENCE, until};
-use super::super::{Destination, tests::ready};
 use super::{Cards, ago, notice};
 use super::{
     CommentAction, CommentsDialog, CommentsPadding, CommentsScreen, CommentsSnapshot, DraftFormat,
@@ -223,12 +223,6 @@ fn a_comment_is_dated_by_its_age() {
     assert_eq!(at(10 * DAY, english()), "Mar 1");
     assert_eq!(at(400 * DAY, english()), "Feb 5, 1971");
     assert_eq!(at(400 * DAY, chinese), "1971年2月5日");
-}
-
-#[test]
-fn the_screen_is_ready_before_any_test_opens_it() {
-    let (rig, _screen) = opened();
-    assert!(ready(&rig.shell.snapshot()));
 }
 
 #[test]

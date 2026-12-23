@@ -79,13 +79,8 @@ async fn the_list_shows_every_download_as_a_card() {
     let cards = model.cards();
     assert_eq!(cards[0].title, "gallery 1");
     assert_eq!(cards[0].thumbnail, Request::gallery("key1", false, None));
-    assert_eq!(
-        cards[0].status,
-        Status::Finished {
-            pages: 10,
-            read: None
-        }
-    );
+    assert_eq!(cards[0].status, Status::Finished { pages: 10 });
+    assert_eq!(cards[0].read, None);
     assert_eq!(cards[0].button, Button::Done);
     assert_eq!(cards[1].status, Status::Preparing);
     assert_eq!(cards[1].button, Button::Stop);
@@ -114,26 +109,16 @@ async fn titles_follow_the_japanese_setting_and_progress_follows_the_reading() {
     let cards = model.cards();
     assert_eq!(model.view().layout, Layout::Grid);
     assert_eq!(cards[0].title, "japanese");
-    assert_eq!(
-        cards[0].status,
-        Status::Finished {
-            pages: 10,
-            read: Some(7)
-        }
-    );
+    assert_eq!(cards[0].status, Status::Finished { pages: 10 });
+    assert_eq!(cards[0].read, Some(7));
     assert_eq!(cards[1].status, Status::Waiting);
     assert_eq!(cards[1].button, Button::Stop);
     assert_eq!(cards[2].status, Status::Invalid);
     assert_eq!(cards[3].status, Status::Failed { legacy: 2 });
     *host.details.read.lock().unwrap() = 0;
     let model = self::model(&host);
-    assert_eq!(
-        model.cards()[0].status,
-        Status::Finished {
-            pages: 10,
-            read: None
-        }
-    );
+    assert_eq!(model.cards()[0].status, Status::Finished { pages: 10 });
+    assert_eq!(model.cards()[0].read, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -496,7 +481,6 @@ async fn the_selection_moves_to_a_label() {
     assert_eq!(
         model.view().dialog,
         Some(Dialog::MoveSelected {
-            count: 2,
             labels: vec!["a".to_owned(), "b".to_owned()]
         })
     );
@@ -807,24 +791,14 @@ async fn the_search_bar_resume_and_events_update_cards() {
 
     assert!(!model.display().grid);
     assert_eq!(model.cards().len(), 4);
-    assert_eq!(
-        model.cards()[0].status,
-        Status::Finished {
-            pages: 10,
-            read: Some(4)
-        }
-    );
+    assert_eq!(model.cards()[0].status, Status::Finished { pages: 10 });
+    assert_eq!(model.cards()[0].read, Some(4));
 
     // Resume refreshes read progress and rebuilds cards.
     *host.details.read.lock().unwrap() = 5;
     model.on_resume();
-    assert_eq!(
-        model.cards()[0].status,
-        Status::Finished {
-            pages: 10,
-            read: Some(6)
-        }
-    );
+    assert_eq!(model.cards()[0].status, Status::Finished { pages: 10 });
+    assert_eq!(model.cards()[0].read, Some(6));
 
     // Search bar interactions including suggestions, label offer, and delete confirmation.
     model.set_search_expanded(true);

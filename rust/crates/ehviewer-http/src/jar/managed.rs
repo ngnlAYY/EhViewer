@@ -2,12 +2,13 @@
 
 use std::future::Future;
 
+use ehviewer_domain::session::GallerySite;
 use ehviewer_net::cookie::store::{SiteCookies, site_cookies};
 use url::Url;
 
 use super::CookieJar;
 
-const E_HENTAI: &str = "https://e-hentai.org";
+const E_HENTAI: &str = GallerySite::Public.origin();
 
 /// The platform's cookie manager: cookie strings and `Set-Cookie` headers by
 /// URL. Its methods may be called from any thread.

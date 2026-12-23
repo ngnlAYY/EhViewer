@@ -7,6 +7,8 @@ mod gallery;
 mod lists;
 mod settings;
 pub mod shell;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 
 pub use gallery::{
     common_operations, gallery_comments, gallery_detail, gallery_detail_body, gallery_transfers,

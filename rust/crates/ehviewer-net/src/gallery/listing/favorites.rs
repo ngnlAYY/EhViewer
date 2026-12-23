@@ -24,7 +24,7 @@ const INVALID_RESPONSE: &str = "Gallery favorites response is invalid";
 ///
 /// # Errors
 ///
-/// Returns a fixed [`Error::Invalid`] when the HTML or category panel is invalid.
+/// Returns a fixed [`Error::Other`] when the HTML or category panel is invalid.
 /// Non-HTML responses and Gallery List states preserve the typed errors
 /// from [`list::parse`]. Source HTML is never copied into the fixed category error.
 pub fn parse(html: &str) -> Result<GalleryFavoritesPage, Error> {
@@ -69,7 +69,7 @@ fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryFavoritesPage
 }
 
 fn invalid_response() -> Error {
-    Error::Invalid(INVALID_RESPONSE.to_owned())
+    Error::Other(INVALID_RESPONSE.to_owned())
 }
 
 #[cfg(test)]

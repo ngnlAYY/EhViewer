@@ -192,7 +192,6 @@ impl GalleryListModel {
     pub fn view(&self) -> View {
         let mode = self.mode();
         View {
-            mode,
             title: self.title_of(
                 mode,
                 self.query.keyword.as_deref(),

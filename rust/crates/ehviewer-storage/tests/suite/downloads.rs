@@ -1,9 +1,8 @@
 //! Download records over synthetic current copies.
 
-use super::support::{current_unchecked as current, forged_eh as forged, search_store};
+use super::support::{current_unchecked as current, forged_eh as forged, gallery, search_store};
 use ehviewer_storage::{
     downloads::{self, Dirname, Download, DownloadInfo},
-    library::Gallery,
     query::Error,
 };
 
@@ -16,24 +15,6 @@ fn galleries(gids: &[i64]) -> String {
         "INSERT INTO GALLERIES (GID,TOKEN,CATEGORY,RATING,FAVORITE_SLOT) VALUES {};",
         values.join(",")
     )
-}
-
-fn gallery(gid: i64) -> Gallery {
-    Gallery {
-        gid,
-        token: format!("t{gid}"),
-        title: None,
-        title_jpn: None,
-        thumb_key: None,
-        category: 0,
-        posted: None,
-        uploader: None,
-        rating: 0.0,
-        simple_tags: None,
-        pages: 0,
-        simple_language: None,
-        favorite_slot: 0,
-    }
 }
 
 fn download(gid: i64, state: i32, time: i64, label: Option<&str>) -> Download {

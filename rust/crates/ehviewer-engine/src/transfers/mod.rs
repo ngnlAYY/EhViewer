@@ -26,7 +26,7 @@ use crate::error::Error;
 const ARCHIVE_UNAVAILABLE: &str = "Archive unavailable";
 
 /// The page whose cookies name the signed-in user.
-const USER_PAGE: &str = "https://e-hentai.org";
+const USER_PAGE: &str = GallerySite::Public.origin();
 
 impl Engine {
     /// Reads the torrents of a gallery.

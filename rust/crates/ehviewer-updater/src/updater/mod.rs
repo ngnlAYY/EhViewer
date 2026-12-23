@@ -22,7 +22,6 @@ pub struct Updater {
     endpoint: Endpoint,
     installed: Installed,
     settings: Settings,
-    timing: Timing,
 }
 
 impl Updater {
@@ -40,16 +39,7 @@ impl Updater {
             engine,
             endpoint,
             installed,
-            timing: Timing::default(),
         }
-    }
-
-    /// The clocks of the downloads, replaced for tests of timing.
-    #[cfg(test)]
-    #[must_use]
-    pub fn with_timing(mut self, timing: Timing) -> Self {
-        self.timing = timing;
-        self
     }
 
     /// The installed build.
@@ -107,7 +97,7 @@ impl Updater {
             package: &self.installed.package,
             limit: MAX_PACKAGE_BYTES,
             min_speed: pace::min_speed(self.settings.timeout_speed_level()?),
-            timing: self.timing,
+            timing: Timing::default(),
         };
         download::fetch(
             self.engine.transport(),

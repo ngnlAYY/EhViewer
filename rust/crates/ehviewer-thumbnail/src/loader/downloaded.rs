@@ -9,7 +9,6 @@ use std::sync::Arc;
 use ehviewer_domain::download_files::page_filename;
 use ehviewer_domain::thumbnail_flow::{
     Action, after_cache_write, after_local, after_remote, first_action, needs_key_update,
-    uses_downloaded_thumbnail,
 };
 use ehviewer_net::cache_keys::thumb_key;
 use ehviewer_spider::Directory;
@@ -26,13 +25,10 @@ impl Shared {
     pub(super) async fn routed(&self, request: &Request) -> Result<Loaded, Error> {
         match request.download.as_ref() {
             Some(download)
-                if uses_downloaded_thumbnail(
-                    true,
-                    download
-                        .dirname
-                        .as_deref()
-                        .is_none_or(|name| name.trim().is_empty()),
-                ) =>
+                if download
+                    .dirname
+                    .as_deref()
+                    .is_some_and(|name| !name.trim().is_empty()) =>
             {
                 self.downloaded(request, download).await
             }
@@ -88,7 +84,7 @@ impl Shared {
         }
         let (loaded, bytes) = self.produce_with_bytes(request).await?;
         if let (Action::CacheWrite, Some(directory)) =
-            (after_remote(true, directory.is_some()), &directory)
+            (after_remote(directory.is_some()), &directory)
         {
             copy_fetched(directory, name, bytes).await?;
             if after_cache_write(different_old_path).delete_old {

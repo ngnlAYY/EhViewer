@@ -32,9 +32,9 @@ pub(crate) fn parse_detail(
         .get_element_by_id("taglist")
         .and_then(|handle| handle.get(parser))
         .and_then(Node::as_tag)
-        .ok_or_else(|| Error::Invalid("gallery tag table is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery tag table is missing".to_owned()))?;
     let Some(rows) = table.query_selector(parser, "tr") else {
-        return Err(Error::Invalid("gallery tag row query failed".to_owned()));
+        return Err(Error::Other("gallery tag row query failed".to_owned()));
     };
     rows.map(|row| parse_group(row, parser, TagGrammar::Detail))
         .collect()
@@ -46,7 +46,7 @@ pub(crate) fn parse_vote_response(
     parser: &Parser<'_>,
 ) -> Result<Vec<GalleryTagGroup>, Error> {
     let Some(rows) = dom.query_selector("tr") else {
-        return Err(Error::Invalid("gallery tag row query failed".to_owned()));
+        return Err(Error::Other("gallery tag row query failed".to_owned()));
     };
     rows.filter(|row| row.get(parser).and_then(Node::children).is_some())
         .map(|row| parse_group(row, parser, TagGrammar::VoteResponse))
@@ -59,7 +59,7 @@ fn parse_group(
     grammar: TagGrammar,
 ) -> Result<GalleryTagGroup, Error> {
     let Some(children) = row.get(parser).and_then(Node::children) else {
-        return Err(Error::Invalid("gallery tag row is malformed".to_owned()));
+        return Err(Error::Other("gallery tag row is malformed".to_owned()));
     };
     let mut fields = children
         .top()
@@ -73,10 +73,10 @@ fn parse_group(
                 .strip_suffix(':')
                 .map(str::to_owned)
         })
-        .ok_or_else(|| Error::Invalid("gallery tag namespace is malformed".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery tag namespace is malformed".to_owned()))?;
     let tags = fields
         .next()
-        .ok_or_else(|| Error::Invalid("gallery tag values are missing".to_owned()))?
+        .ok_or_else(|| Error::Other("gallery tag values are missing".to_owned()))?
         .children()
         .top()
         .iter()
@@ -93,10 +93,10 @@ fn parse_tag(
 ) -> Result<GalleryTag, Error> {
     let raw = tag.inner_text(parser);
     let decoded = unescape(&raw)
-        .map_err(|_| Error::Invalid("gallery tag contains an invalid entity".to_owned()))?;
+        .map_err(|_| Error::Other("gallery tag contains an invalid entity".to_owned()))?;
     let text = decoded.split('|').next().map_or_default(str::trim);
     if grammar == TagGrammar::Detail && text.is_empty() {
-        return Err(Error::Invalid("gallery tag text is empty".to_owned()));
+        return Err(Error::Other("gallery tag text is empty".to_owned()));
     }
     let power = match tag
         .attributes()
@@ -107,12 +107,12 @@ fn parse_tag(
         Some("gtl") => GalleryTagPower::Active,
         Some("gtw") => GalleryTagPower::Weak,
         _ => {
-            return Err(Error::Invalid("gallery tag power is malformed".to_owned()));
+            return Err(Error::Other("gallery tag power is malformed".to_owned()));
         }
     };
     let vote_child = first_element_child(tag, parser);
     if grammar == TagGrammar::VoteResponse && vote_child.is_none() {
-        return Err(Error::Invalid(
+        return Err(Error::Other(
             "gallery tag vote marker is missing".to_owned(),
         ));
     }

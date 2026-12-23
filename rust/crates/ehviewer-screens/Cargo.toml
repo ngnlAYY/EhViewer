@@ -25,6 +25,7 @@ tokio = { workspace = true, features = ["rt", "sync", "time"] }
 ehviewer-domain = { workspace = true, features = ["testing"] }
 ehviewer-effects = { workspace = true, features = ["testing"] }
 ehviewer-locks.workspace = true
+ehviewer-screen-rules = { workspace = true, features = ["testing"] }
 ehviewer-spider.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }

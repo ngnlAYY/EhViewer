@@ -80,32 +80,6 @@ fn cursor_range_date_and_page_own_their_fields() {
 }
 
 #[test]
-fn saved_progress_uses_the_text_after_the_last_at_sign() {
-    let prior = state();
-    for (name, suffix) in [
-        ("name", None),
-        ("x@", None),
-        ("@12", Some(text("12"))),
-        ("x@12@3", Some(text("3"))),
-        ("", None),
-    ] {
-        assert_eq!(
-            prior.apply(&Action::SavedProgress(text(name))),
-            Navigation {
-                next: suffix,
-                ..prior.clone()
-            }
-        );
-    }
-    assert_eq!(
-        prior
-            .apply(&Action::SavedProgress("中@😀".to_string()))
-            .next,
-        Some("😀".to_string())
-    );
-}
-
-#[test]
 fn toplist_pages_are_one_through_two_hundred() {
     assert_eq!(TOPLIST_PAGES, 200);
     for page in [-1, 0, i32::MIN, 201, i32::MAX] {
@@ -193,4 +167,24 @@ fn a_date_jump_offers_the_sites_first_day_to_yesterday_in_utc() {
     // Just past midnight the day before is still the last.
     assert_eq!(*seek_days(1_797_379_200_001).end(), 1_797_292_800_000);
     assert_eq!(FIRST_DAY % 86_400_000, 0);
+}
+
+#[test]
+fn a_mode_code_names_one_of_the_seven_lists() {
+    use GalleryListMode::{ImageSearch, Normal, Subscription, Tag, Toplist, Uploader, WhatsHot};
+    let modes = [
+        Normal,
+        Uploader,
+        Tag,
+        WhatsHot,
+        ImageSearch,
+        Subscription,
+        Toplist,
+    ];
+    for (code, mode) in (0..).zip(modes) {
+        assert_eq!(GalleryListMode::from_code(code), Some(mode));
+        assert_eq!(mode.code(), code);
+    }
+    assert_eq!(GalleryListMode::from_code(-1), None);
+    assert_eq!(GalleryListMode::from_code(7), None);
 }

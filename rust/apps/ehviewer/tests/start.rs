@@ -12,6 +12,7 @@ use ehviewer::services::{Environment, Host, Identity, Package, Services};
 use ehviewer_data::clock::Zone;
 use ehviewer_http::{CookieJar, MemoryJar, Route};
 use ehviewer_reader::decode::Device;
+use ehviewer_screens::env::Env;
 use ehviewer_storage::writer::{JournalMode, Platform};
 use ehviewer_testing::closed_origin;
 
@@ -115,7 +116,7 @@ fn the_startup_tasks_run_on_after_the_start_returns() {
     let host = Scratch::new(root.path(), routes.into());
     let services = Services::start(&host).unwrap();
     let limit = Instant::now() + Duration::from_secs(10);
-    while !services.initialized() {
+    while !Env::downloads(&services).initialized() {
         assert!(Instant::now() < limit, "the download list was not prepared");
         thread::sleep(Duration::from_millis(5));
     }

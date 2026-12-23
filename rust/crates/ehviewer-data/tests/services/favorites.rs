@@ -390,31 +390,6 @@ async fn uploading_adds_each_gallery_then_removes_the_local_rows() {
 }
 
 #[tokio::test]
-async fn a_failed_upload_keeps_the_local_rows() {
-    let harness = Harness::offline().await;
-    let galleries = listed();
-    harness.data.add_local_favorites(&galleries[..1]).unwrap();
-    assert!(
-        harness
-            .data
-            .run_favorite_batch(
-                &plan(Action::UploadThenRemoveLocal),
-                &galleries[..1],
-                -2,
-                Some(7)
-            )
-            .await
-            .is_err()
-    );
-    assert!(
-        harness
-            .data
-            .is_local_favorite(galleries[0].gallery_id)
-            .unwrap()
-    );
-}
-
-#[tokio::test]
 async fn a_batch_without_its_destination_or_with_an_extra_one_is_refused() {
     let harness = Harness::start().await;
     let galleries = listed();

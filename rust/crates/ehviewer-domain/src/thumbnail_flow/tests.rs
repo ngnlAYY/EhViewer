@@ -4,7 +4,6 @@ use super::*;
 fn all_phase_combinations_preserve_write_and_cleanup_conditions() {
     for a in [false, true] {
         for b in [false, true] {
-            assert_eq!(uses_downloaded_thumbnail(a, b), a && !b);
             assert_eq!(needs_key_update(a), !a);
             assert_eq!(
                 first_action(a),
@@ -25,8 +24,8 @@ fn all_phase_combinations_preserve_write_and_cleanup_conditions() {
             );
             assert_eq!(step.delete_old, a && b);
             assert_eq!(
-                after_remote(a, b),
-                if a && b {
+                after_remote(a),
+                if a {
                     Action::CacheWrite
                 } else {
                     Action::ReturnResult

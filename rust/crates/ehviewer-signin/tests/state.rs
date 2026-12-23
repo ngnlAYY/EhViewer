@@ -183,7 +183,7 @@ fn sign_in_screen_password_and_guest_busy_checks_precede_validation() {
 }
 
 #[test]
-fn sign_in_screen_accepted_handoff_releases_job_but_keeps_spinner() {
+fn sign_in_screen_accepted_handoff_releases_job_but_keeps_spinner_and_allows_retry() {
     let mut state = LoginState::new();
     let job = submit(&mut state, fields(false, false));
     assert_eq!(
@@ -200,18 +200,6 @@ fn sign_in_screen_accepted_handoff_releases_job_but_keeps_spinner() {
             outcome: SignInOutcome::Failed,
         },
     );
-}
-
-#[test]
-fn sign_in_screen_cancellation_releases_job_but_keeps_spinner_and_allows_retry() {
-    let mut state = LoginState::new();
-    let job = submit(&mut state, fields(false, false));
-    assert_eq!(
-        complete(&mut state, job, SignInOutcome::Cancelled),
-        [] as [_; 0]
-    );
-    assert!(!state.view().busy);
-    assert!(state.view().progress_indicator_visible);
     let retry = submit(&mut state, fields(false, false));
     assert_ne!(job, retry);
     assert!(state.view().busy);
@@ -322,10 +310,10 @@ fn sign_in_screen_guest_success_failure_and_cancellation_have_same_ui_terminatio
 }
 
 #[test]
-fn sign_in_screen_guest_does_not_hide_spinner_left_by_cancelled_password_job() {
+fn sign_in_screen_guest_does_not_hide_spinner_left_by_accepted_password_job() {
     let mut state = LoginState::new();
     let password = submit(&mut state, fields(false, false));
-    let _ = complete(&mut state, password, SignInOutcome::Cancelled);
+    let _ = complete(&mut state, password, SignInOutcome::Accepted);
     let guest_job = guest(&mut state);
     assert!(state.view().progress_indicator_visible);
     assert_eq!(
@@ -371,14 +359,13 @@ fn sign_in_screen_registration_and_webview_never_fake_login_or_block_while_busy(
 fn rust_execution_stale_password_callbacks_cannot_touch_new_password_or_guest_job() {
     let mut state = LoginState::new();
     let old = submit(&mut state, fields(false, false));
-    let _ = complete(&mut state, old, SignInOutcome::Cancelled);
+    let _ = complete(&mut state, old, SignInOutcome::Accepted);
     let current = submit(&mut state, fields(false, false));
     assert_ne!(old, current);
     for outcome in [
         SignInOutcome::Accepted,
         SignInOutcome::Obsolete,
         SignInOutcome::Failed,
-        SignInOutcome::Cancelled,
     ] {
         assert_ignored(
             &mut state,
@@ -469,7 +456,7 @@ fn a_recreated_screen_keeps_its_flags_but_not_its_job() {
     assert!(!view.busy);
     assert!(!view.show_password_error);
     assert!(!view.password_hidden);
-    assert_eq!(restored.parts().last_job_id, job.get());
+    assert_eq!(JobId::new(restored.parts().last_job_id), job);
     assert_eq!(
         complete(&mut restored, job, SignInOutcome::Obsolete),
         [] as [_; 0]
@@ -477,7 +464,6 @@ fn a_recreated_screen_keeps_its_flags_but_not_its_job() {
     assert!(restored.view().progress_indicator_visible);
     let next = submit(&mut restored, fields(false, false));
     assert_ne!(next, job);
-    assert_eq!(JobId::new(next.get()), next);
 
     let mut dialog = LoginState::new();
     let failed = submit(&mut dialog, fields(false, false));
@@ -488,8 +474,9 @@ fn a_recreated_screen_keeps_its_flags_but_not_its_job() {
 
     let mut running = LoginState::new();
     let guest_job = guest(&mut running);
+    assert_eq!(JobId::new(running.parts().last_job_id), guest_job);
     let mut restored = LoginState::from_parts(running.parts());
     assert!(!restored.view().busy);
     let next = submit(&mut restored, fields(false, false));
-    assert_eq!(next.get(), guest_job.get() + 1);
+    assert_eq!(next, JobId::new(running.parts().last_job_id + 1));
 }

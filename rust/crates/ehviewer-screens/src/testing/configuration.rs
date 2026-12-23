@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use ehviewer_domain::settings::catalog::{Default, Setting};
+use ehviewer_domain::settings::catalog::Setting;
 use ehviewer_effects::request::Uri;
 use ehviewer_locks::Locked;
 
@@ -225,17 +225,14 @@ impl Configuration for ScriptedConfiguration {
     fn flag(&self, setting: Setting) -> bool {
         match self.0.locked().values.get(setting.key) {
             Some(Stored::Flag(value)) => *value,
-            _ => matches!(setting.default, Default::Boolean(true)),
+            _ => setting.default_flag(),
         }
     }
 
     fn number(&self, setting: Setting) -> i32 {
         match self.0.locked().values.get(setting.key) {
             Some(Stored::Number(value)) => *value,
-            _ => match setting.default {
-                Default::Integer(value) => value,
-                _ => 0,
-            },
+            _ => setting.default_number(),
         }
     }
 

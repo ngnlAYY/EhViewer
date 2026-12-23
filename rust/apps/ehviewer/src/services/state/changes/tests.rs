@@ -5,14 +5,21 @@ use ehviewer_net::gallery::GallerySite;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::store::PreferencesFile;
 
-use crate::services::testing::{Reply, Server, desktop, start};
-use crate::services::{Error, Services};
+use crate::services::testing::{Reply, Server, start, start_at};
+use crate::services::{Error, Services, Startup};
 
 #[test]
 fn the_crash_log_setting_is_stored_and_applied() {
     let root = tempfile::tempdir().unwrap();
     let services = start(root.path()).unwrap();
-    assert!(services.startup.save_crash_log);
+    assert!(
+        services
+            .settings
+            .with(Startup::from_preferences)
+            .unwrap()
+            .unwrap()
+            .save_crash_log
+    );
     services.changes().set_save_crash_log(false).unwrap();
     assert_eq!(
         services
@@ -30,8 +37,7 @@ const USER_CONFIG: &str =
 
 /// Services signed in over a server that serves the settings page.
 fn signed_in(origin: &str, root: &Path) -> Services {
-    let services = Services::start(&desktop(root, origin)).unwrap();
-    services.wait_for_background();
+    let services = start_at(root, origin).unwrap();
     services
         .settings
         .change(|preferences| preferences.set("has_signed_in".to_owned(), Value::Boolean(true)))
@@ -87,8 +93,7 @@ fn a_site_change_without_an_account_or_without_a_change_makes_no_request() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let server = settings_server(&runtime, USER_CONFIG);
     let root = tempfile::tempdir().unwrap();
-    let services = Services::start(&desktop(root.path(), &server.origin())).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &server.origin()).unwrap();
     let handle = services.handle();
 
     handle

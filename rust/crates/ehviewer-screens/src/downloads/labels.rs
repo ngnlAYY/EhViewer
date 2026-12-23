@@ -72,15 +72,13 @@ impl DownloadsModel {
 
     /// Opens the menu of what the list groups by.
     pub fn choose_grouping(&mut self) {
-        self.dialog = Some(Dialog::Grouping {
-            selected: self.filter.mode,
-        });
+        self.dialog = Some(Dialog::Grouping);
         self.base.bump();
     }
 
     /// A grouping was picked: the list shows every download grouped by it.
     pub fn grouping_picked(&mut self, mode: FilterMode) {
-        if !matches!(self.dialog, Some(Dialog::Grouping { .. })) {
+        if !matches!(self.dialog, Some(Dialog::Grouping)) {
             return;
         }
         self.dialog = None;

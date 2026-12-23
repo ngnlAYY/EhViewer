@@ -41,13 +41,6 @@ fn monster_site(request: &Recorded) -> Reply {
     }
 }
 
-#[test]
-fn the_fixture_is_a_favorited_english_gallery() {
-    let page = page();
-    assert_eq!(page.detail.gallery_info.favorite_slot, 0);
-    assert_eq!(page.detail.language.as_deref(), Some("English"));
-}
-
 #[tokio::test]
 async fn a_page_shows_its_language_code_and_its_tags_in_group_order() {
     let harness = Harness::start().await;

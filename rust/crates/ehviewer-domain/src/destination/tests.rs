@@ -1,47 +1,5 @@
-use super::{Destination, DrawerItem, GalleryRef, Links, PageRef, Screen, url_destination};
-
-struct FakeLinks;
-
-impl Links for FakeLinks {
-    type List = String;
-
-    fn list(&self, url: &str) -> Option<String> {
-        url.contains("/list").then(|| url.to_owned())
-    }
-
-    fn detail(&self, url: &str, strict: bool) -> Option<GalleryRef> {
-        if strict && !url.starts_with("https://") {
-            return None;
-        }
-        let rest = &url[url.find("g/")? + 2..];
-        let mut parts = rest.split('/');
-        let gid = parts.next()?.parse().ok()?;
-        let token = parts.next()?.get(..10)?.to_owned();
-        Some(GalleryRef { gid, token })
-    }
-
-    fn page(&self, url: &str, strict: bool) -> Option<PageRef> {
-        if strict && !url.starts_with("https://") {
-            return None;
-        }
-        let rest = &url[url.find("s/")? + 2..];
-        let (token, numbers) = rest.split_once('/')?;
-        let (gid, page) = numbers.split_once('-')?;
-        Some(PageRef {
-            gid: gid.parse().ok()?,
-            token: token.to_owned(),
-            page_index: page.parse::<i32>().ok()? - 1,
-        })
-    }
-
-    fn keyword_list(&self, keyword: &str) -> String {
-        format!("keyword:{keyword}")
-    }
-
-    fn image_search_list(&self, hash: &str) -> String {
-        format!("image:{hash}")
-    }
-}
+use super::testing::FakeLinks;
+use super::{Destination, DrawerItem, Screen, url_destination};
 
 #[test]
 fn the_drawer_lists_eight_items_in_order_each_with_its_screen() {

@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, Once};
 
 use ehviewer_locks::Locked;
 
-pub use logging::{LOG, Stderr, Switch, install as install_log};
+pub use logging::{LOG, Switch, install as install_log};
 pub use redact::redact;
 pub use report::{Failure, Info, Memory, Reporter, human_readable_byte_count, render};
 

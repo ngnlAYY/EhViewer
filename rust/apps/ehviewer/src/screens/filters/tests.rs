@@ -5,14 +5,12 @@ use ehviewer_screens::env::{Env, Filters};
 use tokio::runtime::Runtime;
 
 use super::Stored;
-use crate::services::testing::{Reply, Server, routes};
-use crate::services::{Desktop, Services};
+use crate::services::Services;
+use crate::services::testing::{Reply, Server, start_at};
 
 fn services(runtime: &Runtime, root: &std::path::Path) -> (Arc<Services>, Server) {
     let server = runtime.block_on(Server::start(|_| Reply::status(404, "")));
-    let services =
-        Services::start(&Desktop::new(root).with_routes(routes(&server.origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root, &server.origin()).unwrap();
     (Arc::new(services), server)
 }
 

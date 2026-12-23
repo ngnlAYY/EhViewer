@@ -4,7 +4,7 @@ use Action::{AttemptBegun, Launched, PageChanged, SignInFinished};
 use Effect::{
     BeginSignIn, CompleteSignIn, DestroyWebView, DisableDesktopSite, PopBack, WatchPages,
 };
-use Outcome::{Cancelled, Committed, Failed, Superseded};
+use Outcome::{Committed, Failed, Superseded};
 
 const HIDDEN: View = View {
     show_web_view: false,
@@ -80,7 +80,6 @@ fn only_a_committed_sign_in_stays_on_the_screen() {
     assert_eq!(outcome(Committed), vec![DestroyWebView]);
     assert_eq!(outcome(Superseded), vec![DestroyWebView, PopBack]);
     assert_eq!(outcome(Failed), vec![DestroyWebView, PopBack]);
-    assert_eq!(outcome(Cancelled), [] as [_; 0]);
 }
 
 #[test]

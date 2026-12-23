@@ -286,15 +286,11 @@ fn a_committed_sign_in_removes_the_web_view_and_a_failed_one_also_leaves() {
 }
 
 #[test]
-fn a_cancelled_completion_leaves_the_web_view_to_the_screen_that_leaves() {
+fn leaving_while_the_sign_in_completes_removes_the_web_view() {
     let mut fixture = watching();
     fixture.cookies.signed_in.set(true);
     fixture.screen.event(Event::Started);
     fixture.screen.event(Event::Finished);
-    assert_eq!(
-        fixture.screen.sign_in_finished(Outcome::Cancelled),
-        [] as [_; 0]
-    );
     assert!(fixture.screen.shown());
     fixture.screen.leave();
     assert!(!fixture.screen.shown());

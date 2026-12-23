@@ -19,14 +19,6 @@ use super::{Failure, Work};
 /// A future that borrows the value that makes it.
 pub type Borrowed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// A detail page the site answered.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Fetched {
-    /// The page, prepared for the lists and the database, its comments
-    /// filtered.
-    pub page: Arc<GalleryDetailPage>,
-}
-
 /// The settings the previews read, as they are stored now.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PreviewSettings {
@@ -87,8 +79,13 @@ pub trait Details: Send + Sync {
     /// Forgets the cached page of a gallery.
     fn forget(&self, gallery_id: i64);
 
-    /// Reads the gallery's detail page from the site.
-    fn fetch(&self, gallery_id: i64, token: String) -> Work<Result<Fetched, Failure>>;
+    /// Reads the gallery's detail page from the site. The page is prepared for
+    /// the lists and the database, its comments filtered.
+    fn fetch(
+        &self,
+        gallery_id: i64,
+        token: String,
+    ) -> Work<Result<Arc<GalleryDetailPage>, Failure>>;
 
     /// Keeps the summary a list holds of a gallery for the detail screen it
     /// is about to open.

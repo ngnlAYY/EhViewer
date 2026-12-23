@@ -38,6 +38,31 @@ fn parses_complete_and_minimal_comments_from_offline_html() {
     assert!(second.body_html.contains("<b>Uploader note</b>"));
 }
 
+/// The comments page with `levels` nested elements in the first body, parsed on
+/// a thread of the smallest stack the application parses on.
+fn parse_nested(levels: usize) -> Result<GalleryCommentsPage, Error> {
+    let body = "id=\"comment_123\">";
+    let nested = format!("{body}{}x{}", "<b>".repeat(levels), "</b>".repeat(levels));
+    let page = FULL_PAGE.replacen(body, &nested, 1);
+    assert_ne!(page, FULL_PAGE);
+    std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(move || parse(&page))
+        .expect("a thread")
+        .join()
+        .expect("the parser returns")
+}
+
+#[test]
+fn a_page_nested_past_the_bound_is_refused() {
+    assert_eq!(
+        parse_nested(3_000).expect_err("too deep"),
+        Error::Other("response HTML is nested too deeply".to_owned())
+    );
+    let page = parse_nested(490).expect("within the bound");
+    assert!(page.comments[0].body_html.contains("<b>x</b>"));
+}
+
 #[test]
 fn parses_empty_comment_page_and_has_more_boundaries() {
     let no_more = parse(
@@ -63,7 +88,7 @@ fn parses_empty_comment_page_and_has_more_boundaries() {
 fn returns_remote_warning_and_non_html_as_typed_errors() {
     assert_eq!(
         parse(WARNING_PAGE),
-        Err(Error::Invalid("Comment access denied".to_owned()))
+        Err(Error::Other("Comment access denied".to_owned()))
     );
     assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
 }
@@ -147,7 +172,7 @@ fn parses_success_and_reports_the_warning_as_an_error() {
     );
     assert_eq!(
         parse(WARNING_PAGE),
-        Err(Error::Invalid("Comment access denied".to_owned()))
+        Err(Error::Other("Comment access denied".to_owned()))
     );
 }
 

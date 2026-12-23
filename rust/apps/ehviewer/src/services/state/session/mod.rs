@@ -60,9 +60,6 @@ impl SessionStore for Store {
                     .stored_flag(catalog::HAS_SIGNED_IN)?
                     .unwrap_or(has_auth_cookies),
                 sign_in_required: preferences.try_flag(catalog::NEED_SIGN_IN)?,
-                username: preferences
-                    .stored_text(catalog::DISPLAY_NAME)?
-                    .map(str::to_owned),
                 site: GallerySite::from_setting(preferences.try_number(catalog::GALLERY_SITE)?),
             })
         })?
@@ -124,7 +121,7 @@ fn put(preferences: &mut Preferences, key: &str, text: Option<String>) {
 /// # Panics
 /// Never: the site URL is a constant.
 pub fn mpv_available(jar: &dyn CookieJar) -> bool {
-    let site = Url::parse("https://e-hentai.org").expect("a valid constant URL");
+    let site = Url::parse(GallerySite::Public.origin()).expect("a valid constant URL");
     site_cookies(jar.stored(&site).as_deref()).mpv_available()
 }
 

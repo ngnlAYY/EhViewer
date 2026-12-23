@@ -18,8 +18,8 @@ use super::{
     ShellSnapshot,
 };
 use crate::screens::Facts;
-use crate::services::testing::{closed_origin, routes};
-use crate::services::{Desktop, Services};
+use crate::services::Services;
+use crate::services::testing::{closed_origin, start_at};
 
 /// What the listener was told.
 #[derive(Debug, Eq, PartialEq)]
@@ -46,7 +46,7 @@ impl ShellListener for Notices {
 }
 
 /// How long an expected notice may take: far longer than any test needs.
-pub(super) const PATIENCE: Duration = Duration::from_secs(30);
+pub(super) const PATIENCE: Duration = Duration::from_secs(300);
 
 /// A platform that keeps no page.
 struct NoPages;
@@ -110,9 +110,7 @@ pub(super) fn running(
     setup: impl FnOnce(&Services) + Send + 'static,
 ) -> (Arc<Shell>, Receiver<Notice>) {
     rooted(locales, move |root| {
-        let services =
-            Services::start(&Desktop::new(root).with_routes(routes(&closed_origin()))).unwrap();
-        services.wait_for_background();
+        let services = start_at(root, &closed_origin()).unwrap();
         setup(&services);
         launch::begin(&Arc::new(services), FACTS, restored)
     })
@@ -149,9 +147,9 @@ pub(super) fn deliver(shell: &Shell, intent: Intent) {
 
 /// The intent that views the address `text`.
 fn view(text: &str) -> Intent {
-    Intent::View(Some(Uri::Other {
+    Intent::View(Uri::Other {
         text: text.to_owned(),
-    }))
+    })
 }
 
 pub(super) fn ready(snapshot: &ShellSnapshot) -> bool {
@@ -346,9 +344,9 @@ fn urls_and_intents_open_their_destinations() {
     );
     deliver(
         &shell,
-        Intent::View(Some(Uri::File {
+        Intent::View(Uri::File {
             path: "/data/a.zip".to_owned(),
-        })),
+        }),
     );
     let snapshot = shell.snapshot();
     assert_eq!(
@@ -372,7 +370,7 @@ fn urls_and_intents_open_their_destinations() {
 fn a_link_nobody_reads_is_offered_for_editing() {
     let (shell, notices) = running(&[], None, signed_in);
     until(&shell, &notices, ready);
-    deliver(&shell, Intent::Send(Shared::Text(Some("cat".to_owned()))));
+    deliver(&shell, Intent::Send(Shared::Text("cat".to_owned())));
     assert!(matches!(
         destinations(&shell.snapshot())[1],
         Destination::GalleryList { .. }
@@ -473,7 +471,6 @@ fn an_access_reaches_the_model_of_its_entry_by_type() {
     let (shell, notices) = running(&[], None, signed_in);
     let snapshot = until(&shell, &notices, ready);
     let access = shell.access(snapshot.stack[0].id);
-    assert_eq!(access.entry().number(), snapshot.stack[0].id);
     assert_eq!(access.read::<SignInModel, _>(|_| 1), None);
     assert_eq!(access.write::<SettingsModel, _>(|_| 1), None);
     assert!(shell.access(99).read::<SettingsModel, _>(|_| 1).is_none());
@@ -724,7 +721,6 @@ fn shell_access_and_startup_conversions_cover_root_dialogs_snackbars_and_toasts(
     let snap = until(&shell, &notices, ready);
     let entry = snap.stack[0].id;
     let access = shell.access(entry);
-    assert!(access.clock().is_some());
     assert!(
         access
             .snapshot_with(

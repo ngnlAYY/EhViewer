@@ -26,7 +26,7 @@ fn preserves_opaque_empty_and_unicode_tokens_without_validating_gid() {
 #[test]
 fn decodes_every_item_before_selecting_the_first() {
     let input = r#"{"tokenlist":[{"gid":1,"token":"first"},{"gid":"bad","token":"later"}]}"#;
-    assert_eq!(parse(input), Err(Error::Invalid(REQUEST_FAILED.to_owned())));
+    assert_eq!(parse(input), Err(Error::Other(REQUEST_FAILED.to_owned())));
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn maps_failure_objects_to_a_sanitized_service_failure() {
 
     for input in inputs {
         let error = parse(&input).expect_err("failure object should fail safely");
-        assert_eq!(error, Error::Invalid(REQUEST_FAILED.to_owned()));
+        assert_eq!(error, Error::Other(REQUEST_FAILED.to_owned()));
         assert!(!error.to_string().contains(secret));
     }
 }
@@ -64,11 +64,7 @@ fn rejects_non_objects_and_invalid_failure_fields_without_leaking_input() {
 
     for input in inputs {
         let error = parse(&input).expect_err("invalid response should fail safely");
-        assert_eq!(
-            error,
-            Error::Invalid(INVALID_RESPONSE.to_owned()),
-            "{input}"
-        );
+        assert_eq!(error, Error::Other(INVALID_RESPONSE.to_owned()), "{input}");
         assert!(!error.to_string().contains(secret));
     }
 }

@@ -280,7 +280,6 @@ impl GalleryDetailScreen {
                 let signed_in = model.detail().is_some_and(|detail| detail.api_uid >= 0);
                 let vote = Self::vote_on(model, tag);
                 tag_menu(tag, &translation, signed_in, vote)
-                    .actions
                     .into_iter()
                     .map(|action| menu_row(catalog, tag, action))
                     .collect()

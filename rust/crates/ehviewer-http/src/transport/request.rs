@@ -93,8 +93,8 @@ fn form_body(plan: &Plan, credentials: Option<&Credentials>) -> Result<Vec<u8>, 
         };
         pairs.push(format!(
             "{}={}",
-            encode_url_parameter(&field.name, true),
-            encode_url_parameter(value, true)
+            encode_url_parameter(&field.name),
+            encode_url_parameter(value)
         ));
     }
     Ok(pairs.join("&").into_bytes())

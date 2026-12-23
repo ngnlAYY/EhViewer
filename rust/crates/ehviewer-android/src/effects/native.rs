@@ -84,11 +84,7 @@ fn picked<'local>(
     Ok(())
 }
 
-#[allow(
-    clippy::needless_pass_by_value,
-    clippy::unnecessary_wraps,
-    reason = "native_method! passes the Java references by value and requires a Result"
-)]
+#[allow(clippy::unnecessary_wraps, reason = "native_method! requires a Result")]
 fn permission<'local>(
     _env: &mut Env<'local>,
     _class: JClass<'local>,
@@ -102,11 +98,7 @@ fn permission<'local>(
     Ok(())
 }
 
-#[allow(
-    clippy::needless_pass_by_value,
-    clippy::unnecessary_wraps,
-    reason = "native_method! passes the Java references by value and requires a Result"
-)]
+#[allow(clippy::unnecessary_wraps, reason = "native_method! requires a Result")]
 fn finished<'local>(
     _env: &mut Env<'local>,
     _class: JClass<'local>,

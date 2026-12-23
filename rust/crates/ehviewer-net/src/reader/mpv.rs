@@ -3,6 +3,7 @@
 //! This module owns only the source response grammar. Tokens are sensitive
 //! path capabilities and are never copied into errors or logs.
 
+use crate::error::invalid;
 use ehviewer_domain::contracts::MpvTokens;
 use serde_json::{Map, Value};
 
@@ -19,7 +20,7 @@ const INVALID_IMAGE_LIST: &str = "MPV image list is invalid";
 ///
 /// # Errors
 ///
-/// Returns a sanitized [`Error::Invalid`] when the marker or terminating
+/// Returns a sanitized [`Error::Other`] when the marker or terminating
 /// semicolon is missing, the JSON shape is invalid, or any item lacks a string
 /// `k` field. Response text and tokens are never included in the error.
 pub fn parse(input: &str) -> Result<MpvTokens, Error> {
@@ -46,7 +47,7 @@ pub fn parse(input: &str) -> Result<MpvTokens, Error> {
 }
 
 fn invalid_image_list() -> Error {
-    Error::invalid(INVALID_IMAGE_LIST)
+    invalid(INVALID_IMAGE_LIST)
 }
 
 #[cfg(test)]

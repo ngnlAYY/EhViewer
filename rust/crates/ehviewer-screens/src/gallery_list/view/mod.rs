@@ -184,8 +184,6 @@ pub enum SearchHint {
 /// What the list shows, apart from its rows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
-    /// The list's mode.
-    pub mode: Mode,
     /// The title.
     pub title: Title,
     /// The search field's text.

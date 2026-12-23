@@ -30,13 +30,6 @@ pub struct Step {
     pub delete_old: bool,
 }
 
-/// Whether the downloaded thumbnail is used: the gallery has download info
-/// and its directory name is not blank.
-#[must_use]
-pub const fn uses_downloaded_thumbnail(has_info: bool, dirname_blank: bool) -> bool {
-    has_info && !dirname_blank
-}
-
 /// Whether the stored thumbnail key must be updated: it differs from the new one.
 #[must_use]
 pub const fn needs_key_update(same_key: bool) -> bool {
@@ -96,11 +89,11 @@ pub const fn after_local(succeeded: bool, different_old_path: bool) -> Step {
     }
 }
 
-/// The action after the fetch: a success is cached when the cache directory
+/// The action after a successful fetch: it is cached when the cache directory
 /// exists; otherwise the result is returned as is.
 #[must_use]
-pub const fn after_remote(succeeded: bool, directory_exists: bool) -> Action {
-    if succeeded && directory_exists {
+pub const fn after_remote(directory_exists: bool) -> Action {
+    if directory_exists {
         Action::CacheWrite
     } else {
         Action::ReturnResult

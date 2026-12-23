@@ -8,7 +8,6 @@ use ehviewer_domain::settings::catalog;
 use ehviewer_http::Credentials;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
-use ehviewer_screen_rules::image_limits::{Funds, Limits};
 use ehviewer_screens::env::{Account, Failure, Handoff, Usage, Work};
 
 use super::failure::failure;
@@ -80,15 +79,8 @@ impl Account for Sessions {
         Box::pin(async move {
             let usage = data.engine().image_limits().await.map_err(failure)?;
             Ok(Usage {
-                limits: Limits {
-                    current: usage.limits.current,
-                    maximum: usage.limits.maximum,
-                    reset_cost: usage.limits.reset_cost,
-                },
-                funds: Funds {
-                    gp: usage.funds.gp,
-                    credit: usage.funds.credit,
-                },
+                limits: usage.limits,
+                funds: usage.funds,
             })
         })
     }

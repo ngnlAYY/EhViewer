@@ -20,11 +20,10 @@ use ehviewer_storage::writer::{self, JournalMode, Platform};
 use super::{Job, Progress, run};
 use crate::services::layout::Layout;
 use crate::services::session::{Identity, Store};
-use crate::services::tags::{Source, TagDatabase};
 use crate::services::testing::{
-    Posted, Reply, Server, closed_origin, desktop, download, engine, layout, start,
+    Posted, Reply, Server, closed_origin, download, engine, layout, start, start_at, tag_database,
 };
-use crate::services::{Desktop, EventNotices, Host, Services};
+use crate::services::{Desktop, EventNotices, Host};
 
 const NEWS: &str = include_str!("../../../../../../crates/ehviewer-net/test_data/news.html");
 const DATASET: &str = r#"{"data":[{"namespace":"female","data":{"aa":{"name":"hint"}}}]}"#;
@@ -106,14 +105,6 @@ async fn rig(entries: &[(&str, Value)], cookies: bool, reachable: bool) -> Rig {
         settings.clone(),
         Arc::new(UtcClock),
     ));
-    let source = Source {
-        checksum_file: "tags.sha1".to_owned(),
-        checksum_url: format!("{origin}/sha"),
-        data_file: "tags.json".to_owned(),
-        data_url: format!("{origin}/data"),
-        max_bytes: 1024,
-        idle_limit: std::time::Duration::from_secs(10),
-    };
     let progress = Arc::new(Progress::default());
     let cookies = Arc::new(Cookies(AtomicBool::new(cookies)));
     let notices = Arc::new(Posted::default());
@@ -127,7 +118,7 @@ async fn rig(entries: &[(&str, Value)], cookies: bool, reachable: bool) -> Rig {
         engine,
         data,
         library: Arc::clone(&library),
-        tags: Arc::new(TagDatabase::new(layout.tag_translations.clone(), source)),
+        tags: tag_database(&origin, layout.tag_translations.clone()),
         layout: layout.clone(),
         progress: Arc::clone(&progress),
         check_events: true,
@@ -539,8 +530,7 @@ fn the_tag_dictionary_is_refreshed_from_the_published_dataset() {
             Reply::status(404, "")
         }
     }));
-    let services = Services::start(&desktop(root.path(), &server.origin())).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &server.origin()).unwrap();
     assert_eq!(
         services.tags.translation("f", "aa").as_deref(),
         Some("hint")

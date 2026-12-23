@@ -1,5 +1,6 @@
 //! Reader image-source response parsing.
 
+use crate::error::invalid;
 use ehviewer_domain::contracts::ReaderPage;
 
 use crate::Error;
@@ -14,11 +15,11 @@ use crate::html::captures_from;
 /// # Errors
 ///
 /// Returns [`Error::IpBanned`] when the response contains no HTML fragment,
-/// or [`Error::Invalid`] when required image markup is absent.
+/// or [`Error::Other`] when required image markup is absent.
 pub fn parse(input: &str) -> Result<ReaderPage, Error> {
     match parse_html_fragment(input) {
         Ok(page) => Ok(page),
-        Err(Error::Invalid(_)) if input.contains('\\') => {
+        Err(Error::Other(_)) if input.contains('\\') => {
             let normalized = input
                 .chars()
                 .filter(|character| *character != '\\')
@@ -35,7 +36,7 @@ fn parse_html_fragment(input: &str) -> Result<ReaderPage, Error> {
     }
     let image_url = captures_from(regex!(r#"<img[^>]*src="([^"]+)" style"#), input, "<img")
         .map(|captures| decode_entities(&captures[1]))
-        .ok_or_else(|| Error::invalid("reader page image URL is missing"))?;
+        .ok_or_else(|| invalid("reader page image URL is missing"))?;
     let skip_hath_key = captures_from(
         regex!(r#"onclick="return nl\('([^)]+)'\)"#),
         input,

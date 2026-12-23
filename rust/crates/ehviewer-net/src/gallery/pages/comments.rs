@@ -16,9 +16,9 @@ use crate::text::unescape;
 /// # Errors
 ///
 /// Returns [`Error::IpBanned`] when the response is not HTML and
-/// [`Error::Invalid`] when required comment markup, dates, identifiers, or
+/// [`Error::Other`] when required comment markup, dates, identifiers, or
 /// escaped text are malformed. A remote warning immediately after the comment
-/// header is preserved as [`Error::Invalid`].
+/// header is preserved as [`Error::Other`].
 pub fn parse(html: &str) -> Result<GalleryCommentsPage, Error> {
     let mut dom = parse_html(html, true)?;
     if !is_document(&dom) {
@@ -34,17 +34,17 @@ pub(crate) fn parse_dom(dom: &mut VDom<'_>) -> Result<GalleryCommentsPage, Error
             .get_element_by_id("cdiv")
             .and_then(|handle| handle.get(parser))
             .and_then(Node::as_tag)
-            .ok_or_else(|| Error::Invalid("gallery comment container is missing".to_owned()))?;
+            .ok_or_else(|| Error::Other("gallery comment container is missing".to_owned()))?;
         let header_handle = dom
             .get_element_by_id("chd")
-            .ok_or_else(|| Error::Invalid("gallery comment header is missing".to_owned()))?;
+            .ok_or_else(|| Error::Other("gallery comment header is missing".to_owned()))?;
         let children = comment_container.children();
         let child_handles = children.top().as_slice();
         let header_index = child_handles
             .iter()
             .rposition(|handle| *handle == header_handle)
             .ok_or_else(|| {
-                Error::Invalid("gallery comment header is not a direct child".to_owned())
+                Error::Other("gallery comment header is not a direct child".to_owned())
             })?;
 
         if let Some(warning) = child_handles
@@ -53,7 +53,7 @@ pub(crate) fn parse_dom(dom: &mut VDom<'_>) -> Result<GalleryCommentsPage, Error
             .find_map(|handle| handle.get(parser).and_then(Node::as_tag))
             .filter(|tag| tag.name() == "p")
         {
-            return Err(Error::Invalid(warning.inner_text(parser).into_owned()));
+            return Err(Error::Other(warning.inner_text(parser).into_owned()));
         }
 
         let has_more = header_handle
@@ -69,7 +69,7 @@ pub(crate) fn parse_dom(dom: &mut VDom<'_>) -> Result<GalleryCommentsPage, Error
             });
         let comment_handles = comment_container
             .query_selector(parser, ".c1")
-            .ok_or(Error::Invalid("gallery comment query failed".to_owned()))?
+            .ok_or(Error::Other("gallery comment query failed".to_owned()))?
             .collect::<Vec<_>>();
         (comment_handles, has_more)
     };
@@ -84,9 +84,9 @@ pub(crate) fn parse_dom(dom: &mut VDom<'_>) -> Result<GalleryCommentsPage, Error
 fn parse_comment(dom: &mut VDom<'_>, handle: NodeHandle) -> Result<GalleryComment, Error> {
     let (mut comment, body_handle, underline_handles) = {
         let parser = dom.parser();
-        let node = handle.get(parser).ok_or(Error::Invalid(
-            "gallery comment entry is missing".to_owned(),
-        ))?;
+        let node = handle
+            .get(parser)
+            .ok_or(Error::Other("gallery comment entry is missing".to_owned()))?;
         let mut comment = parse_comment_header(node, parser)?;
         apply_comment_controls(&mut comment, node, parser);
         parse_comment_metadata(&mut comment, node, parser)?;
@@ -98,24 +98,24 @@ fn parse_comment(dom: &mut VDom<'_>, handle: NodeHandle) -> Result<GalleryCommen
         let underline = underline_handle
             .get_mut(dom.parser_mut())
             .and_then(Node::as_tag_mut)
-            .ok_or(Error::Invalid(
+            .ok_or(Error::Other(
                 "gallery comment underline is malformed".to_owned(),
             ))?;
         *underline.name_mut() = "u".into();
         underline.attributes_mut().remove("style");
     }
 
-    let body_node = body_handle.get(dom.parser()).ok_or(Error::Invalid(
-        "gallery comment body disappeared".to_owned(),
-    ))?;
-    let body = body_node.as_tag().ok_or(Error::Invalid(
-        "gallery comment body is malformed".to_owned(),
-    ))?;
+    let body_node = body_handle
+        .get(dom.parser())
+        .ok_or(Error::Other("gallery comment body disappeared".to_owned()))?;
+    let body = body_node
+        .as_tag()
+        .ok_or(Error::Other("gallery comment body is malformed".to_owned()))?;
     comment.id = node_attr(body_node, "id")
         .and_then(|id| id.strip_prefix("comment_"))
         .and_then(|id| id.parse::<i64>().ok())
         .filter(|id| *id >= 0)
-        .ok_or_else(|| Error::Invalid("gallery comment identifier is malformed".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery comment identifier is malformed".to_owned()))?;
     comment.uploader = comment.id == 0;
     comment.body_html = body.inner_html(dom.parser());
     Ok(comment)
@@ -124,7 +124,7 @@ fn parse_comment(dom: &mut VDom<'_>, handle: NodeHandle) -> Result<GalleryCommen
 fn parse_comment_header(node: &Node<'_>, parser: &Parser<'_>) -> Result<GalleryComment, Error> {
     let header = first_child_by_class(node, parser, "c3")
         .and_then(Node::as_tag)
-        .ok_or_else(|| Error::Invalid("gallery comment header is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery comment header is missing".to_owned()))?;
     let header_children = header.children();
     let posted_text = header_children
         .top()
@@ -132,11 +132,11 @@ fn parse_comment_header(node: &Node<'_>, parser: &Parser<'_>) -> Result<GalleryC
         .first()
         .and_then(|child| child.get(parser))
         .map(|child| child.inner_text(parser))
-        .ok_or_else(|| Error::Invalid("gallery comment posted date is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery comment posted date is missing".to_owned()))?;
 
     Ok(GalleryComment {
         posted_at: parse_comment_time(&posted_text, "Posted on ")
-            .ok_or_else(|| Error::Invalid("gallery comment posted date is malformed".to_owned()))?,
+            .ok_or_else(|| Error::Other("gallery comment posted date is malformed".to_owned()))?,
         user: first_element_child(header, parser)
             .map(|author| {
                 unescaped_inner_text(
@@ -215,16 +215,14 @@ fn find_comment_body(
                 .as_tag()
                 .is_some_and(|tag| tag.attributes().is_class_member("c6"))
         })
-        .ok_or_else(|| Error::Invalid("gallery comment body is missing".to_owned()))?;
+        .ok_or_else(|| Error::Other("gallery comment body is missing".to_owned()))?;
     let body = body_handle
         .get(parser)
         .and_then(Node::as_tag)
-        .ok_or(Error::Invalid(
-            "gallery comment body is malformed".to_owned(),
-        ))?;
+        .ok_or(Error::Other("gallery comment body is malformed".to_owned()))?;
     let underline_handles = body
         .query_selector(parser, "span[style='text-decoration:underline;']")
-        .ok_or(Error::Invalid(
+        .ok_or(Error::Other(
             "gallery comment underline query failed".to_owned(),
         ))?
         .collect::<Vec<_>>();
@@ -239,7 +237,7 @@ fn unescaped_inner_text(
     let raw = tag.inner_text(parser);
     unescape(&raw)
         .map(Cow::into_owned)
-        .map_err(|_| Error::Invalid(error_message.to_owned()))
+        .map_err(|_| Error::Other(error_message.to_owned()))
 }
 
 fn parse_comment_time(value: &str, prefix: &str) -> Option<i64> {

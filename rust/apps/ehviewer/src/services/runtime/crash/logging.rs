@@ -1,6 +1,5 @@
 //! The application's log, switched on and off by one setting.
 
-use std::io::Write as _;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -93,31 +92,6 @@ impl Log for Switch {
         if let Some(platform) = self.platform.get() {
             platform.flush();
         }
-    }
-}
-
-/// A platform logger that writes `LEVEL target: message` lines to standard
-/// error.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Stderr;
-
-impl Log for Stderr {
-    fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
-        true
-    }
-
-    fn log(&self, record: &Record<'_>) {
-        let _ = writeln!(
-            std::io::stderr().lock(),
-            "{} {}: {}",
-            record.level(),
-            record.target(),
-            record.args()
-        );
-    }
-
-    fn flush(&self) {
-        let _ = std::io::stderr().flush();
     }
 }
 

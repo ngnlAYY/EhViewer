@@ -14,8 +14,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::{Queue, gallery};
 use crate::env::{
-    Borrowed, Details, Download, Failure, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings,
-    ReadFeed, Work,
+    Borrowed, Details, Download, Failure, FavoriteChange, FavoriteFeed, PreviewSettings, ReadFeed,
+    Work,
 };
 
 /// A detail page of gallery `gid` whose first preview page holds `previews`
@@ -75,7 +75,7 @@ impl ReadFeed for Reads {
 /// The detail screen's host: the answers a test releases one by one and the
 /// calls it records.
 pub(crate) struct ScriptedDetails {
-    pub fetches: Queue<Result<Fetched, Failure>>,
+    pub fetches: Queue<Result<Arc<GalleryDetailPage>, Failure>>,
     pub previews: Queue<Result<GalleryPreviewPage, Failure>>,
     pub votes: Queue<Result<Arc<GalleryDetailPage>, Failure>>,
     pub rates: Queue<Result<GalleryRating, Failure>>,
@@ -200,7 +200,11 @@ impl Details for ScriptedDetails {
         self.cache.locked().remove(&gallery_id);
     }
 
-    fn fetch(&self, _gallery_id: i64, _token: String) -> Work<Result<Fetched, Failure>> {
+    fn fetch(
+        &self,
+        _gallery_id: i64,
+        _token: String,
+    ) -> Work<Result<Arc<GalleryDetailPage>, Failure>> {
         answer(&self.fetches)
     }
 

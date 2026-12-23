@@ -126,10 +126,6 @@ pub(super) fn info_rows(catalog: Catalog, model: &GalleryDetailModel, cover: &st
     ]
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "one arm per dialog the model can ask, each a plain record"
-)]
 /// The dialog or the read offer `dialog` asks for.
 pub(super) fn dialog(
     catalog: Catalog,

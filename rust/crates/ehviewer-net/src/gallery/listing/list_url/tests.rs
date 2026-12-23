@@ -206,28 +206,28 @@ fn required_values_return_sanitized_errors() {
     request.mode = GalleryListMode::Uploader;
     assert_eq!(
         build(&request),
-        Err(Error::Invalid(
+        Err(Error::Other(
             "gallery-list URL keyword is missing".to_owned()
         ))
     );
     request.mode = GalleryListMode::Tag;
     assert_eq!(
         build(&request),
-        Err(Error::Invalid(
+        Err(Error::Other(
             "gallery-list URL keyword is missing".to_owned()
         ))
     );
     request.mode = GalleryListMode::Toplist;
     assert_eq!(
         build(&request),
-        Err(Error::Invalid(
+        Err(Error::Other(
             "gallery-list toplist value is missing".to_owned()
         ))
     );
     request.mode = GalleryListMode::ImageSearch;
     assert_eq!(
         build(&request),
-        Err(Error::Invalid(
+        Err(Error::Other(
             "gallery-list image-search hash is missing".to_owned()
         ))
     );

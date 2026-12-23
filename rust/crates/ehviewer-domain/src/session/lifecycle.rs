@@ -31,15 +31,6 @@ pub enum SessionMode {
     Authenticated,
 }
 
-/// Canonical session state produced by the lifecycle planner.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SessionLifecycleState {
-    /// Current navigation and authentication mode.
-    pub mode: SessionMode,
-    /// Account display name when known; non-authenticated states always use `None`.
-    pub username: Option<String>,
-}
-
 /// Sanitized facts used to plan one lifecycle command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionLifecycleSnapshot {
@@ -49,8 +40,6 @@ pub struct SessionLifecycleSnapshot {
     pub stored_signed_in: bool,
     /// Persisted sign-in-required flag, which has safety precedence on restore.
     pub sign_in_required: bool,
-    /// Last known display name; no cookie value or credential is accepted here.
-    pub username: Option<String>,
     /// Last selected gallery-site category.
     pub site: GallerySite,
 }
@@ -90,8 +79,9 @@ pub enum SessionProfileUpdate {
 /// Complete lifecycle plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionLifecyclePlan {
-    /// Canonical state to publish after required effects succeed.
-    pub state: SessionLifecycleState,
+    /// Navigation and authentication mode to publish after required effects
+    /// succeed.
+    pub mode: SessionMode,
     /// Canonical gallery-site category to persist.
     pub site: GallerySite,
     /// Whether cookie removal must complete before publishing the state.
@@ -124,11 +114,7 @@ pub fn plan_session_lifecycle(
                         username: username.clone(),
                     }
                 });
-            Ok(authenticated(
-                username.or_else(|| snapshot.username.clone()),
-                site,
-                profile_update,
-            ))
+            Ok(authenticated(site, profile_update))
         }
         SessionLifecycleCommand::EnterGuest => Ok(non_authenticated(SessionMode::Guest, true)),
         SessionLifecycleCommand::SignOut => {
@@ -141,11 +127,7 @@ fn plan_restore(snapshot: &SessionLifecycleSnapshot) -> SessionLifecyclePlan {
     if snapshot.sign_in_required {
         non_authenticated(SessionMode::SignInRequired, snapshot.has_auth_cookies)
     } else if snapshot.stored_signed_in && snapshot.has_auth_cookies {
-        authenticated(
-            snapshot.username.clone(),
-            snapshot.site,
-            SessionProfileUpdate::Keep,
-        )
+        authenticated(snapshot.site, SessionProfileUpdate::Keep)
     } else if snapshot.stored_signed_in {
         non_authenticated(SessionMode::SignInRequired, false)
     } else {
@@ -153,16 +135,9 @@ fn plan_restore(snapshot: &SessionLifecycleSnapshot) -> SessionLifecyclePlan {
     }
 }
 
-fn authenticated(
-    username: Option<String>,
-    site: GallerySite,
-    profile_update: SessionProfileUpdate,
-) -> SessionLifecyclePlan {
+fn authenticated(site: GallerySite, profile_update: SessionProfileUpdate) -> SessionLifecyclePlan {
     SessionLifecyclePlan {
-        state: SessionLifecycleState {
-            mode: SessionMode::Authenticated,
-            username,
-        },
+        mode: SessionMode::Authenticated,
         site,
         clear_cookies: false,
         profile_update,
@@ -171,10 +146,7 @@ fn authenticated(
 
 fn non_authenticated(mode: SessionMode, clear_cookies: bool) -> SessionLifecyclePlan {
     SessionLifecyclePlan {
-        state: SessionLifecycleState {
-            mode,
-            username: None,
-        },
+        mode,
         site: GallerySite::Public,
         clear_cookies,
         profile_update: SessionProfileUpdate::Clear,

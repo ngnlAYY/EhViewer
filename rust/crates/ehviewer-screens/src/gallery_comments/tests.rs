@@ -309,12 +309,7 @@ async fn a_vote_reloads_every_comment_and_says_what_it_did() {
     let _pulled = host.comments.loads.expect();
     model.pull();
     assert!(model.view().refreshing);
-    vote.send(Ok(GalleryCommentVote {
-        id: 1,
-        score: 1,
-        vote: 1,
-    }))
-    .unwrap();
+    vote.send(Ok(GalleryCommentVote { vote: 1 })).unwrap();
     let reload = host.comments.loads.expect();
     pumped(&mut model).await;
     reload.send(Ok(page_of(&[1, 2]))).unwrap();
@@ -335,12 +330,7 @@ async fn a_vote_reloads_every_comment_and_says_what_it_did() {
     model.comment_tapped(0);
     let vote = host.comments.votes.expect();
     model.action_picked(CommentAction::CancelVoteDown);
-    vote.send(Ok(GalleryCommentVote {
-        id: 7,
-        score: 0,
-        vote: 0,
-    }))
-    .unwrap();
+    vote.send(Ok(GalleryCommentVote { vote: 0 })).unwrap();
     let reload = host.comments.loads.expect();
     pumped(&mut model).await;
     reload.send(Ok(page_of(&[7]))).unwrap();
@@ -366,12 +356,7 @@ async fn a_failed_vote_or_reload_says_the_vote_failed() {
     model.comment_tapped(0);
     let vote = host.comments.votes.expect();
     model.action_picked(CommentAction::VoteUp);
-    vote.send(Ok(GalleryCommentVote {
-        id: 1,
-        score: 1,
-        vote: 1,
-    }))
-    .unwrap();
+    vote.send(Ok(GalleryCommentVote { vote: 1 })).unwrap();
     let reload = host.comments.loads.expect();
     pumped(&mut model).await;
     reload.send(Err(offline())).unwrap();
@@ -446,12 +431,7 @@ async fn a_tapped_author_keeps_the_direction_of_a_waiting_vote() {
     model.action_picked(CommentAction::VoteUp);
     model.author_tapped(1);
     model.link_tapped("#c2");
-    vote.send(Ok(GalleryCommentVote {
-        id: 1,
-        score: 1,
-        vote: 1,
-    }))
-    .unwrap();
+    vote.send(Ok(GalleryCommentVote { vote: 1 })).unwrap();
     let reload = host.comments.loads.expect();
     pumped(&mut model).await;
     reload.send(Ok(page_of(&[1]))).unwrap();
@@ -595,12 +575,7 @@ async fn a_comment_is_offered_and_voted_while_more_comments_load() {
     let load = host.comments.loads.expect();
     model.more();
     let reload = host.comments.loads.expect();
-    vote.send(Ok(GalleryCommentVote {
-        id: 1,
-        score: 1,
-        vote: 1,
-    }))
-    .unwrap();
+    vote.send(Ok(GalleryCommentVote { vote: 1 })).unwrap();
     pumped(&mut model).await;
     assert!(model.view().loading_more);
     reload.send(Ok(page_of(&[1, 4]))).unwrap();
@@ -623,12 +598,7 @@ async fn a_post_during_the_reload_of_a_vote_reloads_again() {
     let vote = host.comments.votes.expect();
     model.action_picked(CommentAction::VoteUp);
     let older = host.comments.loads.expect();
-    vote.send(Ok(GalleryCommentVote {
-        id: 1,
-        score: 1,
-        vote: 1,
-    }))
-    .unwrap();
+    vote.send(Ok(GalleryCommentVote { vote: 1 })).unwrap();
     pumped(&mut model).await;
 
     model.set_draft("hello");
@@ -688,12 +658,7 @@ async fn the_row_changes_bring_old_rows_up_to_date() {
     model.comment_tapped(0);
     let vote = host.comments.votes.expect();
     model.action_picked(CommentAction::VoteUp);
-    vote.send(Ok(GalleryCommentVote {
-        id: 1,
-        score: 1,
-        vote: 1,
-    }))
-    .unwrap();
+    vote.send(Ok(GalleryCommentVote { vote: 1 })).unwrap();
     let reload = host.comments.loads.expect();
     pumped(&mut model).await;
     let mut voted = comments(false);

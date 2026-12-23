@@ -5,9 +5,9 @@
 //!   the sign-in screen. The gate lifts when the session signs in or enters
 //!   guest mode; the stack then becomes the start destination a launch
 //!   without the gate has.
-//! - **Drawer.** The screens that registered for the drawer (the gallery
-//!   lists, the favourites, the history and the downloads) enable its
-//!   gestures; the shell's state keeps whether it is open.
+//! - **Drawer.** The drawer is swiped only over a screen that has it (the
+//!   gallery lists, the favourites, the history and the downloads) while that
+//!   screen is on top; the shell's state keeps whether it is open.
 //! - **URL prompt.** A link the site grammars reject is offered as text to
 //!   edit; the edited text goes to the clipboard.
 //! - **Snackbar, toast and startup dialogs.** The snackbar showing carries a
@@ -20,7 +20,7 @@ use ehviewer_screen_rules::shell::snackbar::Snackbar;
 
 use crate::env::{Failure, Offer};
 
-/// Whether a screen registers for the drawer while it is on the stack.
+/// Whether the drawer is swiped over a screen while it is on top.
 #[must_use]
 pub const fn drawer_screen(screen: Screen) -> bool {
     matches!(

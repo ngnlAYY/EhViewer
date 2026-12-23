@@ -91,7 +91,7 @@ fn rejects_invalid_category_panels_with_one_body_free_error() {
     for rows in invalid_rows {
         let html = response(&rows, &format!("{secret}{}", list_body()));
         let error = parse(&html).expect_err("invalid Favorites categories should fail");
-        assert_eq!(error, Error::Invalid(INVALID_RESPONSE.to_owned()));
+        assert_eq!(error, Error::Other(INVALID_RESPONSE.to_owned()));
         assert!(!error.to_string().contains(secret));
     }
 }
@@ -115,10 +115,7 @@ fn validates_categories_before_preserving_gallery_list_errors() {
         "<div class=\"searchwarn\">Remote favorites warning</div>",
     ))
     .expect_err("other remote warnings should retain their text");
-    assert_eq!(
-        warning,
-        Error::Invalid("Remote favorites warning".to_owned())
-    );
+    assert_eq!(warning, Error::Other("Remote favorites warning".to_owned()));
 
     assert_eq!(parse("blocked"), Err(Error::IpBanned("blocked".to_owned())));
 }

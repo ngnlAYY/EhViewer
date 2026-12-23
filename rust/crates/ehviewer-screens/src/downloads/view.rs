@@ -57,9 +57,6 @@ pub enum Status {
     Finished {
         /// The number of pages.
         pages: i32,
-        /// The page the reader stopped at, counted from one, when progress
-        /// shows and the gallery was read.
-        read: Option<i32>,
     },
     /// Running, before the pages are counted.
     Preparing,
@@ -209,10 +206,7 @@ pub enum Dialog {
         selected: usize,
     },
     /// What the list groups by.
-    Grouping {
-        /// The grouping in use.
-        selected: FilterMode,
-    },
+    Grouping,
     /// Confirms removing the selected downloads.
     RemoveSelected {
         /// How many downloads are selected.
@@ -222,8 +216,6 @@ pub enum Dialog {
     },
     /// Picks the label of the selected downloads.
     MoveSelected {
-        /// How many downloads are selected.
-        count: usize,
         /// The labels; the choice before the first is the default group.
         labels: Vec<String>,
     },

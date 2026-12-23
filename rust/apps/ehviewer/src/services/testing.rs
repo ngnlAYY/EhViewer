@@ -3,19 +3,32 @@
 //! directory.
 
 use std::fs;
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use ehviewer_data::clock::Zone;
+use ehviewer_download::Location;
+use ehviewer_effects::event::Sink;
+use ehviewer_effects::port::Effects;
+use ehviewer_effects::recorder::Recorder;
 use ehviewer_engine::Engine;
-use ehviewer_http::{Config, MemoryJar, Route};
+use ehviewer_http::{Config, CookieJar, MemoryJar, Route};
 use ehviewer_locks::Locked;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
+use ehviewer_screens::env::WebPages;
 use ehviewer_storage::downloads::{Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 pub use ehviewer_testing::{Reply, Server, closed_origin};
+use ehviewer_updater::Endpoint;
 
-use crate::services::{Desktop, Error, EventNotices, Host, Layout, Services};
+use crate::services::tags::Source;
+use crate::services::{
+    DailyScheduler, Desktop, Environment, Error, EventNotices, Host, Identity, Layout, Locations,
+    Services, SystemLog, TagDatabase, Target,
+};
 
 /// The event panes posted as notifications, in order.
 #[derive(Default)]
@@ -73,12 +86,126 @@ pub fn desktop(root: &Path, origin: &str) -> Desktop {
     Desktop::new(root).with_routes(routes(origin))
 }
 
+/// Services whose hosts are served by `origin`, and whose startup tasks have
+/// ended.
+pub fn start_at(root: &Path, origin: &str) -> Result<Services, Error> {
+    let services = Services::start(&desktop(root, origin))?;
+    services.wait_for_background();
+    Ok(services)
+}
+
 /// Services whose hosts are a loopback port nobody listens on, and whose
 /// startup tasks have ended.
 pub fn start(root: &Path) -> Result<Services, Error> {
-    let services = Services::start(&desktop(root, &closed_origin()))?;
-    services.wait_for_background();
-    Ok(services)
+    start_at(root, &closed_origin())
+}
+
+/// A published tag dataset with the name of a namespace and one female tag.
+pub const TAG_DATASET: &str = r#"{"data":[{"namespace":"rows","data":{"female":{"name":"F"}}},{"namespace":"female","data":{"aa":{"name":"hint"}}}]}"#;
+
+/// The tag dictionary kept in `directory` and published by `origin` at `/sha`
+/// and `/data`.
+pub fn tag_database(origin: &str, directory: impl Into<PathBuf>) -> Arc<TagDatabase> {
+    Arc::new(TagDatabase::new(
+        directory,
+        Source {
+            checksum_file: "tags.sha1".to_owned(),
+            checksum_url: format!("{origin}/sha"),
+            data_file: "tags.json".to_owned(),
+            data_url: format!("{origin}/data"),
+            max_bytes: 1024,
+            idle_limit: Duration::from_secs(10),
+        },
+    ))
+}
+
+/// The desktop platform with what a test puts in place of its parts; a part
+/// that is unset is the desktop's.
+pub struct TestHost {
+    pub desktop: Desktop,
+    /// The effects are a [`Recorder`], kept in `recorder`.
+    pub record_effects: bool,
+    pub recorder: Mutex<Option<Arc<Recorder>>>,
+    pub web_pages: Option<Arc<dyn WebPages>>,
+    pub scheduler: Option<Arc<dyn DailyScheduler>>,
+    pub locations: Option<Arc<dyn Locations>>,
+    pub system_log: Option<Arc<dyn SystemLog>>,
+    /// The API that publishes the releases.
+    pub update_api: Option<String>,
+}
+
+impl TestHost {
+    pub fn new(desktop: Desktop) -> Self {
+        Self {
+            desktop,
+            record_effects: false,
+            recorder: Mutex::default(),
+            web_pages: None,
+            scheduler: None,
+            locations: None,
+            system_log: None,
+            update_api: None,
+        }
+    }
+}
+
+impl Host for TestHost {
+    fn environment(&self) -> &Environment {
+        self.desktop.environment()
+    }
+
+    fn cookies(&self) -> Arc<dyn CookieJar> {
+        self.desktop.cookies()
+    }
+
+    fn identity(&self) -> Arc<dyn Identity> {
+        self.desktop.identity()
+    }
+
+    fn zone(&self) -> Arc<dyn Zone> {
+        self.desktop.zone()
+    }
+
+    fn download_location(&self, target: &Target) -> io::Result<Arc<dyn Location>> {
+        self.desktop.download_location(target)
+    }
+
+    fn update_endpoint(&self) -> Endpoint {
+        self.update_api
+            .as_deref()
+            .map_or_else(|| self.desktop.update_endpoint(), Endpoint::at)
+    }
+
+    fn daily_scheduler(&self) -> Option<Arc<dyn DailyScheduler>> {
+        self.scheduler
+            .clone()
+            .or_else(|| self.desktop.daily_scheduler())
+    }
+
+    fn web_pages(&self) -> Option<Arc<dyn WebPages>> {
+        self.web_pages.clone().or_else(|| self.desktop.web_pages())
+    }
+
+    fn locations(&self) -> Arc<dyn Locations> {
+        self.locations
+            .clone()
+            .unwrap_or_else(|| self.desktop.locations())
+    }
+
+    fn system_log(&self) -> Option<Arc<dyn SystemLog>> {
+        self.system_log
+            .clone()
+            .or_else(|| self.desktop.system_log())
+    }
+
+    fn effects(&self, sink: Sink) -> Arc<dyn Effects> {
+        if !self.record_effects {
+            return self.desktop.effects(sink);
+        }
+        let recorder = Arc::new(Recorder::new(sink));
+        *self.recorder.locked() = Some(Arc::clone(&recorder));
+        recorder
+    }
 }
 
 /// The paths of the services below `root`.

@@ -7,7 +7,7 @@ use ehviewer_storage::library::Gallery;
 use ehviewer_thumbnail::request::Download;
 
 use super::Galleries;
-use crate::services::testing::{Reply, Server, closed_origin, routes};
+use crate::services::testing::{Reply, Server, closed_origin, start_at};
 use crate::services::{Desktop, Host, Services};
 
 const PAGE: &[u8] = include_bytes!("../../../../../../test_data/reader/page.png");
@@ -41,12 +41,6 @@ fn row(gid: i64, thumb_key: Option<&str>) -> DownloadInfo {
     }
 }
 
-fn start(root: &Path, origin: &str) -> Services {
-    let services = Services::start(&Desktop::new(root).with_routes(routes(origin))).unwrap();
-    services.wait_for_background();
-    services
-}
-
 fn downloads(root: &Path) -> std::path::PathBuf {
     Desktop::new(root).environment().downloads.clone()
 }
@@ -62,7 +56,7 @@ fn adopt(services: &Services, thumb_key: Option<&str>) {
 #[test]
 fn a_cover_of_a_gallery_without_a_download_has_none() {
     let root = tempfile::tempdir().unwrap();
-    let services = start(root.path(), &closed_origin());
+    let services = start_at(root.path(), &closed_origin()).unwrap();
     let request = services.images.cover("ab/cd/page.png", 7, false);
     assert_eq!(request.download, None);
     assert_eq!(request.url, "https://ehgt.org/ab/cd/page.png");
@@ -72,7 +66,7 @@ fn a_cover_of_a_gallery_without_a_download_has_none() {
 #[test]
 fn a_cover_of_a_downloaded_gallery_carries_its_download() {
     let root = tempfile::tempdir().unwrap();
-    let services = start(root.path(), &closed_origin());
+    let services = start_at(root.path(), &closed_origin()).unwrap();
     adopt(&services, Some("old/key.png"));
     let request = services.images.cover("ab/cd/page.png", 7, true);
     assert_eq!(
@@ -90,7 +84,7 @@ fn a_cover_of_a_downloaded_gallery_carries_its_download() {
 #[test]
 fn a_local_cover_key_marks_the_first_page_fallback() {
     let root = tempfile::tempdir().unwrap();
-    let services = start(root.path(), &closed_origin());
+    let services = start_at(root.path(), &closed_origin()).unwrap();
     adopt(&services, Some("local-7.jpg"));
     let request = services.images.cover("local-7.jpg", 7, false);
     assert_eq!(
@@ -107,7 +101,7 @@ fn a_local_cover_key_marks_the_first_page_fallback() {
 #[test]
 fn the_download_directories_are_those_of_the_library() {
     let root = tempfile::tempdir().unwrap();
-    let services = start(root.path(), &closed_origin());
+    let services = start_at(root.path(), &closed_origin()).unwrap();
     adopt(&services, None);
     let galleries = super::Downloaded {
         library: std::sync::Arc::clone(services.downloads.library()),
@@ -142,7 +136,7 @@ fn a_cover_is_loaded_over_the_site_and_kept_in_the_download_directory() {
             Reply::status(404, "")
         }
     }));
-    let services = start(root.path(), &server.origin());
+    let services = start_at(root.path(), &server.origin()).unwrap();
     adopt(&services, None);
     let directory = downloads(root.path()).join("7-Title");
     fs::create_dir_all(&directory).unwrap();
@@ -181,9 +175,7 @@ fn an_avatar_that_is_gone_refreshes_the_profile() {
         _ => Reply::status(404, ""),
     }));
     let root = tempfile::tempdir().unwrap();
-    let desktop = Desktop::new(root.path()).with_routes(routes(&server.origin()));
-    let services = Services::start(&desktop).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &server.origin()).unwrap();
     services
         .settings
         .change(|preferences| {

@@ -219,5 +219,5 @@ async fn commit(
         }))?,
         SessionProfileUpdate::Clear => store.set_profile(None)?,
     }
-    store.publish(plan.state.mode, plan.site)
+    store.publish(plan.mode, plan.site)
 }

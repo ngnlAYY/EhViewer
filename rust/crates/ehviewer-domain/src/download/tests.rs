@@ -180,10 +180,10 @@ fn stop_range_removes_every_selection_before_advancing_once() {
 fn activate_next_only_starts_an_idle_waiting_task() {
     let plan = reduce(
         snapshot(vec![entry(1, DownloadState::Waiting)], vec![1], None),
-        DownloadCommand::ActivateNext,
+        DownloadCommand::StartAll,
     );
     assert_eq!(plan.start_gallery_id, Some(1));
-    let unchanged = reduce(plan.snapshot.clone(), DownloadCommand::ActivateNext);
+    let unchanged = reduce(plan.snapshot.clone(), DownloadCommand::StartAll);
     assert_eq!(unchanged.snapshot, plan.snapshot);
 }
 

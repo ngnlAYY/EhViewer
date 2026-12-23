@@ -3,18 +3,15 @@
 use std::sync::Arc;
 
 use ehviewer_domain::download::DownloadState;
-use ehviewer_engine::Engine;
-use ehviewer_http::{Config as HttpConfig, MemoryJar};
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_spider::storage::DiskCache;
-use ehviewer_spider::{Config, Event as Spider, Gallery, Queen, Registry, Services};
+use ehviewer_spider::{Config, Event as Spider, Gallery, Queen, Services};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::{Progress, count};
 use crate::event::Event;
 use crate::queue::speed::Speed;
-use crate::queue::{Current, Manager, Pacing};
-use crate::testing::{Fixture, add, fixture, summary};
+use crate::queue::{Current, Manager};
+use crate::testing::{Fixture, add, fixture, manager, summary};
 
 const GID: i64 = 7;
 const TOKEN: u64 = 3;
@@ -30,29 +27,7 @@ struct Rig {
 fn rig() -> Rig {
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);
-    let engine = Engine::new(
-        HttpConfig::new("141.0.7390.122"),
-        Arc::new(MemoryJar::new()),
-    )
-    .unwrap();
-    let services = Services {
-        engine: engine.clone(),
-        downloads: fixture.library.clone(),
-        image_cache: Arc::new(DiskCache::images(fixture.temp.path().join("images"), 64).unwrap()),
-        info_cache: Arc::new(DiskCache::info(fixture.temp.path().join("info")).unwrap()),
-    };
-    let registry = Arc::new(Registry::new(
-        services.clone(),
-        Config::new(GallerySite::Public).fixed(),
-    ));
-    let manager = Manager::new(
-        fixture.library.clone(),
-        registry,
-        engine,
-        Arc::new(|| GallerySite::Public),
-        Pacing::default(),
-    )
-    .unwrap();
+    let (manager, services) = manager(&fixture);
     manager.queue.lock().unwrap().current = Some(Current {
         gallery_id: GID,
         token: TOKEN,

@@ -349,16 +349,9 @@ pub struct GalleryMetadataItem {
     pub page_count: i32,
 }
 
-/// Updated comment state returned after one remote comment-vote operation.
-///
-/// The fields preserve their complete signed ranges. The identifier and score
-/// accompany [`Self::vote`] so callers can reconcile the update.
+/// Updated vote state returned after one remote comment-vote operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GalleryCommentVote {
-    /// Source-provided comment identifier without request-identity validation.
-    pub id: i64,
-    /// Updated signed comment score without additional range policy.
-    pub score: i32,
     /// Source-provided signed vote state; zero and values outside `-1..=1` remain valid.
     pub vote: i32,
 }
@@ -447,7 +440,7 @@ pub struct MpvTokens {
 }
 
 /// Image-request quota state displayed by the account dialog.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageLimits {
     /// Number of image requests currently charged to the account.
     pub current: i32,
@@ -455,13 +448,6 @@ pub struct ImageLimits {
     pub maximum: i32,
     /// Gallery-Point cost of resetting the quota, or zero when reset is unavailable.
     pub reset_cost: i32,
-}
-
-/// Successful completion marker for an image-limit reset response.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ImageLimitsReset {
-    /// Always true for a successful response; insufficient funds is a typed error.
-    pub accepted: bool,
 }
 
 /// Raw torrent key captured from the account home page.

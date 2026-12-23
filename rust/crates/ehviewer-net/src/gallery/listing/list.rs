@@ -9,14 +9,12 @@ use ehviewer_domain::gallery_rules::category_value;
 use tl::{Node, Parser, VDom};
 
 use crate::Error;
+use crate::cache_keys::{THUMB_E, THUMB_EX};
 use crate::html::{
     child_by_id, first_by_class, first_child_by_class, first_descendant_attr, handle_attr,
     is_document, node_attr, parse as parse_html,
 };
 use crate::text::unescape;
-
-const EHGT_PREFIX: &str = "https://ehgt.org/";
-const EX_PREFIX: &str = "https://s.exhentai.org/";
 
 /// Parses one gallery-list HTML response into the stable domain contract.
 ///
@@ -25,7 +23,7 @@ const EX_PREFIX: &str = "https://s.exhentai.org/";
 /// Returns [`Error::NoWatched`] for the watched-tags empty state,
 /// [`Error::NoHits`] when no complete gallery entries are present, and
 /// [`Error::IpBanned`] when the response is not an HTML document.
-/// [`Error::Invalid`] represents a malformed document or remote warning.
+/// [`Error::Other`] represents a malformed document or remote warning.
 pub fn parse(html: &str) -> Result<GalleryPage, Error> {
     let dom = parse_html(html, false)?;
     if !is_document(&dom) {
@@ -45,7 +43,7 @@ pub fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryPage, Err
         return if text.contains("You do not have any watched tags") {
             Err(Error::NoWatched)
         } else {
-            Err(Error::Invalid(text.into_owned()))
+            Err(Error::Other(text.into_owned()))
         };
     }
 
@@ -71,8 +69,8 @@ pub fn parse_dom(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<GalleryPage, Err
 /// Removes the known gallery-thumbnail host and `t/` prefix from a URL.
 #[must_use]
 pub fn thumbnail_key(url: &str) -> String {
-    url.trim_start_matches(EHGT_PREFIX)
-        .trim_start_matches(EX_PREFIX)
+    url.trim_start_matches(THUMB_E)
+        .trim_start_matches(THUMB_EX)
         .trim_start_matches("t/")
         .to_owned()
 }

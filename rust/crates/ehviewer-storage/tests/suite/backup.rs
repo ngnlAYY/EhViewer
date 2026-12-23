@@ -1,6 +1,6 @@
 //! Export of the library database over synthetic copies of the current `EhDatabase`.
 
-use super::support::{copy_with, open_eh, platform, query};
+use super::support::{self, copy_with, open_eh, platform, query};
 use ehviewer_database::schema::Database;
 use ehviewer_storage::{
     backup::{self, ExportError},
@@ -14,19 +14,9 @@ use std::{fs, io, path::Path};
 
 fn gallery(gid: i64) -> Gallery {
     Gallery {
-        gid,
         token: "t".to_owned(),
         title: Some("x".repeat(4096)),
-        title_jpn: None,
-        thumb_key: None,
-        category: 0,
-        posted: None,
-        uploader: None,
-        rating: 0.0,
-        simple_tags: None,
-        pages: 0,
-        simple_language: None,
-        favorite_slot: 0,
+        ..support::gallery(gid)
     }
 }
 

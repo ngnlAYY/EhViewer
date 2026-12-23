@@ -9,9 +9,10 @@ use ehviewer_screens::env::{Advanced, Env, ListDisplay, Lists, LoadError, Search
 use tokio::runtime::Runtime;
 
 use super::{Library, failed, translated};
-use crate::services::tags::Source;
-use crate::services::testing::{Reply, Server, closed_origin, engine, routes};
-use crate::services::{Desktop, Services, TagDatabase};
+use crate::services::Services;
+use crate::services::testing::{
+    Reply, Server, TAG_DATASET, closed_origin, engine, start_at, tag_database,
+};
 
 const LIST: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_list.html");
 
@@ -33,9 +34,7 @@ fn rig() -> Rig {
         }
     }));
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&server.origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &server.origin()).unwrap();
     Rig {
         runtime,
         services: Arc::new(services),
@@ -95,9 +94,7 @@ fn a_query_without_its_keyword_fails_with_a_reason() {
 #[test]
 fn an_unreachable_site_is_a_failure_and_an_empty_result_is_no_hits() {
     let root = tempfile::tempdir().unwrap();
-    let services =
-        Services::start(&Desktop::new(root.path()).with_routes(routes(&closed_origin()))).unwrap();
-    services.wait_for_background();
+    let services = start_at(root.path(), &closed_origin()).unwrap();
     let services = Arc::new(services);
     let loaded = services.handle().block_on(services.lists().load(query(0)));
     assert!(matches!(loaded, Err(LoadError::Failed(_))));
@@ -221,28 +218,17 @@ fn tags_are_translated_only_when_shown_and_the_dictionary_is_loaded() {
 
 #[test]
 fn a_loaded_dictionary_translates_the_namespace_and_the_tag() {
-    const DATASET: &str = r#"{"data":[{"namespace":"rows","data":{"female":{"name":"F"}}},{"namespace":"female","data":{"aa":{"name":"hint"}}}]}"#;
     let rig = rig();
     let dictionary = rig
         .runtime
         .block_on(Server::start(|request| match request.target.as_str() {
             "/sha" => Reply::ok("one"),
-            "/data" => Reply::ok(DATASET),
+            "/data" => Reply::ok(TAG_DATASET),
             _ => Reply::status(404, ""),
         }));
     let origin = dictionary.origin();
     let directory = tempfile::tempdir().unwrap();
-    let tags = Arc::new(TagDatabase::new(
-        directory.path(),
-        Source {
-            checksum_file: "tags.sha1".to_owned(),
-            checksum_url: format!("{origin}/sha"),
-            data_file: "tags.json".to_owned(),
-            data_url: format!("{origin}/data"),
-            max_bytes: 1024,
-            idle_limit: std::time::Duration::from_secs(10),
-        },
-    ));
+    let tags = tag_database(&origin, directory.path());
     rig.runtime.block_on(tags.refresh(&engine(&origin)));
     let lists = Library {
         data: Arc::clone(&rig.services.data),

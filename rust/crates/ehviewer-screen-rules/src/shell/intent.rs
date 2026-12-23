@@ -32,12 +32,10 @@ pub enum Uri {
 /// What a send intent carries.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Shared {
-    /// Plain text, a keyword or a URL; `None` when the extra is missing.
-    Text(Option<String>),
-    /// An image stream by its URI text; `None` when the extra is missing.
-    Image(Option<String>),
-    /// Any other type, or none.
-    Other,
+    /// Plain text, a keyword or a URL.
+    Text(String),
+    /// An image stream by its URI text.
+    Image(String),
 }
 
 /// An intent the activity receives.
@@ -46,7 +44,7 @@ pub enum Intent {
     /// The launcher's start intent.
     Main,
     /// A view intent.
-    View(Option<Uri>),
+    View(Uri),
     /// A send intent.
     Send(Shared),
     /// The download notification's intent.
@@ -54,8 +52,6 @@ pub enum Intent {
         /// The download service is cleared before the downloads open.
         clear_download_service: bool,
     },
-    /// An intent with any other action.
-    Other,
 }
 
 /// What an intent waits for before the next one is handled.
@@ -90,13 +86,13 @@ impl State {
         effects: &mut Vec<Effect<K::List>>,
     ) {
         match intent {
-            Intent::View(Some(Uri::File { path: source } | Uri::Content { text: source })) => {
+            Intent::View(Uri::File { path: source } | Uri::Content { text: source }) => {
                 effects.push(Effect::Navigate {
                     destination: Destination::ReaderArchive { source },
                     single_top: true,
                 });
             }
-            Intent::View(Some(Uri::Other { text })) => {
+            Intent::View(Uri::Other { text }) => {
                 if let Some(destination) = url_destination(links, &text) {
                     effects.push(navigate(destination));
                 } else {
@@ -105,7 +101,7 @@ impl State {
                     effects.push(Effect::PromptUrlText { initial: text });
                 }
             }
-            Intent::Send(Shared::Text(Some(keyword))) => {
+            Intent::Send(Shared::Text(keyword)) => {
                 let destination = url_destination(links, &keyword).unwrap_or_else(|| {
                     let end = keyword
                         .char_indices()
@@ -115,11 +111,11 @@ impl State {
                 });
                 effects.push(navigate(destination));
             }
-            Intent::Send(Shared::Image(Some(stream))) => {
+            Intent::Send(Shared::Image(stream)) => {
                 self.intent_wait = Some(Wait::ImageHash);
                 effects.push(Effect::HashImage { stream });
             }
-            Intent::Main | Intent::Other | Intent::View(None) | Intent::Send(_) => {}
+            Intent::Main => {}
             Intent::StartDownloadScene {
                 clear_download_service,
             } => {

@@ -41,6 +41,12 @@ pub fn archive_name(gid: i64, title: &str) -> String {
     format!("{gid}-{title}.zip")
 }
 
+/// The name of the CBZ archive in the download directory of gallery `gid`.
+#[must_use]
+pub fn cbz_name(gid: i64) -> String {
+    format!("{gid}.cbz")
+}
+
 /// The path of an archive below the shared downloads directory: its
 /// sanitized name in the application's directory.
 ///

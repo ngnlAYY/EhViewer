@@ -7,9 +7,16 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# Startup values for the tests of callers.
+testing = []
+
 [dependencies]
 ehviewer-domain.workspace = true
 serde.workspace = true
+
+[dev-dependencies]
+ehviewer-domain = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

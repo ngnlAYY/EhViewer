@@ -25,10 +25,9 @@ use crate::services::{Error as ServicesError, Host, Services, process};
 
 /// The export of `NativeHost.install(Activity)`; the symbol is the use.
 #[allow(
-    unsafe_code,
     dead_code,
     deprecated,
-    reason = "native_method! exports the JNI symbol of NativeHost.install through an unsafe attribute and Atomic::fetch_update"
+    reason = "native_method! exports the JNI symbol of NativeHost.install and expands Atomic::fetch_update"
 )]
 const INSTALL: jni::NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.NativeHost",
@@ -37,10 +36,9 @@ const INSTALL: jni::NativeMethod<'static> = native_method! {
 
 /// The export of `NativeHost.release(Activity)`; the symbol is the use.
 #[allow(
-    unsafe_code,
     dead_code,
     deprecated,
-    reason = "native_method! exports the JNI symbol of NativeHost.release through an unsafe attribute and Atomic::fetch_update"
+    reason = "native_method! exports the JNI symbol of NativeHost.release and expands Atomic::fetch_update"
 )]
 const RELEASE: jni::NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.NativeHost",
@@ -49,10 +47,9 @@ const RELEASE: jni::NativeMethod<'static> = native_method! {
 
 /// The export of `DownloadService.attach(Context)`; the symbol is the use.
 #[allow(
-    unsafe_code,
     dead_code,
     deprecated,
-    reason = "native_method! exports the JNI symbol of DownloadService.attach through an unsafe attribute and Atomic::fetch_update"
+    reason = "native_method! exports the JNI symbol of DownloadService.attach and expands Atomic::fetch_update"
 )]
 const ATTACH: jni::NativeMethod<'static> = native_method! {
     java_type = "moe.tarsin.ehviewer.rust.DownloadService",

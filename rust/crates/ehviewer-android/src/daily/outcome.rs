@@ -10,11 +10,3 @@ pub enum Outcome {
     /// the job again after its backoff.
     Retry,
 }
-
-impl Outcome {
-    /// Whether the scheduler records the run as a success.
-    #[must_use]
-    pub const fn is_success(self) -> bool {
-        matches!(self, Self::Success)
-    }
-}

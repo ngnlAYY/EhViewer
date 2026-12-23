@@ -23,7 +23,7 @@ pub use account::{Account, Failure, Handoff, Usage, Work};
 pub use comments::Comments;
 pub use configuration::{Backup, Build, Cleared, Configuration, FavoritesPage, Offer};
 pub use details::{
-    Borrowed, Details, Download, FavoriteChange, FavoriteFeed, Fetched, PreviewSettings, ReadFeed,
+    Borrowed, Details, Download, FavoriteChange, FavoriteFeed, PreviewSettings, ReadFeed,
 };
 pub use downloads::{
     DefaultLabel, Downloads, Event as DownloadEvent, Feed as DownloadFeed, FilterMode,

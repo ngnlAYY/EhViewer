@@ -41,7 +41,7 @@ pub enum FavoriteMutation {
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`] when the destination slot is neither `-1` nor in
+/// Returns [`Error::Other`] when the destination slot is neither `-1` nor in
 /// `0..=9`.
 pub fn build(site: GallerySite, mutation: &FavoriteMutation) -> Result<Plan, Error> {
     let origin = format!("https://{}", site.host());
@@ -92,7 +92,7 @@ pub fn build(site: GallerySite, mutation: &FavoriteMutation) -> Result<Plan, Err
 }
 
 fn invalid_destination() -> Error {
-    Error::Invalid(INVALID_DESTINATION.to_owned())
+    Error::Other(INVALID_DESTINATION.to_owned())
 }
 
 #[cfg(test)]

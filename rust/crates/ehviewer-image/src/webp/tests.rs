@@ -39,7 +39,7 @@ fn pinned_c_animation_golden_pixels_timing_blend_dispose_and_reset() {
         );
         for (index, t) in [13, 50, 50, 79, 86, 105].into_iter().enumerate() {
             decoder
-                .next_frame(false, |frame, _, time| {
+                .next_frame(|frame, _, time| {
                     assert_eq!(time, t);
                     let reference = &expected[index * 96..(index + 1) * 96];
                     assert_eq!(frame, reference, "frame {index}");
@@ -47,8 +47,9 @@ fn pinned_c_animation_golden_pixels_timing_blend_dispose_and_reset() {
                 })
                 .unwrap();
         }
+        decoder.rewind();
         decoder
-            .next_frame(true, |frame, _, t| {
+            .next_frame(|frame, _, t| {
                 assert_eq!(t, 13);
                 assert_eq!(frame, &expected[..96]);
                 Ok(())
@@ -61,7 +62,7 @@ fn existing_animation_matches_pinned_c_frame_hashes() {
     let mut decoder = open(hex(include_str!("../../../../test_data/animated.webp.hex"))).unwrap();
     for hash in include_str!("test_data/animated.sha256").lines() {
         decoder
-            .next_frame(false, |frame, _, _| {
+            .next_frame(|frame, _, _| {
                 assert_eq!(Sha256::digest(frame).as_slice(), hex(hash).as_slice());
                 Ok(())
             })
@@ -110,7 +111,7 @@ fn static_metadata_in_place_rgb_expansion_and_zero_timestamp() {
         let mut decoder = open(static_image).unwrap();
         assert_eq!(decoder.info.frame_count, 1);
         assert_eq!(decoder.info.loop_count, 1);
-        assert!(decoder.next_frame(false, |_, _, _| Ok(())).is_err());
+        assert!(decoder.next_frame(|_, _, _| Ok(())).is_err());
         let raw = riff(&animation.data[frame.payload.clone()]);
         assert!(open(raw).is_ok());
     }
@@ -159,17 +160,14 @@ fn frame_metadata_chunk_order_and_resource_errors_are_explicit() {
 fn codec_allocation_gate_and_callback_failure_preserve_live_decoder_state() {
     let bytes = include_bytes!("../../../../test_data/reader/animated.webp");
     let mut decoder = open(bytes.to_vec()).unwrap();
-    AllocationBudget::new(0).run(|| assert!(decoder.next_frame(false, |_, _, _| Ok(())).is_err()));
+    AllocationBudget::new(0).run(|| assert!(decoder.next_frame(|_, _, _| Ok(())).is_err()));
     assert_eq!(decoder.next, 0);
     assert!(
         decoder
-            .next_frame::<()>(false, |_, _, _| bail!("callback failure"))
+            .next_frame::<()>(|_, _, _| bail!("callback failure"))
             .is_err()
     );
-    assert_eq!(
-        decoder.next_frame(false, |_, _, time| Ok(time)).unwrap(),
-        50
-    );
+    assert_eq!(decoder.next_frame(|_, _, time| Ok(time)).unwrap(), 50);
 }
 
 #[test]
@@ -182,7 +180,7 @@ fn truncations_and_deterministic_bit_flips_never_panic() {
         let mut data = bytes.to_vec();
         data[index] ^= 0x80;
         if let Ok(mut decoder) = open(data) {
-            let _ = decoder.next_frame(false, |_, _, _| Ok(()));
+            let _ = decoder.next_frame(|_, _, _| Ok(()));
         }
     }
 }
@@ -211,7 +209,7 @@ fn existing_animation_has_exact_timing_reset_and_owned_input() {
     );
     for t in (40..=400).step_by(40) {
         decoder
-            .next_frame(false, |frame, meta, time| {
+            .next_frame(|frame, meta, time| {
                 assert_eq!(frame.len(), 400 * 400 * 4);
                 assert_eq!(meta, info);
                 assert_eq!(time, t);
@@ -219,8 +217,9 @@ fn existing_animation_has_exact_timing_reset_and_owned_input() {
             })
             .unwrap();
     }
-    assert_eq!(decoder.next_frame(false, |_, _, t| Ok(t)).unwrap(), 40);
-    assert_eq!(decoder.next_frame(true, |_, _, t| Ok(t)).unwrap(), 40);
+    assert_eq!(decoder.next_frame(|_, _, t| Ok(t)).unwrap(), 40);
+    decoder.rewind();
+    assert_eq!(decoder.next_frame(|_, _, t| Ok(t)).unwrap(), 40);
 }
 #[test]
 fn malformed_and_size_limits_fail_before_allocation() {
