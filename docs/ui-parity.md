@@ -361,6 +361,16 @@ actions in a dialog of rows, and the newer versions show as a centered line in
 a clear card that opens a dialog of the versions, as the original's
 `GalleryDetailContent` does (`compact_newer_versions`).
 
+A detail screen a row opened keeps that row in its saved state, so after the
+process is killed it shows the header while the page loads again and above a
+saved error, as the original's `GalleryInfoArgs` do; the header shows the
+gallery as the screen last showed it, where the original shows the row as it
+was tapped. A link and a picked newer version name only the gallery and its
+token. The original shows no header for them until their page loads; here they
+show one when the application holds the gallery's summary from a list or the
+history of this process (the 25 last), and the screen keeps it after a restart
+as a row's screen does.
+
 The interactions run as Robolectric tests of `GalleryDetailScreenTest`,
 `GalleryDetailDialogsTest` and `GalleryCommentsScreenTest`.
 

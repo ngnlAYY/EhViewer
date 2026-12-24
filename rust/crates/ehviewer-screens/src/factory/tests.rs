@@ -1,3 +1,4 @@
+use ehviewer_domain::contracts::{GalleryDetailPage, GalleryPage};
 use ehviewer_domain::destination::Screen;
 use ehviewer_effects::event::{Event, Ticket};
 use ehviewer_effects::request::{Request, Uri};
@@ -8,16 +9,17 @@ use ehviewer_screen_rules::testing::CONFIG;
 
 use super::Screens;
 use crate::downloads::DownloadsModel;
-use crate::env::Failure;
+use crate::env::{Failure, LoadError};
 use crate::favorites::FavoritesModel;
+use crate::gallery_detail::{Body, Detail, GalleryDetailModel};
 use crate::gallery_list::GalleryListModel;
 use crate::history::HistoryModel;
 use crate::image_search::ImageSearchModel;
-use crate::navigator::{Navigator, Target};
+use crate::navigator::{Navigator, Saved, Target};
 use crate::search_bar::Searching as _;
 use crate::settings::{FilterModel, LicensesModel, SitePageModel};
 use crate::sign_in::{REGISTRATION_URL, SignInModel};
-use crate::testing::{Call, Host, gallery, page, settle};
+use crate::testing::{Call, Host, detail_page, gallery, page, previews, settle};
 use crate::web_view_sign_in::WebViewSignInModel;
 
 fn start(host: &std::sync::Arc<Host>, need_sign_in: bool) -> Navigator {
@@ -63,10 +65,7 @@ async fn the_sign_in_destination_has_the_sign_in_model() {
     let dialog = navigator.model::<SignInModel>(id).unwrap().view().dialog;
     assert_eq!(dialog.unwrap().failure.message(), "no");
     let saved = navigator.save();
-    assert!(matches!(
-        saved.entries[0].saved,
-        Some(crate::navigator::Saved::SignIn(_))
-    ));
+    assert!(matches!(saved.entries[0].saved, Some(Saved::SignIn(_))));
 }
 
 #[tokio::test(start_paused = true)]
@@ -146,7 +145,7 @@ async fn the_gallery_list_destinations_have_the_list_model() {
     let saved = navigator.save();
     assert!(matches!(
         saved.entries[5].saved,
-        Some(crate::navigator::Saved::GalleryList(_))
+        Some(Saved::GalleryList(_))
     ));
 }
 
@@ -198,9 +197,7 @@ async fn the_image_search_picks_an_image_and_opens_its_list() {
     let saved = navigator.save();
     assert_eq!(
         saved.entries[1].saved,
-        Some(crate::navigator::Saved::ImageSearch(Some(
-            "content://image/1".to_owned()
-        )))
+        Some(Saved::ImageSearch(Some("content://image/1".to_owned())))
     );
 
     host.lists.pages.expect();
@@ -222,7 +219,6 @@ async fn the_image_search_picks_an_image_and_opens_its_list() {
 
 #[tokio::test(start_paused = true)]
 async fn the_detail_and_progress_destinations_have_their_models() {
-    use crate::gallery_detail::GalleryDetailModel;
     use crate::progress::ProgressModel;
 
     let host = Host::new();
@@ -255,18 +251,13 @@ async fn the_detail_and_progress_destinations_have_their_models() {
     let saved = navigator.save();
     assert!(matches!(
         saved.entries[1].saved,
-        Some(crate::navigator::Saved::GalleryDetail(_))
+        Some(Saved::GalleryDetail { .. })
     ));
-    assert!(matches!(
-        saved.entries[2].saved,
-        Some(crate::navigator::Saved::Progress(_))
-    ));
+    assert!(matches!(saved.entries[2].saved, Some(Saved::Progress(_))));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_gallery_opened_from_a_list_shows_its_row_until_the_page_loads() {
-    use crate::gallery_detail::{Body, Detail, GalleryDetailModel};
-
     let host = Host::new();
     let rows = host.lists.pages.expect();
     let fetch = host.details.fetches.expect();
@@ -303,9 +294,7 @@ async fn a_gallery_opened_from_a_list_shows_its_row_until_the_page_loads() {
 #[tokio::test(start_paused = true)]
 async fn a_linked_page_and_the_comments_have_their_models() {
     use crate::gallery_comments::GalleryCommentsModel;
-    use crate::gallery_detail::{Dialog, GalleryDetailModel};
-    use crate::navigator::Saved;
-    use crate::testing::{detail_page, previews};
+    use crate::gallery_detail::Dialog;
 
     let host = Host::new();
     host.details
@@ -343,10 +332,8 @@ async fn a_linked_page_and_the_comments_have_their_models() {
 async fn reading_a_gallery_opens_the_reader_and_leaving_it_stores_the_progress() {
     use ehviewer_reader::loader::ReadProgress;
 
-    use crate::gallery_detail::GalleryDetailModel;
-    use crate::navigator::Saved;
     use crate::reader::ReaderModel;
-    use crate::testing::{detail_page, loader, opened, previews};
+    use crate::testing::{loader, opened};
 
     let host = Host::new();
     host.details
@@ -437,10 +424,7 @@ async fn the_downloads_destination_has_the_downloads_model() {
         .select_group(Some("a"));
     navigator.pump();
     let saved = navigator.save();
-    assert!(matches!(
-        saved.entries[1].saved,
-        Some(crate::navigator::Saved::Downloads(_))
-    ));
+    assert!(matches!(saved.entries[1].saved, Some(Saved::Downloads(_))));
 }
 
 #[tokio::test(start_paused = true)]
@@ -457,10 +441,7 @@ async fn the_favourites_destination_has_the_favorites_model() {
         .search_applied("word");
     navigator.pump();
     let saved = navigator.save();
-    assert!(matches!(
-        saved.entries[1].saved,
-        Some(crate::navigator::Saved::Favorites(_))
-    ));
+    assert!(matches!(saved.entries[1].saved, Some(Saved::Favorites(_))));
 }
 
 #[tokio::test(start_paused = true)]
@@ -477,10 +458,7 @@ async fn the_history_destination_has_the_history_model() {
     settle().await;
     navigator.pump();
     let saved = navigator.save();
-    assert!(matches!(
-        saved.entries[1].saved,
-        Some(crate::navigator::Saved::History(_))
-    ));
+    assert!(matches!(saved.entries[1].saved, Some(Saved::History(_))));
 }
 
 #[tokio::test(start_paused = true)]
@@ -502,4 +480,169 @@ async fn the_remaining_settings_destinations_have_their_models() {
         };
         assert!(found);
     }
+}
+
+type Fetch = tokio::sync::oneshot::Sender<Result<std::sync::Arc<GalleryDetailPage>, Failure>>;
+
+/// A new process with its navigator, and the answers its requests wait for.
+struct Restarted {
+    host: std::sync::Arc<Host>,
+    navigator: Navigator,
+    fetch: Fetch,
+    _rows: tokio::sync::oneshot::Sender<Result<GalleryPage, LoadError>>,
+}
+
+/// The stack of `navigator` as the platform keeps it, built again by a new
+/// process: nothing the old one held in memory is left, and every fetch of the
+/// new one waits unanswered.
+fn restarted(navigator: &Navigator) -> Restarted {
+    let mut stack = navigator.save();
+    for entry in &mut stack.entries {
+        entry.saved = entry
+            .saved
+            .as_ref()
+            .and_then(|saved| Saved::decode(&saved.encode()));
+    }
+    let host = Host::new();
+    let rows = host.lists.pages.expect();
+    let fetch = host.details.fetches.expect();
+    let navigator = Navigator::start(
+        host.clone(),
+        Box::new(Screens),
+        host.take_events(),
+        CONFIG,
+        Some(stack),
+        Intent::Main,
+    )
+    .unwrap()
+    .0;
+    Restarted {
+        host,
+        navigator,
+        fetch,
+        _rows: rows,
+    }
+}
+
+fn top_body(navigator: &Navigator) -> Body {
+    let id = navigator.stack().last().unwrap().id();
+    navigator
+        .model::<GalleryDetailModel>(id)
+        .unwrap()
+        .view()
+        .body
+}
+
+/// The title shown above what `body` says of the page.
+fn header(body: Body) -> (String, Detail) {
+    match body {
+        Body::Content(content) => (content.gallery.title, content.detail),
+        other => panic!("no header: {other:?}"),
+    }
+}
+
+/// Gallery 5 opened from the row of a list, its page still on the way.
+async fn opened_from_a_row(host: &std::sync::Arc<Host>) -> (Navigator, Fetch) {
+    let rows = host.lists.pages.expect();
+    let fetch = host.details.fetches.expect();
+    let mut navigator = start(host, false);
+    let home = navigator.stack()[0].id();
+    settle().await;
+    rows.send(Ok(page(5..6, None, None))).unwrap();
+    settle().await;
+    navigator.pump();
+    navigator
+        .model_mut::<GalleryListModel>(home)
+        .unwrap()
+        .open(0);
+    navigator.pump();
+    (navigator, fetch)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restored_row_shows_above_the_loading_page() {
+    let host = Host::new();
+    let (navigator, _fetch) = opened_from_a_row(&host).await;
+
+    let restored = restarted(&navigator);
+
+    assert_eq!(
+        header(top_body(&restored.navigator)),
+        (gallery(5).title, Detail::Loading)
+    );
+    // The row is kept over a second restart.
+    let again = restarted(&restored.navigator);
+    assert_eq!(
+        header(top_body(&again.navigator)),
+        (gallery(5).title, Detail::Loading)
+    );
+    assert!(restored.host.details.history.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restored_row_shows_above_the_saved_error() {
+    let host = Host::new();
+    let (mut navigator, fetch) = opened_from_a_row(&host).await;
+    fetch.send(Err(Failure::new("gone"))).unwrap();
+    settle().await;
+    navigator.pump();
+
+    let restored = restarted(&navigator);
+
+    assert_eq!(
+        header(top_body(&restored.navigator)),
+        (gallery(5).title, Detail::Failed(Failure::new("gone")))
+    );
+    // Restoring a saved error loads nothing and records no visit.
+    assert!(restored.host.details.history.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_loaded_screen_of_a_row_is_restored_with_its_header() {
+    let host = Host::new();
+    let (mut navigator, fetch) = opened_from_a_row(&host).await;
+    let loaded = std::sync::Arc::new(detail_page(5, previews(0, 2), 2));
+    fetch.send(Ok(loaded)).unwrap();
+    settle().await;
+    navigator.pump();
+
+    let mut restored = restarted(&navigator);
+    assert_eq!(
+        header(top_body(&restored.navigator)),
+        (gallery(5).title, Detail::Loading)
+    );
+
+    // The load after the restart fails below the header and records the visit.
+    restored.fetch.send(Err(Failure::new("offline"))).unwrap();
+    settle().await;
+    restored.navigator.pump();
+    assert_eq!(
+        header(top_body(&restored.navigator)),
+        (gallery(5).title, Detail::Failed(Failure::new("offline")))
+    );
+    assert_eq!(*restored.host.details.history.lock().unwrap(), [5]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restored_link_shows_no_header() {
+    let host = Host::new();
+    host.lists.pages.expect();
+    let fetch = host.details.fetches.expect();
+    let mut navigator = start(&host, false);
+    navigator.navigate(
+        Target::GalleryDetail {
+            gid: 5,
+            token: "token5".to_owned(),
+            page: 0,
+        },
+        false,
+    );
+    fetch
+        .send(Ok(std::sync::Arc::new(detail_page(5, previews(0, 2), 2))))
+        .unwrap();
+    settle().await;
+    navigator.pump();
+
+    let restored = restarted(&navigator);
+    assert_eq!(top_body(&restored.navigator), Body::Loading);
 }

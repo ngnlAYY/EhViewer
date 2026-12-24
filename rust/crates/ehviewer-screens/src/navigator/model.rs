@@ -3,6 +3,7 @@
 use std::any::Any;
 use std::sync::Arc;
 
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_effects::event::Event;
 use ehviewer_effects::port;
 use ehviewer_effects::request::Request;
@@ -63,7 +64,7 @@ pub enum Command {
 
 /// What a model keeps across a restart: the query, the selection, the anchor
 /// key and the like, never a dialog or a secret.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
 pub enum Saved {
     /// A screen without saved state.
     Blank,
@@ -75,9 +76,15 @@ pub enum Saved {
     GalleryList(ListSaved),
     /// The image search screen's picked image.
     ImageSearch(Option<String>),
-    /// The gallery detail screen's load failure, if one is showing; the page is
-    /// read again.
-    GalleryDetail(Option<Failure>),
+    /// The gallery detail screen's load failure and row; the page is read
+    /// again.
+    GalleryDetail {
+        /// The failure, if one is showing.
+        error: Option<Failure>,
+        /// The gallery shown above the page or the failure, on a screen a row
+        /// opened.
+        row: Option<Box<GalleryItemSummary>>,
+    },
     /// The comments screen: whether the composer is open; the draft is not
     /// kept.
     GalleryComments {

@@ -1178,6 +1178,23 @@ async fn changed_tag_translations_have_every_screen_read_again() {
     assert_eq!(screens(&rig), screens_before);
 }
 
+/// A row with every optional field filled.
+fn full_row() -> ehviewer_domain::contracts::GalleryItemSummary {
+    ehviewer_domain::contracts::GalleryItemSummary {
+        title_japanese: Some("題".to_owned()),
+        uploader: Some("uploader".to_owned()),
+        disowned: true,
+        rating: -1.0,
+        rated: true,
+        tags: vec!["female:cat".to_owned()],
+        language: Some("EN".to_owned()),
+        favorite_slot: 3,
+        favorite_name: Some("Favorites 3".to_owned()),
+        favorite_note: Some("note".to_owned()),
+        ..crate::testing::gallery(5)
+    }
+}
+
 #[test]
 fn every_saved_state_survives_its_text() {
     use ehviewer_domain::catalog_state::Navigation;
@@ -1224,8 +1241,14 @@ fn every_saved_state_survives_its_text() {
             search_text: "artist:a".to_owned(),
         }),
         Saved::ImageSearch(Some("content://picked".to_owned())),
-        Saved::GalleryDetail(Some(Failure::keyed(Str::ErrorTimeout))),
-        Saved::GalleryDetail(Some(Failure::new("gone"))),
+        Saved::GalleryDetail {
+            error: Some(Failure::keyed(Str::ErrorTimeout)),
+            row: None,
+        },
+        Saved::GalleryDetail {
+            error: Some(Failure::new("gone")),
+            row: Some(Box::new(full_row())),
+        },
         Saved::GalleryComments { commenting: true },
         Saved::Progress(ProgressState::new(7, "token", 3)),
         Saved::Reader {
@@ -1261,7 +1284,9 @@ fn every_saved_state_survives_its_text() {
     assert_eq!(Saved::decode(""), None);
     assert_eq!(Saved::decode(r#"{"Reader":{}}"#), None);
     assert_eq!(
-        Saved::decode(r#"{"GalleryDetail":{"key":"no_such_key","message":""}}"#),
+        Saved::decode(
+            r#"{"GalleryDetail":{"error":{"key":"no_such_key","message":""},"row":null}}"#
+        ),
         None
     );
 }

@@ -41,13 +41,15 @@
 //!   the download manager; with the metadata setting the gallery's metadata
 //!   file is written to its download directory once the address was delivered.
 //!
-//! The model keeps the text of a shown error across a restart; the page is read
-//! from the cache or the site again.
+//! The model keeps the text of a shown error across a restart, and on a screen
+//! a row opened the gallery above it, which shows before the page does; the
+//! page is read from the cache or the site again.
 
 mod actions;
 mod body;
 mod deliver;
 mod previews;
+mod restore;
 mod run;
 mod tags;
 mod transfers;
@@ -133,6 +135,8 @@ pub struct GalleryDetailModel {
     token: String,
     url: String,
     link_page: i32,
+    /// Whether the screen has the row of its gallery.
+    from_row: bool,
     shown: Shown,
     error: Option<Failure>,
     /// The page the effects of the action being run act on.
@@ -165,7 +169,7 @@ pub struct GalleryDetailModel {
 
 impl GalleryDetailModel {
     /// The screen of the gallery `gallery_id` with page token `token`, with the
-    /// error text it kept across a restart, and its first load.
+    /// error text and the row it kept across a restart, and its first load.
     #[must_use]
     pub fn new(context: &Context, gallery_id: i64, token: &str, saved: Option<&Saved>) -> Self {
         let details = context.env.details();
@@ -184,6 +188,7 @@ impl GalleryDetailModel {
         let download = details
             .download(gallery_id)
             .map(|download| (download.state, download.pages));
+        let (error, row) = restore::kept(saved, gallery_id, token);
         let mut model = Self {
             url: details.url(gallery_id, token),
             details,
@@ -191,11 +196,9 @@ impl GalleryDetailModel {
             gallery_id,
             token: token.to_owned(),
             link_page: 0,
-            shown: Shown::Nothing,
-            error: match saved {
-                Some(Saved::GalleryDetail(error)) => error.clone(),
-                _ => None,
-            },
+            from_row: row.is_some(),
+            shown: row.map_or(Shown::Nothing, Shown::Listed),
+            error,
             staged: None,
             staged_rating: None,
             voting: String::new(),
@@ -227,6 +230,7 @@ impl GalleryDetailModel {
     /// records it in the history.
     #[must_use]
     pub fn listed(mut self, gallery: GalleryItemSummary) -> Self {
+        self.from_row = true;
         if matches!(self.shown, Shown::Nothing) {
             self.shown = Shown::Listed(Box::new(gallery));
             self.settle();
@@ -419,7 +423,7 @@ impl GalleryDetailModel {
 
 impl Model for GalleryDetailModel {
     fn saved(&self) -> Saved {
-        Saved::GalleryDetail(self.error.clone())
+        self.keep()
     }
 
     fn pump(&mut self) -> Vec<Command> {

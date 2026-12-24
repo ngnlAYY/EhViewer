@@ -5,7 +5,7 @@ use super::entry::{EntryId, Target};
 use super::model::Saved;
 
 /// One saved entry.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SavedEntry {
     /// The identity the entry had, which it keeps when it is restored; `None`
     /// gives it a new one.
@@ -18,7 +18,7 @@ pub struct SavedEntry {
 
 /// The saved back stack, bottom entry first. The host persists it; the crate
 /// performs no IO.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SavedStack {
     /// The layout of the value; a stack of another version is not restored.
     pub version: u32,

@@ -20,7 +20,7 @@ pub struct AccountProfile {
 }
 
 /// The catalog fields needed to render, favorite, and open one gallery result.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct GalleryItemSummary {
     /// Gallery identifier.
     pub gallery_id: i64,

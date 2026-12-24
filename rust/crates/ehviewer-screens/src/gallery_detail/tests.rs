@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::{
-    GalleryDetailPage, GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote,
+    GalleryDetailPage, GalleryItemSummary, GalleryTag, GalleryTagGroup, GalleryTagPower,
+    GalleryTagVote,
 };
 use ehviewer_domain::download::DownloadState;
 use ehviewer_effects::event::{Event, Ticket};
@@ -102,7 +103,10 @@ async fn a_failed_load_shows_its_text_and_a_tap_loads_again() {
     assert_eq!(model.view().body, Body::Failed(Failure::new("offline")));
     assert_eq!(
         model.saved(),
-        Saved::GalleryDetail(Some(Failure::new("offline")))
+        Saved::GalleryDetail {
+            error: Some(Failure::new("offline")),
+            row: None,
+        }
     );
     assert!(host.details.history.lock().unwrap().is_empty());
 
@@ -117,7 +121,10 @@ async fn a_failed_load_shows_its_text_and_a_tap_loads_again() {
 #[tokio::test(start_paused = true)]
 async fn a_restored_error_waits_for_a_tap_and_a_blank_error_shows_the_spinner() {
     let host = Host::new();
-    let saved = Saved::GalleryDetail(Some(Failure::new("offline")));
+    let saved = Saved::GalleryDetail {
+        error: Some(Failure::new("offline")),
+        row: None,
+    };
     let model = GalleryDetailModel::new(&context(&host), 5, "token5", Some(&saved));
     assert_eq!(model.view().body, Body::Failed(Failure::new("offline")));
 
@@ -149,6 +156,44 @@ async fn the_gallery_of_the_list_is_not_replaced_by_a_second_one() {
     let _answer = host.details.fetches.expect();
     let model = model(&host).listed(gallery(5)).listed(gallery(6));
     assert_eq!(content(&model).gallery.gallery_id, 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_saved_row_of_another_gallery_or_token_is_not_shown() {
+    let host = Host::new();
+    let other_token = GalleryItemSummary {
+        token: "other".to_owned(),
+        ..gallery(5)
+    };
+    for row in [gallery(6), other_token] {
+        let saved = Saved::GalleryDetail {
+            error: Some(offline()),
+            row: Some(Box::new(row)),
+        };
+        let model = GalleryDetailModel::new(&context(&host), 5, "token5", Some(&saved));
+        assert_eq!(model.view().body, Body::Failed(offline()));
+        assert_eq!(
+            model.saved(),
+            Saved::GalleryDetail {
+                error: Some(offline()),
+                row: None,
+            }
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_is_kept_when_the_cached_page_shows_at_once() {
+    let host = Host::new();
+    host.details.cache.lock().unwrap().insert(5, fetched());
+    let model = model(&host).listed(gallery(5));
+    assert_eq!(
+        model.saved(),
+        Saved::GalleryDetail {
+            error: None,
+            row: Some(Box::new(fetched().detail.gallery_info.clone())),
+        }
+    );
 }
 
 #[tokio::test(start_paused = true)]
