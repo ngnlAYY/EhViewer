@@ -1,11 +1,12 @@
-//! Adding galleries to the downloads.
+//! Adding galleries to the downloads, and what a newer version takes over from
+//! an earlier download.
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::entry_actions::{DefaultLabel as Default, Start, default_start, partition};
 use ehviewer_effects::request::{Permission, Request};
 use ehviewer_screen_rules::common_operations::{Action as Step, Effect, LabelStart, update};
 
-use super::{GalleryActions, Message, Notice, PERMISSION_TAG, Sheet, label_of};
+use super::{GalleryActions, Message, Notice, PERMISSION_TAG, Replacing, Sheet, label_of};
 use crate::env::DefaultLabel;
 use crate::navigator::Command;
 
@@ -15,6 +16,10 @@ impl GalleryActions {
         if galleries.is_empty() {
             return;
         }
+        self.single = match galleries.as_slice() {
+            [gallery] => Some(gallery.gallery_id),
+            _ => None,
+        };
         self.downloading = galleries;
         let notifications = self.downloads.asks_notifications();
         for effect in update(Step::DownloadRequested { notifications }) {
@@ -58,7 +63,7 @@ impl GalleryActions {
             added: !self.downloading.is_empty(),
         }) {
             if effect == Effect::ResumeExisting {
-                self.start_in_order(&existing, None);
+                self.start_in_order(&existing, None, None);
             } else if effect == Effect::CheckLabel {
                 self.check_label();
             } else if effect == Effect::SayAdded {
@@ -68,27 +73,37 @@ impl GalleryActions {
     }
 
     fn check_label(&mut self) {
-        let default = self.downloads.options().default_label;
         let labels = self.downloads.labels();
-        let known = match &default {
-            DefaultLabel::Ask => Default::Unset,
-            DefaultLabel::Ungrouped => Default::Unlabeled,
-            DefaultLabel::Label(label) => Default::Label {
-                exists: labels.contains(label),
-            },
-        };
-        let start = match default_start(known, !labels.is_empty()) {
-            Start::Ask => LabelStart::Ask,
-            Start::Default => LabelStart::Default,
-            Start::Unlabeled => LabelStart::Unlabelled,
+        // An earlier download's label stands in for the default, for a request
+        // for one gallery; the label is checked only when it is new.
+        let inherited = self
+            .single
+            .and_then(|newer| self.versions.inherited(newer).label);
+        let (start, default) = if let Some(label) = inherited {
+            (LabelStart::Default, label)
+        } else {
+            let default = self.downloads.options().default_label;
+            let known = match &default {
+                DefaultLabel::Ask => Default::Unset,
+                DefaultLabel::Ungrouped => Default::Unlabeled,
+                DefaultLabel::Label(label) => Default::Label {
+                    exists: labels.contains(label),
+                },
+            };
+            let start = match default_start(known, !labels.is_empty()) {
+                Start::Ask => LabelStart::Ask,
+                Start::Default => LabelStart::Default,
+                Start::Unlabeled => LabelStart::Unlabelled,
+            };
+            let label = match default {
+                DefaultLabel::Label(label) => Some(label),
+                DefaultLabel::Ask | DefaultLabel::Ungrouped => None,
+            };
+            (start, label)
         };
         for effect in update(Step::LabelChecked(start)) {
             if effect == Effect::StartWithDefault {
-                let label = match &default {
-                    DefaultLabel::Label(label) => Some(label.as_str()),
-                    DefaultLabel::Ask | DefaultLabel::Ungrouped => None,
-                };
-                self.start(label);
+                self.start(default.as_deref());
             } else if effect == Effect::StartUnlabelled {
                 self.start(None);
             } else if effect == Effect::AskLabel {
@@ -132,13 +147,55 @@ impl GalleryActions {
 
     pub(super) fn start(&mut self, label: Option<&str>) {
         let galleries = std::mem::take(&mut self.downloading);
-        self.start_in_order(&galleries, label);
+        let newer = galleries
+            .iter()
+            .map(|gallery| gallery.gallery_id)
+            .find(|gallery| self.single == Some(*gallery));
+        self.start_in_order(&galleries, label, newer);
+    }
+
+    /// Asks about the download of an earlier version of `newer`, when there is
+    /// one now that `newer` is in the list. A question not yet answered stays.
+    pub(super) fn ask_replacement(&mut self, newer: i64) {
+        if let Some((earlier, title)) = self.versions.inherited(newer).earlier {
+            self.replacing.get_or_insert(Replacing {
+                earlier,
+                newer,
+                title,
+            });
+        }
+    }
+
+    /// The question to show: the one about an earlier download, while nothing
+    /// else is being asked.
+    pub(super) fn replacing(&self) -> Option<&Replacing> {
+        let free = self.sheet.is_none() && self.favoring.is_none() && !self.permission;
+        self.replacing.as_ref().filter(|_| free)
+    }
+
+    /// [`Sheet::ReplaceEarlier`] was answered: with `delete` the earlier
+    /// download and its files go once the newer one has finished, else it
+    /// stays.
+    pub fn answer_replacement(&mut self, delete: bool) {
+        let Some(&Replacing { earlier, newer, .. }) = self.replacing() else {
+            return;
+        };
+        self.replacing = None;
+        let work = self.versions.answer_replacement(earlier, newer, delete);
+        self.base
+            .commit(async move { Message::Answered(work.await) });
+        self.base.bump();
     }
 
     /// Starts `galleries` one after the other, so that they wait in the
     /// download list in the order they were chosen in, and reports the first
     /// failure.
-    fn start_in_order(&mut self, galleries: &[GalleryItemSummary], label: Option<&str>) {
+    fn start_in_order(
+        &mut self,
+        galleries: &[GalleryItemSummary],
+        label: Option<&str>,
+        newer: Option<i64>,
+    ) {
         let works: Vec<_> = galleries
             .iter()
             .map(|gallery| {
@@ -151,7 +208,7 @@ impl GalleryActions {
             for work in works {
                 outcome = outcome.and(work.await);
             }
-            Message::Started(outcome)
+            Message::Started(outcome, newer)
         });
     }
 }

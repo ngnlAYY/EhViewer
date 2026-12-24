@@ -116,6 +116,10 @@ impl Env for Fake {
         self.configuration.clone()
     }
 
+    fn versions(&self) -> Arc<dyn crate::env::Versions> {
+        Arc::new(crate::testing::ScriptedVersions::default())
+    }
+
     fn filters(&self) -> Arc<dyn crate::env::Filters> {
         Arc::new(crate::testing::ScriptedFilters::default())
     }

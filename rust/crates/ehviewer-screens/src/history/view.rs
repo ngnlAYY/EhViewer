@@ -6,6 +6,7 @@ use ehviewer_thumbnail::request::Request;
 
 use crate::env::Failure;
 use crate::search_bar::SearchBar;
+use crate::version_check::{Outcome, Progress};
 
 /// What the body shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -59,6 +60,8 @@ pub enum Dialog {
 pub enum Notice {
     /// A page, a deletion or the clearing failed.
     Failed(Failure),
+    /// A check for newer versions is over.
+    VersionCheck(Outcome),
 }
 
 /// What the screen shows, apart from the rows.
@@ -76,6 +79,8 @@ pub struct View {
     pub search_text: String,
     /// The dialog.
     pub dialog: Option<Dialog>,
+    /// The running check for newer versions.
+    pub check: Option<Progress>,
     /// The message being shown.
     pub notice: Option<Notice>,
     /// The gallery action sheet of a long press.

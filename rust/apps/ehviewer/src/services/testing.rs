@@ -90,6 +90,35 @@ pub fn start_at(root: &Path, origin: &str) -> Result<Services, Error> {
     Ok(services)
 }
 
+/// [`start_at`] over a database that already lists `downloads`. A download with
+/// a `dirname` has a page file in that directory.
+pub fn start_listing(root: &Path, origin: &str, downloads: &[DownloadInfo]) -> Services {
+    drop(start_at(root, origin).expect("services"));
+    let environment = Desktop::new(root).environment().clone();
+    let mut writer = ehviewer_storage::writer::open(
+        &layout(root).database,
+        ehviewer_database::schema::Database::Eh,
+        &environment.database,
+    )
+    .expect("database");
+    for info in downloads {
+        ehviewer_storage::downloads::put_download_info_keeping_favorite(&mut writer, info)
+            .expect("download");
+        if let Some(dirname) = &info.dirname {
+            let name = ehviewer_storage::downloads::Dirname {
+                gid: info.download.gid,
+                dirname: dirname.clone(),
+            };
+            ehviewer_storage::downloads::put_dirname(&mut writer, &name).expect("directory name");
+            let directory = environment.downloads.join(dirname);
+            fs::create_dir_all(&directory).expect("directory");
+            fs::write(directory.join("00000001.jpg"), b"page").expect("page");
+        }
+    }
+    drop(writer);
+    start_at(root, origin).expect("services")
+}
+
 /// Services whose hosts are a loopback port nobody listens on, and whose
 /// startup tasks have ended.
 pub fn start(root: &Path) -> Result<Services, Error> {

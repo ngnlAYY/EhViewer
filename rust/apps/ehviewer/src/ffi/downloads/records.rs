@@ -5,6 +5,7 @@ use super::super::gallery_list::ListLayout;
 use super::super::images::ThumbnailKey;
 use super::super::list_search::BarSnapshot;
 use super::super::rows::RowPatch;
+use super::super::version_check::VersionCheckSnapshot;
 
 /// What the card's button does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -66,6 +67,10 @@ pub struct DownloadsCard {
     pub button: DownloadsButton,
     /// Whether the download is selected.
     pub checked: bool,
+    /// What the mark of a newer version says to a screen reader; none shows no
+    /// mark.
+    #[uniffi(default = None)]
+    pub newer: Option<String>,
 }
 
 /// What fills the list's area.
@@ -127,6 +132,8 @@ pub struct DownloadsMenu {
     pub reset_progress: String,
     /// Starts the unfinished downloads from the end of the list.
     pub start_all_reversed: String,
+    /// Checks the downloads shown for newer versions.
+    pub check_versions: String,
 }
 
 /// Which group a row of the side sheet shows.
@@ -288,6 +295,9 @@ pub struct DownloadsSnapshot {
     pub sheet: DownloadsSheet,
     /// The dialog over the screen.
     pub dialog: Option<DownloadsDialog>,
+    /// The running check for newer versions.
+    #[uniffi(default = None)]
+    pub check: Option<VersionCheckSnapshot>,
     /// A short message to show and forget.
     pub notice: Option<String>,
 }

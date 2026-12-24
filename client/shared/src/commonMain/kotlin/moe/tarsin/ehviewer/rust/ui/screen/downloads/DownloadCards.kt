@@ -25,6 +25,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -34,6 +35,7 @@ import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.gallery.CategoryChip
 import moe.tarsin.ehviewer.rust.ui.component.gallery.DEFAULT_THUMB_RATIO
 import moe.tarsin.ehviewer.rust.ui.component.gallery.ListRating
+import moe.tarsin.ehviewer.rust.ui.component.gallery.NewerMark
 import moe.tarsin.ehviewer.rust.ui.component.gallery.cardClick
 import moe.tarsin.ehviewer.rust.ui.component.gallery.uploaderColor
 import moe.tarsin.ehviewer.rust.ui.component.transparentCardBorder
@@ -97,6 +99,7 @@ internal fun DownloadCard(
             ProvideTextStyle(MaterialTheme.typography.labelLarge) { CategoryChip(card.badge) }
           }
           Spacer(modifier = Modifier.weight(1f))
+          card.newer?.let { NewerMark(it, Modifier.align(Alignment.CenterVertically)) }
           if (selecting) {
             Box(Modifier.offset(4.dp).minimumInteractiveComponentSize()) {
               Icon(card.button.icon(), contentDescription = null)

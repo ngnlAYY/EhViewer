@@ -96,6 +96,7 @@ impl DownloadsModel {
             self.lists.ex_hentai(),
             self.selected.contains(&gid),
             &self.reads,
+            &self.newer,
         );
         let changed = *card != drawn;
         if changed {

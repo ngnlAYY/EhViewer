@@ -68,6 +68,8 @@ data class GalleryCardData(
    */
   val favoriteNote: Boolean = false,
   val downloaded: Boolean = false,
+  /** What the mark of a newer version says to a screen reader; null draws no mark. */
+  val newer: String? = null,
   val language: String? = null,
   val pages: String? = null,
   val badge: CategoryColor,
@@ -103,6 +105,23 @@ internal fun Modifier.cardClick(
   )
 }
 
+/** The mark of a gallery that has a newer version, which [description] says to a screen reader. */
+@Composable
+internal fun NewerMark(description: String, modifier: Modifier = Modifier) =
+  Icon(
+    EhIcons.ArrowCircleUp,
+    contentDescription = description,
+    modifier = modifier.size(16.dp),
+    tint = MaterialTheme.colorScheme.primary,
+  )
+
+/** [NewerMark] on a disc that sets it off from a picture below. */
+@Composable
+private fun NewerBadge(description: String, modifier: Modifier = Modifier) =
+  Badge(modifier = modifier.size(24.dp), containerColor = MaterialTheme.colorScheme.surface) {
+    NewerMark(description)
+  }
+
 @Composable
 fun GalleryListItem(
   data: GalleryCardData,
@@ -117,7 +136,11 @@ fun GalleryListItem(
     border = transparentCardBorder(),
   ) {
     Row(modifier = Modifier.cardClick(interactionSource, onClick, onLongClick)) {
-      Card(Modifier.aspectRatio(DEFAULT_THUMB_RATIO)) { thumbnail(Modifier.fillMaxSize()) }
+      // The mark lies on the thumbnail: the rows beside it have no width to spare on a phone.
+      Box {
+        Card(Modifier.aspectRatio(DEFAULT_THUMB_RATIO)) { thumbnail(Modifier.fillMaxSize()) }
+        data.newer?.let { NewerBadge(it, Modifier.align(Alignment.TopStart)) }
+      }
       Column(modifier = Modifier.padding(start = 8.dp, top = 2.dp, end = 4.dp, bottom = 4.dp)) {
         Text(
           text = data.title,
@@ -231,6 +254,8 @@ fun GalleryGridItem(
         if (data.pages != null && data.language != null) Spacer(modifier = Modifier.width(4.dp))
         data.language?.let { Text(text = it) }
       }
+      // The category badge grows from the top end over the whole width of a narrow card.
+      data.newer?.let { NewerBadge(it, Modifier.align(Alignment.BottomStart)) }
       if (data.favorite) {
         Icon(
           imageVector = Icons.Default.Favorite,

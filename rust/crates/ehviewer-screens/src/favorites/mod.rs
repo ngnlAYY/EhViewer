@@ -29,6 +29,12 @@
 //!   categories), takes the selection and runs the batch from the list's
 //!   category to the pick. The list reloads after a batch unless it changed
 //!   nothing; a failure is a [`Notice`] and the list reloads anyway.
+//! - **Newer versions.** On the local favorites,
+//!   [`FavoritesModel::has_newer`] says which rows have a newer version, read
+//!   with each page, when the screen resumes and on every step of a check;
+//!   cloud rows never say so. The action button that checks, offered on the
+//!   local favorites only, checks every local favorite, loaded or not
+//!   (`crate::version_check`).
 //!
 //! The model keeps the category, the keyword, the cursors and the search
 //! field's text across a restart ([`FavoritesSaved`]); the loaded pages are
@@ -40,6 +46,7 @@ mod load;
 mod shown;
 mod view;
 
+use std::collections::HashSet;
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -58,6 +65,7 @@ use crate::account_button::{self, AccountButton};
 use crate::base::Base;
 use crate::env::{
     Details, Failure, FavoriteChange, FavoriteFeed, Favorites, ListDisplay, Lists, LocalPage,
+    Versions,
 };
 use crate::gallery_actions::{GalleryActions, feed_next};
 use crate::gallery_list::Row;
@@ -65,6 +73,7 @@ use crate::gallery_list::pager::{PagedScreen as _, Pager};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::Slot;
 use crate::search_bar::{Answered, Bar, BarHost, Searching};
+use crate::version_check::{Update, VersionCheck};
 use crate::view::RowChanges;
 
 /// What the model keeps of the screen across a restart.
@@ -119,6 +128,10 @@ pub struct FavoritesModel {
     favorites: Arc<dyn Favorites>,
     lists: Arc<dyn Lists>,
     details: Arc<dyn Details>,
+    versions: Arc<dyn Versions>,
+    check: VersionCheck,
+    /// The loaded local favorites known to have a newer version.
+    newer: HashSet<i64>,
     category: Category,
     keyword: Option<String>,
     navigation: Navigation,
@@ -153,6 +166,9 @@ impl FavoritesModel {
         let mut model = Self {
             lists: context.env.lists(),
             details: context.env.details(),
+            versions: context.env.versions(),
+            check: VersionCheck::new(context),
+            newer: HashSet::new(),
             category: Category::Local,
             keyword: None,
             navigation: Navigation::default(),
@@ -288,6 +304,41 @@ impl FavoritesModel {
     pub(super) fn refresh_row_meta(&mut self) {
         self.pager
             .refresh_meta(self.details.as_ref(), self.lists.display());
+        self.refresh_newer();
+    }
+
+    /// Reads which loaded local favorites have a newer version and marks the
+    /// rows whose answer flipped.
+    fn refresh_newer(&mut self) {
+        let newer = if self.category == Category::Local {
+            let gids: Vec<i64> = self
+                .rows()
+                .iter()
+                .map(|row| row.gallery.gallery_id)
+                .collect();
+            self.versions.newer(&gids)
+        } else {
+            HashSet::new()
+        };
+        let before = std::mem::replace(&mut self.newer, newer);
+        let after = &self.newer;
+        self.pager.pages.mark_where(|row| {
+            let gallery_id = row.gallery.gallery_id;
+            before.contains(&gallery_id) != after.contains(&gallery_id)
+        });
+    }
+
+    /// Whether the gallery of a loaded row has a newer version; never on a
+    /// cloud list.
+    #[must_use]
+    pub fn has_newer(&self, gallery_id: i64) -> bool {
+        self.category == Category::Local && self.newer.contains(&gallery_id)
+    }
+
+    /// Stops the check for newer versions.
+    pub fn cancel_version_check(&mut self) {
+        self.check.cancel();
+        self.base.bump();
     }
 
     /// Takes `selected` as the selection and marks the rows it flips.
@@ -362,6 +413,13 @@ impl Model for FavoritesModel {
             self.deliver(message);
             self.base.bump();
         }
+        if let Some(update) = self.check.pump() {
+            self.refresh_newer();
+            if let Update::Over(outcome) = update {
+                self.notice = Some(Notice::VersionCheck(outcome));
+            }
+            self.base.bump();
+        }
         let mut commands = self.base.take_commands();
         commands.extend(self.account.pump());
         commands.extend(self.actions.pump());
@@ -411,3 +469,5 @@ mod batch_tests;
 mod selection_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod version_tests;

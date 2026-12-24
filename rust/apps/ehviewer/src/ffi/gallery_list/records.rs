@@ -37,6 +37,10 @@ pub struct GalleryItem {
     pub thumbnail: ThumbnailKey,
     /// The thumbnail's width over its height, 0 when the site gave none.
     pub thumbnail_ratio: f32,
+    /// What the mark of a newer version says to a screen reader; none shows no
+    /// mark.
+    #[uniffi(default = None)]
+    pub newer: Option<String>,
 }
 
 /// What fills the list's area.
@@ -246,6 +250,18 @@ pub enum ActionSheet {
         title: String,
         /// The labels, the default group first.
         rows: Vec<String>,
+    },
+    /// Whether to delete the download of an earlier version after this one has
+    /// finished, answered with `answer_replacement`.
+    ReplaceEarlier {
+        /// The dialog's title.
+        title: String,
+        /// The question, which names the earlier gallery.
+        message: String,
+        /// The button that deletes the earlier download.
+        confirm: String,
+        /// The button that keeps it.
+        keep: String,
     },
 }
 

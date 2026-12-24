@@ -533,7 +533,7 @@ gray boxes there; the avatar shows the guest icon or the account picture.
 | Screen | Original baseline | Result |
 | --- | --- | --- |
 | The local list with the search bar, the folder button and the avatar | `compact_local`, `compact_search_bar_closed`, `compact_searched` | Same bar, cards, spacing, typography, rating, badge and times |
-| The open action buttons (shuffle, go to, refresh, last page) | `compact_local_fab`, `compact_cloud_fab` | Same icons, order and places |
+| The open action buttons (shuffle, go to, refresh, last page) | `compact_local_fab`, `compact_cloud_fab` | Same icons, order and places; the local favorites add the check for [newer versions](#newer-gallery-versions) nearest the main button |
 | A selected favorite with the select-all, download, delete and move buttons | `compact_selected`, `compact_all_selected`, `compact_selection_closed` | Same hovered card, check mark in the corner and pinned buttons |
 | The category sheet | `compact_sheet`, `compact_sheet_signed_out`, `compact_category`, `expanded_sheet` | Same title, rows, counts, selected row and blur; the sheet is at most 360 dp wide as the original's on the expanded window |
 | The delete question | `compact_delete_confirm` | Pixel-identical frame, title, message and buttons |
@@ -575,10 +575,61 @@ on the same window and density:
 
 The remaining visible differences are the thumbnails (gradients here) and the
 dimmed uploader of a disowned gallery, which the original's fake data does not
-set. The side margin of the gallery list and of the history is the original's
+set. The bar also has the check for [newer versions](#newer-gallery-versions)
+before the clear button. The side margin of the gallery list and of the history is the original's
 dimension: 12 dp, 20 dp from a smallest width of 600 dp and 76 dp from 720 dp in
 landscape. The interactions (tap, long press, swipe, the search, the paging) are
 Rust's model tests of `ehviewer-screens::history`.
+
+## Newer gallery versions
+
+An uploader's update is another gallery on the site, with its own identifier.
+The original treats the two as unrelated; this application does the following,
+which the original does not.
+
+A card of Downloads, History or the local favorites whose gallery is known to
+have a newer version carries an arrow in a circle in the primary color, which a
+screen reader names "A newer version is available": as a badge at the top start
+of a list card's thumbnail, before the button on a download card and as a badge
+at the bottom start of a grid card. Nothing of a card moves for it. The gallery
+lists and the cloud favorites show none. History and the local favorites of the
+original have the same cards without it.
+
+What is known comes from the metadata answers that fill the lists, from the
+detail pages that load and from a check the user asks for; the application asks
+the site nothing about versions unasked. The check is the last item of the
+Downloads menu (the downloads shown, after the label and the filter), a button
+of the history's bar (every gallery of the history, loaded or not) and an action
+button of the local favorites (every local favorite). It asks about 25 galleries
+per request, four requests and then a pause of 5 s, a pace that all running
+checks share. A strip at the bottom, beside the action buttons, shows how far it
+came and cancels it, and the end of the list scrolls above it; leaving the
+screen cancels it too, while a screen opened above leaves it running. The first
+failed request ends it. At the end a notice says how many newer versions were
+found among the galleries checked, or why the check failed. A gallery the site
+refuses to describe, such as for a wrong token, is not among the checked. What
+the check learned stays after a failure or a cancel.
+
+Picking a newer version on a detail page records that the one succeeds the
+other. The newer version's detail page then takes over the reading position of
+the nearest earlier version that has one, when it has none itself; page numbers
+are copied, held within the newer page count, although the versions may not
+number their pages alike. A download of that one gallery, when it is not listed
+yet, takes the label of the nearest earlier version's download, while that label
+exists, without asking, also with the label setting "ask every time", and leaves
+the setting alone. Once it has started, a question asks whether to delete that
+earlier download and its files after the newer one has finished, with "Keep"
+beside it; a tap outside or Back stores no answer. The earlier download is
+deleted only once the newer one has finished, also after a restart, and is kept
+when the newer one fails or leaves the list first; removing the earlier download
+withdraws the wish. Several galleries at once and a newer version already in
+Downloads take no label and ask nothing.
+
+What is known is kept in a file of its own outside the database and its export:
+at most 4096 replaced galleries, 512 stored wishes, and 512 links besides those
+a wish names. The oldest replaced gallery and the oldest link without a wish go
+first, and a wish that does not fit is refused. A mark that was dropped returns
+with the next answer about its gallery.
 
 ## Android input gates
 

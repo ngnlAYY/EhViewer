@@ -16,6 +16,7 @@ use super::super::gallery_list::convert::{label_rows, layout};
 use super::super::gallery_list::{ListLayout, thumbnail};
 use super::super::list_search::convert::{bar_snapshot, delete_search};
 use super::super::rows::Held;
+use super::super::version_check;
 use super::records::{
     DownloadsBody, DownloadsButton, DownloadsCard, DownloadsDialog, DownloadsFab,
     DownloadsFabAction, DownloadsGroupKind, DownloadsGroupRow, DownloadsMenu, DownloadsProgress,
@@ -124,6 +125,7 @@ fn card(catalog: Catalog, card: &Card) -> DownloadsCard {
             Button::Done => DownloadsButton::Done,
         },
         checked: card.checked,
+        newer: version_check::mark(catalog, card.newer),
     }
 }
 
@@ -309,6 +311,7 @@ fn dialog(catalog: Catalog, dialog: &Dialog) -> DownloadsDialog {
 fn notice(catalog: Catalog, notice: &Notice) -> String {
     match notice {
         Notice::Failed(failure) | Notice::Fatal(failure) => failure.text(catalog),
+        Notice::VersionCheck(outcome) => version_check::notice(catalog, outcome),
     }
 }
 
@@ -350,10 +353,14 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog, held: Held) -> 
             stop_all: text(catalog, Str::DownloadStopAll),
             reset_progress: text(catalog, Str::DownloadResetReadingProgress),
             start_all_reversed: text(catalog, Str::DownloadStartAllReversed),
+            check_versions: text(catalog, Str::CheckNewerVersions),
         },
         bar: bar_snapshot(catalog, view.search.bar, view.search.text),
         sheet: sheet(catalog, mode, &view.sheet),
         dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
+        check: view
+            .check
+            .map(|progress| version_check::snapshot(catalog, progress)),
         notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),
     }
 }

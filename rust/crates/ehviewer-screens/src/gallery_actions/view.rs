@@ -65,6 +65,12 @@ pub enum Sheet {
         /// The labels; the choice before the first is the default group.
         labels: Vec<String>,
     },
+    /// Whether to delete the download of an earlier version, with its files,
+    /// after the newer one has finished.
+    ReplaceEarlier {
+        /// The earlier gallery's title, as the title setting selects it.
+        title: String,
+    },
 }
 
 /// A short message the sheet shows and forgets.

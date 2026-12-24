@@ -29,6 +29,10 @@
 //! - **Favorites.** The favorite changes of the host update the shown gallery;
 //!   the favorite button changes the status as the gallery action sheet does
 //!   ([`GalleryActions`]).
+//! - **Versions.** Picking a newer version records that the user went to it
+//!   from this gallery. Each time the page shows, the gallery takes the reading
+//!   position of an earlier version if it has none, which moves the read button
+//!   through the stored positions.
 //! - **Downloads.** The download button follows the events of the download
 //!   manager. It downloads the gallery or updates an outdated download; for any
 //!   other downloaded gallery it asks to remove the download. Both happen as in
@@ -74,7 +78,7 @@ pub(crate) use view::{list, open_reader};
 use crate::base::Base;
 use crate::env::{
     Details, DownloadEvent, DownloadFeed, Failure, FavoriteChange, FavoriteFeed, Lists, ReadFeed,
-    Torrents,
+    Torrents, Versions,
 };
 use crate::gallery_actions::{GalleryActions, feed_next};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
@@ -95,6 +99,7 @@ enum Message {
     Favorite(Box<dyn FavoriteFeed>, Option<FavoriteChange>),
     Download(Box<dyn DownloadFeed>, Option<Box<DownloadEvent>>),
     Warmed,
+    Adopted,
     Torrents(Result<Torrents, Failure>),
     Archives(Result<ArchiveListPage, Failure>),
     ArchiveRequested(Result<Option<String>, Failure>),
@@ -131,6 +136,7 @@ struct Slots {
 pub struct GalleryDetailModel {
     details: Arc<dyn Details>,
     lists: Arc<dyn Lists>,
+    versions: Arc<dyn Versions>,
     gallery_id: i64,
     token: String,
     url: String,
@@ -193,6 +199,7 @@ impl GalleryDetailModel {
             url: details.url(gallery_id, token),
             details,
             lists: context.env.lists(),
+            versions: context.env.versions(),
             gallery_id,
             token: token.to_owned(),
             link_page: 0,
@@ -489,3 +496,5 @@ mod tag_tests;
 mod tests;
 #[cfg(test)]
 mod transfer_tests;
+#[cfg(test)]
+mod version_tests;

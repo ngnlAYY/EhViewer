@@ -28,12 +28,17 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.EntryView
@@ -50,6 +55,7 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.FailureWidth
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryListItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_FAILURE_TAG
 import moe.tarsin.ehviewer.rust.ui.component.gallery.LIST_TAG
+import moe.tarsin.ehviewer.rust.ui.component.gallery.VersionCheckBar
 import moe.tarsin.ehviewer.rust.ui.component.gallery.card
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listItemHeight
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listMarginHorizontal
@@ -86,6 +92,8 @@ fun HistoryScreen(
   val direction = LocalLayoutDirection.current
   val margin = listMarginHorizontal()
   val list = rememberLazyListState()
+  // The height of the running check's strip, which the end of the cards scrolls above.
+  var stripRoom by remember { mutableStateOf(0.dp) }
   Box(Modifier.fillMaxSize()) {
     BoundSearchBar(
       bar = bar,
@@ -96,6 +104,12 @@ fun HistoryScreen(
       hint = state.searchHint,
       onMenu = onMenu,
       trailing = {
+        IconButton(
+          onClick = history::checkVersions,
+          shapes = IconButtonDefaults.shapes(),
+        ) {
+          Icon(EhIcons.ArrowCircleUp, contentDescription = state.checkVersions)
+        }
         IconButton(
           onClick = history::clearTapped,
           modifier = Modifier.testTag(HISTORY_CLEAR_TAG),
@@ -113,10 +127,14 @@ fun HistoryScreen(
           start = navigation.calculateStartPadding(direction),
           top = barPadding.calculateTopPadding(),
           end = navigation.calculateEndPadding(direction),
-          bottom = navigation.calculateBottomPadding(),
+          bottom =
+            navigation.calculateBottomPadding() + if (state.check != null) stripRoom else 0.dp,
         ),
         list,
       )
+      state.check?.let {
+        VersionCheckBar(it, labels.dismiss, { stripRoom = it }, history::cancelVersionCheck)
+      }
     }
     NoticeEffect(state.notice, history::dismissNotice)
     NoticeEffect(state.actions.notice, actions::dismissNotice)

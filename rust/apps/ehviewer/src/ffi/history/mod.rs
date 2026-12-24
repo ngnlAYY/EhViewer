@@ -84,6 +84,17 @@ impl HistoryScreen {
         self.write(|model| model.answer_clear(confirmed));
     }
 
+    /// The button that checks every gallery of the history for newer
+    /// versions.
+    pub fn check_versions(&self) {
+        self.write(HistoryModel::check_versions);
+    }
+
+    /// Stops the check for newer versions.
+    pub fn cancel_version_check(&self) {
+        self.write(HistoryModel::cancel_version_check);
+    }
+
     /// The message of the history was shown.
     pub fn dismiss_notice(&self) {
         self.write(HistoryModel::dismiss_notice);

@@ -66,6 +66,12 @@ impl EntryActions {
         self.write(|actions| actions.pick_move_label(row));
     }
 
+    /// The question about the download of an earlier version was answered:
+    /// with `delete` it and its files go once the newer one has finished.
+    pub fn answer_replacement(&self, delete: bool) {
+        self.write(|actions| actions.answer_replacement(delete));
+    }
+
     /// The question of the sheet was dismissed.
     pub fn dismiss(&self) {
         self.write(GalleryActions::dismiss);

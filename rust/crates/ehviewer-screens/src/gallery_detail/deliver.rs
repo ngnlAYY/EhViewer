@@ -23,7 +23,7 @@ impl GalleryDetailModel {
             Message::Read(feed, read) => changed = self.read_feed(feed, read),
             Message::Favorite(feed, change) => self.favorite_feed(feed, change),
             Message::Download(feed, event) => changed = self.download_feed(feed, event),
-            Message::Warmed => changed = false,
+            Message::Warmed | Message::Adopted => changed = false,
             Message::Torrents(result) => self.torrents_read(result),
             Message::Archives(result) => self.archives_read(result),
             Message::ArchiveRequested(result) => self.archive_requested(result),

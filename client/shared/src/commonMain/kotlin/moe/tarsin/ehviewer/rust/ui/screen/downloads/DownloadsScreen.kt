@@ -57,6 +57,7 @@ import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryCardData
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GridInterval
+import moe.tarsin.ehviewer.rust.ui.component.gallery.VersionCheckBar
 import moe.tarsin.ehviewer.rust.ui.component.gallery.cardListPadding
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listItemHeight
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listMarginHorizontal
@@ -110,6 +111,7 @@ private fun DownloadsCard.grid() =
     favorite = favorite,
     pages = badgePages,
     badge = badge,
+    newer = newer,
   )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -129,6 +131,8 @@ fun DownloadsScreen(
   val hideFab = delayedFabHidden(state.fab.hidden, state.selecting)
   val margin = listMarginHorizontal()
   val offset = rememberSearchBarOffset()
+  // The height of the running check's strip, which the end of the cards scrolls above.
+  var stripRoom by remember { mutableStateOf(0.dp) }
   // A list read with another filter may be too short to scroll the bar back.
   LaunchedEffect(state.searchBarResets) { offset.reset() }
   Box(Modifier.fillMaxSize().nestedScroll(hide)) {
@@ -147,8 +151,17 @@ fun DownloadsScreen(
         Cards(
           state,
           downloads,
-          cardListPadding(barPadding, navigation, direction, margin),
+          cardListPadding(
+            barPadding,
+            navigation,
+            direction,
+            margin,
+            below = if (state.check != null) stripRoom else 0.dp,
+          ),
         )
+        state.check?.let {
+          VersionCheckBar(it, labels.dismiss, { stripRoom = it }, downloads::cancelVersionCheck)
+        }
       }
       val actions = state.fab.actions
       FabLayout(
@@ -200,6 +213,7 @@ private fun BarActions(
           state.menu.stopAll to downloads::stopAll,
           state.menu.resetProgress to downloads::resetProgress,
           state.menu.startAllReversed to downloads::startAllReversed,
+          state.menu.checkVersions to downloads::checkVersions,
         )
       items.forEachIndexed { index, (text, action) ->
         DropdownMenuItem(

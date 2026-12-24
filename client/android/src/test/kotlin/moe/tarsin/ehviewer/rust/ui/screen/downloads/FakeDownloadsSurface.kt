@@ -87,6 +87,7 @@ fun fakeDownloadsSnapshot(
         stopAll = "Stop all",
         resetProgress = "Reset progress",
         startAllReversed = "Start all reversed",
+        checkVersions = "Check for newer versions",
       ),
     bar =
       BarSnapshot(
@@ -154,6 +155,14 @@ class FakeDownloadsSurface(initial: DownloadsSnapshot? = fakeDownloadsSnapshot()
 
   override fun startAllReversed() {
     calls += "start-all-reversed"
+  }
+
+  override fun checkVersions() {
+    calls += "check-versions"
+  }
+
+  override fun cancelVersionCheck() {
+    calls += "cancel-version-check"
   }
 
   override fun resetProgress() {

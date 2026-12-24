@@ -190,6 +190,10 @@ class FakeEntryActions(
     calls += "move:$row"
   }
 
+  override fun answerReplacement(delete: Boolean) {
+    calls += "replace:$delete"
+  }
+
   override fun dismiss() {
     calls += "dismiss-sheet"
   }

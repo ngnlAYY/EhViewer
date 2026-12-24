@@ -110,7 +110,7 @@ visibility and dialogs come from Rust.
 | [ehviewer-net](../rust/crates/ehviewer-net/README.md) | URL shapes, requests, HTML/JSON parsing, cookies, HTTP decisions | domain |
 | [ehviewer-http](../rust/crates/ehviewer-http/README.md) | HTTP transport: runs `ehviewer-net` request plans with cookies, default headers, timeouts and engine decisions | net, domain, locks |
 | [ehviewer-engine](../rust/crates/ehviewer-engine/README.md) | Site operations: plan, send, decide, parse; typed pages or errors | domain, net, http, i18n, locks |
-| [ehviewer-data](../rust/crates/ehviewer-data/README.md) | Data services around the engine: list filtering and enrichment, history, local favorites, favorite status events, quick searches, recorded searches, remembered screen state, event notices, the daily check's schedule, the session controller (sign-in, guest mode, sign-out, profile) | domain, net, engine, storage, preferences, locks |
+| [ehviewer-data](../rust/crates/ehviewer-data/README.md) | Data services around the engine: list filtering and enrichment, history, local favorites, favorite status events, quick searches, recorded searches, remembered screen state, known gallery versions and the paced check for newer ones, event notices, the daily check's schedule, the session controller (sign-in, guest mode, sign-out, profile) | domain, net, engine, storage, preferences, locks |
 | [ehviewer-spider](../rust/crates/ehviewer-spider/README.md) | The per-gallery page fetcher: queue, workers, page tokens, image downloads, download directory and read cache | domain, net, http, engine, i18n, locks |
 | [ehviewer-reader](../rust/crates/ehviewer-reader/README.md) | Reader page loaders over the spider and over archives: page states, preload window, decoded-image cache, image decoding | domain, spider, archive, image, locks |
 | [ehviewer-thumbnail](../rust/crates/ehviewer-thumbnail/README.md) | The thumbnail and image loader: typed requests, disk cache, network fetch, downloaded thumbnails, decoding into the reader's picture type | domain, net, http, engine, spider, reader, locks |
@@ -161,15 +161,17 @@ while `save_parse_error_body` is on. `start` returns after the repairs, the
 database, the library, the loaders and the thumbnail loader exist; the session
 restore, the tag dictionary refresh, the download metadata read, the trimming
 of the report directories, the scratch clean-up and the daily event check run
-in background tasks on the services' runtime. The host also supplies the time
-zone, the platform image decoder, the download service attachment and the
-scheduler of the daily check (`Services::request_news` reschedules or cancels
-its job when the settings change; `ehviewer-data` plans the day's schedule for
-the Android scheduler and the host alike), and the platform effects the screens
-request (`Services::effects`; the answers that wait for the user are read once
-with `Services::take_events`), and the crash handler (panic hook and log
-switch) is installed by the services; the Android application class hands
-uncaught Java exceptions to it through `record_crash`.
+in background tasks on the services' runtime. One store of known gallery
+versions (`ehviewer-data`) is the engine's sink, and a task of the same runtime
+deletes the earlier downloads the user chose to replace. The host also supplies
+the time zone, the platform image decoder, the download service attachment and
+the scheduler of the daily check (`Services::request_news` reschedules or
+cancels its job when the settings change; `ehviewer-data` plans the day's
+schedule for the Android scheduler and the host alike), and the platform effects
+the screens request (`Services::effects`; the answers that wait for the user
+are read once with `Services::take_events`), and the crash handler (panic hook
+and log switch) is installed by the services; the Android application class
+hands uncaught Java exceptions to it through `record_crash`.
 
 The session is one `SessionController` of `ehviewer-data` (`Services::session`)
 over a `SessionStore` that `services::session` implements with the settings file
@@ -179,7 +181,7 @@ through it.
 
 The screens reach the services only through the ports of `ehviewer-screens`
 (`Account`, `Lists`, `Searches`, `Details`, `Comments`, `Readers`, `Downloads`,
-`Favorites`, `Histories`, `Configuration`, `Filters`, `WebPages`,
+`Favorites`, `Histories`, `Versions`, `Configuration`, `Filters`, `WebPages`,
 `Libraries`), which `Services` implements. The pixels of a still reader page go
 to the `PageRenderer` the UI gives `Shell::start`, and Rust keeps none. The
 licenses page shows `rust/apps/ehviewer/licenses.tsv`, the dependency list

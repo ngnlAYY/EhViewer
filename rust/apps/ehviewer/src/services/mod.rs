@@ -11,8 +11,10 @@
 //! loaders with the platform's image decoder, and the thumbnail cache. It then
 //! returns; the rest runs in the background (see [`background`]).
 //!
-//! Changed settings and visited galleries are in memory at once and written
-//! behind their callers; [`Services::flush`] waits for them.
+//! Changed settings, visited galleries and learned gallery versions are in
+//! memory at once and written behind their callers; [`Services::flush`] waits
+//! for them. The stored wishes to delete earlier downloads are carried out in
+//! the background (see [`versions`]).
 //!
 //! The [`Host`] also supplies the platform effects ([`Services::effects`]),
 //! whose later answers are read once with [`Services::take_events`].
@@ -37,7 +39,7 @@ pub use runtime::{
     background, build, cleanup, crash, daily, parse_errors, process, system_log, update,
 };
 pub(crate) use state::changes;
-pub use state::{databases, live, repair, session, startup, visits};
+pub use state::{databases, live, repair, session, startup, versions, visits};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -47,6 +49,7 @@ use ehviewer_data::clock::{Clock, LocalClock};
 use ehviewer_data::remembered::Remembered;
 use ehviewer_data::search_history::SearchHistory;
 use ehviewer_data::session::SessionController;
+use ehviewer_data::versions::Versions;
 use ehviewer_download::{HostLocation, Library, Location, Manager, Pacing};
 use ehviewer_effects::event::Events;
 use ehviewer_effects::port::Effects;
@@ -78,6 +81,7 @@ pub use startup::Startup;
 pub use system_log::SystemLog;
 pub use tags::TagDatabase;
 pub use thumbnails::Images;
+pub use versions::Replacements;
 pub use visits::VisitLog;
 
 /// What the process was started for.
@@ -117,6 +121,10 @@ pub struct Services {
     remembered_file: SharedPreferences,
     /// The history visits of the screens.
     pub visits: VisitLog,
+    /// What is known of gallery versions; the engine reports to it.
+    pub versions: Versions,
+    /// The stored wishes to delete earlier downloads.
+    pub(crate) replacements: Arc<Replacements>,
     /// The tag translations.
     pub tags: Arc<TagDatabase>,
     /// The thumbnail and image loader over the cache of thumbnails.
@@ -239,6 +247,8 @@ impl Services {
                 Arc::clone(&clock),
             )));
         }
+        let versions = Versions::new(&layout.versions);
+        engine.set_version_sink(Arc::new(versions.clone()));
 
         let data = Arc::new(Data::new(
             engine.clone(),
@@ -298,6 +308,9 @@ impl Services {
             live::site(stored)?,
             Pacing::default(),
         )?;
+        // Subscribed before anything can start a download.
+        let download_events = downloads.library().subscribe();
+        let replacements = Replacements::new(Arc::clone(&downloads), versions.clone());
         let starter = host.attach_downloads(&downloads, runtime.handle())?;
         // The list shows the favorite slot its galleries have now.
         let mut favorites = data.favorite_events();
@@ -337,6 +350,13 @@ impl Services {
         ))));
         let progress = Arc::new(Progress::default());
         let notices = host.event_notices();
+        let settling = Arc::clone(&replacements);
+        let loaded = Arc::clone(&progress);
+        runtime.spawn(async move {
+            settling
+                .follow(loaded.wait_initialized(), download_events)
+                .await;
+        });
         let task = runtime.spawn(background::run(background::Job {
             settings: settings.clone(),
             identity,
@@ -360,6 +380,8 @@ impl Services {
         }
         Ok(Self {
             visits: VisitLog::new(Arc::clone(&data)),
+            versions,
+            replacements,
             remembered_file,
             engine,
             data,
@@ -423,15 +445,18 @@ impl Services {
         self.events.locked().take()
     }
 
-    /// Returns once the visits are in the history and the changed settings are
-    /// in their files; the application calls it before the system may end the
-    /// process. A write that fails is logged.
+    /// Returns once the visits are in the history and the changed settings and
+    /// gallery versions are in their files; the application calls it before
+    /// the system may end the process. A write that fails is logged.
     pub fn flush(&self) {
         self.visits.wait();
         for file in [&self.settings, &self.remembered_file] {
             if let Err(error) = file.flush() {
                 log::error!("preferences write: {error}");
             }
+        }
+        if let Err(error) = self.versions.flush() {
+            log::error!("gallery versions: {error}");
         }
     }
 }

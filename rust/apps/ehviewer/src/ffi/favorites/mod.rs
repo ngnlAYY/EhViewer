@@ -123,6 +123,7 @@ impl FavoritesScreen {
                 FavoritesFab::Download => FabAction::Download,
                 FavoritesFab::Delete => FabAction::Delete,
                 FavoritesFab::Move => FabAction::Move,
+                FavoritesFab::CheckVersions => FabAction::CheckVersions,
             });
         });
     }
@@ -156,6 +157,11 @@ impl FavoritesScreen {
     /// The dialog was cancelled.
     pub fn cancel_dialog(&self) {
         self.write(FavoritesModel::cancel_dialog);
+    }
+
+    /// Stops the check for newer versions.
+    pub fn cancel_version_check(&self) {
+        self.write(FavoritesModel::cancel_version_check);
     }
 
     /// The message was shown.

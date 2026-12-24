@@ -8,6 +8,7 @@ use ehviewer_screen_rules::favorites::{self as steps, Action, Category, Effect};
 use ehviewer_screen_rules::list_selection::{self as selection, Tap};
 
 use super::{Batch, Dialog, FabAction, Facts, FavoritesModel, Message, view};
+use crate::env::CheckScope;
 use crate::gallery_list::pager::PagedScreen as _;
 use crate::navigator::Command;
 
@@ -70,6 +71,7 @@ impl FavoritesModel {
                     self.navigation = self.navigation.apply(&index);
                 }
                 Effect::TakeSelection => self.take_selection(),
+                Effect::CheckLocalVersions => self.check.start(CheckScope::LocalFavorites),
                 Effect::DownloadSelection => {
                     let galleries = std::mem::take(&mut self.batch.galleries);
                     self.actions.download(galleries);
@@ -262,7 +264,14 @@ impl FavoritesModel {
             FabAction::Move if selected => Action::MoveTapped {
                 signed_in: self.favorites.signed_in(),
             },
-            FabAction::Download | FabAction::Delete | FabAction::Move => return,
+            // Only where the button is offered.
+            FabAction::CheckVersions if self.fab_actions(selected).contains(&fab) => {
+                Action::CheckVersionsTapped
+            }
+            FabAction::Download
+            | FabAction::Delete
+            | FabAction::Move
+            | FabAction::CheckVersions => return,
         };
         self.fab_expanded = false;
         if matches!(

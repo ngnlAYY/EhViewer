@@ -269,6 +269,9 @@ impl ehviewer_screens::env::Env for WrapperEnv {
     fn configuration(&self) -> Arc<dyn ehviewer_screens::env::Configuration> {
         ehviewer_screens::env::Env::configuration(self.inner.as_ref())
     }
+    fn versions(&self) -> Arc<dyn ehviewer_screens::env::Versions> {
+        ehviewer_screens::env::Env::versions(self.inner.as_ref())
+    }
     fn filters(&self) -> Arc<dyn ehviewer_screens::env::Filters> {
         ehviewer_screens::env::Env::filters(self.inner.as_ref())
     }

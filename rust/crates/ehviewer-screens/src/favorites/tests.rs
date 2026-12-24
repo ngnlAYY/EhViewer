@@ -119,7 +119,8 @@ async fn the_screen_opens_on_the_remembered_category() {
             FabAction::Shuffle,
             FabAction::GoTo,
             FabAction::Refresh,
-            FabAction::LastPage
+            FabAction::LastPage,
+            FabAction::CheckVersions
         ]
     );
     assert!(model.drawer_wanted() && !view.selecting);

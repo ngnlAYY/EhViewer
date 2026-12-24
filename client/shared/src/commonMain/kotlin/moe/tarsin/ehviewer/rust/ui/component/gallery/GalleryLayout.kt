@@ -48,6 +48,7 @@ fun GalleryItem.card(grid: Boolean) =
     favorite = favorite,
     favoriteText = favoriteText,
     downloaded = downloaded,
+    newer = newer,
     language = language,
     pages = if (grid) badgePages else pages,
     badge = badge,
@@ -69,17 +70,19 @@ fun listMarginHorizontal(): Dp {
   }
 }
 
+/** The content padding of a list of cards; [below] is the room a strip at the bottom takes. */
 fun cardListPadding(
   barPadding: PaddingValues,
   navigation: PaddingValues,
   direction: LayoutDirection,
   margin: Dp,
+  below: Dp = 0.dp,
 ): PaddingValues =
   PaddingValues(
     start = margin + navigation.calculateStartPadding(direction),
     top = barPadding.calculateTopPadding() + MarginVertical,
     end = margin + navigation.calculateEndPadding(direction),
-    bottom = navigation.calculateBottomPadding() + MarginVertical,
+    bottom = navigation.calculateBottomPadding() + MarginVertical + below,
   )
 
 @Composable

@@ -8,6 +8,7 @@ use super::super::access::text;
 use super::super::gallery_list::convert::{actions_snapshot, item, layout, list_body, list_footer};
 use super::super::list_search::convert::{account, bar_snapshot, delete_search};
 use super::super::rows::Held;
+use super::super::version_check;
 use super::records::{
     FavoritesDialog, FavoritesFab, FavoritesItem, FavoritesSheetRow, FavoritesSnapshot,
 };
@@ -43,6 +44,7 @@ fn fab(action: FabAction) -> FavoritesFab {
         FabAction::Download => FavoritesFab::Download,
         FabAction::Delete => FavoritesFab::Delete,
         FabAction::Move => FavoritesFab::Move,
+        FabAction::CheckVersions => FavoritesFab::CheckVersions,
     }
 }
 
@@ -96,8 +98,10 @@ pub(super) fn snapshot(
         } else {
             None
         };
+        let mut shown = item(model.downloaded(gid), read, row, display);
+        shown.newer = version_check::mark(catalog, model.has_newer(gid));
         FavoritesItem {
-            item: item(model.downloaded(gid), read, row, display),
+            item: shown,
             note: row.gallery.favorite_note.clone(),
             checked: model.is_selected(gid),
         }
@@ -121,6 +125,10 @@ pub(super) fn snapshot(
         fabs: view.fab.actions.iter().copied().map(fab).collect(),
         fabs_hidden: view.fab.hidden,
         fabs_expanded: view.fab.expanded,
+        check_versions: text(catalog, Str::CheckNewerVersions),
+        check: view
+            .check
+            .map(|progress| version_check::snapshot(catalog, progress)),
         sheet_title: text(catalog, Str::Collections),
         sheet: view
             .sheet
@@ -139,6 +147,7 @@ pub(super) fn snapshot(
         account: account(catalog, model.account_view()),
         notice: view.notice.as_ref().map(|shown| match shown {
             Notice::Failed(failure) => failure.text(catalog),
+            Notice::VersionCheck(outcome) => version_check::notice(catalog, outcome),
         }),
         actions: actions_snapshot(catalog, &view.actions),
     }

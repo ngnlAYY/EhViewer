@@ -52,6 +52,7 @@ impl FavoritesModel {
                 })
                 .collect(),
             dialog: self.dialog.clone(),
+            check: self.check.progress(),
             notice: self.notice.clone(),
             actions: self.actions.view(),
         }
@@ -143,7 +144,7 @@ impl FavoritesModel {
         rows
     }
 
-    fn fab_actions(&self, selecting: bool) -> Vec<FabAction> {
+    pub(super) fn fab_actions(&self, selecting: bool) -> Vec<FabAction> {
         let action = if selecting {
             Action::SelectionFabShown
         } else {
@@ -162,6 +163,7 @@ impl FavoritesModel {
                 Effect::OfferDownload => Some(FabAction::Download),
                 Effect::OfferDelete => Some(FabAction::Delete),
                 Effect::OfferMove => Some(FabAction::Move),
+                Effect::OfferCheckVersions => Some(FabAction::CheckVersions),
                 _ => None,
             })
             .collect()

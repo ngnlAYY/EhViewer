@@ -31,6 +31,7 @@ fun fakeHistorySnapshot(
     items = List(count, ::fakeGallery),
     patch = wholeList(count),
     loadingMore = loadingMore,
+    checkVersions = "Check for newer versions",
     layout = ListLayout(grid = false, thumbColumns = 3u, wideColumns = true, thumbSize = 40u),
     bar =
       BarSnapshot(
@@ -79,6 +80,14 @@ class FakeHistorySurface(initial: HistorySnapshot? = fakeHistorySnapshot()) :
 
   override fun answerClear(confirmed: Boolean) {
     calls += "answer-clear:$confirmed"
+  }
+
+  override fun checkVersions() {
+    calls += "check-versions"
+  }
+
+  override fun cancelVersionCheck() {
+    calls += "cancel-version-check"
   }
 
   override fun dismissNotice() {

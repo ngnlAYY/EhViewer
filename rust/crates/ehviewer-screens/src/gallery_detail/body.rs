@@ -84,11 +84,13 @@ impl GalleryDetailModel {
         self.base.navigate(list(TAG, -1, Some(tag.to_owned())));
     }
 
-    /// A newer version of the gallery was picked.
+    /// A newer version of the gallery was picked: records that the user went to
+    /// it from this gallery, then opens it.
     pub fn newer_version(&mut self, index: usize) {
         if let Shown::Detail(page) = &self.shown
             && let Some(version) = page.detail.newer_versions.get(index)
         {
+            self.versions.follow(self.gallery_id, version.gallery_id);
             self.base.navigate(Target::GalleryDetail {
                 gid: version.gallery_id,
                 token: version.token.clone(),

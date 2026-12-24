@@ -27,6 +27,7 @@ fn paths_follow_the_application_directories() {
         layout.remembered,
         root.join("files/datastore/Remembered.preferences_pb")
     );
+    assert_eq!(layout.versions, root.join("files/versions.preferences_pb"));
     assert_eq!(layout.image_cache, root.join("cache/image_cache"));
     assert_eq!(layout.info_cache, root.join("cache/spider_info_v2_1"));
     assert_eq!(layout.thumb_cache, root.join("cache/thumb"));

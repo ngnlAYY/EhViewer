@@ -215,6 +215,24 @@ fn the_removal_question_names_the_gallery_and_the_files_box() {
 }
 
 #[test]
+fn the_question_about_the_earlier_download_names_it_and_both_answers() {
+    let asked = Sheet::ReplaceEarlier {
+        title: "100% %s".to_owned(),
+    };
+    assert_eq!(
+        sheet(BASE, &asked),
+        ActionSheet::ReplaceEarlier {
+            title: "Delete the earlier version?".to_owned(),
+            message: "Delete the download of “100% %s” and its files after this newer version has \
+                      finished downloading?"
+                .to_owned(),
+            confirm: "Delete after download".to_owned(),
+            keep: "Keep".to_owned(),
+        }
+    );
+}
+
+#[test]
 fn every_notice_has_its_text() {
     let texts: Vec<_> = [
         Notice::Added,

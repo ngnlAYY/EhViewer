@@ -69,6 +69,7 @@ const val FAB_OUTSIDE_TAG = "fab-outside"
  * small button. While [expanded], system Back and its predictive gesture close the buttons through
  * [onExpandedChange]; the gesture's progress closes them in step. Where [closesOnTapOutside], a tap
  * anywhere else in the box closes them too, and the content under them takes no touch meanwhile.
+ * [description] says what the small button at an index does, to a screen reader.
  */
 @Composable
 fun BoxScope.FabLayout(
@@ -79,6 +80,7 @@ fun BoxScope.FabLayout(
   onClick: (Int) -> Unit,
   modifier: Modifier = Modifier,
   closesOnTapOutside: Boolean = true,
+  description: (Int) -> String? = { null },
 ) {
   if (expanded && closesOnTapOutside) {
     Spacer(
@@ -119,7 +121,7 @@ fun BoxScope.FabLayout(
                 .graphicsLayer { alpha = opened.value }
                 .testTag(fabTag(index)),
           ) {
-            Icon(icon, contentDescription = null)
+            Icon(icon, contentDescription = description(index))
           }
         }
       }

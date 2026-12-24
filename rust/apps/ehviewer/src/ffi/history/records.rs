@@ -3,6 +3,7 @@
 use super::super::gallery_list::{ActionsSnapshot, GalleryItem, ListLayout};
 use super::super::list_search::BarSnapshot;
 use super::super::rows::RowPatch;
+use super::super::version_check::VersionCheckSnapshot;
 
 /// What fills the history's area.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -62,6 +63,12 @@ pub struct HistorySnapshot {
     pub layout: ListLayout,
     /// The search bar.
     pub bar: BarSnapshot,
+    /// What the button that checks every gallery of the history for newer
+    /// versions says to a screen reader.
+    pub check_versions: String,
+    /// The running check for newer versions.
+    #[uniffi(default = None)]
+    pub check: Option<VersionCheckSnapshot>,
     /// The dialog being asked.
     pub dialog: Option<HistoryDialog>,
     /// The message being shown.

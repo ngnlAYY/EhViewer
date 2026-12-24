@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.component.CircularLayout
 import moe.tarsin.ehviewer.rust.ui.component.ConfirmRemoveDialog
+import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.LabeledCheckbox
@@ -106,6 +107,17 @@ internal fun ActionSheetDialog(
         onConfirmRemove = actions::confirmRemove,
         onDismiss = actions::dismiss,
       )
+    is ActionSheet.ReplaceEarlier ->
+      EhAlertDialog(
+        onDismissRequest = actions::dismiss,
+        onConfirm = { actions.answerReplacement(true) },
+        confirmText = sheet.confirm,
+        dismissText = sheet.keep,
+        onDismiss = { actions.answerReplacement(false) },
+        title = sheet.title,
+      ) {
+        Text(sheet.message)
+      }
   }
 }
 

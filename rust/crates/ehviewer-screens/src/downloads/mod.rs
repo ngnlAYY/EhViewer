@@ -21,6 +21,10 @@
 //!   screen resumes. A label name is checked by
 //!   `ehviewer_domain::label_rules` against the default group's name (see
 //!   [`DownloadsModel::set_reserved_label`]).
+//! - **Newer versions.** A card whose gallery is known to have a newer version
+//!   says so; the screen reads that with the list, when it resumes and on
+//!   every step of a check. [`DownloadsModel::check_versions`] checks the
+//!   downloads shown (`crate::version_check`).
 //! - **Search.** The bar (`crate::search_bar`) offers the labels that
 //!   `label:` in the field asks for; a tapped label shows its group and a
 //!   submitted search filters the list as the keyword.
@@ -35,7 +39,7 @@ mod labels;
 mod list;
 mod view;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ehviewer_domain::download::DownloadState;
@@ -48,13 +52,14 @@ pub use view::{
 
 use crate::base::Base;
 use crate::env::{
-    Details, DownloadEvent, DownloadFeed, DownloadItem, DownloadOptions, Downloads, Failure,
-    FilterMode, ListDisplay, Lists,
+    CheckScope, Details, DownloadEvent, DownloadFeed, DownloadItem, DownloadOptions, Downloads,
+    Failure, FilterMode, ListDisplay, Lists, Versions,
 };
 use crate::gallery_actions::feed_next;
 use crate::navigator::{Command, Context, Model, Saved};
 use crate::scope::Slot;
 use crate::search_bar::{Answered, BarHost, Searching};
+use crate::version_check::{Update, VersionCheck};
 use crate::view::RowChanges;
 use bar::Label;
 
@@ -102,6 +107,8 @@ pub struct DownloadsModel {
     downloads: Arc<dyn Downloads>,
     details: Arc<dyn Details>,
     lists: Arc<dyn Lists>,
+    versions: Arc<dyn Versions>,
+    check: VersionCheck,
     base: Base<Message>,
     slots: Slots,
     options: DownloadOptions,
@@ -112,6 +119,8 @@ pub struct DownloadsModel {
     items: Vec<DownloadItem>,
     shown: Vec<i64>,
     reads: HashMap<i64, i32>,
+    /// The shown downloads known to have a newer version.
+    newer: HashSet<i64>,
     cards: Vec<Card>,
     changes: RowChanges,
     sheet: Sheet,
@@ -147,6 +156,8 @@ impl DownloadsModel {
         let mut model = Self {
             details: context.env.details(),
             lists: context.env.lists(),
+            versions: context.env.versions(),
+            check: VersionCheck::new(context),
             base: Base::new(context),
             slots: Slots::default(),
             options,
@@ -157,6 +168,7 @@ impl DownloadsModel {
             items: Vec::new(),
             shown: Vec::new(),
             reads: HashMap::new(),
+            newer: HashSet::new(),
             cards: Vec::new(),
             changes: RowChanges::default(),
             sheet: Sheet::default(),
@@ -255,6 +267,7 @@ impl DownloadsModel {
             },
             sheet: self.sheet.clone(),
             dialog: self.dialog.clone(),
+            check: self.check.progress(),
             notice: self.notice.clone(),
         }
     }
@@ -306,6 +319,25 @@ impl DownloadsModel {
         self.base.bump();
     }
 
+    /// Checks the downloads shown for newer versions, unless a check runs or
+    /// the list is not read yet.
+    pub fn check_versions(&mut self) {
+        if !self.restoring {
+            let galleries = self
+                .cards
+                .iter()
+                .map(|card| (card.gallery.gallery_id, card.gallery.token.clone()))
+                .collect();
+            self.check.start(CheckScope::Galleries(galleries));
+        }
+    }
+
+    /// Stops the check for newer versions.
+    pub fn cancel_version_check(&mut self) {
+        self.check.cancel();
+        self.base.bump();
+    }
+
     fn title(&self) -> Title {
         match self.filter.label.as_deref() {
             Some("") => Title::All,
@@ -353,6 +385,17 @@ impl Model for DownloadsModel {
                 self.base.bump();
             }
         }
+        if let Some(update) = self.check.pump() {
+            self.refresh_marks();
+            // A fatal failure is said only here, so it stays until it is
+            // dismissed; the marks still show what the check found.
+            if let Update::Over(outcome) = update
+                && !matches!(self.notice, Some(Notice::Fatal(_)))
+            {
+                self.notice = Some(Notice::VersionCheck(outcome));
+            }
+            self.base.bump();
+        }
         self.base.take_commands()
     }
 
@@ -368,6 +411,7 @@ impl Model for DownloadsModel {
         self.options = self.downloads.options();
         if !self.restoring {
             self.refresh_reads();
+            self.read_newer();
             self.rebuild_cards();
         }
         self.rebuild_sheet();
@@ -382,3 +426,5 @@ impl Model for DownloadsModel {
 mod label_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod version_tests;

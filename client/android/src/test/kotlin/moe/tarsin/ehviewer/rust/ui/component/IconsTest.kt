@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.LastPage
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.StarHalf
+import androidx.compose.material.icons.filled.ArrowCircleUp
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.HeartBroken
@@ -78,6 +79,10 @@ class IconsTest {
   fun starHalf() = assertSame("star_half", EhIcons.StarHalf, Icons.AutoMirrored.Default.StarHalf)
 
   @Test fun download() = assertSame("download", EhIcons.Download, Icons.Default.Download)
+
+  @Test
+  fun arrowCircleUp() =
+    assertSame("arrow_circle_up", EhIcons.ArrowCircleUp, Icons.Default.ArrowCircleUp)
 
   @Test fun history() = assertSame("history", EhIcons.History, Icons.Default.History)
 

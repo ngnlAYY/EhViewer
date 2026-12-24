@@ -6,6 +6,7 @@ use crate::env::Failure;
 use crate::gallery_actions;
 use crate::gallery_list::{Body, Footer};
 use crate::search_bar::SearchBar;
+use crate::version_check::{Outcome, Progress};
 
 /// What a list or a row of the category sheet is named after.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,6 +58,8 @@ pub enum FabAction {
     Delete,
     /// Moves the selection to another category after asking where.
     Move,
+    /// Checks every local favorite for newer versions.
+    CheckVersions,
 }
 
 /// The action buttons and their menu.
@@ -122,6 +125,8 @@ pub enum Dialog {
 pub enum Notice {
     /// A batch failed.
     Failed(Failure),
+    /// A check for newer versions is over.
+    VersionCheck(Outcome),
 }
 
 /// What moves the list's position.
@@ -158,6 +163,8 @@ pub struct View {
     pub sheet: Vec<SheetRow>,
     /// The dialog being asked.
     pub dialog: Option<Dialog>,
+    /// The running check for newer versions.
+    pub check: Option<Progress>,
     /// The message being shown.
     pub notice: Option<Notice>,
     /// The label question and the message of the selection's download.

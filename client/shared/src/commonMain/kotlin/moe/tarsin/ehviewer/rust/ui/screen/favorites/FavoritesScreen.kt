@@ -58,11 +58,12 @@ import moe.tarsin.ehviewer.rust.ui.component.SideSheet
 import moe.tarsin.ehviewer.rust.ui.component.SideSheetRow
 import moe.tarsin.ehviewer.rust.ui.component.animatedBlur
 import moe.tarsin.ehviewer.rust.ui.component.delayedFabHidden
-import moe.tarsin.ehviewer.rust.ui.component.gallery.DownloadLabelDialog
+import moe.tarsin.ehviewer.rust.ui.component.gallery.ActionSheetDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryItemsLayout
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryListItem
+import moe.tarsin.ehviewer.rust.ui.component.gallery.VersionCheckBar
 import moe.tarsin.ehviewer.rust.ui.component.gallery.card
 import moe.tarsin.ehviewer.rust.ui.component.gallery.cardListPadding
 import moe.tarsin.ehviewer.rust.ui.component.gallery.choiceTag
@@ -78,7 +79,6 @@ import moe.tarsin.ehviewer.rust.ui.screen.list.MENU_BUTTON_TAG
 import moe.tarsin.ehviewer.rust.ui.screen.list.toSuggestions
 import moe.tarsin.ehviewer.rust.ui.shown
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
-import uniffi.ehviewer.ActionSheet
 import uniffi.ehviewer.EntryAccountInterface
 import uniffi.ehviewer.EntryActionsInterface
 import uniffi.ehviewer.EntrySearchInterface
@@ -116,6 +116,7 @@ private fun FavoritesFab.icon() =
     FavoritesFab.DOWNLOAD -> EhIcons.Download
     FavoritesFab.DELETE -> Icons.Default.Delete
     FavoritesFab.MOVE -> EhIcons.DriveFileMove
+    FavoritesFab.CHECK_VERSIONS -> EhIcons.ArrowCircleUp
   }
 
 /** A favorite's card has no favorite mark or name; in detail mode it shows the note, if any. */
@@ -140,6 +141,8 @@ fun FavoritesScreen(
   val hide = rememberFabHideConnection(state.fabsHidden, handle::setFabsHidden)
   val margin = listMarginHorizontal()
   val offset = rememberSearchBarOffset()
+  // The height of the running check's strip, which the end of the cards scrolls above.
+  var stripRoom by remember { mutableStateOf(0.dp) }
   LaunchedEffect(state.body, state.refreshing, state.searchBarResets) {
     if (state.body == ListBody.Spinner || state.refreshing || state.searchBarResets > 0u) {
       offset.reset()
@@ -175,10 +178,19 @@ fun FavoritesScreen(
         FavoritesContent(
           state,
           handle,
-          cardListPadding(barPadding, navigation, direction, margin),
+          cardListPadding(
+            barPadding,
+            navigation,
+            direction,
+            margin,
+            below = if (state.check != null) stripRoom else 0.dp,
+          ),
           grid,
           staggered,
         )
+        state.check?.let {
+          VersionCheckBar(it, labels.dismiss, { stripRoom = it }, handle::cancelVersionCheck)
+        }
       }
       val fabs = state.fabs
       FabLayout(
@@ -187,6 +199,9 @@ fun FavoritesScreen(
         hidden = delayedFabHidden(state.fabsHidden, state.selecting),
         onExpandedChange = handle::setFabsExpanded,
         onClick = { handle.fab(fabs[it]) },
+        description = {
+          state.checkVersions.takeIf { _ -> fabs[it] == FavoritesFab.CHECK_VERSIONS }
+        },
         modifier = Modifier.align(Alignment.BottomEnd).padding(navigation).snackbarPadding(),
         closesOnTapOutside = !state.selecting,
       )
@@ -205,7 +220,7 @@ fun FavoritesScreen(
     NoticeEffect(state.actions.notice, actions::dismissNotice)
   }
   state.dialog?.let { FavoritesDialogs(it, handle, bar, labels) }
-  (state.actions.sheet as? ActionSheet.DownloadLabel)?.let { DownloadLabelDialog(it, actions) }
+  state.actions.sheet?.let { ActionSheetDialog(it, actions, labels) }
   AccountDialogs(state.account, account)
 }
 

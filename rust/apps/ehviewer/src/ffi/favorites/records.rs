@@ -3,6 +3,7 @@
 use super::super::gallery_list::{ActionsSnapshot, GalleryItem, ListBody, ListFooter, ListLayout};
 use super::super::list_search::{AccountSnapshot, BarSnapshot};
 use super::super::rows::RowPatch;
+use super::super::version_check::VersionCheckSnapshot;
 
 /// One favorite of the list.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -34,6 +35,8 @@ pub enum FavoritesFab {
     Delete,
     /// Moves the selection to another category after asking where.
     Move,
+    /// Checks every local favorite for newer versions.
+    CheckVersions,
 }
 
 /// A row of the category sheet.
@@ -126,6 +129,11 @@ pub struct FavoritesSnapshot {
     pub fabs_hidden: bool,
     /// Whether the action buttons' menu is open.
     pub fabs_expanded: bool,
+    /// What the button that checks for newer versions says to a screen reader.
+    pub check_versions: String,
+    /// The running check for newer versions.
+    #[uniffi(default = None)]
+    pub check: Option<VersionCheckSnapshot>,
     /// The category sheet's title.
     pub sheet_title: String,
     /// The category sheet's rows.

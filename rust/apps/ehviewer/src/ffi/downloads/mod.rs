@@ -127,6 +127,16 @@ impl DownloadsScreen {
         self.write(DownloadsModel::start_all_reversed);
     }
 
+    /// The menu's check of the downloads shown for newer versions.
+    pub fn check_versions(&self) {
+        self.write(DownloadsModel::check_versions);
+    }
+
+    /// Stops the check for newer versions.
+    pub fn cancel_version_check(&self) {
+        self.write(DownloadsModel::cancel_version_check);
+    }
+
     /// The menu's reset of the reading progress.
     pub fn reset_progress(&self) {
         self.write(DownloadsModel::reset_progress);

@@ -24,6 +24,12 @@
 //!   label, in the default group, or in the label picked in
 //!   [`Sheet::DownloadLabel`], which is remembered as the default or
 //!   forgotten as the answer says.
+//! - **Newer versions.** A request for one gallery that is new to the list and
+//!   has an earlier version with a download starts in that download's label,
+//!   with no question and without touching the default. Once the start has
+//!   succeeded, [`Sheet::ReplaceEarlier`] asks whether to delete the earlier
+//!   download after this one has finished; the question waits while something
+//!   else is being asked.
 //! - **Favorite.** The favorite slot is applied at once where the settings
 //!   decide it, else [`Sheet::FavoriteSlot`] asks, after loading the note of a
 //!   cloud favorite. A dismissed question says nothing.
@@ -51,7 +57,7 @@ pub(crate) use feed::{apply_favorite, feed_next};
 pub use view::{Choice, NOTE_LIMIT, Notice, Sheet, View};
 
 use crate::base::Base;
-use crate::env::{Details, Downloads, Failure};
+use crate::env::{Details, Downloads, Failure, Versions};
 use crate::gallery_detail::open_reader;
 use crate::navigator::{Answer, Command, Context, Tag};
 use crate::scope::Slot;
@@ -63,7 +69,10 @@ pub const PERMISSION_TAG: Tag = Tag::MAX;
 const CONTINUE: i32 = -1;
 
 enum Message {
-    Started(Result<(), Failure>),
+    /// The downloads started; with the one new gallery of a request for one.
+    Started(Result<(), Failure>, Option<i64>),
+    /// The answer about an earlier download was applied.
+    Answered(Result<(), Failure>),
     Note(Result<String, Failure>),
     Favorite {
         adding: bool,
@@ -74,10 +83,18 @@ enum Message {
     Removed(Result<(), Failure>),
 }
 
+/// The question whether `earlier`'s download goes once `newer` has finished.
+struct Replacing {
+    earlier: i64,
+    newer: i64,
+    title: String,
+}
+
 /// The gallery action sheet.
 pub struct GalleryActions {
     details: Arc<dyn Details>,
     downloads: Arc<dyn Downloads>,
+    versions: Arc<dyn Versions>,
     base: Base<Message>,
     /// The note load of a screen's button; a new one supersedes it.
     notes: Slot,
@@ -92,6 +109,10 @@ pub struct GalleryActions {
     /// The galleries of the download being asked about; once sorted, the new
     /// ones only.
     downloading: Vec<GalleryItemSummary>,
+    /// The gallery of a download requested for one gallery only.
+    single: Option<i64>,
+    /// The question about an earlier download that has yet to be answered.
+    replacing: Option<Replacing>,
     /// Whether the download waits for the notification permission's answer.
     permission: bool,
     downloads_changed: bool,
@@ -106,6 +127,7 @@ impl GalleryActions {
         Self {
             details: context.env.details(),
             downloads: context.env.downloads(),
+            versions: context.env.versions(),
             base: Base::new(context),
             notes: Slot::default(),
             changes: Slot::default(),
@@ -114,6 +136,8 @@ impl GalleryActions {
             sheet: None,
             favoring: None,
             downloading: Vec::new(),
+            single: None,
+            replacing: None,
             permission: false,
             downloads_changed: false,
             fetched_note: None,
@@ -135,7 +159,11 @@ impl GalleryActions {
     #[must_use]
     pub fn view(&self) -> View {
         View {
-            sheet: self.sheet.clone(),
+            sheet: self.sheet.clone().or_else(|| {
+                self.replacing().map(|asked| Sheet::ReplaceEarlier {
+                    title: asked.title.clone(),
+                })
+            }),
             notice: self.notice.clone(),
         }
     }
@@ -282,6 +310,9 @@ impl GalleryActions {
 
     /// The question was dismissed; nothing is said about it.
     pub fn dismiss(&mut self) {
+        if self.replacing().is_some() {
+            self.replacing = None;
+        }
         self.sheet = None;
         self.favoring = None;
         self.downloading.clear();
@@ -317,10 +348,18 @@ impl GalleryActions {
 
     fn deliver(&mut self, message: Message) {
         match message {
-            Message::Started(Err(failure)) | Message::Removed(Err(failure)) => {
+            Message::Started(Err(failure), _)
+            | Message::Removed(Err(failure))
+            | Message::Answered(Err(failure)) => {
                 self.notice = Some(Notice::Failed(failure));
             }
-            Message::Started(Ok(())) | Message::Removed(Ok(())) => {
+            Message::Started(Ok(()), newer) => {
+                self.downloads_changed = true;
+                if let Some(newer) = newer {
+                    self.ask_replacement(newer);
+                }
+            }
+            Message::Removed(Ok(())) | Message::Answered(Ok(())) => {
                 self.downloads_changed = true;
             }
             Message::Note(result) => self.note_fetched(result),
@@ -387,3 +426,5 @@ mod download_tests;
 mod favorite_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod version_tests;

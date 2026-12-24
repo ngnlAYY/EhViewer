@@ -19,6 +19,7 @@ mod readers;
 mod searches;
 mod settings_read;
 mod transfers;
+mod versions;
 
 use std::sync::Arc;
 
@@ -30,7 +31,7 @@ use ehviewer_screen_rules::shell::intent::Intent;
 use ehviewer_screen_rules::shell::{self, Config, Setup};
 use ehviewer_screens::env::{
     Account, Comments, Configuration, Details, Downloads, Env, Favorites, Filters, Histories,
-    Libraries, Lists, Readers, Searches, Transfers, WebPages,
+    Libraries, Lists, Readers, Searches, Transfers, Versions, WebPages,
 };
 use ehviewer_screens::factory::Screens;
 use ehviewer_screens::navigator::{Navigator, SavedStack};
@@ -182,6 +183,18 @@ impl Env for Services {
             database_platform: self.database_platform.clone(),
             resumes: self.resumes.clone(),
             engine: self.engine.clone(),
+            handle: Self::handle(self),
+        })
+    }
+
+    fn versions(&self) -> Arc<dyn Versions> {
+        Arc::new(versions::Known {
+            data: Arc::clone(&self.data),
+            store: self.versions.clone(),
+            library: Arc::clone(self.downloads.library()),
+            replacements: Arc::clone(&self.replacements),
+            settings: self.settings.clone(),
+            visits: self.visits.clone(),
             handle: Self::handle(self),
         })
     }

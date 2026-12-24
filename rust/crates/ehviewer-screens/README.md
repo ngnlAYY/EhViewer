@@ -4,8 +4,9 @@ The stateful screen models, the back-stack navigator and the traits of the
 host, independent of any UI toolkit and platform. A model reaches the host
 only through `env` traits and runs its async work through `scope`, so the
 screens run in deterministic host unit tests. A screen's work ends when the
-screen is left, except what it commits (starting and removing downloads), which
-runs to its end.
+screen is left, except what it commits (starting and removing downloads,
+answering about an earlier download, adopting a reading position), which runs
+to its end.
 
 Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
 `ehviewer-i18n`, `ehviewer-net`, `ehviewer-reader`, `ehviewer-screen-rules`,
@@ -25,6 +26,18 @@ Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
   screens.
 - `search_bar`, `gallery_actions`, `account_button`: the parts several screens
   share.
+- `version_check`: the check for newer versions of the downloads, history and
+  favorites screens. A screen runs one at a time, shows how far it came and can
+  cancel it; leaving the screen stops it. Those screens mark the galleries
+  known to have a newer version (local favorites only, never cloud ones).
+
+  A newer version takes over from an earlier one. `gallery_detail` records the
+  link when a newer version is picked and, each time it shows its page, has the
+  gallery adopt the earlier reading position. `gallery_actions` starts the
+  download of one new gallery in the label of the earlier version's download and,
+  once it has started, asks whether to delete that download after the newer one
+  has finished; several galleries at once, and downloads already listed, are not
+  affected.
 - `image_search`, `progress`, `sign_in`, `web_view_sign_in`, `settings`: the
   remaining screens and the application lock.
 - `testing` (test builds): scripted doubles of the host.

@@ -32,6 +32,8 @@ internal class FakeDetailScreen(initial: DetailSnapshot? = null) : GalleryDetail
 
       override fun pickMoveLabel(row: UInt) = call("pickMoveLabel:$row")
 
+      override fun answerReplacement(delete: Boolean) = call("answerReplacement:$delete")
+
       override fun dismiss() = call("dismissSheet")
 
       override fun dismissNotice() {

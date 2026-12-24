@@ -6,6 +6,7 @@ use ehviewer_thumbnail::request::Request;
 
 use crate::env::{Failure, FilterMode, SortMode};
 use crate::search_bar::SearchBar;
+use crate::version_check::{Outcome, Progress};
 
 /// How the list lays its downloads out.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -102,6 +103,8 @@ pub struct Card {
     pub button: Button,
     /// Whether the download is selected.
     pub checked: bool,
+    /// Whether the gallery is known to have a newer version.
+    pub newer: bool,
 }
 
 /// An action of the action button.
@@ -254,6 +257,8 @@ pub enum Notice {
     Failed(Failure),
     /// A failure the user must act on stopped the downloads.
     Fatal(Failure),
+    /// A check for newer versions is over.
+    VersionCheck(Outcome),
 }
 
 /// What the screen shows.
@@ -279,6 +284,8 @@ pub struct View {
     pub sheet: Sheet,
     /// The dialog over the screen.
     pub dialog: Option<Dialog>,
+    /// The running check for newer versions.
+    pub check: Option<Progress>,
     /// The message being shown.
     pub notice: Option<Notice>,
 }

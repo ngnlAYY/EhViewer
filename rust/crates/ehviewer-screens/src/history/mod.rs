@@ -19,6 +19,10 @@
 //!   tags of the last word. A submitted search is recorded unless it is
 //!   empty, collapses the bar and applies as the keyword; the list is read
 //!   again after every search.
+//! - **Newer versions.** [`HistoryModel::has_newer`] says which rows have a
+//!   newer version; the screen reads that with each page, when it resumes and
+//!   on every step of a check. [`HistoryModel::check_versions`] checks every
+//!   gallery of the history, loaded or not (`crate::version_check`).
 //! - **Deleting.** A swiped row leaves the history and the list is read again;
 //!   the clear button asks first (`Dialog::ConfirmClear`). A failed deletion
 //!   or clearing is a `Notice`.
@@ -43,13 +47,14 @@ pub use view::{Body, Dialog, EmptyHint, Notice, Pages, Row, View};
 
 use crate::base::Base;
 use crate::env::{
-    Details, Failure, FavoriteChange, FavoriteFeed, Histories, HistoryOptions, HistoryPage,
-    ListDisplay, Lists,
+    CheckScope, Details, Failure, FavoriteChange, FavoriteFeed, Histories, HistoryOptions,
+    HistoryPage, ListDisplay, Lists, Versions,
 };
 use crate::gallery_actions::{GalleryActions, apply_favorite, feed_next};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::Slot;
 use crate::search_bar::{Answered, Bar, BarHost, Searching};
+use crate::version_check::{Update, VersionCheck};
 use crate::view::RowChanges;
 
 /// How many galleries the first page of a list holds.
@@ -83,6 +88,8 @@ pub struct HistoryModel {
     details: Arc<dyn Details>,
     lists: Arc<dyn Lists>,
     actions: GalleryActions,
+    versions: Arc<dyn Versions>,
+    check: VersionCheck,
     base: Base<Message>,
     slots: Slots,
     state: State,
@@ -93,6 +100,8 @@ pub struct HistoryModel {
     /// The visits that were stored when the list was last read from the start.
     seen: u64,
     downloaded: HashSet<i64>,
+    /// The loaded galleries known to have a newer version.
+    newer: HashSet<i64>,
     total: i32,
     next: Option<i32>,
     refreshing: bool,
@@ -114,6 +123,8 @@ impl HistoryModel {
             shown: lists.display(),
             lists,
             actions: GalleryActions::new(context),
+            versions: context.env.versions(),
+            check: VersionCheck::new(context),
             base: Base::new(context),
             slots: Slots::default(),
             state: match saved {
@@ -124,6 +135,7 @@ impl HistoryModel {
             changes: RowChanges::default(),
             seen: 0,
             downloaded: HashSet::new(),
+            newer: HashSet::new(),
             total: 0,
             next: None,
             refreshing: false,
@@ -165,6 +177,7 @@ impl HistoryModel {
             search_bar: self.bar_view(),
             search_text: self.bar.text.clone(),
             dialog: self.dialog.clone(),
+            check: self.check.progress(),
             notice: self.notice.clone(),
             actions: self.actions.view(),
         }
@@ -217,6 +230,37 @@ impl HistoryModel {
             self.shown = display;
             self.changes.changed_all();
         }
+        self.refresh_newer();
+    }
+
+    /// Reads which loaded galleries have a newer version and marks the rows
+    /// whose answer flipped.
+    fn refresh_newer(&mut self) {
+        let gids: Vec<i64> = self.rows.iter().map(|row| row.gallery.gallery_id).collect();
+        let before = std::mem::replace(&mut self.newer, self.versions.newer(&gids));
+        for (index, gallery_id) in gids.iter().enumerate() {
+            if before.contains(gallery_id) != self.newer.contains(gallery_id) {
+                self.changes.changed(index);
+            }
+        }
+    }
+
+    /// Whether the gallery of a loaded row has a newer version.
+    #[must_use]
+    pub fn has_newer(&self, gallery_id: i64) -> bool {
+        self.newer.contains(&gallery_id)
+    }
+
+    /// Checks every gallery of the history for newer versions, unless a check
+    /// runs.
+    pub fn check_versions(&mut self) {
+        self.check.start(CheckScope::History);
+    }
+
+    /// Stops the check for newer versions.
+    pub fn cancel_version_check(&mut self) {
+        self.check.cancel();
+        self.base.bump();
     }
 
     /// The stored display settings of the lists, which the rows follow.
@@ -381,6 +425,13 @@ impl Model for HistoryModel {
             self.deliver(message);
             self.base.bump();
         }
+        if let Some(update) = self.check.pump() {
+            self.refresh_newer();
+            if let Update::Over(outcome) = update {
+                self.notice = Some(Notice::VersionCheck(outcome));
+            }
+            self.base.bump();
+        }
         let mut commands = self.base.take_commands();
         commands.extend(self.actions.pump());
         if self.actions.take_downloads_changed() {
@@ -441,3 +492,5 @@ fn read_page(options: HistoryOptions, reads: &HashMap<i64, i32>, gallery_id: i64
 mod bar_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod version_tests;

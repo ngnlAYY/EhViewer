@@ -26,6 +26,7 @@ pub mod scope;
 pub mod search_bar;
 pub mod settings;
 pub mod sign_in;
+pub mod version_check;
 pub mod view;
 pub mod web_view_sign_in;
 

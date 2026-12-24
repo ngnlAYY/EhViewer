@@ -13,6 +13,7 @@ mod lists;
 mod readers;
 mod search;
 mod transfers;
+mod versions;
 
 use std::sync::Arc;
 
@@ -38,6 +39,7 @@ pub use lists::{ALL_CATEGORIES, Advanced, ListDisplay, Lists, LoadError, SearchO
 pub use readers::{Archive, Locked, Opened, Platform, Readers};
 pub use search::{QuickSearch, Searches};
 pub use transfers::{Torrents, Transfers};
+pub use versions::{CheckFeed, CheckScope, CheckStep, Inherited, Versions};
 
 /// Receives the sign-in page's events, on the thread that reports them.
 pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -107,6 +109,9 @@ pub trait Env: Send + Sync {
 
     /// The stored settings and what the settings screens run.
     fn configuration(&self) -> Arc<dyn Configuration>;
+
+    /// The newer versions of galleries and what they take over.
+    fn versions(&self) -> Arc<dyn Versions>;
 
     /// The stored filters.
     fn filters(&self) -> Arc<dyn Filters>;

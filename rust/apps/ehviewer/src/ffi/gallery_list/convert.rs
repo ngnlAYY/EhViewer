@@ -126,6 +126,14 @@ pub(in crate::ffi) fn sheet(catalog: Catalog, sheet: &Sheet) -> ActionSheet {
             title: text(catalog, Str::DownloadMoveDialogTitle),
             rows: label_rows(catalog, names),
         },
+        Sheet::ReplaceEarlier { title } => ActionSheet::ReplaceEarlier {
+            title: text(catalog, Str::ReplaceEarlierTitle),
+            message: catalog
+                .format(Str::ReplaceEarlierMessage, &[Arg::Text(title)])
+                .unwrap_or_default(),
+            confirm: text(catalog, Str::ReplaceEarlierConfirm),
+            keep: text(catalog, Str::ReplaceEarlierKeep),
+        },
     }
 }
 
@@ -245,6 +253,7 @@ pub(in crate::ffi) fn gallery_item(
         posted: gallery.posted.clone(),
         thumbnail: thumbnail(gallery),
         thumbnail_ratio: ratio,
+        newer: None,
     }
 }
 

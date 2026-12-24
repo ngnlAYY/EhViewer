@@ -27,6 +27,7 @@ mod lists;
 mod readers;
 mod searches;
 mod transfers;
+mod versions;
 
 pub(crate) use comments::{ScriptedComments, comment};
 pub(crate) use configuration::{
@@ -42,11 +43,12 @@ pub(crate) use lists::ScriptedLists;
 pub(crate) use readers::{PASSWORD, Pages, ScriptedReaders, decoded, loader, locked, opened};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
+pub(crate) use versions::{Call as VersionCall, ScriptedVersions};
 
 use crate::env::{
     Account, Comments, Configuration, Cookies, Details, Downloads, Env, Failure, Favorites,
     Filters, Handoff, Histories, Libraries, Lists, Readers, Searches, Sink, Surface, Transfers,
-    Usage, WebPage, WebPages, Work,
+    Usage, Versions, WebPage, WebPages, Work,
 };
 
 /// Lets every task that is ready run.
@@ -308,6 +310,7 @@ pub(crate) struct Host {
     pub history: Arc<ScriptedHistories>,
     pub configuration: Arc<ScriptedConfiguration>,
     pub filters: Arc<ScriptedFilters>,
+    pub versions: Arc<ScriptedVersions>,
     pub libraries: Arc<ScriptedLibraries>,
     /// The platform's side of the answers, for a test that answers a request.
     pub sink: ehviewer_effects::event::Sink,
@@ -342,6 +345,7 @@ impl Host {
             history: Arc::default(),
             configuration: Arc::default(),
             filters: Arc::default(),
+            versions: Arc::default(),
             libraries: Arc::default(),
             sink,
             page,
@@ -412,6 +416,10 @@ impl Env for Host {
 
     fn configuration(&self) -> Arc<dyn Configuration> {
         self.configuration.clone()
+    }
+
+    fn versions(&self) -> Arc<dyn Versions> {
+        self.versions.clone()
     }
 
     fn filters(&self) -> Arc<dyn Filters> {

@@ -68,6 +68,7 @@ fun fakeFavoritesSnapshot(
     fabs = fabs,
     fabsHidden = false,
     fabsExpanded = fabsExpanded,
+    checkVersions = "Check for newer versions",
     sheetTitle = "Collections",
     sheet =
       listOf(
@@ -152,6 +153,10 @@ class FakeFavoritesSurface(initial: FavoritesSnapshot? = fakeFavoritesSnapshot()
 
   override fun cancelDialog() {
     calls += "cancel-dialog"
+  }
+
+  override fun cancelVersionCheck() {
+    calls += "cancel-version-check"
   }
 
   override fun dismissNotice() {

@@ -462,6 +462,7 @@ fn an_entry_without_a_shared_part_ignores_its_inputs() {
     actions.pick_favorite_slot(0, "");
     actions.confirm_remove(false);
     actions.pick_move_label(0);
+    actions.answer_replacement(true);
     actions.dismiss();
     actions.dismiss_notice();
     let search = EntrySearch::open(&shell, entry);

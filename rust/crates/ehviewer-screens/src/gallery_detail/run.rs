@@ -122,6 +122,13 @@ impl GalleryDetailModel {
         self.transfer.forget();
         self.shown = Shown::Detail(page);
         self.page_revision += 1;
+        // The visit is recorded by now. Committed: leaving the screen does
+        // not stop it.
+        let adopting = self.versions.adopt(self.gallery_id);
+        self.base.commit(async move {
+            adopting.await;
+            Message::Adopted
+        });
         let preload = self.details.preview_settings().aggressive;
         for effect in steps::update(Action::DetailShown { preload }) {
             self.run(effect);

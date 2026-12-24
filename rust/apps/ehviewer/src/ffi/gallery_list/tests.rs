@@ -264,6 +264,10 @@ fn a_tap_opens_the_detail_and_a_long_press_the_action_menu() {
     assert_eq!(labels, ["Read", "Download", "Remove from favourites"]);
     assert_eq!(rows[0].action, GalleryAction::Read);
     let actions = actions(&rig);
+    // No question about an earlier download shows, so its answer does nothing.
+    let shown = list.snapshot(0).unwrap().actions.sheet;
+    actions.answer_replacement(true);
+    assert_eq!(list.snapshot(0).unwrap().actions.sheet, shown);
     actions.dismiss();
     assert_eq!(list.snapshot(0).unwrap().actions.sheet, None);
     actions.dismiss_notice();

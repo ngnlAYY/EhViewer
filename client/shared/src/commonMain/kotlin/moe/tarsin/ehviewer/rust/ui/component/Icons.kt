@@ -30,6 +30,16 @@ object EhIcons {
     )
   }
 
+  val ArrowCircleUp: ImageVector by lazy {
+    icon(
+      "ArrowCircleUp",
+      "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10s10,-4.48 10,-10S17.52,2 12,2z" +
+        "M12,4c4.41,0 8,3.59 8,8s-3.59,8 -8,8s-8,-3.59 -8,-8s3.59,-8 8,-8z" +
+        "M11,16h2v-4h3l-4,-4l-4,4h3z",
+      evenOdd = true,
+    )
+  }
+
   val Download: ImageVector by lazy {
     icon("Download", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z")
   }
