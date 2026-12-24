@@ -41,6 +41,9 @@ pub(crate) struct Den {
     downloads: Arc<dyn Downloads>,
     cache: Arc<dyn BlobCache>,
     state: std::sync::Mutex<State>,
+    /// Held while a finished page replaces the files of its page, so that of
+    /// two images of one page the later one stays.
+    replacing: std::sync::Mutex<()>,
 }
 
 impl Den {
@@ -54,6 +57,7 @@ impl Den {
                 mode: Mode::Read,
                 names: None,
             }),
+            replacing: std::sync::Mutex::new(()),
         }
     }
 
@@ -152,7 +156,8 @@ impl Den {
             let writer = directory.create(&temp)?;
             let mut state = self.state.locked();
             names(&mut state)?.insert(temp.clone());
-            return Ok(Some(Sink::file(directory, temp, name, writer)));
+            let key = self.key(index);
+            return Ok(Some(Sink::file(directory, temp, name, key, writer)));
         }
         if mode == Mode::Read {
             return Ok(Some(Sink::cache(self.key(index), extension.to_owned())));
@@ -160,20 +165,38 @@ impl Den {
         Ok(None)
     }
 
-    /// Completes a page: a temporary file replaces the final one, or the
-    /// bytes enter the read cache.
+    /// Completes a page: a temporary file replaces the page's final files, of
+    /// whatever extension, and the page's read-cache entry, or the bytes enter
+    /// the read cache.
     pub(crate) fn finish(&self, sink: Sink) -> io::Result<()> {
         match sink.finish()? {
             sink::Finished::File {
                 directory,
                 temp,
                 name,
+                key,
             } => {
+                let _replacing = self.replacing.locked();
+                // A file system that ignores case takes a name that differs
+                // only in case for `name` itself: after the rename, deleting
+                // it would delete the new image.
+                let (same, others): (Vec<_>, Vec<_>) = self
+                    .other_files(&name)?
+                    .into_iter()
+                    .partition(|old| old.eq_ignore_ascii_case(&name));
+                self.delete_replaced(directory.as_ref(), &same);
                 directory.rename(&temp, &name)?;
-                let mut state = self.state.locked();
-                let names = names(&mut state)?;
-                names.remove(&temp);
-                names.insert(name);
+                // Deleting can be slow, so lookups find the new file first.
+                if let Some(names) = self.state.locked().names.as_mut() {
+                    names.remove(&temp);
+                    for old in &others {
+                        names.remove(old);
+                    }
+                    names.insert(name);
+                }
+                // The cache would be read ahead of the stored file.
+                self.cache.remove(&key);
+                self.delete_replaced(directory.as_ref(), &others);
                 Ok(())
             }
             sink::Finished::Cache {
@@ -181,6 +204,44 @@ impl Den {
                 extension,
                 data,
             } => self.cache.write(&key, &extension, &data),
+        }
+    }
+
+    /// The final files of the page that `name` is a file of, without `name`: the
+    /// page number and a dot, then one extension. A temporary file is none.
+    fn other_files(&self, name: &str) -> io::Result<Vec<String>> {
+        let head = name.split_inclusive('.').next().unwrap_or(name);
+        let mut state = self.state.locked();
+        Ok(names(&mut state)?
+            .range::<str, _>((Bound::Included(head), Bound::Unbounded))
+            .take_while(|other| other.starts_with(head))
+            .filter(|other| {
+                let extension = &other[head.len()..];
+                !extension.is_empty()
+                    && extension
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                    && !other.ends_with(TEMP_SUFFIX)
+                    && *other != name
+            })
+            .cloned()
+            .collect())
+    }
+
+    /// Deletes files a new image of their page replaces; one that cannot be
+    /// deleted is logged and stays listed, so that the next store deletes it.
+    fn delete_replaced(&self, directory: &dyn Directory, replaced: &[String]) {
+        for name in replaced {
+            let deleted = directory.delete(name);
+            if let Some(names) = self.state.locked().names.as_mut() {
+                match &deleted {
+                    Ok(()) => names.remove(name),
+                    Err(_) => names.insert(name.clone()),
+                };
+            }
+            if let Err(error) = deleted {
+                log::warn!("replaced page file {name} not removed: {error}");
+            }
         }
     }
 

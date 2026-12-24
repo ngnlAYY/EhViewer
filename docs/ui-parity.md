@@ -392,6 +392,18 @@ the fetch can spend image quota. The original's `SpiderQueen.request` starts no
 fetch in download mode: it only resets the page, which stays waiting, and the
 gallery does not finish while a page is reset.
 
+A page stored in a download directory replaces the page's file of another
+extension, which a reload of the original can bring. A file that cannot be
+deleted stays until a later store of the page removes it, and of the two the
+one whose name sorts first is shown meanwhile. The original's
+`SpiderDen` deletes only a file of the same name: both files stay, and the
+earlier image can go on being shown and archived.
+
+A page stored in a download directory drops the page's read-cache entry, so
+the reader, Save and the extension give the stored image. The original's
+`SpiderDen` keeps the entry and reads it first when reading, saving and naming
+the extension, so it can go on showing and saving the earlier image.
+
 Switching between the pager and the webtoon keeps the bars as they were: as in
 the original's `SliderPagerDoubleSync`, the page the new viewer lands on is not
 a page turn, so it neither hides the bars nor moves the slider.

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
@@ -68,6 +69,9 @@ pub(crate) struct Flaky {
     pub(crate) fail_open: AtomicBool,
     /// Makes a writer store one byte and then fail, as a full disk does.
     pub(crate) fail_write: AtomicBool,
+    /// Holds the next delete once the file is gone: it reports on the sender
+    /// and returns when the receiver does.
+    pub(crate) hold_delete: Mutex<Option<(Sender<()>, Receiver<()>)>>,
 }
 
 impl Flaky {
@@ -80,6 +84,7 @@ impl Flaky {
             fail_rename: AtomicBool::new(false),
             fail_open: AtomicBool::new(false),
             fail_write: AtomicBool::new(false),
+            hold_delete: Mutex::new(None),
         })
     }
 }
@@ -142,6 +147,11 @@ impl Directory for Flaky {
 
     fn delete(&self, name: &str) -> io::Result<()> {
         fails(&self.fail_delete)?;
-        self.inner.delete(name)
+        let deleted = self.inner.delete(name);
+        if let Some((gone, resume)) = self.hold_delete.locked().take() {
+            let _ = gone.send(());
+            let _ = resume.recv();
+        }
+        deleted
     }
 }

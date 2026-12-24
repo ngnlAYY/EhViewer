@@ -66,6 +66,144 @@ fn a_page_replaces_its_file_by_the_rename_alone() {
     assert_eq!(f.den.page_image(1).unwrap().data, b"cached");
 }
 
+/// The names in `directory`, sorted.
+fn listed(directory: &dyn crate::Directory) -> Vec<String> {
+    let mut names = directory.names().unwrap();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_page_stored_with_another_extension_replaces_the_old_file() {
+    // The new name sorts after the old one, then before it.
+    for (old, new) in [("jpg", "png"), ("png", "jpg"), ("JPG", "jpg")] {
+        let f = fixture();
+        f.den.set_mode(Mode::Download, &gallery()).unwrap();
+        let directory = f.den.directory().unwrap();
+        let kept = [
+            ".ehviewer",
+            "00000001.gif.tmp",
+            "00000001.png.bak",
+            "000000010.jpg",
+            "00000002.jpg",
+            "ComicInfo.xml",
+        ];
+        for name in kept {
+            directory.write_file(name, b"kept").unwrap();
+        }
+        write_page(&f.den, 0, old, b"old");
+        write_page(&f.den, 0, new, b"new");
+        let mut expected = kept.map(str::to_owned).to_vec();
+        expected.push(format!("00000001.{new}"));
+        expected.sort();
+        assert_eq!(listed(directory.as_ref()), expected, "{old} to {new}");
+        let page = f.den.page_image(0).unwrap();
+        assert_eq!(
+            (page.extension.as_str(), page.data.as_slice()),
+            (new, &b"new"[..])
+        );
+        assert_eq!(f.den.extension(0).as_deref(), Some(new));
+    }
+}
+
+#[test]
+fn a_page_is_stored_when_its_old_file_cannot_be_deleted() {
+    let f = fixture();
+    std::fs::create_dir_all(f.root.join("pages")).unwrap();
+    let directory = Flaky::new(&f.root.join("pages"));
+    f.den.state.locked().directory = Some(directory.clone());
+    write_page(&f.den, 0, "jpg", b"old");
+    directory.fail_delete.store(true, Ordering::SeqCst);
+    write_page(&f.den, 0, "png", b"new");
+    assert_eq!(listed(directory.as_ref()), ["00000001.jpg", "00000001.png"]);
+    // The file that stayed is still known, so the next store removes it.
+    directory.fail_delete.store(false, Ordering::SeqCst);
+    write_page(&f.den, 0, "png", b"newer");
+    assert_eq!(listed(directory.as_ref()), ["00000001.png"]);
+    assert_eq!(f.den.page_image(0).unwrap().data, b"newer");
+}
+
+#[test]
+fn a_page_is_readable_while_the_file_it_replaces_is_deleted() {
+    let f = fixture();
+    std::fs::create_dir_all(f.root.join("pages")).unwrap();
+    let directory = Flaky::new(&f.root.join("pages"));
+    f.den.state.locked().directory = Some(directory.clone());
+    // The old name sorts first, so a lookup that still lists it picks it.
+    write_page(&f.den, 0, "jpg", b"old");
+    let (gone, on_gone) = std::sync::mpsc::channel();
+    let (resume, on_resume) = std::sync::mpsc::channel();
+    *directory.hold_delete.locked() = Some((gone, on_resume));
+    let (image, stored, extension) = std::thread::scope(|scope| {
+        let store = scope.spawn(|| write_page(&f.den, 0, "png", b"new"));
+        on_gone.recv().unwrap();
+        let seen = (f.den.page_image(0), f.den.contains(0), f.den.extension(0));
+        resume.send(()).unwrap();
+        store.join().unwrap();
+        seen
+    });
+    assert_eq!(image.unwrap().data, b"new");
+    assert!(stored.unwrap());
+    assert_eq!(extension.as_deref(), Some("png"));
+}
+
+/// What the reader, the extension and saving give for the first page.
+fn served(den: &Den) -> (Vec<u8>, Option<String>, Vec<u8>) {
+    let mut saved = Vec::new();
+    assert!(den.save_to(0, &mut saved));
+    (den.page_image(0).unwrap().data, den.extension(0), saved)
+}
+
+#[test]
+fn a_page_stored_in_the_directory_leaves_the_read_cache() {
+    for new in ["png", "jpg"] {
+        let f = fixture();
+        write_page(&f.den, 0, "jpg", b"cached old");
+        f.den.set_mode(Mode::Download, &gallery()).unwrap();
+        assert!(f.den.contains(0).unwrap());
+        write_page(&f.den, 0, new, b"new");
+        f.den.set_mode(Mode::Read, &gallery()).unwrap();
+        let expected = (b"new".to_vec(), Some(new.to_owned()), b"new".to_vec());
+        assert_eq!(served(&f.den), expected, "jpg to {new}");
+        assert!(!f.cache.contains(&f.den.key(0)), "jpg to {new}");
+    }
+}
+
+#[test]
+fn a_page_that_fails_to_be_stored_stays_in_the_read_cache() {
+    let f = fixture();
+    write_page(&f.den, 0, "jpg", b"cached");
+    std::fs::create_dir_all(f.root.join("pages")).unwrap();
+    let directory = Flaky::new(&f.root.join("pages"));
+    f.den.state.locked().directory = Some(directory.clone());
+    directory.fail_rename.store(true, Ordering::SeqCst);
+    let mut sink = f.den.open_sink(0, "png").unwrap().unwrap();
+    sink.write(b"new").unwrap();
+    assert!(f.den.finish(sink).is_err());
+    let expected = (
+        b"cached".to_vec(),
+        Some("jpg".to_owned()),
+        b"cached".to_vec(),
+    );
+    assert_eq!(served(&f.den), expected);
+}
+
+// A file system that ignores case holds both names as one file, so the old
+// name is deleted while the new image still has its temporary name.
+#[test]
+fn a_file_that_differs_only_in_case_goes_before_the_rename() {
+    let f = fixture();
+    std::fs::create_dir_all(f.root.join("pages")).unwrap();
+    let directory = Flaky::new(&f.root.join("pages"));
+    f.den.state.locked().directory = Some(directory.clone());
+    write_page(&f.den, 0, "JPG", b"old");
+    directory.fail_rename.store(true, Ordering::SeqCst);
+    let mut sink = f.den.open_sink(0, "jpg").unwrap().unwrap();
+    sink.write(b"new").unwrap();
+    assert!(f.den.finish(sink).is_err());
+    assert_eq!(listed(directory.as_ref()), ["00000001.jpg.tmp"]);
+}
+
 #[test]
 fn page_names_count_from_one_and_pad_to_eight() {
     assert_eq!(page_name(0, "jpg"), "00000001.jpg");
@@ -393,6 +531,7 @@ async fn sink_file_errors_and_cancelled_blocking_fail() {
         directory: Arc::new(DummyDir),
         temp: "broken.tmp".to_owned(),
         name: "broken.png".to_owned(),
+        key: String::new(),
         writer: Box::new(FailingWriter),
         pending: Vec::new(),
     };
@@ -409,6 +548,7 @@ async fn sink_file_errors_and_cancelled_blocking_fail() {
         directory: Arc::new(DummyDir),
         temp: "broken2.tmp".to_owned(),
         name: "broken2.png".to_owned(),
+        key: String::new(),
         writer: Box::new(FailingWriter),
         pending: Vec::new(),
     };
@@ -425,6 +565,7 @@ async fn sink_file_errors_and_cancelled_blocking_fail() {
         directory: Arc::new(DummyDir),
         temp: "cancel.tmp".to_owned(),
         name: "cancel.png".to_owned(),
+        key: String::new(),
         writer: Box::new(FailingWriter),
         pending: Vec::new(),
     };

@@ -53,7 +53,10 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   rolling speed falls below the configured level (`ehviewer_http::pace`).
 - Pages go to the download directory (through a `.tmp` file, written in
   blocks of 256 KiB) when the gallery has one, else to the read cache while the
-  queen is in read mode. The caches read and write the contents of their files
+  queen is in read mode. A page stored in the directory replaces the page's
+  files of other extensions, so it has one; a file that cannot be deleted is
+  logged and stays. It also drops the page's read-cache entry, which would be
+  read ahead of the file. The caches read and write the contents of their files
   outside the lock of their index, each write through a scratch file of its
   own; the order of use outlives the process through the files' modification
   times. A read mode

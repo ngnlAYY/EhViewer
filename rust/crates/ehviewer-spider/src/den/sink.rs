@@ -16,6 +16,8 @@ pub(crate) enum Sink {
         directory: Arc<dyn Directory>,
         temp: String,
         name: String,
+        /// The read-cache key of the page.
+        key: String,
         writer: Box<dyn Write + Send>,
         /// The bytes received since the last write to `writer`.
         pending: Vec<u8>,
@@ -33,6 +35,7 @@ pub(super) enum Finished {
         directory: Arc<dyn Directory>,
         temp: String,
         name: String,
+        key: String,
     },
     Cache {
         key: String,
@@ -46,12 +49,14 @@ impl Sink {
         directory: Arc<dyn Directory>,
         temp: String,
         name: String,
+        key: String,
         writer: Box<dyn Write + Send>,
     ) -> Self {
         Self::File {
             directory,
             temp,
             name,
+            key,
             writer,
             pending: Vec::with_capacity(FILE_BLOCK_BYTES),
         }
@@ -129,6 +134,7 @@ impl Sink {
                 directory,
                 temp,
                 name,
+                key,
                 mut writer,
                 pending,
             } => {
@@ -139,6 +145,7 @@ impl Sink {
                     directory,
                     temp,
                     name,
+                    key,
                 })
             }
             Self::Cache {
