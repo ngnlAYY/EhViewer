@@ -20,6 +20,13 @@ Depends on `ehviewer-database`, `ehviewer-domain` and `rusqlite`.
 - `icu_like`: ICU-like `LIKE`.
 - `backup`: database export and backup import.
 
+## Page counts
+
+`GALLERIES.PAGES` of a downloaded gallery is the count of its download. The
+writes of history, local favorites and `update_gallery` leave a known one; the
+writes named `*_keeping_favorite`, used by the download list and by a backup
+import for its new downloads, set it.
+
 ## Checks
 
 `cargo test -p ehviewer-storage` covers opening, migrations, reads and writes and

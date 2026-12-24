@@ -6,6 +6,12 @@
 //! failure leaves earlier steps committed. Foreign keys are on: `HISTORY`,
 //! `LOCAL_FAVORITES` and `DOWNLOADS` keep their gallery (`NO ACTION`) and
 //! `PROGRESS` follows it (`ON DELETE CASCADE`). Times are supplied by the caller.
+//!
+//! The `PAGES` of a gallery in `DOWNLOADS` is the count its download was asked
+//! for, which only the writes named `*_keeping_favorite`, those of the download
+//! list and of a backup import's new downloads, change. The other writes carry
+//! what the site last said, so they leave it, unless it is not known (zero or
+//! less).
 
 use super::{Gallery, Progress, SIMPLE_TAGS_SEPARATOR, TimeRecord};
 use crate::{query::Error, room_writes, writer::Writer};
@@ -13,8 +19,8 @@ use ehviewer_database::schema::Database;
 use rusqlite::Connection;
 
 const GALLERY_INSERT_OR_IGNORE: &str = "INSERT OR IGNORE INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)";
-const GALLERY_UPDATE: &str = "UPDATE OR ABORT `GALLERIES` SET `TOKEN` = ?2,`TITLE` = ?3,`TITLE_JPN` = ?4,`THUMB` = ?5,`CATEGORY` = ?6,`POSTED` = ?7,`UPLOADER` = ?8,`RATING` = ?9,`SIMPLE_TAGS` = ?10,`PAGES` = ?11,`SIMPLE_LANGUAGE` = ?12,`FAVORITE_SLOT` = ?13 WHERE `GID` = ?1";
-const GALLERY_UPSERT: &str = "INSERT INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(`GID`) DO UPDATE SET `TOKEN` = excluded.`TOKEN`,`TITLE` = excluded.`TITLE`,`TITLE_JPN` = excluded.`TITLE_JPN`,`THUMB` = excluded.`THUMB`,`CATEGORY` = excluded.`CATEGORY`,`POSTED` = excluded.`POSTED`,`UPLOADER` = excluded.`UPLOADER`,`RATING` = excluded.`RATING`,`SIMPLE_TAGS` = excluded.`SIMPLE_TAGS`,`PAGES` = excluded.`PAGES`,`SIMPLE_LANGUAGE` = excluded.`SIMPLE_LANGUAGE`,`FAVORITE_SLOT` = excluded.`FAVORITE_SLOT`";
+const GALLERY_UPDATE: &str = "UPDATE OR ABORT `GALLERIES` SET `TOKEN` = ?2,`TITLE` = ?3,`TITLE_JPN` = ?4,`THUMB` = ?5,`CATEGORY` = ?6,`POSTED` = ?7,`UPLOADER` = ?8,`RATING` = ?9,`SIMPLE_TAGS` = ?10,`PAGES` = CASE WHEN `PAGES` > 0 AND EXISTS(SELECT 1 FROM `DOWNLOADS` WHERE `GID` = ?1) THEN `PAGES` ELSE ?11 END,`SIMPLE_LANGUAGE` = ?12,`FAVORITE_SLOT` = ?13 WHERE `GID` = ?1";
+const GALLERY_UPSERT: &str = "INSERT INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(`GID`) DO UPDATE SET `TOKEN` = excluded.`TOKEN`,`TITLE` = excluded.`TITLE`,`TITLE_JPN` = excluded.`TITLE_JPN`,`THUMB` = excluded.`THUMB`,`CATEGORY` = excluded.`CATEGORY`,`POSTED` = excluded.`POSTED`,`UPLOADER` = excluded.`UPLOADER`,`RATING` = excluded.`RATING`,`SIMPLE_TAGS` = excluded.`SIMPLE_TAGS`,`PAGES` = CASE WHEN `PAGES` > 0 AND EXISTS(SELECT 1 FROM `DOWNLOADS` WHERE `GID` = excluded.`GID`) THEN `PAGES` ELSE excluded.`PAGES` END,`SIMPLE_LANGUAGE` = excluded.`SIMPLE_LANGUAGE`,`FAVORITE_SLOT` = excluded.`FAVORITE_SLOT`";
 const GALLERY_UPDATE_KEEPING_FAVORITE: &str = "UPDATE OR ABORT `GALLERIES` SET `TOKEN` = ?2,`TITLE` = ?3,`TITLE_JPN` = ?4,`THUMB` = ?5,`CATEGORY` = ?6,`POSTED` = ?7,`UPLOADER` = ?8,`RATING` = ?9,`SIMPLE_TAGS` = ?10,`PAGES` = ?11,`SIMPLE_LANGUAGE` = ?12 WHERE `GID` = ?1";
 const GALLERY_UPSERT_KEEPING_FAVORITE: &str = "INSERT INTO `GALLERIES` (`GID`,`TOKEN`,`TITLE`,`TITLE_JPN`,`THUMB`,`CATEGORY`,`POSTED`,`UPLOADER`,`RATING`,`SIMPLE_TAGS`,`PAGES`,`SIMPLE_LANGUAGE`,`FAVORITE_SLOT`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(`GID`) DO UPDATE SET `TOKEN` = excluded.`TOKEN`,`TITLE` = excluded.`TITLE`,`TITLE_JPN` = excluded.`TITLE_JPN`,`THUMB` = excluded.`THUMB`,`CATEGORY` = excluded.`CATEGORY`,`POSTED` = excluded.`POSTED`,`UPLOADER` = excluded.`UPLOADER`,`RATING` = excluded.`RATING`,`SIMPLE_TAGS` = excluded.`SIMPLE_TAGS`,`PAGES` = excluded.`PAGES`,`SIMPLE_LANGUAGE` = excluded.`SIMPLE_LANGUAGE`";
 const GALLERY_DELETE: &str = "DELETE FROM GALLERIES WHERE GID = ?";
@@ -100,7 +106,8 @@ pub fn insert_or_ignore_galleries(writer: &mut Writer, galleries: &[Gallery]) ->
     })
 }
 
-/// Updates a gallery by `GID`; a missing row changes nothing.
+/// Updates a gallery by `GID`; a missing row changes nothing. The known page
+/// count of a downloaded gallery stays.
 ///
 /// # Errors
 ///
@@ -109,7 +116,8 @@ pub fn update_gallery(writer: &mut Writer, gallery: &Gallery) -> Result<(), Erro
     update_galleries(writer, std::slice::from_ref(gallery))
 }
 
-/// Updates every gallery by `GID`: every row or none.
+/// Updates every gallery by `GID`: every row or none. The known page count of
+/// a downloaded gallery stays.
 ///
 /// # Errors
 ///
@@ -124,8 +132,9 @@ pub fn update_galleries(writer: &mut Writer, galleries: &[Gallery]) -> Result<()
     })
 }
 
-/// [`update_galleries`], except that the stored favorite slot stays: for a
-/// writer whose copy of the gallery may be older than a favorite change.
+/// [`update_galleries`] for the download list: the stored favorite slot stays,
+/// as the writer's copy of the gallery may be older than a favorite change, and
+/// the page count is written.
 ///
 /// # Errors
 ///
@@ -163,8 +172,8 @@ pub fn update_galleries_keeping_favorite(
     })
 }
 
-/// [`put_gallery`], except that the favorite slot of a stored row stays; a new
-/// row takes the gallery's.
+/// [`put_gallery`] for the download list: the favorite slot of a stored row
+/// stays, a new row takes the gallery's, and the page count is written.
 ///
 /// # Errors
 ///
@@ -179,7 +188,8 @@ pub fn put_gallery_keeping_favorite(writer: &mut Writer, gallery: &Gallery) -> R
     })
 }
 
-/// Inserts a gallery or updates it when its `GID` exists.
+/// Inserts a gallery or updates it when its `GID` exists. The known page count
+/// of a downloaded gallery stays.
 ///
 /// # Errors
 ///

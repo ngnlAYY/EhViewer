@@ -168,7 +168,9 @@ impl Library {
 
 /// The row history or a local favorite keeps may hold more than a directory
 /// tells: `stored` with each column it leaves empty taken from `found`; the
-/// favorite slot is the stored one.
+/// favorite slot is the stored one. The page count is the directory's where it
+/// has one, as that is what the download holds, and the stored one is what the
+/// site last showed.
 fn filled(stored: Gallery, found: Gallery) -> Gallery {
     fn text(stored: Option<String>, found: Option<String>) -> Option<String> {
         match stored {
@@ -202,10 +204,10 @@ fn filled(stored: Gallery, found: Gallery) -> Gallery {
             .simple_tags
             .filter(|tags| !tags.is_empty())
             .or(found.simple_tags),
-        pages: if stored.pages > 0 {
-            stored.pages
-        } else {
+        pages: if found.pages > 0 {
             found.pages
+        } else {
+            stored.pages
         },
         simple_language: text(stored.simple_language, found.simple_language),
         favorite_slot: stored.favorite_slot,

@@ -52,7 +52,23 @@ adapter renders; the crate makes no platform call. Depends on
   page files and `.ehviewer` are deleted once the fetcher is released.
   `ComicInfo.xml` follows the metadata policy, and an archived gallery is not
   rewritten.
-- An archived gallery that is started again finishes without a request.
+- An archived gallery that is started again finishes without a request while its
+  archive holds the download's page count.
+- A download's page count is the one it was last asked for: `start_download` of
+  a listed gallery stores the count it is given (when above zero) and queues it,
+  `start_range` and `start_all` leave it, and so do history and local favorite
+  writes once it is known (above zero). A run takes the count its fetcher
+  resolves. The metadata refresh takes it from `ComicInfo.xml` for a download
+  that lacks pages or tags, and from `.ehviewer` for one that lacks pages and
+  has no `ComicInfo.xml`.
+- A run whose count differs from its archive's unpacks the archived pages below
+  the count and archives again, whatever the setting says. It keeps the page
+  files it has, by index, and the fetcher gets the rest. A run that ends with
+  every page stored deletes the files past the count; a stopped or failed one
+  keeps them, and the old archive.
+- The import of existing directories takes a download's page count from its
+  directory, and from a stored gallery row only when the directory has none. A
+  backup import gives a new download the backup's count.
 - A stopped download releases its page fetcher in the background: it reports
   an `Event::Changed` once the fetcher has written its files, and a start,
   removal or deletion of the same download waits for that release.

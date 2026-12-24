@@ -3,16 +3,18 @@
 //! Import copies the chosen file to a scratch path beside the live database
 //! and opens it like the live one, so older schema versions migrate and an
 //! empty file gets the schema. It then merges table by table. Every step is its
-//! own transaction; when one fails, the earlier ones stay. A download whose
-//! stored gallery cannot be read is left out, and the import reports that
-//! failure after the other steps. A copy carrying views, triggers other than
-//! Room's FTS sync triggers, other virtual tables or generated columns is
-//! refused before it is opened: its statements need not end. Labels and
-//! downloads are planned with [`ehviewer_domain::backup_import`].
+//! own transaction; when one fails, the earlier ones stay. A new download
+//! takes the backup's page count, also into a gallery row already stored; one
+//! whose stored gallery cannot be read or counted is left out, and the import
+//! reports that failure after the other steps. A copy carrying views, triggers
+//! other than Room's FTS sync triggers, other virtual tables or generated
+//! columns is refused before it is opened: its statements need not end. Labels
+//! and downloads are planned with [`ehviewer_domain::backup_import`].
 
 use crate::{
     downloads::{self, Artist, Download, DownloadInfo},
-    inspection, library,
+    inspection,
+    library::{self, Gallery},
     lists::{self, DownloadLabel, QuickSearch},
     query::{self, Error, redacted_debug},
     writer::{self, OpenError, Platform, Writer},
@@ -200,12 +202,14 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
     for mut info in plan_downloads(&downloads::downloads(writer)?, &infos)? {
         // The first step stored the gallery or kept the current one, which is
         // the one the download shows.
-        match library::gallery(writer, info.gallery.gid) {
+        match downloaded_gallery(writer, &info.gallery) {
             Ok(Some(stored)) => info.gallery = stored,
             Ok(None) => {}
             Err(error) => {
                 // The download is left out: the download list reads the
-                // gallery of every row and would not load with this one.
+                // gallery of every row and would not load with an unreadable
+                // one, and one not counted would show another count than its
+                // files hold.
                 read = read.and(Err(error));
                 continue;
             }
@@ -237,6 +241,20 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
         lists::add_filter(writer, &filter)?;
     }
     Ok(read?)
+}
+
+/// The stored gallery of a new download, first given the page count of
+/// `backup` where that states one: it is what the download holds, while a row
+/// kept by history or a local favorite counts what the site last said.
+fn downloaded_gallery(writer: &mut Writer, backup: &Gallery) -> Result<Option<Gallery>, Error> {
+    let Some(mut stored) = library::gallery(writer, backup.gid)? else {
+        return Ok(None);
+    };
+    if backup.pages > 0 && backup.pages != stored.pages {
+        stored.pages = backup.pages;
+        library::put_gallery_keeping_favorite(writer, &stored)?;
+    }
+    Ok(Some(stored))
 }
 
 fn import_label(label: &DownloadLabel) -> ImportLabel {

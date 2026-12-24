@@ -32,6 +32,13 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   its source when it is created; the original-image switch is read for every
   page job, the speed level for every transfer and the site for every request.
 
+- A queen takes the page count from the metadata file (or info cache), else from
+  the first preview page. When the gallery it is given declares another count
+  than the metadata holds, it reads the first preview page: the count the site
+  gives there wins, its tokens replace the stored ones for those pages and the
+  other stored tokens stay. When that read fails, the declared count stands with
+  the stored tokens and is written back, and a page without a token is looked up
+  when it is requested. Stored page files are kept.
 - Pages run on at most `Config::threads` workers; a request waits for a worker
   in the order it was made. Token resolution and the pause of
   `Config::delay` between site requests are serialised in that order.

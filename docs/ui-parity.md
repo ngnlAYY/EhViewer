@@ -479,6 +479,40 @@ The drag of a label row and the swipe to delete are the quick search sheet's
 (`RowDrag`, `Swipeable`); the cards, the grid and the sheet follow the
 original's list margins and intervals.
 
+A download can be updated to another page count under the same gallery id; the
+original has no such action, and its button always asks to remove a listed
+gallery. A download keeps the page count it was last asked for, or that its last
+run resolved: once it is known, history visits, local favorites and reader opens
+leave it, and its card and its history and local favorite rows show it. A backup
+import gives a download it adds the backup's count, also over such a row. After
+the download is removed, those rows keep its count until the gallery is visited
+or saved again. The detail page's download button reads "Update" while
+the loaded page counts differently and the download is finished, failed or not
+started. A tap has no question of its own (it goes through the gallery action
+sheet's download, with its notification permission and added notice): it stores
+the loaded count and queues the download, which keeps its label. While the
+button reads "Update" it does not offer removal; the Downloads screen and the
+long press menu of the lists do.
+
+The run keeps the page files it has, by page number and without comparing
+them, so a change that leaves the count equal is not noticed and a page that
+moved keeps its old image. It fetches the pages that have no file. Where the
+stored metadata counts differently it first reads the first preview page, and
+the count the site gives there is the one the download takes. Page files past
+the count are deleted when the run ends with every page stored. A CBZ download
+first unpacks the pages of its archive below the new count into the directory
+and archives again when all pages are there, also with the CBZ setting off.
+While such a run is stopped, failed or unfinished, the card shows the new count
+with the old archive kept beside the page files, and the reader opens that
+archive, as the original's reader opens an archive before anything else.
+
+A gallery already in Downloads is offered removal, not download, by the long
+press menu of the lists. The download of a selection of favorites queues it
+again like its other galleries, without asking: it takes the page count the
+favorite row lists, if it lists one (a local favorite lists the download's own),
+so a finished download listed with another count is updated. The original's
+`startRangeDownload` queues it and keeps its count.
+
 ## Favorites
 
 The favorites screen is rendered with the fake data of the original's

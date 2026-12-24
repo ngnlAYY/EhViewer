@@ -73,6 +73,40 @@ fn artists(writer: &Writer) -> Vec<(i64, Vec<String>)> {
 }
 
 #[test]
+fn only_the_writes_of_a_download_change_its_page_count() {
+    let mut writer = current();
+    let shown = |gid, pages| Gallery {
+        pages,
+        ..gallery(gid)
+    };
+    let stored = |writer: &Writer, gid| library::gallery(writer, gid).unwrap().unwrap().pages;
+    // Gallery 1 is downloaded, gallery 2 is not, and the download of gallery 3
+    // does not know its count.
+    downloads::put_download_info_keeping_favorite(&mut writer, &info(1, 3, 10, None)).unwrap();
+    library::put_gallery(&mut writer, &gallery(2)).unwrap();
+    let unknown = DownloadInfo {
+        gallery: shown(3, 0),
+        ..info(3, 0, 30, None)
+    };
+    downloads::put_download_info_keeping_favorite(&mut writer, &unknown).unwrap();
+
+    for gid in [1, 2, 3] {
+        library::put_history(&mut writer, &shown(gid, 5), gid).unwrap();
+    }
+    assert_eq!([1, 2, 3].map(|gid| stored(&writer, gid)), [3, 5, 5]);
+    library::put_local_favorite(&mut writer, &shown(1, 6), 1).unwrap();
+    library::put_gallery(&mut writer, &shown(1, 7)).unwrap();
+    library::update_gallery(&mut writer, &shown(1, 8)).unwrap();
+    library::update_galleries(&mut writer, &[shown(1, 9)]).unwrap();
+    assert_eq!(stored(&writer, 1), 3);
+
+    library::update_galleries_keeping_favorite(&mut writer, &[shown(1, 10)]).unwrap();
+    assert_eq!(stored(&writer, 1), 10);
+    library::put_gallery_keeping_favorite(&mut writer, &shown(1, 11)).unwrap();
+    assert_eq!(stored(&writer, 1), 11);
+}
+
+#[test]
 fn put_download_info_keeping_favorite_upserts_and_follows_the_label_foreign_key() {
     let mut writer = current();
     lists::add_download_label(

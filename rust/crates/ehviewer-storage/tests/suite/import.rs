@@ -132,18 +132,23 @@ fn sidecars_left_by_a_killed_import_are_not_replayed() {
 }
 
 #[test]
-fn a_new_download_of_a_stored_gallery_leaves_the_gallery_as_it_is() {
+fn a_new_download_of_a_stored_gallery_takes_only_the_page_count_of_the_backup() {
     let directory = scratch();
     let live = current(&directory);
     let connection = Connection::open(&live).unwrap();
     connection
         .execute_batch(&format!(
-            "{GALLERY} (2, 'c2', 'kept title', 0, 0, 3);
-             INSERT INTO HISTORY (GID, TIME) VALUES (2, 1);"
+            "{GALLERY} (2, 'c2', 'kept title', 0, 0, 3), (3, 'c3', 'uncounted', 0, 0, -2);
+             UPDATE GALLERIES SET PAGES = 9;
+             INSERT INTO HISTORY (GID, TIME) VALUES (2, 1), (3, 1);"
         ))
         .unwrap();
     drop(connection);
-    let source = backup(&directory, "");
+    // The backup counts no pages of gallery 3; gallery 1 is downloaded already.
+    let source = backup(
+        &directory,
+        "UPDATE GALLERIES SET PAGES = 3 WHERE GID IN (1, 2);",
+    );
     let mut writer = open(&live);
     let (imported, outcome) = import(&mut writer, &source, &directory.join("tmp.db"));
     outcome.unwrap();
@@ -154,7 +159,20 @@ fn a_new_download_of_a_stored_gallery_leaves_the_gallery_as_it_is() {
         .unwrap();
     assert_eq!(kept.gallery.title.as_deref(), Some("kept title"));
     assert_eq!(kept.gallery.favorite_slot, 3);
+    let pages: Vec<_> = imported
+        .downloads
+        .iter()
+        .map(|info| (info.gallery.gid, info.gallery.pages))
+        .collect();
+    assert_eq!(pages, [(2, 3), (3, 9)]);
     drop(writer);
+    assert_eq!(
+        query::<i64>(
+            &live,
+            "SELECT PAGES FROM GALLERIES WHERE GID < 4 ORDER BY GID"
+        ),
+        [[9], [3], [9]]
+    );
     assert_eq!(
         query::<String>(&live, "SELECT TITLE FROM GALLERIES WHERE GID = 2"),
         [["kept title".to_owned()]]

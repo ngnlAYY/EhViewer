@@ -97,6 +97,26 @@ fn update_pages_stores_a_usable_count_that_differs() {
     assert_eq!(stored[0].gallery.pages, 2);
 }
 
+#[test]
+fn a_visit_leaves_the_page_count_of_a_download_over_a_restart() {
+    let mut fixture = fixture(&[]);
+    let item = add(&fixture.library, 1, "one", 1);
+    let visited = ehviewer_storage::library::Gallery {
+        pages: 9,
+        ..item.gallery
+    };
+    ehviewer_storage::library::put_history(
+        &mut fixture.library.database.lock().unwrap(),
+        &visited,
+        7,
+    )
+    .unwrap();
+
+    fixture.reopen();
+
+    assert_eq!(fixture.library.item(1).unwrap().gallery.pages, 3);
+}
+
 fn stored_label(library: &super::Library) -> Option<String> {
     let rows = downloads::downloads(&library.database.lock().unwrap()).unwrap();
     rows[0].label.clone()
@@ -251,7 +271,8 @@ fn an_import_fills_a_stored_gallery_without_replacing_what_it_holds() {
         uploader: Some("someone".to_owned()),
         rating: 4.5,
         simple_tags: Some(vec!["female:glasses".to_owned()]),
-        pages: 0,
+        // The site counts more pages than the directory holds.
+        pages: 9,
         simple_language: Some(String::new()),
         favorite_slot: 3,
     };
@@ -264,7 +285,7 @@ fn an_import_fills_a_stored_gallery_without_replacing_what_it_holds() {
         title_jpn: Some("旧".to_owned()),
         pages: 2,
         simple_language: Some("english".to_owned()),
-        ..stored
+        ..stored.clone()
     };
     let row = ehviewer_storage::library::gallery(&library.database.lock().unwrap(), 42)
         .unwrap()
@@ -802,6 +823,35 @@ fn an_exported_database_imports_into_another_library() {
     assert!(target.library.contains(11));
     assert!(names(&target.library).contains(&"Mine".to_owned()));
     assert!(!scratch.exists());
+}
+
+#[test]
+fn a_backup_download_holds_the_backup_page_count_over_a_history_row() {
+    let source = fixture(&[]);
+    let item = add(&source.library, 11, "Eleven", 5);
+    let mut copy = Vec::new();
+    source.library.export_database(&mut copy).unwrap();
+    let mut target = fixture(&[]);
+    let visited = ehviewer_storage::library::Gallery {
+        pages: 9,
+        ..item.gallery
+    };
+    ehviewer_storage::library::put_history(
+        &mut target.library.database.lock().unwrap(),
+        &visited,
+        7,
+    )
+    .unwrap();
+    let scratch = target.temp.path().join("tmp.db");
+
+    target
+        .library
+        .import_database(&mut copy.as_slice(), &scratch, &platform())
+        .unwrap();
+
+    assert_eq!(target.library.item(11).unwrap().gallery.pages, 3);
+    target.reopen();
+    assert_eq!(target.library.item(11).unwrap().gallery.pages, 3);
 }
 
 #[test]

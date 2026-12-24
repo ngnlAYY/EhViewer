@@ -79,18 +79,16 @@ impl Library {
     /// [`Error::InvalidInput`] when the gallery is not in the list, and the
     /// error of the database write.
     pub fn set_thumbnail_key(&self, gallery_id: i64, key: &str) -> Result<(), Error> {
-        let mut gallery = self
-            .lists()
-            .get(gallery_id)
-            .map(|item| item.gallery.clone())
-            .ok_or(Error::InvalidInput)?;
+        // The lists stay locked over the write, so the row is not put back to a
+        // page count that another change of the download has replaced.
+        let mut lists = self.lists();
+        let item = lists.get_mut(gallery_id).ok_or(Error::InvalidInput)?;
+        let mut gallery = item.gallery.clone();
         gallery.thumb_key = Some(key.to_owned());
         self.write(|database| {
             ehviewer_storage::library::put_gallery_keeping_favorite(database, &gallery)
         })?;
-        if let Some(item) = self.lists().get_mut(gallery_id) {
-            item.gallery.thumb_key = Some(key.to_owned());
-        }
+        item.gallery = gallery;
         Ok(())
     }
 }

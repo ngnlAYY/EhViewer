@@ -2,7 +2,7 @@
 //! the startup order.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ehviewer_domain::download::DownloadState;
@@ -15,7 +15,8 @@ use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_spider::{Gallery, Mode};
 use ehviewer_storage::downloads;
-use ehviewer_testing::site::{GID, OTHER, Site};
+use ehviewer_testing::Reply;
+use ehviewer_testing::site::{GID, OTHER, Site, preview_html};
 
 use crate::rig::{Rig, ended, gallery};
 
@@ -140,4 +141,70 @@ async fn the_list_follows_the_stored_sort_mode_from_startup() {
     )
     .expect("manager");
     assert_eq!(order(manager.library()), [GID, OTHER]);
+}
+
+#[tokio::test]
+async fn a_visit_and_a_restart_leave_an_update_to_the_user() {
+    let total = Arc::new(AtomicUsize::new(2));
+    let mut site = Site::new(2);
+    let per = site.per_preview;
+    let shown = Arc::clone(&total);
+    site.previews = Arc::new(move |page, _| {
+        Reply::ok(preview_html(shown.load(Ordering::SeqCst), per, page, GID))
+    });
+    let rig = Rig::new(&site).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+
+    // The site counts another page, and a visit records that.
+    total.store(3, Ordering::SeqCst);
+    let path = rig.temp.path().join("eh.db");
+    let visited = Item::new(&gallery(GID, 3), String::new(), None, 0).gallery;
+    ehviewer_storage::library::put_history(&mut crate::rig::database(&path), &visited, 1)
+        .expect("visit");
+
+    let library = Library::open(
+        crate::rig::database(&path),
+        Arc::new(HostLocation::new(rig.temp.path().join("download"))),
+        SharedPreferences::deferred(rig.temp.path().join("settings.preferences_pb")),
+        Arc::new(|| 1_800_000_000_000),
+    )
+    .expect("library");
+    assert_eq!(library.item(GID).expect("item").gallery.pages, 2);
+    let engine =
+        Engine::new(Config::new("141.0.7390.122"), Arc::new(MemoryJar::new())).expect("engine");
+    let manager = Manager::new(
+        Arc::clone(&library),
+        Arc::clone(&rig.registry),
+        engine,
+        Arc::new(|| GallerySite::Public),
+        crate::rig::pacing(),
+    )
+    .expect("manager");
+    let images = || {
+        rig.server
+            .paths()
+            .into_iter()
+            .filter(|path| path.starts_with("/img/"))
+            .count()
+    };
+
+    // Starting it again from the downloads fetches nothing more.
+    let mut events = library.subscribe();
+    manager.start_range(&[GID]).await.expect("start again");
+    assert_eq!(ended(&mut events, GID).await.gallery.pages, 2);
+    assert_eq!(images(), 2);
+
+    // The update fetches the added page only.
+    manager
+        .start_download(&gallery(GID, 3), None)
+        .await
+        .expect("update");
+    assert_eq!(ended(&mut events, GID).await.gallery.pages, 3);
+    assert_eq!(images(), 3);
 }
