@@ -146,6 +146,15 @@
     <string name="filter_added">Blocker added</string>
     <string name="newer_version_available">There are newer versions of this gallery available.</string>
     <string name="newer_version_title">%1$s, added %2$s</string>
+    <string name="newer_version_mark">A newer version is available</string>
+    <string name="check_newer_versions">Check for newer versions</string>
+    <string name="checking_newer_versions">Checking for newer versions: %1$d/%2$d</string>
+    <string name="newer_versions_found">Newer versions found: %1$d (of %2$d checked)</string>
+    <string name="newer_versions_check_failed">Could not check for newer versions: %s</string>
+    <string name="replace_earlier_title">Delete the earlier version?</string>
+    <string name="replace_earlier_message">Delete the download of “%s” and its files after this newer version has finished downloading?</string>
+    <string name="replace_earlier_confirm">Delete after download</string>
+    <string name="replace_earlier_keep">Keep</string>
     <!-- Rating -->
     <string name="rating10">MASTERPIECE</string>
     <string name="rating9">AMAZING</string>

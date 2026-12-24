@@ -128,6 +128,15 @@
     <string name="filter_added">已經新增篩選條件</string>
     <string name="newer_version_available">此圖庫有新版本可以使用。</string>
     <string name="newer_version_title">%1$s, 於 %2$s 加入</string>
+    <string name="newer_version_mark">有新版本可用</string>
+    <string name="check_newer_versions">檢查新版本</string>
+    <string name="checking_newer_versions">正在檢查新版本：%1$d/%2$d</string>
+    <string name="newer_versions_found">發現新版本：%1$d（已檢查 %2$d 個）</string>
+    <string name="newer_versions_check_failed">檢查新版本失敗：%s</string>
+    <string name="replace_earlier_title">刪除舊版本？</string>
+    <string name="replace_earlier_message">新版本下載完成後，要刪除“%s”的下載及其檔案嗎？</string>
+    <string name="replace_earlier_confirm">下載完成後刪除</string>
+    <string name="replace_earlier_keep">保留</string>
     <!-- Rating -->
     <string name="rating10">太神啦！</string>
     <string name="rating9">根本把持不住</string>

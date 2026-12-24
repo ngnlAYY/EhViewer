@@ -3,6 +3,8 @@
 //! Each type is a plain value produced by a response parser or consumed by a
 //! screen. Optional fields are `None` when the remote page does not carry them.
 
+use crate::gallery_versions::CurrentVersion;
+
 /// Identity confirmed by a successful authentication response.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignInIdentity {
@@ -332,6 +334,8 @@ pub struct GalleryMetadataItem {
     pub tags: Vec<String>,
     /// Page count, not range-checked.
     pub page_count: i32,
+    /// The newest version of the gallery, as the record names it.
+    pub current: CurrentVersion,
 }
 
 /// Updated vote state returned after one remote comment-vote operation.

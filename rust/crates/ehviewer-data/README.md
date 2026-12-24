@@ -8,7 +8,7 @@ shared with the other parts of the application); its API is
 plain async and sync Rust with typed results and no UI. Depends on
 `ehviewer-domain`, `ehviewer-net`, `ehviewer-engine`, `ehviewer-storage`,
 `ehviewer-preferences` and `ehviewer-locks`, plus `fancy-regex`, `futures-util`, `log`, `serde`,
-`ciborium` and `tokio`'s `rt` and `sync`.
+`ciborium` and `tokio`'s `rt`, `sync` and `time`.
 
 ## Modules
 
@@ -36,7 +36,9 @@ plain async and sync Rust with typed results and no UI. Depends on
   through the favorites changes; `local_favorites` pages them newest first, narrowed by a
   full-text keyword, with `local_favorite_count` and `random_local_favorite`;
   `read_page` is the page the reader stopped at and `put_read_page` stores it;
-  `read_events` publishes each stored position.
+  `adopt_read_page` stores one only for a gallery that has none;
+  `read_events` publishes each stored position. `history_versions` and
+  `local_favorite_versions` give the identifier and token of every entry.
   `history_first` and `history_after` page the history, newest visit first, or
   the galleries whose title matches a keyword (`HistoryPage`: the galleries, the
   count and the key of the next page); `delete_history` removes one gallery
@@ -68,6 +70,21 @@ plain async and sync Rust with typed results and no UI. Depends on
   rating and page range), each stored as a CBOR byte array under
   `SearchCategory` and `AdvancedSearchOption`; a value of another shape is
   `Error::SettingType`.
+- `versions`: `Versions`, what is known of gallery versions, in a preferences
+  file of its own (one CBOR value): the newest version of each gallery known to
+  be replaced, the links `earlier -> newer` the user followed and the wishes to
+  delete an earlier download, each with the time that download was added. It is
+  the engine's `VersionSink`. An answer of
+  the metadata API replaces or removes a record; a detail page only raises it;
+  what pointed at a replaced gallery points at its replacement. At most 4096
+  records, 512 links besides those a wish names and 512 wishes are kept; tokens
+  have at most 32 bytes. `set_wish` and `clear_wish` wait for the disk, the
+  other changes are written behind. A file that is no preferences document is
+  removed, a value that does not decode reads as nothing known, and a file that
+  cannot be read reads as empty and is not written. `Versions::check` asks
+  about galleries in requests of 25 (`CheckRun::step`): the checks of one store
+  take turns and together send four requests, then pause five seconds; dropping
+  a step sends nothing further.
 - `dawn`: `check_dawn` (the daily news read for a signed-in account once per
   UTC day) and the last-seen day in the settings. Notices are returned as HTML
   for the caller to show; the settings can hide the monster event.

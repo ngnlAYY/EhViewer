@@ -8,6 +8,7 @@ mod history;
 use std::collections::HashMap;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_domain::gallery_versions::VersionKey;
 use ehviewer_locks::Locked;
 use ehviewer_storage::library::{self, Gallery, Progress};
 use tokio::sync::broadcast;
@@ -19,6 +20,12 @@ mod local;
 
 pub use history::HistoryPage;
 pub use local::LocalFavoritesPage;
+
+fn version_keys(rows: Vec<(i64, String)>) -> Vec<VersionKey> {
+    rows.into_iter()
+        .map(|(gallery_id, token)| VersionKey { gallery_id, token })
+        .collect()
+}
 
 impl Data {
     /// Records a visit to `gallery` in the history at the current time: the
@@ -94,6 +101,49 @@ impl Data {
         // No receiver means no screen waits for the position.
         let _ = self.reads.send((gallery_id, page));
         Ok(())
+    }
+
+    /// Stores `page` as the reading position of a gallery that has none, in one
+    /// step, so a position stored meanwhile stays; subscribers get the position
+    /// the gallery then has.
+    ///
+    /// # Errors
+    /// The error of the database write, such as for a gallery without a row,
+    /// or of the read.
+    pub fn adopt_read_page(&self, gallery_id: i64, page: i32) -> Result<(), Error> {
+        let stored = {
+            let mut database = self.database();
+            library::insert_or_ignore_progress(
+                &mut database,
+                &[Progress {
+                    gid: gallery_id,
+                    page,
+                }],
+            )?;
+            library::progress_page(&database, gallery_id)?
+        };
+        // No receiver means no screen waits for the position.
+        let _ = self.reads.send((gallery_id, stored));
+        Ok(())
+    }
+
+    /// The identifier and token of every gallery of the history, newest visit
+    /// first.
+    ///
+    /// # Errors
+    /// The error of the database read.
+    pub fn history_versions(&self) -> Result<Vec<VersionKey>, Error> {
+        Ok(version_keys(library::history_keys(&self.database())?))
+    }
+
+    /// The identifier and token of every local favorite, newest first.
+    ///
+    /// # Errors
+    /// The error of the database read.
+    pub fn local_favorite_versions(&self) -> Result<Vec<VersionKey>, Error> {
+        Ok(version_keys(library::local_favorite_keys(
+            &self.database(),
+        )?))
     }
 
     /// Subscribes to the reading positions stored from now on, as

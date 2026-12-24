@@ -1,3 +1,4 @@
+use ehviewer_domain::gallery_versions::VersionKey;
 use ehviewer_storage::library;
 
 use crate::support::{Harness, NOW_MILLIS, listed};
@@ -17,6 +18,45 @@ async fn the_page_the_reader_stopped_at_is_stored_and_replaced() {
     assert_eq!(harness.data.read_page(gid).unwrap(), 7);
     harness.data.put_read_page(gid, 3).unwrap();
     assert_eq!(harness.data.read_page(gid).unwrap(), 3);
+}
+
+#[tokio::test]
+async fn an_adopted_page_is_stored_only_where_there_is_none() {
+    let harness = Harness::start().await;
+    let gid = listed()[0].gallery_id;
+    let mut reads = harness.data.read_events();
+    assert!(harness.data.adopt_read_page(gid, 4).is_err());
+    assert!(reads.try_recv().is_err());
+    harness.data.record_history(&listed()[0]).unwrap();
+    harness.data.adopt_read_page(gid, 4).unwrap();
+    assert_eq!(harness.data.read_page(gid).unwrap(), 4);
+    assert_eq!(reads.try_recv().unwrap(), (gid, 4));
+    harness.data.adopt_read_page(gid, 9).unwrap();
+    assert_eq!(harness.data.read_page(gid).unwrap(), 4);
+    assert_eq!(reads.try_recv().unwrap(), (gid, 4));
+}
+
+#[tokio::test]
+async fn every_gallery_of_the_history_and_the_local_favorites_has_its_version_key() {
+    let harness = Harness::start().await;
+    let galleries = listed();
+    assert_eq!(harness.data.history_versions().unwrap(), Vec::new());
+    harness.data.record_history(&galleries[0]).unwrap();
+    harness.clock.set(NOW_MILLIS + 5_000);
+    harness.data.record_history(&galleries[1]).unwrap();
+    harness.data.add_local_favorites(&galleries[..1]).unwrap();
+    let key = |gallery: &ehviewer_domain::contracts::GalleryItemSummary| VersionKey {
+        gallery_id: gallery.gallery_id,
+        token: gallery.token.clone(),
+    };
+    assert_eq!(
+        harness.data.history_versions().unwrap(),
+        [key(&galleries[1]), key(&galleries[0])]
+    );
+    assert_eq!(
+        harness.data.local_favorite_versions().unwrap(),
+        [key(&galleries[0])]
+    );
 }
 
 #[tokio::test]

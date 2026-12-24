@@ -13,7 +13,7 @@ percent-encoding.workspace = true
 quick-xml.workspace = true
 regex-lite.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 sha1.workspace = true
 tl = { git = "https://github.com/FooIbar/tl.git", rev = "051705e41fcc140bcb6affcca687589333976296" }
 url.workspace = true

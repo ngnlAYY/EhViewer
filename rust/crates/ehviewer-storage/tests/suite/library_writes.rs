@@ -233,6 +233,26 @@ fn local_favorites_and_progress_operations() {
 }
 
 #[test]
+fn the_keys_of_the_history_and_the_local_favorites_come_newest_first() {
+    let mut writer = current();
+    assert_eq!(library::history_keys(&writer), Ok(Vec::new()));
+    library::put_history(&mut writer, &gallery(1, "a"), 10).unwrap();
+    library::put_history(&mut writer, &gallery(2, "b"), 30).unwrap();
+    library::put_history(&mut writer, &gallery(3, "c"), 20).unwrap();
+    library::put_local_favorite(&mut writer, &gallery(4, "d"), 5).unwrap();
+    library::put_local_favorite(&mut writer, &gallery(1, "a"), 6).unwrap();
+    let key = |gid, title| (gid, gallery(gid, title).token);
+    assert_eq!(
+        library::history_keys(&writer),
+        Ok(vec![key(2, "b"), key(3, "c"), key(1, "a")])
+    );
+    assert_eq!(
+        library::local_favorite_keys(&writer),
+        Ok(vec![key(1, "a"), key(4, "d")])
+    );
+}
+
+#[test]
 fn library_writes_require_the_current_eh_database() {
     let mut writer = open(Database::Search, 2);
     let unsupported = Err(Error::UnsupportedSchema);

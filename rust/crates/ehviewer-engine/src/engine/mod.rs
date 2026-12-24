@@ -3,6 +3,7 @@
 mod classify;
 mod parse_errors;
 mod read;
+mod version_sink;
 
 use std::sync::{Arc, Mutex};
 
@@ -11,6 +12,7 @@ use ehviewer_http::{Config, CookieJar, Transport};
 pub(crate) use classify::Rejection;
 pub use parse_errors::ParseErrorSink;
 pub(crate) use read::Parsed;
+pub use version_sink::VersionSink;
 
 /// A handle on the site engine; clones share one transport and cookie jar.
 ///
@@ -28,6 +30,7 @@ struct Shared {
     transport: Transport,
     jar: Arc<dyn CookieJar>,
     parse_errors: Mutex<Option<Arc<dyn ParseErrorSink>>>,
+    versions: Mutex<Option<Arc<dyn VersionSink>>>,
 }
 
 impl Engine {
@@ -43,6 +46,7 @@ impl Engine {
                 transport,
                 jar,
                 parse_errors: Mutex::new(None),
+                versions: Mutex::new(None),
             }),
         })
     }

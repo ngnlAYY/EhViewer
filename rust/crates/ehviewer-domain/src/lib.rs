@@ -40,6 +40,7 @@ pub mod gallery_actions;
 pub mod gallery_enrichment;
 pub mod gallery_filter;
 pub mod gallery_rules;
+pub mod gallery_versions;
 pub mod label_rules;
 pub mod library;
 pub mod list_order;

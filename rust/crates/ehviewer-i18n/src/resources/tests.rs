@@ -4,18 +4,18 @@ use crate::template::{Placeholder, placeholders};
 use crate::{Arg, ArgKind, Catalog, FormatError, Locale, ParseError, Plural, Str};
 
 const STRINGS: [(Locale, usize); 12] = [
-    (Locale::Base, 556),
+    (Locale::Base, 565),
     (Locale::De, 283),
     (Locale::Es, 274),
     (Locale::Fr, 289),
-    (Locale::Ja, 536),
+    (Locale::Ja, 545),
     (Locale::Ko, 260),
     (Locale::NbNo, 177),
     (Locale::Th, 268),
     (Locale::Tr, 67),
-    (Locale::ZhCn, 539),
+    (Locale::ZhCn, 548),
     (Locale::ZhHk, 381),
-    (Locale::ZhTw, 523),
+    (Locale::ZhTw, 532),
 ];
 
 /// The locales without a `plurals.xml`.
@@ -49,7 +49,7 @@ fn every_locale_defines_its_strings_and_plurals() {
 
 #[test]
 fn keys_cover_the_base_resources() {
-    assert_eq!(Str::ALL.len(), 556);
+    assert_eq!(Str::ALL.len(), 565);
     assert_eq!(Plural::ALL.len(), 8);
     assert_eq!(Str::AppName.name(), "app_name");
     assert_eq!(Str::ErrorGetPtokenError.name(), "error_get_ptoken_error");
@@ -261,4 +261,40 @@ fn error_texts_of_the_site_are_in_the_catalog() {
     assert_eq!(text(Locale::Base, Str::ErrorParseError), "Parse error");
     assert_eq!(text(Locale::Base, Str::ErrorIpBanned), "IP banned");
     assert_eq!(text(Locale::Base, Str::Error509), "Image quota exhausted");
+}
+
+#[test]
+fn the_texts_of_gallery_versions_are_translated_and_fall_back() {
+    let keys = [
+        Str::NewerVersionMark,
+        Str::CheckNewerVersions,
+        Str::CheckingNewerVersions,
+        Str::NewerVersionsFound,
+        Str::NewerVersionsCheckFailed,
+        Str::ReplaceEarlierTitle,
+        Str::ReplaceEarlierMessage,
+        Str::ReplaceEarlierConfirm,
+        Str::ReplaceEarlierKeep,
+    ];
+    let translated = [Locale::Base, Locale::Ja, Locale::ZhCn, Locale::ZhTw];
+    for key in keys {
+        for locale in Locale::ALL {
+            assert_eq!(
+                Catalog::new(locale).is_localized(key),
+                translated.contains(&locale),
+                "{locale:?} {}",
+                key.name()
+            );
+            let source = match locale {
+                Locale::Ja | Locale::ZhCn | Locale::ZhTw => locale,
+                Locale::ZhHk => Locale::ZhTw,
+                _ => Locale::Base,
+            };
+            assert_eq!(text(locale, key), text(source, key), "{locale:?}");
+        }
+    }
+    assert_eq!(
+        Catalog::new(Locale::ZhCn).format(Str::NewerVersionsFound, &[Arg::Int(2), Arg::Int(30)]),
+        Ok("发现新版本：2（已检查 30 个）".to_owned())
+    );
 }

@@ -10,6 +10,10 @@ Depends on `ehviewer-domain` for the page types it produces.
 - `gallery`, `home`, `news`, `torrent`, `user_config`, `tag_translation`,
   `reader`, `updater`: page and API parsers and their request shapes. Parsers
   return the domain page type or an [`Error`].
+- A metadata record names the newest version of a replaced gallery
+  (`current_gid`, `current_key`). `gallery::metadata::parse` carries it on each
+  item; `gallery::metadata::parse_versions` reads only that, and tells the items
+  the site refuses apart from the others.
 - `tag_translation` bounds its input (`MAX_INPUT_BYTES`);
   `gallery::image_hash` hashes an image file for a search by image;
   `gallery::site_links::SiteLinks` implements the shell's `Links` over the

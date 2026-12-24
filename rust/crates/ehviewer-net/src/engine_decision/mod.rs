@@ -18,6 +18,8 @@ pub const METADATA_ITEMS_PER_REQUEST: usize = 25;
 pub const METADATA_REQUESTS_PER_WAVE: usize = 5;
 /// The pause before every metadata wave after the first.
 pub const METADATA_WAVE_DELAY_MILLIS: u64 = 5_000;
+/// The most metadata requests of a check for newer versions before it pauses.
+pub const VERSION_REQUESTS_PER_WAVE: usize = 4;
 /// The pause before an archive the site has not prepared is asked for again.
 pub const ARCHIVE_RETRY_DELAY_MILLIS: u64 = 1_000;
 

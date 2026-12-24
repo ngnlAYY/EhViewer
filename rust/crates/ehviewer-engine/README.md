@@ -16,11 +16,16 @@ parsed domain page or a typed [`Error`]. Depends on `ehviewer-domain`,
   body of a response that fails to parse; `Engine::set_parse_error_sink`
   installs it for every clone, and the classification calls it before it
   returns `Error::ParseFailure`.
+- `VersionSink` (in `engine`): the application's receiver of what the site's
+  answers tell about newer versions of galleries;
+  `Engine::set_version_sink` installs it for every clone. The metadata fill,
+  the detail read and the version check report to it.
 - `error`: `Error`, built on `ehviewer_domain::session::Failure`.
 - `account`: sign-in, profile, favorite-category settings, image limits and
   their reset, news.
-- `catalog`: gallery list, detail, previews, favorites page and note, and the
-  metadata fill of a list.
+- `catalog`: gallery list, detail, previews, favorites page and note, the
+  metadata fill of a list, and the check for newer versions
+  (`Engine::versions`, one request of at most 25 galleries).
 - `favorites`: single and bulk favorite changes, favorites added one by one.
   A change (favorites, quota reset, archive request) counts as taken for a 2xx
   page only, and a comment post for a 2xx or redirect status.
@@ -37,6 +42,9 @@ history, local favorites, the event notice) are in `ehviewer-data`.
 - A response is read only after the login-bounce decision; an empty body, a
   Cloudflare `cf-mitigated: challenge` and a non-2xx status are classified by
   `session::classify_failure` before a parser's own failure is reported.
+- `Engine::versions` takes a plain-text answer for the site's ban notice and
+  lists the galleries the site refuses (a wrong token) beside what it tells
+  about the others.
 - Operations that wait use the net policies: 1 s between favorites added one by
   one, 1 s before the second archive attempt, 5 s between metadata waves of
   five requests of 25 galleries.

@@ -6,6 +6,8 @@ use ehviewer_domain::download::{
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_spider::{Config, Downloads, Gallery, Mode, Queen};
 use std::io::Write;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::watch;
 
 use super::commands::Completion;
@@ -470,6 +472,43 @@ async fn a_deferred_start_waits_for_a_stop_registered_after_the_one_it_awaited()
     assert_eq!(manager.expected(1), Some(GID));
     drop(second);
     yield_until(|| manager.expected(1).is_none()).await;
+}
+
+#[tokio::test]
+async fn a_conditional_delete_asks_again_once_the_queen_has_stopped() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = manager(&fixture);
+    let pending = pending_stop(&manager);
+    // Nothing to do: the pending stop is not waited for.
+    assert!(
+        !manager
+            .delete_download_if(GID, true, || false)
+            .await
+            .unwrap()
+    );
+
+    let wanted = Arc::new(AtomicBool::new(true));
+    let asked = Arc::clone(&wanted);
+    let deleter = Arc::clone(&manager);
+    let deleting = tokio::spawn(async move {
+        deleter
+            .delete_download_if(GID, true, move || asked.load(Ordering::SeqCst))
+            .await
+    });
+    yield_until(|| pending.receiver_count() == 2).await;
+    wanted.store(false, Ordering::SeqCst);
+    drop(pending);
+    assert!(!deleting.await.unwrap().unwrap());
+    assert!(fixture.library.contains(GID));
+
+    assert!(
+        manager
+            .delete_download_if(GID, true, || true)
+            .await
+            .unwrap()
+    );
+    assert!(!fixture.library.contains(GID));
 }
 
 #[tokio::test]

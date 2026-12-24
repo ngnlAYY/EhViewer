@@ -20,6 +20,7 @@ pub mod remembered;
 pub mod search_history;
 pub mod session;
 pub mod settings;
+pub mod versions;
 
 pub use data::Data;
 pub use error::Error;

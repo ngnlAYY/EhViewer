@@ -20,6 +20,9 @@ other crates depend on this one, never the reverse.
   `reader_navigation` (start page, reading mode, taps, keys), `preview_tokens`.
 - Entries: `entry_actions` (download partition and default label, favourite
   entry and menu rows), `favorite_batch` (delete and move across stores).
+- Gallery versions: `gallery_versions` (what a metadata record or a gallery
+  page tells about a newer version of a gallery, and when an earlier download
+  that a newer one replaces is deleted).
 - Session: `session` (lifecycle plans, sign-in follow-up, failure
   classification).
 - Reader options: `reader_options` (the stored orientation with its platform

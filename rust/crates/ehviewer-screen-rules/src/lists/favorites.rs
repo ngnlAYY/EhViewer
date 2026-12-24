@@ -12,7 +12,9 @@
 //! shows again and the sheet closes. A search loads the category with its
 //! keyword. Opening the search bar hides the action button and clears the
 //! selection; closing it shows the button. The action buttons: shuffle on
-//! the local favourites, then go to, refresh and last page. Shuffle opens a
+//! the local favourites, then go to, refresh and last page, and on the local
+//! favourites again the check for newer versions, which checks every local
+//! favourite. Shuffle opens a
 //! random local favourite; go to asks for a date and loads from it; refresh
 //! and a pulled list load from the start; last page loads the oldest
 //! favourites.
@@ -80,6 +82,8 @@ pub enum Action {
     ListPulled,
     /// The last-page button.
     LastPageTapped,
+    /// The button that checks for newer versions.
+    CheckVersionsTapped,
     /// The action buttons are built while galleries are selected.
     SelectionFabShown,
     /// The download button.
@@ -169,6 +173,10 @@ pub enum Effect {
     OfferRefresh,
     /// Offer the last-page button.
     OfferLastPage,
+    /// Offer the button that checks for newer versions.
+    OfferCheckVersions,
+    /// Check every local favourite for newer versions.
+    CheckLocalVersions,
     /// Open a random local favourite, when there is one.
     OpenRandomLocal,
     /// Ask for a date; report `DateChosen` once one is picked.
@@ -224,12 +232,12 @@ pub enum Effect {
 #[must_use]
 pub fn update(action: Action) -> Vec<Effect> {
     use Effect::{
-        ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, DropRepeatedGalleries,
-        HideFab, JumpToOldest, ListCategories, ListCloud, ListLocal, LoadAllLocal, LoadCategory,
-        LoadLocalMatches, OfferDelete, OfferDownload, OfferMove, OfferSelectAll, OpenRandomLocal,
-        PageCloud, PageLocal, PickDate, PickDestination, PlanDelete, PlanMove, RefreshList,
-        RememberCategories, RememberCategory, ResetPosition, RunBatch, SearchCategory, SeekDate,
-        ShowFab, TakeSelection,
+        CheckLocalVersions, ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection,
+        DropRepeatedGalleries, HideFab, JumpToOldest, ListCategories, ListCloud, ListLocal,
+        LoadAllLocal, LoadCategory, LoadLocalMatches, OfferDelete, OfferDownload, OfferMove,
+        OfferSelectAll, OpenRandomLocal, PageCloud, PageLocal, PickDate, PickDestination,
+        PlanDelete, PlanMove, RefreshList, RememberCategories, RememberCategory, ResetPosition,
+        RunBatch, SearchCategory, SeekDate, ShowFab, TakeSelection,
     };
     match action {
         Action::QueryShown { category, keyed } => query_shown(category, keyed),
@@ -249,6 +257,7 @@ pub fn update(action: Action) -> Vec<Effect> {
         Action::SearchBarToggled { expanded: false } => vec![ShowFab],
         Action::FabShown { category } => fab_shown(category),
         Action::ShuffleTapped => vec![OpenRandomLocal],
+        Action::CheckVersionsTapped => vec![CheckLocalVersions],
         Action::GoToTapped => vec![PickDate],
         Action::DateChosen => vec![SeekDate, RefreshList],
         Action::RefreshTapped | Action::ListPulled => vec![ResetPosition, RefreshList],
@@ -297,12 +306,16 @@ fn query_shown(category: Category, keyed: bool) -> Vec<Effect> {
 }
 
 fn fab_shown(category: Category) -> Vec<Effect> {
-    use Effect::{OfferGoTo, OfferLastPage, OfferRefresh, OfferShuffle};
-    let mut effects = Vec::with_capacity(4);
-    if category == Category::Local {
+    use Effect::{OfferCheckVersions, OfferGoTo, OfferLastPage, OfferRefresh, OfferShuffle};
+    let local = category == Category::Local;
+    let mut effects = Vec::with_capacity(5);
+    if local {
         effects.push(OfferShuffle);
     }
     effects.extend([OfferGoTo, OfferRefresh, OfferLastPage]);
+    if local {
+        effects.push(OfferCheckVersions);
+    }
     effects
 }
 

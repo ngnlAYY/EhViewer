@@ -1,11 +1,13 @@
-//! Catalog operations: gallery lists, details, previews, favorites pages and
-//! the metadata fill of a list.
+//! Catalog operations: gallery lists, details, previews, favorites pages, the
+//! metadata fill of a list and the check for newer versions.
 
 use ehviewer_domain::contracts::{
     GalleryDetailPage, GalleryFavoritesPage, GalleryItemSummary, GalleryMetadataBatch, GalleryPage,
     GalleryPreviewPage,
 };
 use ehviewer_domain::gallery_enrichment::infer_language;
+use ehviewer_domain::gallery_versions::{VersionAnswers, VersionKey, api_fact, detail_fact};
+use ehviewer_domain::session::Failure;
 use ehviewer_http::ApiRequest;
 use ehviewer_net::engine_decision::{
     METADATA_ITEMS_PER_REQUEST, METADATA_REQUESTS_PER_WAVE, METADATA_WAVE_DELAY_MILLIS,
@@ -35,7 +37,8 @@ impl Engine {
     }
 
     /// Reads the detail page at `url`, with its tags, comments, previews and
-    /// the site's event pane.
+    /// the site's event pane. The newer versions the page lists go to the
+    /// [`VersionSink`](crate::VersionSink).
     ///
     /// # Errors
     /// `Failure::GalleryUnavailable` for a removed gallery, and the errors of
@@ -49,8 +52,13 @@ impl Engine {
             url: url.to_owned(),
         }
         .plan(site);
-        self.page(&plan, None, |text| Ok(detail::parse(text)?))
-            .await
+        let page = self
+            .page(&plan, None, |text| Ok(detail::parse(text)?))
+            .await?;
+        let detail = &page.detail;
+        let fact = detail_fact(detail.gallery_info.gallery_id, &detail.newer_versions);
+        self.report_versions(fact.as_slice());
+        Ok(page)
     }
 
     /// Reads the preview page at `url`.
@@ -114,6 +122,9 @@ impl Engine {
     /// of each gallery the response names, and the language the new title and
     /// tags show.
     ///
+    /// What the answers tell about newer versions goes to the
+    /// [`VersionSink`](crate::VersionSink).
+    ///
     /// The galleries go in requests of 25, five requests at once, with the
     /// planned pause between waves. `posted` renders a Unix time in seconds as
     /// the list's text. A response entry updates the first gallery with its id
@@ -163,21 +174,69 @@ impl Engine {
                 token: gallery.token.clone(),
             })
             .collect();
-        let plan = build(
-            site,
-            &GalleryRequest::Metadata {
-                identities,
-                referer: referer.map(str::to_owned),
-            },
-        );
         let batch = self
-            .api(&ApiRequest::from(plan), None, |text| {
+            .api(&metadata_request(site, identities, referer), None, |text| {
                 Ok(metadata::parse(text)?)
             })
             .await?;
+        let facts: Vec<_> = batch
+            .items
+            .iter()
+            .filter_map(|item| api_fact(item.gallery_id, &item.current))
+            .collect();
+        self.report_versions(&facts);
         apply(batch, galleries, posted);
         Ok(())
     }
+
+    /// Asks the metadata API for the newest versions of `galleries`, at most
+    /// 25 of them in one request, and reports the answer to the
+    /// [`VersionSink`](crate::VersionSink). No galleries send no request.
+    ///
+    /// # Errors
+    /// `Failure::IpBanned` for an answer in plain text, as the site's ban
+    /// notices are; `Failure::Other` for a document that is no metadata
+    /// answer; and the errors of page reads. A gallery the site refuses is no
+    /// error.
+    pub async fn versions(
+        &self,
+        site: GallerySite,
+        galleries: &[VersionKey],
+    ) -> Result<VersionAnswers, Error> {
+        if galleries.is_empty() {
+            return Ok(VersionAnswers::default());
+        }
+        let identities = galleries
+            .iter()
+            .map(|gallery| RequestIdentity {
+                gid: gallery.gallery_id,
+                token: gallery.token.clone(),
+            })
+            .collect();
+        let answers = self
+            .api(&metadata_request(site, identities, None), None, |text| {
+                let body = text.trim_start_matches('\u{feff}').trim_start();
+                if !body.starts_with(['{', '<']) {
+                    return Err(Failure::IpBanned(text.to_owned()).into());
+                }
+                Ok(metadata::parse_versions(text)?)
+            })
+            .await?;
+        self.report_versions(&answers.facts);
+        Ok(answers)
+    }
+}
+
+fn metadata_request(
+    site: GallerySite,
+    identities: Vec<RequestIdentity>,
+    referer: Option<&str>,
+) -> ApiRequest {
+    let request = GalleryRequest::Metadata {
+        identities,
+        referer: referer.map(str::to_owned),
+    };
+    ApiRequest::from(build(site, &request))
 }
 
 fn apply(

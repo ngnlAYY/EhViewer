@@ -1,7 +1,8 @@
 use crate::Error;
 use ehviewer_domain::contracts::{GalleryMetadataBatch, GalleryMetadataItem};
+use ehviewer_domain::gallery_versions::{CurrentVersion, VersionAnswers, VersionFact, VersionKey};
 
-use super::{INVALID_RESPONSE, parse};
+use super::{INVALID_RESPONSE, parse, parse_versions};
 use crate::text::unescape_site_entities;
 
 const RESPONSE: &str = include_str!("../../../../test_data/gallery_metadata.json");
@@ -22,6 +23,7 @@ fn parses_and_normalizes_the_offline_fixture() {
             rating: 4.75,
             tags: vec!["language:english".to_owned(), "artist:sample".to_owned()],
             page_count: 12,
+            current: CurrentVersion::Absent,
         }
     );
     let second = &batch.items[1];
@@ -209,6 +211,155 @@ fn accepts_quoted_numeric_ratings() {
             let err = parse(&bad).expect_err("invalid lenient/shape should fail");
             assert_eq!(err, Error::Other(INVALID_RESPONSE.to_owned()));
         }
+}
+
+fn newest() -> VersionKey {
+    VersionKey {
+        gallery_id: 2_924_387,
+        token: "aa28f4a72a".to_owned(),
+    }
+}
+
+/// The `current_*` members of an item and what they say.
+fn current_cases() -> Vec<(&'static str, CurrentVersion)> {
+    let newer = CurrentVersion::Newer(newest());
+    let unreadable = CurrentVersion::Unreadable;
+    vec![
+        ("", CurrentVersion::Absent),
+        (
+            r#","current_gid":"2924387","current_key":"aa28f4a72a""#,
+            newer.clone(),
+        ),
+        (
+            r#","current_gid":2924387,"current_key":"aa28f4a72a""#,
+            newer.clone(),
+        ),
+        (
+            r#","current_gid":0,"current_gid":2924387,"current_key":"aa28f4a72a""#,
+            newer,
+        ),
+        (r#","current_gid":"2924387""#, unreadable.clone()),
+        (r#","current_key":"aa28f4a72a""#, unreadable.clone()),
+        (
+            r#","current_gid":null,"current_key":null"#,
+            unreadable.clone(),
+        ),
+        (
+            r#","current_gid":"next","current_key":"aa""#,
+            unreadable.clone(),
+        ),
+        (
+            r#","current_gid":[[1]],"current_key":"aa""#,
+            unreadable.clone(),
+        ),
+        (
+            r#","current_gid":2.5,"current_key":"aa""#,
+            unreadable.clone(),
+        ),
+        (
+            r#","current_gid":18446744073709551615,"current_key":"aa""#,
+            unreadable.clone(),
+        ),
+        (r#","current_gid":3,"current_key":7"#, unreadable.clone()),
+        (r#","current_gid":3,"current_key":"""#, unreadable.clone()),
+        (
+            r#","current_gid":-3,"current_key":"aa""#,
+            unreadable.clone(),
+        ),
+        // The item's own identifier.
+        (r#","current_gid":1,"current_key":"aa""#, unreadable),
+    ]
+}
+
+#[test]
+fn a_record_names_the_newest_version_without_ever_failing_the_batch() {
+    // Valid JSON that no [`serde_json::Value`] can hold.
+    let nested = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    let unrepresentable = [
+        r#","current_gid":1e400,"current_key":"aa""#.to_owned(),
+        r#","current_gid":3,"current_key":"\ud800""#.to_owned(),
+        format!(r#","current_gid":{nested},"current_key":"aa""#),
+    ];
+    let cases = current_cases()
+        .into_iter()
+        .map(|(members, expected)| (members.to_owned(), expected))
+        .chain(unrepresentable.map(|members| (members, CurrentVersion::Unreadable)));
+    for (members, expected) in cases {
+        let item = raw_item(1, "title", "misc", "thumb", "null", "4.5", 1)
+            .replace(r#""tags":[]"#, &format!(r#""tags":[]{members}"#));
+        let batch = parse(&format!(r#"{{"gmetadata":[{item}]}}"#)).expect(&members);
+        assert_eq!(batch.items[0].current, expected, "{members}");
+    }
+}
+
+#[test]
+fn version_answers_need_only_the_identifier_of_each_item() {
+    for (members, current) in current_cases() {
+        let answers =
+            parse_versions(&format!(r#"{{"gmetadata":[{{"gid":1{members}}}]}}"#)).expect(members);
+        let expected = match current {
+            CurrentVersion::Absent => vec![VersionFact::Latest { gallery_id: 1 }],
+            CurrentVersion::Newer(newest) => vec![VersionFact::Replaced {
+                gallery_id: 1,
+                newest,
+            }],
+            CurrentVersion::Unreadable => Vec::new(),
+        };
+        assert_eq!(answers.facts, expected, "{members}");
+        assert_eq!(answers.refused, [] as [i64; 0], "{members}");
+    }
+}
+
+#[test]
+fn a_refused_item_does_not_spoil_the_others() {
+    let input = r#"{"gmetadata":[
+        {"gid":618395,"title":"t","current_gid":"2924387","current_key":"aa28f4a72a"},
+        {"gid":2231376,"error":"Key missing, or incorrect key provided."},
+        {"gid":2924387,"title":"t"}
+    ]}"#;
+    assert_eq!(
+        parse_versions(input),
+        Ok(VersionAnswers {
+            facts: vec![
+                VersionFact::Replaced {
+                    gallery_id: 618_395,
+                    newest: newest(),
+                },
+                VersionFact::Latest {
+                    gallery_id: 2_924_387
+                },
+            ],
+            refused: vec![2_231_376],
+        })
+    );
+    assert_eq!(
+        parse_versions(r#"{"gmetadata":[]}"#),
+        Ok(VersionAnswers::default())
+    );
+}
+
+#[test]
+fn version_answers_of_an_invalid_shape_are_one_body_free_error() {
+    let secret = "sensitive-gallery-token";
+    for input in [
+        String::new(),
+        "null".to_owned(),
+        "[]".to_owned(),
+        "{}".to_owned(),
+        r#"[[{"gid":1}]]"#.to_owned(),
+        r#"{"gmetadata":null}"#.to_owned(),
+        r#"{"gmetadata":{}}"#.to_owned(),
+        r#"{"gmetadata":[null]}"#.to_owned(),
+        r#"{"gmetadata":[{"gid":1},{}]}"#.to_owned(),
+        r#"{"gmetadata":[{"gid":"1"}]}"#.to_owned(),
+        r#"{"gmetadata":[{"error":"x"}]}"#.to_owned(),
+        format!(r#"{{"error":"{secret}"}}"#),
+        "<html></html>".to_owned(),
+    ] {
+        let error = parse_versions(&input).expect_err(&input);
+        assert_eq!(error, Error::Other(INVALID_RESPONSE.to_owned()));
+        assert!(!error.to_string().contains(secret));
+    }
 }
 
 fn raw_item(

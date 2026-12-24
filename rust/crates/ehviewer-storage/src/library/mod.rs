@@ -19,6 +19,10 @@ const LOCAL_FAVORITE_LIST: &str =
 const LOCAL_FAVORITE_RANDOM: &str =
     "SELECT GALLERIES.* FROM LOCAL_FAVORITES JOIN GALLERIES USING(GID) ORDER BY RANDOM() LIMIT 1";
 const LOCAL_FAVORITE_CONTAINS: &str = "SELECT EXISTS(SELECT * FROM LOCAL_FAVORITES WHERE GID = ?)";
+const HISTORY_KEYS: &str = "SELECT GALLERIES.GID, GALLERIES.TOKEN FROM HISTORY JOIN GALLERIES \
+     USING(GID) ORDER BY TIME DESC";
+const LOCAL_FAVORITE_KEYS: &str = "SELECT GALLERIES.GID, GALLERIES.TOKEN FROM LOCAL_FAVORITES \
+     JOIN GALLERIES USING(GID) ORDER BY TIME DESC";
 const PROGRESS_PAGE: &str = "SELECT IFNULL(PAGE, 0) FROM PROGRESS WHERE GID = ?";
 const PROGRESS_LIST: &str = "SELECT * FROM PROGRESS";
 
@@ -221,6 +225,13 @@ fn time_row(row: &Row<'_>) -> Result<TimeRecord, Corrupt> {
     })
 }
 
+fn key_row(row: &Row<'_>) -> Result<(i64, String), Corrupt> {
+    Ok((
+        room_values::long(row, "GID")?,
+        room_values::text(row, "TOKEN")?,
+    ))
+}
+
 fn rows<T>(
     store: &Store,
     sql: &str,
@@ -272,6 +283,24 @@ pub fn history(store: &Store) -> Result<Vec<TimeRecord>, Error> {
 /// A redacted [`Error`]; no partial list is returned.
 pub fn local_favorites(store: &Store) -> Result<Vec<TimeRecord>, Error> {
     rows(store, LOCAL_FAVORITE_LIST, time_row)
+}
+
+/// `(GID, TOKEN)` of every gallery of the history, newest visit first.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; no partial list is returned.
+pub fn history_keys(store: &Store) -> Result<Vec<(i64, String)>, Error> {
+    rows(store, HISTORY_KEYS, key_row)
+}
+
+/// `(GID, TOKEN)` of every local favorite, newest first.
+///
+/// # Errors
+///
+/// A redacted [`Error`]; no partial list is returned.
+pub fn local_favorite_keys(store: &Store) -> Result<Vec<(i64, String)>, Error> {
+    rows(store, LOCAL_FAVORITE_KEYS, key_row)
 }
 
 /// The number of `LOCAL_FAVORITES` rows, joined or not.

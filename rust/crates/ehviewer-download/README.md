@@ -20,7 +20,8 @@ adapter renders; the crate makes no platform call. Depends on
   the spider's `Downloads` trait.
 - `queue`: `Manager` (its `SiteSource` is read when an archive is written) and `Pacing`. Commands: `start_download`,
   `start_range`, `start_all`, `stop_download`, `stop_range`, `stop_all`,
-  `delete_download`, `delete_range`.
+  `delete_download`, `delete_range`, and `delete_download_if`, which removes
+  one download only while a condition still holds once it has stopped.
 - `item`: `Item`, one download with its state and progress.
 - `event`: `Event`, the listener events as one typed stream
   (`Library::subscribe`).

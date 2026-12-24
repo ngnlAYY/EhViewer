@@ -142,9 +142,30 @@ impl Manager {
         gallery_id: i64,
         delete_files: bool,
     ) -> Result<(), Error> {
-        let _gate = self
-            .stop_for_removal(&[gallery_id], || DownloadCommand::StopOne { gallery_id })
+        self.delete_download_if(gallery_id, delete_files, || true)
             .await?;
+        Ok(())
+    }
+
+    /// As [`Manager::delete_download`], for as long as `wanted` holds;
+    /// whether the download was still to be removed. Waiting for the download
+    /// to stop lets other commands run, so `wanted` is asked each time the
+    /// manager is ready to go on, and no command runs between the last answer
+    /// and the removal. A download already stopped stays so when the answer
+    /// turns to no. `wanted` must not wait for the manager.
+    ///
+    /// # Errors
+    /// As [`Manager::delete_download`].
+    pub async fn delete_download_if(
+        self: &Arc<Self>,
+        gallery_id: i64,
+        delete_files: bool,
+        wanted: impl Fn() -> bool,
+    ) -> Result<bool, Error> {
+        let stop = || DownloadCommand::StopOne { gallery_id };
+        let Some(_gate) = self.stop_for_removal(&[gallery_id], stop, wanted).await? else {
+            return Ok(false);
+        };
         let library = Arc::clone(&self.library);
         blocking(move || -> Result<(), Error> {
             for item in library.remove(&[gallery_id])? {
@@ -155,7 +176,7 @@ impl Manager {
             Ok(())
         })
         .await??;
-        Ok(())
+        Ok(true)
     }
 
     /// Stops the selected downloads and removes them from the list; their
@@ -164,11 +185,10 @@ impl Manager {
     /// # Errors
     /// As [`Manager::start_range`].
     pub async fn delete_range(self: &Arc<Self>, gallery_ids: &[i64]) -> Result<(), Error> {
-        let _gate = self
-            .stop_for_removal(gallery_ids, || DownloadCommand::StopRange {
-                gallery_ids: gallery_ids.to_vec(),
-            })
-            .await?;
+        let stop = || DownloadCommand::StopRange {
+            gallery_ids: gallery_ids.to_vec(),
+        };
+        let _gate = self.stop_for_removal(gallery_ids, stop, || true).await?;
         let library = Arc::clone(&self.library);
         let ids = gallery_ids.to_vec();
         blocking(move || library.remove(&ids)).await??;
@@ -177,14 +197,19 @@ impl Manager {
 
     /// Stops the downloads of `gallery_ids` with `stop` and returns the gate
     /// once none of their queens is still stopping, so that their directories
-    /// can be removed.
+    /// can be removed. `None`, with nothing further stopped, once `wanted`
+    /// answers no.
     async fn stop_for_removal(
         self: &Arc<Self>,
         gallery_ids: &[i64],
         stop: impl Fn() -> DownloadCommand,
-    ) -> Result<tokio::sync::MutexGuard<'_, ()>, Error> {
+        wanted: impl Fn() -> bool,
+    ) -> Result<Option<tokio::sync::MutexGuard<'_, ()>>, Error> {
         loop {
             let gate = self.gate.lock().await;
+            if !wanted() {
+                return Ok(None);
+            }
             let manager = Arc::clone(self);
             blocking(move || manager.recover_orphans()).await??;
             let plan = self.plan(stop())?;
@@ -194,7 +219,7 @@ impl Manager {
                 .filter_map(|&gallery_id| self.stopping(gallery_id))
                 .collect();
             if stopping.is_empty() {
-                return Ok(gate);
+                return Ok(Some(gate));
             }
             // Other commands run while the queens stop; one of them may start
             // these downloads again, so they are stopped once more.

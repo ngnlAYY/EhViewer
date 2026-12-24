@@ -14,6 +14,8 @@
 //!   empty response (an IP ban, or the Sad Panda on `exhentai.org`), a business
 //!   [`Failure`](ehviewer_domain::session::Failure), an HTTP status or a parse
 //!   failure.
+//! - What a metadata answer or a gallery page tells about newer versions of
+//!   galleries goes to the [`VersionSink`].
 
 pub mod account;
 pub mod catalog;
@@ -24,5 +26,5 @@ pub mod feedback;
 pub mod reader;
 pub mod transfers;
 
-pub use engine::{Engine, ParseErrorSink};
+pub use engine::{Engine, ParseErrorSink, VersionSink};
 pub use error::{Error, status_text};

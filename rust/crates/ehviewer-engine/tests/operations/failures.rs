@@ -1,6 +1,7 @@
 //! The failure classification, applied to every operation that reads a page.
 
 use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_domain::gallery_versions::VersionKey;
 use ehviewer_domain::session::{Failure, GallerySite};
 use ehviewer_engine::{Engine, Error};
 use ehviewer_http::ApiKey;
@@ -40,11 +41,12 @@ enum Op {
     TorrentKey,
     ArchiveList,
     ArchiveDownload,
+    Versions,
 }
 
 use Op::*;
 
-const ALL: [Op; 25] = [
+const ALL: [Op; 26] = [
     SignIn,
     Profile,
     UserConfig,
@@ -70,6 +72,7 @@ const ALL: [Op; 25] = [
     TorrentKey,
     ArchiveList,
     ArchiveDownload,
+    Versions,
 ];
 
 impl Op {
@@ -89,6 +92,7 @@ impl Op {
                 | GalleryPageApi
                 | GalleryToken
                 | ArchiveDownload
+                | Versions
         )
     }
 
@@ -177,6 +181,16 @@ async fn run(engine: &Engine, op: Op) -> Result<(), Error> {
             .map(drop),
         ArchiveDownload => engine
             .archive_download(PUBLIC, 42, "0123456789", "org", true)
+            .await
+            .map(drop),
+        Versions => engine
+            .versions(
+                PUBLIC,
+                &[VersionKey {
+                    gallery_id: 42,
+                    token: "0123456789".to_owned(),
+                }],
+            )
             .await
             .map(drop),
     }

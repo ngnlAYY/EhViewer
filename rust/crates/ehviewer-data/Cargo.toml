@@ -18,13 +18,13 @@ fancy-regex = "0.21.0"
 futures-util.workspace = true
 log.workspace = true
 serde.workspace = true
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]
 ehviewer-database.workspace = true
 ehviewer-http.workspace = true
 ehviewer-testing.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

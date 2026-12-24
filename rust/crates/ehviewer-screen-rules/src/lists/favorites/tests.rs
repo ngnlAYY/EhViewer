@@ -1,19 +1,21 @@
 use super::{Action, Category, Effect, update};
 
 use Action::{
-    CategoryPicked, CloudPageLoaded, DateChosen, DeleteConfirmed, DeletePlanned, DeleteTapped,
-    DestinationPicked, DownloadTapped, FabShown, GoToTapped, LastPageTapped, ListPulled,
-    LocalSourceCreated, MovePlanned, MoveTapped, PagerShown, QueryShown, RefreshTapped,
-    SearchApplied, SearchBarToggled, SelectionFabShown, SheetShown, ShuffleTapped,
+    CategoryPicked, CheckVersionsTapped, CloudPageLoaded, DateChosen, DeleteConfirmed,
+    DeletePlanned, DeleteTapped, DestinationPicked, DownloadTapped, FabShown, GoToTapped,
+    LastPageTapped, ListPulled, LocalSourceCreated, MovePlanned, MoveTapped, PagerShown,
+    QueryShown, RefreshTapped, SearchApplied, SearchBarToggled, SelectionFabShown, SheetShown,
+    ShuffleTapped,
 };
 use Effect::{
-    ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection, DropRepeatedGalleries, HideFab,
-    JumpToOldest, KeepPlaceOnRefresh, ListCategories, ListCloud, ListLocal, LoadAllLocal,
-    LoadCategory, LoadLocalMatches, NameCategory, NameCloud, NameLocal, OfferDelete, OfferDownload,
-    OfferGoTo, OfferLastPage, OfferMove, OfferRefresh, OfferSelectAll, OfferShuffle,
-    OpenRandomLocal, PageCloud, PageLocal, PickDate, PickDestination, PlanDelete, PlanMove,
-    RefreshList, RememberCategories, RememberCategory, ResetPosition, RunBatch, SearchCategory,
-    SearchLocally, SeekDate, ShowFab, ShowSearchBar, TakeSelection, TitleName, TitleNameKeyword,
+    CheckLocalVersions, ClearSelection, CloseSheet, ConfirmDelete, DownloadSelection,
+    DropRepeatedGalleries, HideFab, JumpToOldest, KeepPlaceOnRefresh, ListCategories, ListCloud,
+    ListLocal, LoadAllLocal, LoadCategory, LoadLocalMatches, NameCategory, NameCloud, NameLocal,
+    OfferCheckVersions, OfferDelete, OfferDownload, OfferGoTo, OfferLastPage, OfferMove,
+    OfferRefresh, OfferSelectAll, OfferShuffle, OpenRandomLocal, PageCloud, PageLocal, PickDate,
+    PickDestination, PlanDelete, PlanMove, RefreshList, RememberCategories, RememberCategory,
+    ResetPosition, RunBatch, SearchCategory, SearchLocally, SeekDate, ShowFab, ShowSearchBar,
+    TakeSelection, TitleName, TitleNameKeyword,
 };
 
 const LOCAL: Category = Category::Local;
@@ -115,11 +117,18 @@ fn the_search_bar_hides_the_action_button_and_clears_the_selection() {
 }
 
 #[test]
-fn only_the_local_favourites_shuffle() {
+fn only_the_local_favourites_shuffle_and_check_for_newer_versions() {
     assert_eq!(
         update(FabShown { category: LOCAL }),
-        vec![OfferShuffle, OfferGoTo, OfferRefresh, OfferLastPage]
+        vec![
+            OfferShuffle,
+            OfferGoTo,
+            OfferRefresh,
+            OfferLastPage,
+            OfferCheckVersions
+        ]
     );
+    assert_eq!(update(CheckVersionsTapped), vec![CheckLocalVersions]);
     for category in [ALL, Category::Cloud(0), Category::Cloud(9)] {
         assert_eq!(
             update(FabShown { category }),
