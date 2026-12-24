@@ -35,6 +35,11 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
 - Pages run on at most `Config::threads` workers; a request waits for a worker
   in the order it was made. Token resolution and the pause of
   `Config::delay` between site requests are serialised in that order.
+- A request fetches a failed page again, and a stored page when it forces.
+  This holds in download mode too, where any other request waits for the job
+  the page has: a gallery ends when every page is stored or failed, so a page
+  that is reset needs a job. Such a fetch asks the site like any other and can
+  spend image quota.
 - A page token comes from the metadata file, the multi-page viewer (when
   available) or the preview page that lists it, tried twice; the file is read
   from the download directory, else the info cache, and is written back when

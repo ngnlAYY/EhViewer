@@ -6,5 +6,6 @@ mod fetch;
 mod live;
 mod prepare;
 mod queue;
+mod refetch;
 mod registry;
 mod rig;

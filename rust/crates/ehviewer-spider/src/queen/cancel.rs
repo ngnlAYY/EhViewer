@@ -8,7 +8,7 @@ use tokio::sync::watch;
 /// Why a job was cancelled.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Reason {
-    /// A forced request replaces the job.
+    /// Another job takes this one's place, so it records nothing.
     ForceRetry,
     /// The job left the pages the reader keeps alive, or the queen stopped.
     Dropped,

@@ -12,7 +12,9 @@ use std::io;
 use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
 
-use ehviewer_domain::reader_policy::{PageCompletion, PageNotification, page_transition};
+use ehviewer_domain::reader_policy::{
+    PageCompletion, PageNotification, PageTransition, page_transition,
+};
 use ehviewer_domain::spider_info::SpiderInfo;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -231,6 +233,24 @@ impl Queen {
         Ok(())
     }
 
+    /// Sets a page's state and the counters that follow it; the returned
+    /// transition says what there is to report.
+    fn record_state(core: &mut Core, index: usize, state: PageState) -> PageTransition {
+        let count = |value: usize| i32::try_from(value).unwrap_or(i32::MAX);
+        let plan = page_transition(
+            count(core.states.len()),
+            count(core.finished),
+            count(core.downloaded),
+            core.states[index],
+            state,
+        )
+        .expect("the counters follow the page states");
+        core.states[index] = state;
+        core.finished = usize::try_from(plan.finished).unwrap_or_default();
+        core.downloaded = usize::try_from(plan.downloaded).unwrap_or_default();
+        plan
+    }
+
     /// Records a page's new state and reports it.
     ///
     /// A page whose state is terminal is counted once, so the counters stay
@@ -245,19 +265,8 @@ impl Queen {
         let mut events = Vec::new();
         {
             let mut core = self.core.locked();
-            let count = |value: usize| i32::try_from(value).unwrap_or(i32::MAX);
+            let plan = Self::record_state(&mut core, index, state);
             let total = core.states.len();
-            let plan = page_transition(
-                count(total),
-                count(core.finished),
-                count(core.downloaded),
-                core.states[index],
-                state,
-            )
-            .expect("the counters follow the page states");
-            core.states[index] = state;
-            core.finished = usize::try_from(plan.finished).unwrap_or_default();
-            core.downloaded = usize::try_from(plan.downloaded).unwrap_or_default();
             let (finished, downloaded) = (core.finished, core.downloaded);
             match plan.notification {
                 PageNotification::Failure => events.push(Event::PageFailure {
@@ -296,58 +305,6 @@ impl Queen {
         for event in events {
             self.notify(&event);
         }
-    }
-
-    /// Requests page `index`. A stored page is announced as ready; otherwise
-    /// the page is fetched and announced when it is stored. `force` fetches a
-    /// stored or failed page again, replacing a running fetch; `original`
-    /// asks for the original image. In download mode no new fetch starts: the
-    /// request only waits for the page's job.
-    ///
-    /// # Errors
-    /// [`Error::NotReady`] before the page count is resolved and
-    /// [`Error::PageOutOfRange`].
-    pub fn request(
-        self: &Arc<Self>,
-        index: usize,
-        force: bool,
-        original: bool,
-    ) -> Result<(), Error> {
-        let state = {
-            let core = self.core.locked();
-            Self::check_index(&core, index)?;
-            core.states[index]
-        };
-        if (force && state == PageState::Finished) || state == PageState::Failed {
-            self.update_page_state(index, PageState::None, None);
-        }
-        self.launch(index, force, original)
-    }
-
-    fn launch(self: &Arc<Self>, index: usize, force: bool, original: bool) -> Result<(), Error> {
-        let finished = {
-            let mut core = self.core.locked();
-            Self::check_index(&core, index)?;
-            if !force && core.states[index] == PageState::Finished {
-                drop(core);
-                self.notify(&Event::PageReady { index });
-                return Ok(());
-            }
-            if core.fetching != Fetching::Everything {
-                self.launch_job(&mut core, index, force, original);
-            }
-            core.jobs.get(&index).map(Job::finished)
-        };
-        let queen = Arc::clone(self);
-        self.runtime.spawn(async move {
-            if let Some(finished) = finished {
-                job::wait(finished).await;
-            }
-            if queen.page_state(index) == PageState::Finished {
-                queen.notify(&Event::PageReady { index });
-            }
-        });
-        Ok(())
     }
 
     /// Fetches the pages of `pages` that are not stored, in that order, and
@@ -448,7 +405,15 @@ impl Queen {
         let into_download = mode == Mode::Download;
         if into_download && !self.core.locked().download_mode {
             let mut core = self.core.locked();
-            for state in &mut core.states {
+            let Core { states, jobs, .. } = &mut *core;
+            for (index, state) in states.iter_mut().enumerate() {
+                // Such a job may record nothing more, so it cannot stand for
+                // the download's fetch of the page.
+                if matches!(state, PageState::Finished | PageState::Failed)
+                    && let Some(job) = jobs.get(&index)
+                {
+                    job.cancel(cancel::Reason::ForceRetry);
+                }
                 if *state != PageState::Downloading {
                     *state = PageState::None;
                 }

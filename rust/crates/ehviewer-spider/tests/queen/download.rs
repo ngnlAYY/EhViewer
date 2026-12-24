@@ -279,16 +279,11 @@ async fn a_failing_page_fails_the_download() {
     let mut events = queen.subscribe();
     assert_eq!(finished(&mut events).await, (2, 3, true));
     assert_eq!(queen.page_state(2), PageState::Failed);
-    // Download mode does not fetch a failed page again on request.
+    // The download is still held: the page is fetched again, and its failure
+    // ends the gallery once more.
     queen.request(2, false, false).unwrap();
-    assert_eq!(
-        rig.server
-            .under("/img/")
-            .iter()
-            .filter(|r| r.path() == "/img/42/2.jpg")
-            .count(),
-        3
-    );
+    assert_eq!(finished(&mut events).await, (2, 3, true));
+    assert_eq!(rig.server.under("/img/42/2.jpg").len(), 6);
 }
 
 #[tokio::test]

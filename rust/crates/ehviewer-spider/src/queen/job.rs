@@ -7,8 +7,8 @@ use tokio::sync::watch;
 
 use super::cancel::{Cancel, Reason};
 use super::{Core, Fetching, Queen, fetch};
-use crate::error::PageError;
-use crate::event::PageState;
+use crate::error::{Error, PageError};
+use crate::event::{Event, PageState};
 use ehviewer_locks::Locked;
 
 #[derive(Clone, Copy, Debug)]
@@ -54,6 +54,66 @@ impl Drop for Finish {
 }
 
 impl Queen {
+    /// Requests page `index`. A stored page is announced as ready; otherwise
+    /// the page is fetched and announced when it is stored. A failed page is
+    /// fetched again. `force` fetches a stored or failed page again, replacing
+    /// a running fetch; `original` asks for the original image. In download
+    /// mode every page has its job: only a failed page, or a stored one asked
+    /// for with `force`, gets a new one, and any other request waits for the
+    /// page's job.
+    ///
+    /// # Errors
+    /// [`Error::NotReady`] before the page count is resolved and
+    /// [`Error::PageOutOfRange`].
+    pub fn request(
+        self: &Arc<Self>,
+        index: usize,
+        force: bool,
+        original: bool,
+    ) -> Result<(), Error> {
+        let finished = {
+            // One lock covers the state, its reset and the new job, so that of
+            // two requests of a failed page only the first resets it.
+            let mut core = self.core.locked();
+            Self::check_index(&core, index)?;
+            let state = core.states[index];
+            let reset = (force && state == PageState::Finished) || state == PageState::Failed;
+            if reset {
+                // Leaving a final state reports nothing and completes nothing.
+                Self::record_state(&mut core, index, PageState::None);
+            } else if !force && state == PageState::Finished {
+                drop(core);
+                self.notify(&Event::PageReady { index });
+                return Ok(());
+            }
+            let downloading = core.fetching == Fetching::Everything;
+            if !downloading || reset {
+                // The job of a page in a final state may have recorded its
+                // outcome without its task having ended: it must not count as
+                // the fetch of the reset page. A forced request replaces it
+                // below.
+                if reset
+                    && !force
+                    && let Some(job) = core.jobs.get(&index)
+                {
+                    job.cancel(Reason::ForceRetry);
+                }
+                self.launch_job(&mut core, index, force, original);
+            }
+            core.jobs.get(&index).map(Job::finished)
+        };
+        let queen = Arc::clone(self);
+        self.runtime.spawn(async move {
+            if let Some(finished) = finished {
+                wait(finished).await;
+            }
+            if queen.page_state(index) == PageState::Finished {
+                queen.notify(&Event::PageReady { index });
+            }
+        });
+        Ok(())
+    }
+
     /// Starts the job of page `index`. A forced request cancels a running job
     /// and starts another; otherwise a running job stays.
     pub(super) fn launch_job(
@@ -140,7 +200,8 @@ impl Queen {
         }
     }
 
-    /// Starts every page; later requests only wait for their page's job.
+    /// Starts every page; a later request starts a job only for a page it
+    /// resets, see [`Queen::request`].
     pub(super) fn enter_download_mode(self: &Arc<Self>) {
         let mut core = self.core.locked();
         if core.stopped || core.fetching == Fetching::Everything {

@@ -386,6 +386,12 @@ overlay blends, the failed and loading pages, left-to-right bars) have no
 original counterpart. Not compared: the real page in the window, its insets under the
 system bars and the IME, and the zoom and pan feel on a device.
 
+While the gallery downloads, showing a failed page or retrying it fetches the
+page again, as does refreshing or reloading the original of a stored page, and
+the fetch can spend image quota. The original's `SpiderQueen.request` starts no
+fetch in download mode: it only resets the page, which stays waiting, and the
+gallery does not finish while a page is reset.
+
 Switching between the pager and the webtoon keeps the bars as they were: as in
 the original's `SliderPagerDoubleSync`, the page the new viewer lands on is not
 a page turn, so it neither hides the bars nor moves the slider.
