@@ -3,7 +3,9 @@
 The HTTP transport. It executes the request plans of `ehviewer-net`
 (`exchange::Plan`) and returns typed responses, with the cookie store, default
 headers, timeouts and engine decisions the application's client applies.
-Depends on `ehviewer-net`, `ehviewer-domain` and `ehviewer-locks`.
+Depends on `ehviewer-net`, `ehviewer-domain` and `ehviewer-locks`, and on
+`rustls` and `rustls-platform-verifier` for the TLS configuration of a client
+with a trust store.
 
 ## Modules
 
@@ -12,8 +14,12 @@ Depends on `ehviewer-net`, `ehviewer-domain` and `ehviewer-locks`.
   up to 20 `GET` redirects (never from `https` to `http`); another returns
   the first response.
 - `config`: `Config`, with the production timeouts from
-  `ehviewer_net::http_defaults`, the 512 KiB page limit, extra roots and
-  `Route`s that send a host's requests to another origin.
+  `ehviewer_net::http_defaults`, the 512 KiB page limit, extra roots, a trust
+  store and `Route`s that send a host's requests to another origin.
+- `trust`: `TrustStore`, the certificates of the platform's trust store by
+  alias, and `store_at`, which names the store from API 24. With one in
+  `Config::trust_store`, a chain the platform verifier accepts must also reach
+  a root under a `system:` alias.
 - `api`: `ApiRequest`, a `POST` of a JSON object to an API endpoint, and
   `ApiKey`, the user id and key a signed request carries after its `method`
   member; `Transport::fetch_api` sends it with the login-bounce decision.
@@ -67,15 +73,26 @@ Depends on `ehviewer-net`, `ehviewer-domain` and `ehviewer-locks`.
 ## Android
 
 TLS trust comes from `rustls-platform-verifier`, which calls the Android trust
-manager through JNI, user-installed roots included. `ehviewer-android` provides
-the JNI access, initializes the verifier at startup in `apps/ehviewer`, and
-implements `CookieManager` over `android.webkit.CookieManager`; the verifier's
-Java classes come from the `org.rustls:rustls-platform-verifier` artifact that
-`client/android/build.gradle.kts` depends on. A `Transport` built
-before that initialization fails its handshakes with `Error::Connect`.
-`Config::extra_roots` stays empty on Android: `reqwest` adds roots to the
-platform verifier on the other platforms only, and with any the client is not
-built.
+manager through JNI. From API 24 a chain it accepts must also reach a system
+root, checked by rustls's WebPKI verifier against the `system:` entries of
+`AndroidCAStore` (module `trust`, `Config::trust_store`), so a user-installed
+root is refused, as by the application's `WebView`. On API 23 the platform
+verifier alone decides. The second check builds its path from the certificates
+the server sends and is stricter than the platform: it also refuses a chain
+whose server leaves out an intermediate that the platform remembers from an
+earlier connection, an intermediate whose extended key usage lacks server
+authentication, an RSA key under 2048 bits and an unknown critical extension.
+The system roots are read at the first chain the platform verifier accepts and
+kept; a read that fails or finds none refuses the connection and is tried again.
+
+`ehviewer-android` provides the JNI access, lists the certificate store,
+initializes the verifier at startup in `apps/ehviewer`, and implements
+`CookieManager` over `android.webkit.CookieManager`; the verifier's Java
+classes come from the `org.rustls:rustls-platform-verifier` artifact that
+`client/android/build.gradle.kts` depends on. `rustls-platform-verifier` panics
+at the first handshake when it was not initialized.
+`Config::extra_roots` stays empty on Android: the platform verifier takes added
+roots on the other platforms only, and with any the client is not built.
 
 ## Checks
 

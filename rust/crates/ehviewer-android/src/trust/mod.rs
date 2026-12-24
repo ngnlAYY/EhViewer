@@ -1,4 +1,8 @@
-//! TLS trust from the platform's trust manager.
+//! TLS trust: the platform verifier's start and the certificate store.
+
+mod store;
+
+pub use store::SystemStore;
 
 use crate::runtime::{Error, Runtime};
 

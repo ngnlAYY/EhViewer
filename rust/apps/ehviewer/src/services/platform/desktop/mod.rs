@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use ehviewer_data::clock::Zone;
 use ehviewer_domain::session::GallerySite;
-use ehviewer_http::{CookieJar, MemoryJar, Route};
+use ehviewer_http::{CookieJar, MemoryJar, Route, TrustStore};
 use ehviewer_net::cookie::store::site_cookies;
 use ehviewer_reader::decode::Device;
 use ehviewer_storage::writer::{JournalMode, Platform};
@@ -118,6 +118,10 @@ impl Host for Desktop {
 
     fn cookies(&self) -> Arc<dyn CookieJar> {
         Arc::clone(&self.jar) as Arc<dyn CookieJar>
+    }
+
+    fn trust_store(&self) -> Option<Arc<dyn TrustStore>> {
+        None
     }
 
     fn identity(&self) -> Arc<dyn Identity> {

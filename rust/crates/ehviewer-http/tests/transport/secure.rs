@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
-use ehviewer_http::{Config, Error};
+use ehviewer_http::{Config, Error, TrustStore};
 use http_body_util::Full;
 use hyper::body::Bytes;
 use hyper::service::service_fn;
@@ -103,6 +103,43 @@ async fn an_unknown_root_is_a_connect_error() {
     let (transport, _) = with_config(Config::new(CHROME));
     let error = transport.send(&get(&server.url("/page"), true), None).await;
     assert!(matches!(error, Err(Error::Connect(_))), "{error:?}");
+}
+
+/// A trust store of the given aliases and certificates.
+#[derive(Debug)]
+struct Aliases(Vec<(&'static str, Vec<u8>)>);
+
+impl TrustStore for Aliases {
+    fn certificates(&self, wanted: fn(&str) -> bool) -> Result<Vec<Vec<u8>>, String> {
+        Ok(self
+            .0
+            .iter()
+            .filter(|(alias, _)| wanted(alias))
+            .map(|(_, der)| der.clone())
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn with_a_trust_store_only_its_system_roots_count() {
+    let system = tls_server().await;
+    let user = tls_server().await;
+    let mut config = Config::new(CHROME);
+    config.extra_roots = vec![system.root.clone(), user.root.clone()];
+    config.trust_store = Some(Arc::new(Aliases(vec![
+        ("system:a.0", system.root.clone()),
+        ("user:b.0", user.root.clone()),
+    ])));
+    let (transport, _) = with_config(config);
+    let response = transport
+        .fetch(&get(&system.url("/page"), true), None)
+        .await
+        .unwrap();
+    assert_eq!(response.text(), "secure");
+    assert_eq!(*system.versions.lock().unwrap(), [Version::HTTP_2]);
+    let error = transport.send(&get(&user.url("/page"), true), None).await;
+    assert!(matches!(error, Err(Error::Connect(_))), "{error:?}");
+    assert_eq!(*user.versions.lock().unwrap(), []);
 }
 
 #[tokio::test]

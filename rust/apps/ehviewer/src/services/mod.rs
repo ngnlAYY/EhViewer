@@ -234,11 +234,7 @@ impl Services {
         runtime.on_thread_start(android::thread_started);
         let runtime = runtime.build()?;
 
-        let mut config = Config::new(environment.chrome_version.clone());
-        config.desktop_site = startup.desktop_site;
-        config.routes.clone_from(&environment.routes);
-        config.proxy = host.proxy();
-        let engine = Engine::new(config, host.cookies())?;
+        let engine = Engine::new(transport_config(host, startup.desktop_site), host.cookies())?;
         engine.follow_desktop_site(live::desktop_site(settings.clone()));
         if let Some(directory) = layout.parse_error.clone() {
             engine.set_parse_error_sink(Arc::new(parse_errors::ParseErrorFiles::new(
@@ -459,6 +455,17 @@ impl Services {
             log::error!("gallery versions: {error}");
         }
     }
+}
+
+/// The transport's settings on `host`.
+fn transport_config(host: &dyn Host, desktop_site: bool) -> Config {
+    let environment = host.environment();
+    let mut config = Config::new(environment.chrome_version.clone());
+    config.desktop_site = desktop_site;
+    config.routes.clone_from(&environment.routes);
+    config.proxy = host.proxy();
+    config.trust_store = host.trust_store();
+    config
 }
 
 impl Drop for Services {

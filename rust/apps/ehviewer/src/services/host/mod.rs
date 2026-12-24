@@ -9,7 +9,7 @@ use ehviewer_download::service::Command;
 use ehviewer_download::{Location, Manager};
 use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::{Effects, Unsupported};
-use ehviewer_http::{CookieJar, ProxySource};
+use ehviewer_http::{CookieJar, ProxySource, TrustStore};
 use ehviewer_reader::decode::PlatformDecoder;
 use ehviewer_screens::env::WebPages;
 use ehviewer_updater::Endpoint;
@@ -44,6 +44,11 @@ pub trait Host {
     fn proxy(&self) -> Option<Arc<dyn ProxySource>> {
         None
     }
+
+    /// The trust store whose system roots every server chain must reach, or
+    /// `None` where the platform verifier alone decides. Every host answers:
+    /// there is no default.
+    fn trust_store(&self) -> Option<Arc<dyn TrustStore>>;
 
     /// The account the cookie store holds.
     fn identity(&self) -> Arc<dyn Identity>;

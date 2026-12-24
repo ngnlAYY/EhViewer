@@ -23,6 +23,7 @@ use crate::error::Error;
 use crate::jar::CookieJar;
 use crate::proxy::ProxySource;
 use crate::response::{Download, Response};
+use crate::trust::{self, TrustStore};
 
 /// Where the desktop `User-Agent` choice comes from.
 type DesktopSite = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -34,7 +35,8 @@ type DesktopSite = Arc<dyn Fn() -> bool + Send + Sync>;
 /// which looks up both IPv4 and IPv6 addresses. Page reads and transfers share
 /// its connections; redirects are followed here, for the plans that ask for it.
 ///
-/// Trust comes from the platform's verifier plus [`Config::extra_roots`]. On
+/// Trust comes from the platform's verifier plus [`Config::extra_roots`]; with a
+/// [`Config::trust_store`] a chain must also reach a system root of it. On
 /// Android the platform verifier must be initialized first and takes no extra
 /// roots; see the crate README.
 pub struct Transport {
@@ -66,9 +68,10 @@ impl Transport {
             desktop_site,
             body_limit,
             proxy,
+            trust_store,
         } = config;
         Ok(Self {
-            client: build_client(timeouts, &extra_roots, proxy)?,
+            client: build_client(timeouts, &extra_roots, proxy, trust_store)?,
             jar,
             routes: routes::parse(&routes)?,
             user_agents: [false, true].map(|desktop| {
@@ -248,6 +251,7 @@ fn build_client(
     timeouts: Timeouts,
     extra_roots: &[Vec<u8>],
     proxy: Option<Arc<dyn ProxySource>>,
+    trust_store: Option<Arc<dyn TrustStore>>,
 ) -> Result<reqwest::Client, Error> {
     let roots = extra_roots
         .iter()
@@ -257,8 +261,14 @@ fn build_client(
     let mut builder = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .referer(false)
-        .http1_title_case_headers()
-        .tls_certs_merge(roots);
+        .http1_title_case_headers();
+    builder = match trust_store {
+        Some(store) => builder.tls_backend_preconfigured(
+            trust::client_config(extra_roots, store)
+                .map_err(|error| Error::Client(error.to_string()))?,
+        ),
+        None => builder.tls_certs_merge(roots),
+    };
     if let Some(millis) = timeouts.connect_millis {
         builder = builder.connect_timeout(Duration::from_millis(millis));
     }

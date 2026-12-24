@@ -16,6 +16,8 @@
 //! - JSON API requests are an [`ApiRequest`], signed with an [`ApiKey`].
 //! - A [`Route`] sends one host's requests to another origin, such as a
 //!   loopback server, without changing what the request carries.
+//! - [`trust`] refuses a chain that no system root of the platform's store
+//!   vouches for.
 //!
 //! The sign-in fields of a plan are filled from [`Credentials`], which never
 //! prints its values.
@@ -30,6 +32,7 @@ pub mod pace;
 pub mod proxy;
 pub mod response;
 pub mod transport;
+pub mod trust;
 
 pub use api::{ApiKey, ApiRequest};
 pub use config::{Config, Route};
@@ -40,3 +43,4 @@ pub use jar::{CookieJar, CookieManager, ManagedJar, MemoryJar};
 pub use proxy::ProxySource;
 pub use response::{Download, Response};
 pub use transport::Transport;
+pub use trust::TrustStore;

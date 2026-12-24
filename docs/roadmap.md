@@ -140,8 +140,20 @@ Open device checks:
 - Sign-in with credentials: password and `WebView` sign-in, the desktop-site
   switch, cookie persistence and removal, sign-out, the site change, favorite
   changes and batches, cloud favorite paging, my tags and user config.
-- TLS and transport: a user-installed CA accepted, a revoked or untrusted chain
-  rejected.
+- TLS and transport: a public chain accepted; with a user-installed CA and an
+  intercepting server, refused from API 24 and accepted on API 23; a revoked or
+  untrusted chain rejected. In the release APK:
+  - API 24 or later, preferably 34 or later, without a user CA: the list,
+    thumbnails, reader pages from several Hentai@Home hosts, an original
+    download, sign-in and the update check work; the `EhViewerRust` log has one
+    `TLS: N system roots, 0 unreadable` line with `N` over 100 and no `refused`
+    line. Note any delay of the first load.
+  - The same device with a test CA installed as a user CA and an intercepting
+    system proxy: the connections fail and the log says
+    `no system root vouches for the chain`; with the proxy removed and the CA
+    still installed they work. As the control, the proxy setup is first shown to
+    be trusted by a client that accepts user roots.
+  - API 23: the list loads, and the intercepting setup is accepted.
 - Storage Access Framework: tree grant across restart, reboot and revocation,
   file operations on two providers, large and many-page writes, document export
   and import.

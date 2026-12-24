@@ -5,12 +5,13 @@ use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use ehviewer::services::{Environment, Host, Identity, Package, Services};
 use ehviewer_data::clock::Zone;
-use ehviewer_http::{CookieJar, MemoryJar, Route};
+use ehviewer_http::{CookieJar, MemoryJar, Route, TrustStore};
 use ehviewer_reader::decode::Device;
 use ehviewer_screens::env::Env;
 use ehviewer_storage::writer::{JournalMode, Platform};
@@ -20,6 +21,7 @@ use ehviewer_testing::closed_origin;
 struct Scratch {
     environment: Environment,
     jar: Arc<MemoryJar>,
+    asked_for_trust_store: AtomicBool,
 }
 
 impl Scratch {
@@ -56,6 +58,7 @@ impl Scratch {
                 device_info: String::new(),
             },
             jar: Arc::new(MemoryJar::new()),
+            asked_for_trust_store: AtomicBool::new(false),
         }
     }
 }
@@ -91,6 +94,11 @@ impl Host for Scratch {
         Arc::clone(&self.jar) as Arc<dyn CookieJar>
     }
 
+    fn trust_store(&self) -> Option<Arc<dyn TrustStore>> {
+        self.asked_for_trust_store.store(true, Ordering::Relaxed);
+        None
+    }
+
     fn identity(&self) -> Arc<dyn Identity> {
         Arc::new(SignedOut)
     }
@@ -115,6 +123,7 @@ fn the_startup_tasks_run_on_after_the_start_returns() {
     });
     let host = Scratch::new(root.path(), routes.into());
     let services = Services::start(&host).unwrap();
+    assert!(host.asked_for_trust_store.load(Ordering::Relaxed));
     let limit = Instant::now() + Duration::from_secs(10);
     while !Env::downloads(&services).initialized() {
         assert!(Instant::now() < limit, "the download list was not prepared");

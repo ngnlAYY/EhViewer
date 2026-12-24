@@ -18,13 +18,14 @@ use ehviewer_android::location::{choose_directory, choose_tree};
 use ehviewer_android::proxy::SystemProxy;
 use ehviewer_android::runtime::{self, Runtime};
 use ehviewer_android::saf::{self, ContentStore, TreePermissions};
+use ehviewer_android::trust::SystemStore;
 use ehviewer_android::webview::{AndroidSurface, JarCookies};
 use ehviewer_data::clock::Zone;
 use ehviewer_data::dawn::Schedule;
 use ehviewer_download::{Manager, Service};
 use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::{Effects, Unsupported};
-use ehviewer_http::{CookieJar, ProxySource};
+use ehviewer_http::{CookieJar, ProxySource, TrustStore, trust};
 use ehviewer_reader::decode::{Device, PlatformDecoder};
 use ehviewer_screens::env::{Settings, Sink as PageSink, WebPage, WebPages};
 use ehviewer_storage::writer::{JournalMode, Platform};
@@ -277,6 +278,11 @@ impl Host for Android {
 
     fn proxy(&self) -> Option<Arc<dyn ProxySource>> {
         Some(Arc::new(SystemProxy::new(self.runtime)))
+    }
+
+    fn trust_store(&self) -> Option<Arc<dyn TrustStore>> {
+        let store = Arc::new(SystemStore::new(self.runtime));
+        trust::store_at(self.environment.device.sdk, store)
     }
 
     fn identity(&self) -> Arc<dyn Identity> {

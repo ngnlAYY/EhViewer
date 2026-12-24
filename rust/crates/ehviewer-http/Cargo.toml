@@ -11,6 +11,7 @@ ehviewer-domain.workspace = true
 ehviewer-locks.workspace = true
 ehviewer-net.workspace = true
 bytes.workspace = true
+log.workspace = true
 reqwest = { version = "0.13", default-features = false, features = [
     "rustls",
     "http2",
@@ -18,6 +19,8 @@ reqwest = { version = "0.13", default-features = false, features = [
     "brotli",
     "deflate",
 ] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+rustls-platform-verifier.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "time"] }
 url.workspace = true

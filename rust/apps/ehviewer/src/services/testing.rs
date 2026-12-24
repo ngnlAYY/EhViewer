@@ -14,7 +14,7 @@ use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::recorder::Recorder;
 use ehviewer_engine::Engine;
-use ehviewer_http::{Config, CookieJar, MemoryJar, Route};
+use ehviewer_http::{Config, CookieJar, MemoryJar, Route, TrustStore};
 use ehviewer_locks::Locked;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::shared::SharedPreferences;
@@ -157,6 +157,7 @@ pub struct TestHost {
     pub system_log: Option<Arc<dyn SystemLog>>,
     /// The API that publishes the releases.
     pub update_api: Option<String>,
+    pub trust_store: Option<Arc<dyn TrustStore>>,
 }
 
 impl TestHost {
@@ -170,6 +171,7 @@ impl TestHost {
             locations: None,
             system_log: None,
             update_api: None,
+            trust_store: None,
         }
     }
 }
@@ -181,6 +183,10 @@ impl Host for TestHost {
 
     fn cookies(&self) -> Arc<dyn CookieJar> {
         self.desktop.cookies()
+    }
+
+    fn trust_store(&self) -> Option<Arc<dyn TrustStore>> {
+        self.trust_store.clone()
     }
 
     fn identity(&self) -> Arc<dyn Identity> {

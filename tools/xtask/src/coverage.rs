@@ -188,6 +188,10 @@ pub const EXEMPT: &[(&str, &str)] = &[
         "rust/crates/ehviewer-android/src/trust/mod.rs",
         "platform verifier initialization, device only",
     ),
+    (
+        "rust/crates/ehviewer-android/src/trust/store.rs",
+        "AndroidCAStore calls over JNI, device only",
+    ),
 ];
 
 pub fn run(root: &Path, run_cov: bool, report_path: Option<&Path>) -> Result<(), String> {

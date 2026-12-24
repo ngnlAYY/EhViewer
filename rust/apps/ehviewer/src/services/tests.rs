@@ -1,12 +1,14 @@
 use std::fs;
+use std::sync::Arc;
 
 use ehviewer_domain::download::DownloadState;
 use ehviewer_download::Event;
+use ehviewer_http::TrustStore;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::store::PreferencesFile;
 
-use super::testing::{closed_origin, desktop, download, layout, start, store};
-use super::{Desktop, Error, Host, Services};
+use super::testing::{TestHost, closed_origin, desktop, download, layout, start, store};
+use super::{Desktop, Error, Host, Services, transport_config};
 
 #[test]
 fn services_start_in_empty_directories() {
@@ -27,6 +29,26 @@ fn services_start_in_empty_directories() {
             .gallery_site()
             .is_ok_and(|site| site == ehviewer_net::gallery::GallerySite::Public)
     );
+}
+
+#[derive(Debug)]
+struct NoRoots;
+
+impl TrustStore for NoRoots {
+    fn certificates(&self, _wanted: fn(&str) -> bool) -> Result<Vec<Vec<u8>>, String> {
+        unreachable!("no connection is made")
+    }
+}
+
+#[test]
+fn the_transport_checks_against_the_trust_store_of_the_host() {
+    let root = tempfile::tempdir().unwrap();
+    let trust_store: Arc<dyn TrustStore> = Arc::new(NoRoots);
+    let mut host = TestHost::new(Desktop::new(root.path()));
+    assert!(transport_config(&host, false).trust_store.is_none());
+    host.trust_store = Some(Arc::clone(&trust_store));
+    let given = transport_config(&host, false).trust_store.unwrap();
+    assert!(Arc::ptr_eq(&given, &trust_store));
 }
 
 #[test]

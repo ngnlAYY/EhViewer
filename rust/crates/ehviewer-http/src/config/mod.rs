@@ -6,6 +6,7 @@ use std::time::Duration;
 use ehviewer_net::http_defaults::{CLIENT_TIMEOUTS, Timeouts};
 
 use crate::proxy::ProxySource;
+use crate::trust::TrustStore;
 
 /// The most bytes a page read buffers, 512 KiB; a longer body is an error.
 pub const BODY_LIMIT: usize = 0x80000;
@@ -39,14 +40,18 @@ pub struct Config {
     pub transfer_timeout: Option<Duration>,
     /// The most bytes a page read buffers.
     pub body_limit: usize,
-    /// DER-encoded root certificates trusted in addition to the platform's
-    /// trust store. With any, the client is not built on Android.
+    /// DER-encoded root certificates the platform verifier trusts in addition
+    /// to the platform's trust store. With any, the client is not built on
+    /// Android.
     pub extra_roots: Vec<Vec<u8>>,
     /// The hosts whose requests go to another origin.
     pub routes: Vec<Route>,
     /// The proxy of each connection; without a source, reqwest's own choice
     /// from the environment variables applies.
     pub proxy: Option<Arc<dyn ProxySource>>,
+    /// The platform's trust store. With one, a chain must also reach one of
+    /// its system roots.
+    pub trust_store: Option<Arc<dyn TrustStore>>,
 }
 
 impl Config {
@@ -62,6 +67,7 @@ impl Config {
             extra_roots: Vec::new(),
             routes: Vec::new(),
             proxy: None,
+            trust_store: None,
         }
     }
 }

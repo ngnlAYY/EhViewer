@@ -1,11 +1,11 @@
 # ehviewer-android
 
 The Android adapters: JNI access and the main-thread queue, application
-directories and device facts, platform TLS trust, the `WebView` cookie store and
-sign-in page, document storage and the download location, the foreground
-download service, the daily check job, the platform image decoder, package
-install, the platform effects and the activity entries. Rules that need no
-platform call run on the host.
+directories and device facts, the platform TLS verifier's start and the
+certificate store, the `WebView` cookie store and sign-in page, document storage
+and the download location, the foreground download service, the daily check job,
+the platform image decoder, package install, the platform effects and the
+activity entries. Rules that need no platform call run on the host.
 
 Depends on `ehviewer-domain`, `-download`, `-i18n`, `-locks`, `-net`, `-reader`,
 `-screen-rules`, `-signin` and `-spider`, and on Android also on
@@ -15,7 +15,8 @@ Depends on `ehviewer-domain`, `-download`, `-i18n`, `-locks`, `-net`, `-reader`,
 
 - `runtime`, `framework`, `environment`, `threads`, `trust`: the JVM and the
   application `Context`, the platform calls several modules share, device facts,
-  thread priority and TLS trust.
+  thread priority, the start of the platform TLS verifier and the certificates
+  of `AndroidCAStore`.
 - `documents`, `saf`, `location`, `provider`: document stores as the spider's
   and the download manager's directories, the Storage Access Framework, the
   download location and the file provider's addresses.
