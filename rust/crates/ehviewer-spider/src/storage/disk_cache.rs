@@ -169,13 +169,13 @@ impl CacheIndex {
 /// An entry is the file `<hex key>.<hex tag>`; a write goes through a
 /// uniquely named `.tmp` file, and when the entries exceed the limit the least
 /// recently used are deleted until they fit. The index lock covers only index
-/// updates and renames; file contents are read and written outside it, and
-/// files that leave the cache are renamed to a `.tmp` name under the lock and
-/// deleted after it; opening the cache deletes the `.tmp` files an earlier
-/// process left. The order of use outlives the process through the files'
-/// modification times, which reads update at most every ten minutes. A
-/// directory removed while the cache is open is made again by the next read
-/// that misses or write.
+/// updates, renames and the check that a file a read missed is gone; file
+/// contents are read and written outside it, and files that leave the cache are
+/// renamed to a `.tmp` name under the lock and deleted after it; opening the
+/// cache deletes the `.tmp` files an earlier process left. The order of use
+/// outlives the process through the files' modification times, which reads
+/// update at most every ten minutes. A directory removed while the cache is
+/// open is made again by the next read that misses or write.
 #[derive(Debug)]
 pub struct DiskCache {
     directory: PathBuf,
@@ -246,6 +246,23 @@ impl DiskCache {
             .map(|meta| (meta.file_name.clone(), meta.tag.clone()))
     }
 
+    /// Forgets the entry of `key` after a read did not find `file_name`, if
+    /// that file is still missing. Between the lookup and this call the entry
+    /// may leave the cache and be written again under the same name; files are
+    /// renamed only under the index lock, so the look made under it agrees
+    /// with the index, and no file stays behind without an entry.
+    fn forget_vanished(&self, key: &str, file_name: &str) {
+        let mut index = self.state.locked();
+        if index
+            .entries
+            .get(key)
+            .is_some_and(|meta| meta.file_name == file_name)
+            && !self.directory.join(file_name).is_file()
+        {
+            index.remove_key(key);
+        }
+    }
+
     fn used(&self, key: &str, file: &File) {
         let now = SystemTime::now();
         if self.state.locked().touch(key, now) {
@@ -290,15 +307,7 @@ impl BlobCache for DiskCache {
                 Ok(Some(Blob { tag, data }))
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                let mut index = self.state.locked();
-                if index
-                    .entries
-                    .get(key)
-                    .is_some_and(|meta| meta.file_name == file_name)
-                {
-                    index.remove_key(key);
-                }
-                drop(index);
+                self.forget_vanished(key, &file_name);
                 fs::create_dir_all(&self.directory)?;
                 Ok(None)
             }
@@ -323,10 +332,12 @@ impl BlobCache for DiskCache {
         let mut retired = Vec::new();
         let renamed = {
             let mut index = self.state.locked();
-            if let Some(old) = index.remove_key(key)
-                && old.file_name != file_name
+            let old = index.remove_key(key).map(|old| old.file_name);
+            let same_name = old.as_ref() == Some(&file_name);
+            if let Some(old) = old
+                && !same_name
             {
-                retired.extend(self.retire(&old.file_name));
+                retired.extend(self.retire(&old));
             }
             let renamed = fs::rename(&temp, self.directory.join(&file_name));
             if renamed.is_ok() {
@@ -334,6 +345,9 @@ impl BlobCache for DiskCache {
                 while let Some(evicted) = index.pop_evictable(self.max_bytes) {
                     retired.extend(self.retire(&evicted.file_name));
                 }
+            } else if same_name {
+                // The entry is forgotten, so its file must not stay behind.
+                retired.extend(self.retire(&file_name));
             }
             renamed
         };

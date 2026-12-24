@@ -1,6 +1,8 @@
 use std::fs::File;
 use std::time::{Duration, SystemTime};
 
+use ehviewer_locks::Locked;
+
 use super::DiskCache;
 use crate::storage::BlobCache;
 
@@ -220,6 +222,7 @@ fn reopening_loads_in_memory_index_deduplicates_keys_and_preserves_lru_order() {
     std::fs::remove_file(&a_path).unwrap();
     assert!(!cache.contains("a"));
     assert_eq!(cache.read("a").unwrap(), None);
+    assert!(cache.find("a").is_none());
 }
 
 fn entry_name(key: &str, tag: &str) -> String {
@@ -260,6 +263,35 @@ fn a_write_that_cannot_be_renamed_forgets_the_old_entry_and_leaves_no_file() {
         .map(|entry| entry.unwrap().path())
         .collect();
     assert_eq!(names, [blocker]);
+}
+
+#[test]
+fn a_rewrite_that_cannot_be_renamed_leaves_no_file_of_the_old_entry() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = DiskCache::new(temp.path(), 1024).unwrap();
+    cache.write("k", "x", b"one").unwrap();
+    // The write cannot rename while the index is held, so its scratch file
+    // can be taken away first.
+    let index = cache.state.locked();
+    std::thread::scope(|scope| {
+        let write = scope.spawn(|| cache.write("k", "x", b"two"));
+        let scratch = loop {
+            let found = std::fs::read_dir(temp.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|path| path.extension().is_some_and(|end| end == "tmp"));
+            if let Some(found) = found {
+                break found;
+            }
+            assert!(!write.is_finished());
+            std::thread::yield_now();
+        };
+        std::fs::remove_file(scratch).unwrap();
+        drop(index);
+        assert!(write.join().unwrap().is_err());
+    });
+    assert!(!cache.contains("k"));
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
 }
 
 #[test]
@@ -314,6 +346,23 @@ fn concurrent_writes_of_one_key_leave_one_consistent_entry() {
             .starts_with(&format!("d{number}-"))
     );
     assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+}
+
+/// The steps of a read that looks `k` up, finds no file because the entry was
+/// removed, and takes the index again after `k` was written once more.
+#[test]
+fn a_read_that_missed_a_file_keeps_the_entry_written_again_meanwhile() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = DiskCache::new(temp.path(), 1024).unwrap();
+    cache.write("k", "x", b"one").unwrap();
+    let (looked_up, _) = cache.find("k").unwrap();
+    assert!(cache.remove("k"));
+    assert!(File::open(temp.path().join(&looked_up)).is_err());
+    cache.write("k", "x", b"two").unwrap();
+    cache.forget_vanished("k", &looked_up);
+    assert_eq!(cache.read("k").unwrap().unwrap().data, b"two");
+    assert!(cache.remove("k"));
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
 }
 
 #[test]
