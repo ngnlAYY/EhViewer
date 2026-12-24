@@ -1,7 +1,7 @@
 //! Archives and exports of downloads.
 
-use std::io::Read;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::io::{self, Read, Write};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -9,7 +9,8 @@ use ehviewer_domain::download::DownloadState;
 use ehviewer_download::archive::{self, Context};
 use ehviewer_download::{HostLocation, Location};
 use ehviewer_preferences::preferences::Value;
-use ehviewer_spider::{Gallery, Mode};
+use ehviewer_spider::storage::ReadSeek;
+use ehviewer_spider::{Directory, Gallery, Mode};
 use ehviewer_testing::Reply;
 use ehviewer_testing::site::{GID, Site, image_bytes, preview_html};
 use zip::ZipArchive;
@@ -363,6 +364,98 @@ async fn a_restore_that_fails_fails_the_update() {
     let item = ended(&mut events, GID).await;
     assert_eq!(item.state, DownloadState::Failed);
     rig.idle().await;
+}
+
+/// The host location, where the first opening of the first page's file finds
+/// nothing, as when the file is being replaced.
+struct Replacing {
+    inner: HostLocation,
+    missed: Arc<AtomicBool>,
+}
+
+struct ReplacingDirectory {
+    inner: Arc<dyn Directory>,
+    missed: Arc<AtomicBool>,
+}
+
+impl Location for Replacing {
+    fn root(&self) -> io::Result<Option<Arc<dyn Directory>>> {
+        self.inner.root()
+    }
+
+    fn directories(&self) -> io::Result<Vec<String>> {
+        self.inner.directories()
+    }
+
+    fn directory(&self, dirname: &str, create: bool) -> io::Result<Option<Arc<dyn Directory>>> {
+        let found = self.inner.directory(dirname, create)?;
+        Ok(found.map(|inner| {
+            Arc::new(ReplacingDirectory {
+                inner,
+                missed: Arc::clone(&self.missed),
+            }) as Arc<dyn Directory>
+        }))
+    }
+
+    fn remove(&self, dirname: &str) -> io::Result<()> {
+        self.inner.remove(dirname)
+    }
+}
+
+impl Directory for ReplacingDirectory {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.inner.names()
+    }
+
+    fn exists(&self, name: &str) -> io::Result<bool> {
+        self.inner.exists(name)
+    }
+
+    fn open(&self, name: &str) -> io::Result<Box<dyn Read + Send>> {
+        if name == "00000001.jpg" && !self.missed.swap(true, Ordering::SeqCst) {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        self.inner.open(name)
+    }
+
+    fn open_seekable(&self, name: &str) -> io::Result<Box<dyn ReadSeek>> {
+        self.inner.open_seekable(name)
+    }
+
+    fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>> {
+        self.inner.create(name)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn an_archive_that_misses_a_page_once_is_tried_again() {
+    let missed = Arc::new(AtomicBool::new(false));
+    let shared = Arc::clone(&missed);
+    let rig = Rig::located(&Site::new(2), &archiving(), move |inner| {
+        Arc::new(Replacing {
+            inner,
+            missed: shared,
+        })
+    })
+    .await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    let item = ended(&mut events, GID).await;
+    assert!(missed.load(Ordering::SeqCst));
+    assert_eq!(item.state, DownloadState::Finished);
+    rig.idle().await;
+    assert!(rig.dir(GID).join("42.cbz").exists());
 }
 
 #[tokio::test]

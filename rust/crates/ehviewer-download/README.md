@@ -47,9 +47,11 @@ adapter renders; the crate makes no platform call. Depends on
   Volatile states found at start-up are reset to `None`.
 - A download runs in download mode of the `Registry`. A finished gallery with
   `save_as_cbz` is archived first: the archive is written beside its name,
-  validated, then renamed to `<gid>.cbz`; the page files and `.ehviewer` are
-  deleted once the fetcher is released. `ComicInfo.xml` follows the metadata
-  policy, and an archived gallery is not rewritten.
+  validated, then renamed to `<gid>.cbz`; an attempt that fails is made once
+  more, since a page fetched again meanwhile can be replaced under it; the
+  page files and `.ehviewer` are deleted once the fetcher is released.
+  `ComicInfo.xml` follows the metadata policy, and an archived gallery is not
+  rewritten.
 - An archived gallery that is started again finishes without a request.
 - A stopped download releases its page fetcher in the background: it reports
   an `Event::Changed` once the fetcher has written its files, and a start,

@@ -125,7 +125,12 @@ impl Manager {
                 if !failed {
                     self.prune(queen, total).await;
                 }
-                let failed = failed || (save_as_cbz && !self.archive(queen, total).await);
+                // A page fetched again meanwhile can be replaced under the
+                // first attempt, so a failed archive is tried once more.
+                let failed = failed
+                    || (save_as_cbz
+                        && !self.archive(queen, total).await
+                        && !self.archive(queen, total).await);
                 let count = |value: usize| i32::try_from(value).unwrap_or(i32::MAX);
                 let _ = self
                     .finish(
