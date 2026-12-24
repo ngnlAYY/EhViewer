@@ -424,6 +424,27 @@ Below Android 9 the color filter offers the default, multiply and screen blends,
 as the original's list does. A stored overlay, lighten or darken blend is shown
 and drawn as the default there, and the stored value stays.
 
+A solid RAR 5 or 7 archive whose decoding would keep more than 256 MiB of
+history (the smaller of its declared dictionary and the bytes decoded in the
+solid stream) reads up to that point; a page past it shows "RAR dictionary
+exceeds the supported size limit", and an encrypted such archive shows that
+text instead of unlocking. The password check decodes every member, so an
+encrypted RAR 5 or 7 archive, solid or not, also shows that text instead of
+unlocking when it holds a compressed member over 512 MiB whose declared
+dictionary is over 256 MiB. The original has no bound and decodes these, at the
+risk of running out of memory.
+
+A RAR member that is a link (a symbolic or hard link, a junction or a RAR 5
+file copy) is not a page, whatever its name, as in ZIP and TAR, and the pages
+after it show their own images. The original lists a link with an image name.
+In RAR 5 one that declares no size fails the whole archive as an empty image,
+and a page at or after a link shows a later member's image or an error; a
+RAR 4 Unix symbolic link shows the path it points at as the image.
+
+A 7z Unix symbolic link, as 7-Zip's `-snl` stores one, is not a page either.
+The original lists one with an image name and shows the path it points at as
+the image.
+
 `rust/crates/ehviewer-screens/src/reader` is the model of the reader. Its tests
 follow `ReaderScreen.kt`, `ReaderScreenState.kt`, `SliderPagerDoubleSync.kt`,
 `KeyEventHandler.kt`, `PageActionsState.kt`, `Utils.kt` and the settings

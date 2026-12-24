@@ -4,12 +4,15 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::thread;
 
-use rars::{Archive, ArchiveReadOptions, ArchiveReader, rar15_40, rar50};
+use rars::{
+    Archive, ArchiveFamily, ArchiveMember, ArchiveReadOptions, ArchiveReader, rar15_40, rar50,
+};
 
 use super::copy::copy_exact;
 use super::scan::{Candidate, check_member_count, image_entries};
 use super::{
-    ContainerCache, ImageArchiveError, Locator, MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Scan,
+    ContainerCache, ImageArchiveError, Locator, MAX_ARCHIVE_ENTRIES, MAX_DICTIONARY_BYTES,
+    MAX_IMAGE_BYTES, Scan,
 };
 
 /// Indexes the image members and keeps the parsed headers; with `validate`,
@@ -28,6 +31,7 @@ pub(super) fn scan(
 
     let members: Vec<_> = archive.members().take(MAX_ARCHIVE_ENTRIES + 1).collect();
     check_member_count(members.len())?;
+    let redirected = redirections(&archive);
     let mut encrypted = false;
     let mut candidates = Vec::new();
     for (position, member) in members.iter().enumerate() {
@@ -38,24 +42,49 @@ pub(super) fn scan(
         candidates.push(Candidate {
             name: member.meta.name_lossy(),
             size: member.meta.unpacked_size,
-            regular: true,
+            regular: redirected.get(position) != Some(&true) && !is_unix_link(member),
             locator: Locator::Rar(position),
         });
     }
     let entries = image_entries(candidates, sort)?;
 
-    if validate
-        && password.is_some()
-        && let Err(error) =
+    if validate && password.is_some() {
+        check_history(&archive, usize::MAX)?;
+        if let Err(error) =
             archive.extract_to_with_options(options, |_| Ok(Box::new(std::io::sink())))
-    {
-        return rejected(error, "Failed to validate RAR password");
+        {
+            return rejected(error, "Failed to validate RAR password");
+        }
     }
 
     Ok((
         Scan::Complete { entries, encrypted },
         ContainerCache::Rar(Box::new(archive)),
     ))
+}
+
+/// Which members, in the order of `members()`, are RAR 5 redirections:
+/// symbolic links, junctions, hard links and file copies. The decoder passes
+/// over them without opening a writer. No other generation has any.
+fn redirections(archive: &Archive) -> Vec<bool> {
+    match archive {
+        Archive::Rar50Plus(parsed) => parsed
+            .files()
+            .map(rar50::FileHeader::is_redirection)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether `member` is a symbolic link of RAR 1.5 to 4 made on Unix, which is
+/// stored as a file holding its target.
+fn is_unix_link(member: &ArchiveMember) -> bool {
+    const UNIX: u64 = 3;
+    const FILE_TYPE: u64 = 0o170_000;
+    const SYMBOLIC_LINK: u64 = 0o120_000;
+    member.meta.family == ArchiveFamily::Rar15To40
+        && member.meta.host_os == Some(UNIX)
+        && member.meta.file_attr & FILE_TYPE == SYMBOLIC_LINK
 }
 
 /// A missing or wrong password is a locked archive; any other failure is an
@@ -75,7 +104,7 @@ fn rejected(
 /// decoded without the others. The decoder writes to a socket pair on its own
 /// thread while this thread copies, so the output needs no `'static` lifetime
 /// and no member is collected here. Decoding stops at the member after
-/// `position`.
+/// `position`, which is no redirection.
 pub(super) fn extract(
     archive: &Archive,
     password: Option<&[u8]>,
@@ -85,9 +114,18 @@ pub(super) fn extract(
 ) -> Result<u64, ImageArchiveError> {
     let options = read_options(password);
     let alone = only_member(archive, position);
-    let (archive, position) = alone
-        .as_ref()
-        .map_or((archive, position), |alone| (alone, 0));
+    let (archive, wanted) = if let Some(alone) = &alone {
+        (alone, 0)
+    } else {
+        // The decoder opens no redirection, so it counts fewer members.
+        let skipped = redirections(archive)
+            .into_iter()
+            .take(position)
+            .filter(|&link| link)
+            .count();
+        check_history(archive, position - skipped + 1)?;
+        (archive, position - skipped)
+    };
     let (mut read_stream, write_stream) = UnixStream::pair()?;
 
     thread::scope(|scope| {
@@ -100,11 +138,11 @@ pub(super) fn extract(
                 current += 1;
                 // The decoder opens a member only after the one before it is
                 // written and verified, and has no other way to be stopped.
-                if index > position {
+                if index > wanted {
                     stopped = true;
                     return Err(rars::Error::InvalidHeader("the wanted member is decoded"));
                 }
-                let writer: Box<dyn Write> = if index == position
+                let writer: Box<dyn Write> = if index == wanted
                     && let Some(stream) = write_stream.take()
                 {
                     Box::new(stream)
@@ -126,6 +164,52 @@ pub(super) fn extract(
             cause,
         })?;
         Ok(copied)
+    })
+}
+
+/// Refuses to give the decoder the first `count` members when its history would
+/// outgrow [`history_fits`]. It is given no links. Only RAR 5 and 7 declare
+/// their dictionaries; the older formats' histories have fixed sizes.
+fn check_history(archive: &Archive, count: usize) -> Result<(), ImageArchiveError> {
+    let Archive::Rar50Plus(parsed) = archive else {
+        return Ok(());
+    };
+    // Directories and stored members leave the history alone, and a member
+    // whose information cannot be decoded fails the decoder where it stands.
+    let compressed = parsed
+        .files()
+        .filter(|file| file.redirection.is_none())
+        .take(count)
+        .filter(|file| !file.is_directory() && !file.is_stored() && file.unpacked_size > 0)
+        .filter_map(|file| {
+            let info = file.decoded_compression_info().ok()?;
+            Some((info.solid, info.dictionary_size, file.unpacked_size))
+        });
+    if history_fits(compressed) {
+        Ok(())
+    } else {
+        Err(ImageArchiveError::DictionaryTooLarge)
+    }
+}
+
+/// Whether the RAR 5 decoder's history stays within bounds over `members`, each
+/// the solid flag, declared dictionary and declared size of a compressed member,
+/// in the order they are decoded.
+///
+/// The bound is [`MAX_DICTIONARY_BYTES`]. A member decodes at most its declared
+/// size, and one without the solid flag starts the history anew; such a member
+/// of at most [`MAX_IMAGE_BYTES`] may leave up to its own size, as when it is
+/// decoded alone.
+pub(super) fn history_fits(members: impl IntoIterator<Item = (bool, u64, u64)>) -> bool {
+    let mut history = 0_u64;
+    members.into_iter().all(|(solid, dictionary, size)| {
+        if !solid {
+            history = 0;
+        }
+        // Never less than before: a member whose data ends early leaves the
+        // history untrimmed by its own dictionary.
+        history = history.max(history.saturating_add(size).min(dictionary));
+        history <= MAX_DICTIONARY_BYTES as u64 || (!solid && size <= MAX_IMAGE_BYTES)
     })
 }
 

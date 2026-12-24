@@ -3,16 +3,14 @@ use std::io::{self, Write};
 use std::ops::Range;
 
 use ehviewer_codec_limits::with_decoder_limits;
-use sevenz_rust2::{Archive, ArchiveReader, BlockDecoder, EncoderMethod, Error, Password};
+use sevenz_rust2::{
+    Archive, ArchiveEntry, ArchiveReader, BlockDecoder, EncoderMethod, Error, Password,
+};
 
 use super::copy::copy_exact;
 use super::scan::{Candidate, check_member_count, image_entries};
-use super::{ContainerCache, ImageArchiveError, Locator, Scan};
+use super::{ContainerCache, ImageArchiveError, Locator, MAX_DICTIONARY_BYTES, Scan};
 use crate::production_zip::MAX_ENTRIES;
-
-/// The largest LZMA dictionary of a 7z block, above the one of the other
-/// formats: 7-Zip's strongest presets declare up to this.
-const MAX_DICTIONARY_BYTES: usize = 256 * 1024 * 1024;
 
 /// One decoding thread. The multithreaded LZMA2 decoder buffers whole segments,
 /// for a solid block often all of it, and decodes on threads the dictionary
@@ -60,7 +58,7 @@ fn scan_limited(
         .map(|(position, entry)| Candidate {
             name: entry.name.clone(),
             size: entry.size,
-            regular: true,
+            regular: !is_unix_link(entry),
             locator: Locator::SevenZip(position),
         })
         .collect();
@@ -74,6 +72,18 @@ fn scan_limited(
         Scan::Complete { entries, encrypted },
         ContainerCache::SevenZip(Box::new(archive)),
     ))
+}
+
+/// Whether `entry` is a symbolic link stored as one by 7-Zip on Unix: its data
+/// is the path of the target.
+fn is_unix_link(entry: &ArchiveEntry) -> bool {
+    // The flag under which the high half of the attributes is a Unix file mode.
+    const UNIX_EXTENSION: u32 = 0x8000;
+    const FILE_TYPE: u32 = 0o170_000;
+    const SYMBOLIC_LINK: u32 = 0o120_000;
+    entry.has_windows_attributes
+        && entry.windows_attributes & UNIX_EXTENSION != 0
+        && (entry.windows_attributes >> 16) & FILE_TYPE == SYMBOLIC_LINK
 }
 
 /// A missing or wrong password is a locked archive; any other failure is an

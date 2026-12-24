@@ -386,7 +386,7 @@ fn seven_zip_of(directories: &[&str], files: &[(&str, &[u8])], crc_offset: u32) 
         .flat_map(|(_, data)| data.iter().copied())
         .collect();
     // The copy coder: a one-byte id and no properties.
-    seven_zip_with(&[0x01, 0x00], packed, directories, files, crc_offset)
+    seven_zip_with(&[0x01, 0x00], packed, directories, files, &[], crc_offset)
 }
 
 /// Like `seven_zip_of`, but the block is an LZMA2 stream of uncompressed
@@ -400,16 +400,17 @@ fn lzma2_seven_zip_of(files: &[(&str, &[u8])], property: u8) -> Vec<u8> {
         packed.extend_from_slice(data);
     }
     packed.push(0x00);
-    seven_zip_with(&[0x21, 0x21, 0x01, property], packed, &[], files, 0)
+    seven_zip_with(&[0x21, 0x21, 0x01, property], packed, &[], files, &[], 0)
 }
 
 /// A 7z archive whose one block is `packed`, decoded by `coder` into the
-/// `files`.
+/// `files`. `attributes` holds one word for every entry, or none.
 fn seven_zip_with(
     coder: &[u8],
     packed: Vec<u8>,
     directories: &[&str],
     files: &[(&str, &[u8])],
+    attributes: &[u32],
     crc_offset: u32,
 ) -> Vec<u8> {
     fn number(value: usize) -> Vec<u8> {
@@ -468,6 +469,13 @@ fn seven_zip_with(
     header.extend(number(names.len() + 1));
     header.push(0x00);
     header.extend(names);
+    if !attributes.is_empty() {
+        header.push(0x15);
+        header.extend(number(2 + 4 * attributes.len()));
+        // Every entry has one, stored here.
+        header.extend([0x01, 0x00]);
+        header.extend(attributes.iter().flat_map(|word| word.to_le_bytes()));
+    }
     header.extend([0x00, 0x00]);
     let mut start = Vec::new();
     start.extend((packed.len() as u64).to_le_bytes());
@@ -511,6 +519,33 @@ fn seven_zip_members_are_counted_among_the_streams_after_directories() {
             .len(),
         1
     );
+}
+
+#[test]
+fn a_seven_zip_unix_symbolic_link_with_an_image_name_is_not_a_page() {
+    // The high half of the attributes is a Unix file mode only beside the flag
+    // of the Unix extension.
+    const UNIX_EXTENSION: u32 = 0x8000;
+    const SYMBOLIC_LINK: u32 = 0o120_777 << 16;
+    const REGULAR: u32 = 0o100_644 << 16;
+    let files: [(&str, &[u8]); 3] = [("link.png", b"a.png"), ("a.png", b"one"), ("b.png", b"two")];
+    let bytes = seven_zip_with(
+        &[0x01, 0x00],
+        b"a.pngonetwo".to_vec(),
+        &[],
+        &files,
+        &[
+            UNIX_EXTENSION | SYMBOLIC_LINK,
+            UNIX_EXTENSION | REGULAR,
+            SYMBOLIC_LINK,
+        ],
+        0,
+    );
+    let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+    let names: Vec<_> = archive.entries().iter().map(|entry| &entry.name).collect();
+    assert_eq!(names, ["a.png", "b.png"]);
+    assert_eq!(archive.extract(0).unwrap(), b"one");
+    assert_eq!(archive.extract(1).unwrap(), b"two");
 }
 
 #[test]
@@ -862,10 +897,400 @@ fn a_seven_zip_ppmd_model_over_the_limit_fails_the_extraction() {
     // The PPMd coder declares the order, then the model size: 257 MiB.
     let mut coder = vec![0x23, 0x03, 0x04, 0x01, 0x05, 6];
     coder.extend((257_u32 << 20).to_le_bytes());
-    let over = seven_zip_with(&coder, vec![0; 16], &[], &[("a.png", b"one")], 0);
+    let over = seven_zip_with(&coder, vec![0; 16], &[], &[("a.png", b"one")], &[], 0);
     let mut archive = ImageArchive::open_spooling(fixture_file(&over), false, None).unwrap();
     let error = archive.extract(0).unwrap_err();
     assert!(error.to_string().contains("memory"), "{error}");
+}
+
+/// The compression information of a compressed RAR 5 member with a 1 GiB
+/// dictionary that builds on the members before it.
+const RAR5_SOLID_1_GIB: u64 = 0x40 | (3 << 7) | (13 << 10);
+
+/// A member of [`solid_rar5_of`]: its name, compression information, declared
+/// size, packed bytes and header records.
+struct Rar5Member<'a> {
+    name: &'a str,
+    compression: u64,
+    size: u64,
+    packed: &'a [u8],
+    extra: &'a [u8],
+}
+
+/// A file encryption record: version 0, no flags, one KDF round, a salt and an
+/// initialization vector.
+const RAR5_ENCRYPTION: &[u8] = &{
+    let mut record = [0; 37];
+    record[0] = 36;
+    record[1] = 1;
+    record
+};
+
+/// A redirection record: a symbolic link to `a`.
+const RAR5_LINK: &[u8] = &[5, 5, 1, 0, 1, b'a'];
+
+/// A solid RAR 5 archive whose headers declare what `members` say.
+fn solid_rar5_of(members: &[Rar5Member<'_>]) -> Vec<u8> {
+    fn vint(mut value: u64) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        while value >= 0x80 {
+            bytes.push((value & 0x7f) as u8 | 0x80);
+            value >>= 7;
+        }
+        bytes.push(u8::try_from(value).unwrap());
+        bytes
+    }
+    fn block(body: &[u8]) -> Vec<u8> {
+        let mut header = vint(body.len() as u64);
+        header.extend_from_slice(body);
+        let mut block = crc32fast::hash(&header).to_le_bytes().to_vec();
+        block.extend(header);
+        block
+    }
+    let mut archive = b"Rar!\x1a\x07\x01\x00".to_vec();
+    // The main header: no header flags, the solid archive flag.
+    archive.extend(block(&[1, 0, 0x04]));
+    for member in members {
+        // A file header with a data area, and an extra area when it has records.
+        let mut body = vec![2, if member.extra.is_empty() { 0x02 } else { 0x03 }];
+        if !member.extra.is_empty() {
+            body.extend(vint(member.extra.len() as u64));
+        }
+        body.extend(vint(member.packed.len() as u64));
+        body.push(0);
+        body.extend(vint(member.size));
+        body.push(0);
+        body.extend(vint(member.compression));
+        body.push(1);
+        body.extend(vint(member.name.len() as u64));
+        body.extend_from_slice(member.name.as_bytes());
+        body.extend_from_slice(member.extra);
+        archive.extend(block(&body));
+        archive.extend_from_slice(member.packed);
+    }
+    archive.extend(block(&[5, 0, 0]));
+    archive
+}
+
+#[test]
+fn a_solid_rar_stream_over_the_history_limit_fails_the_extraction_before_decoding() {
+    // The packed bytes are no compressed stream, so decoding them would fail
+    // with the decoder's own error.
+    let garbage = [0_u8; 16];
+    let bytes = solid_rar5_of(&[
+        Rar5Member {
+            name: "a.png",
+            compression: 0,
+            size: 3,
+            packed: b"one",
+            extra: &[],
+        },
+        Rar5Member {
+            name: "video.bin",
+            compression: RAR5_SOLID_1_GIB,
+            size: 1 << 30,
+            packed: &garbage,
+            extra: &[],
+        },
+        Rar5Member {
+            name: "b.png",
+            compression: RAR5_SOLID_1_GIB,
+            size: 3,
+            packed: &garbage,
+            extra: &[],
+        },
+    ]);
+    let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+    assert_eq!(archive.entries().len(), 2);
+    // The members after the wanted one are not decoded and do not count.
+    assert_eq!(archive.extract(0).unwrap(), b"one");
+    let error = archive.extract(1).unwrap_err();
+    assert!(error.to_string().contains("dictionary"), "{error}");
+}
+
+#[test]
+fn a_solid_rar_stream_over_the_history_limit_fails_the_password_check() {
+    let garbage = [0_u8; 16];
+    let bytes = solid_rar5_of(&[Rar5Member {
+        name: "a.png",
+        compression: RAR5_SOLID_1_GIB,
+        size: 400 << 20,
+        packed: &garbage,
+        extra: RAR5_ENCRYPTION,
+    }]);
+    let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+    assert!(archive.needs_password());
+    let error = archive.provide_password(b"secret").unwrap_err();
+    assert!(error.to_string().contains("dictionary"), "{error}");
+    assert!(archive.needs_password());
+}
+
+#[test]
+fn a_link_in_a_solid_rar_stream_is_not_counted() {
+    let garbage = [0_u8; 16];
+    let bytes = solid_rar5_of(&[
+        Rar5Member {
+            name: "link",
+            compression: RAR5_SOLID_1_GIB,
+            size: 1 << 30,
+            packed: &garbage,
+            extra: RAR5_LINK,
+        },
+        Rar5Member {
+            name: "a.png",
+            compression: 0,
+            size: 3,
+            packed: b"one",
+            extra: &[],
+        },
+    ]);
+    // The password check decodes every member but the links.
+    rar::scan(&fixture_file(&bytes), Some(b"secret"), false, true).unwrap();
+}
+
+/// The redirection record of each kind of RAR 5 link: a Unix and a Windows
+/// symbolic link, a junction, a hard link and a file copy, all to `a`.
+fn rar5_links() -> impl Iterator<Item = [u8; 6]> {
+    (1..=5).map(|kind| [5, 5, kind, 0, 1, b'a'])
+}
+
+/// A stored RAR 5 member with the given compression information.
+fn stored<'a>(name: &'a str, compression: u64, data: &'a [u8]) -> Rar5Member<'a> {
+    Rar5Member {
+        name,
+        compression,
+        size: data.len() as u64,
+        packed: data,
+        extra: &[],
+    }
+}
+
+/// A RAR 5 link: it has no data.
+fn link<'a>(name: &'a str, size: u64, record: &'a [u8]) -> Rar5Member<'a> {
+    Rar5Member {
+        name,
+        compression: 0,
+        size,
+        packed: &[],
+        extra: record,
+    }
+}
+
+/// The archive of [`solid_rar5_of`] without the solid flag in its main header.
+fn without_the_solid_flag(mut archive: Vec<u8>) -> Vec<u8> {
+    // The main header follows the signature: a checksum, its size and its
+    // type, header flags and archive flags.
+    let header = [3, 1, 0, 0];
+    let mut block = crc32fast::hash(&header).to_le_bytes().to_vec();
+    block.extend(header);
+    archive.splice(8..16, block);
+    archive
+}
+
+#[test]
+fn a_rar5_link_does_not_shift_the_pages_after_it() {
+    for record in rar5_links() {
+        let bytes = solid_rar5_of(&[
+            link("link", 0, &record),
+            stored("a.png", 0, b"one"),
+            stored("b.png", 0, b"two"),
+        ]);
+        let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+        assert_eq!(archive.extract(0).unwrap(), b"one", "{record:?}");
+        assert_eq!(archive.extract(1).unwrap(), b"two", "{record:?}");
+    }
+}
+
+#[test]
+fn a_rar5_link_does_not_shift_a_solid_member_of_an_archive_that_is_not_solid() {
+    /// The solid bit of a RAR 5 member's compression information.
+    const SOLID: u64 = 0x40;
+    let bytes = without_the_solid_flag(solid_rar5_of(&[
+        link("link", 0, RAR5_LINK),
+        stored("a.png", SOLID, b"one"),
+        stored("b.png", 0, b"two"),
+    ]));
+    let parsed = rars::ArchiveReader::read_owned(bytes.clone()).unwrap();
+    assert!(rar::only_member(&parsed, 1).is_none());
+    assert!(rar::only_member(&parsed, 2).is_some());
+    let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+    assert_eq!(archive.extract(0).unwrap(), b"one");
+    assert_eq!(archive.extract(1).unwrap(), b"two");
+}
+
+#[test]
+fn a_rar5_directory_is_opened_by_the_decoder_and_a_link_is_not() {
+    /// The directory bit of a RAR 5 member's file flags.
+    const DIRECTORY: u64 = 1;
+    let bytes = solid_rar5_of(&[
+        stored("pages", 0, b""),
+        link("link", 0, RAR5_LINK),
+        stored("a.png", 0, b"one"),
+        stored("b.png", 0, b"two"),
+    ]);
+    let mut archive = rars::ArchiveReader::read_owned(bytes).unwrap();
+    let rars::Archive::Rar50Plus(parsed) = &mut archive else {
+        panic!("the headers are those of RAR 5");
+    };
+    for block in &mut parsed.blocks {
+        if let rars::rar50::Block::File(file) = block
+            && file.name == b"pages"
+        {
+            file.file_flags |= DIRECTORY;
+        }
+    }
+    let mut output = Vec::new();
+    assert_eq!(rar::extract(&archive, None, 2, 3, &mut output).unwrap(), 3);
+    assert_eq!(output, b"one");
+}
+
+#[test]
+fn a_member_after_the_wanted_one_does_not_count_for_the_history_behind_a_link() {
+    let garbage = [0_u8; 16];
+    let bytes = solid_rar5_of(&[
+        link("link", 0, RAR5_LINK),
+        stored("a.png", 0, b"one"),
+        Rar5Member {
+            name: "video.bin",
+            compression: RAR5_SOLID_1_GIB,
+            size: 1 << 30,
+            packed: &garbage,
+            extra: &[],
+        },
+    ]);
+    let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+    assert_eq!(archive.extract(0).unwrap(), b"one");
+}
+
+#[test]
+fn a_rar5_link_with_an_image_name_is_not_a_page() {
+    for record in rar5_links() {
+        // A link declares no data, or the size of what it stands for.
+        let bytes = solid_rar5_of(&[
+            link("empty.png", 0, &record),
+            link("sized.png", 3, &record),
+            stored("a.png", 0, b"one"),
+        ]);
+        let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+        let names: Vec<_> = archive.entries().iter().map(|entry| &entry.name).collect();
+        assert_eq!(names, ["a.png"], "{record:?}");
+        assert_eq!(archive.extract(0).unwrap(), b"one");
+    }
+}
+
+#[test]
+fn a_rar4_unix_symbolic_link_with_an_image_name_is_not_a_page() {
+    const UNIX: u8 = 3;
+    const WINDOWS: u8 = 2;
+    const SYMBOLIC_LINK: u32 = 0o120_777;
+    const REGULAR: u32 = 0o100_644;
+    let entry = |name, data, host_os, file_attr| rars::rar15_40::FileEntry {
+        name,
+        data,
+        file_time: 0,
+        file_attr,
+        host_os,
+        password: None,
+        file_comment: None,
+    };
+    for solid in [false, true] {
+        let mut features = rars::FeatureSet::store_only();
+        features.solid = solid;
+        let bytes = rars::rar15_40::write_compressed_archive(
+            &[
+                entry(b"link.png", b"a.png", UNIX, SYMBOLIC_LINK),
+                entry(b"a.png", b"one", UNIX, REGULAR),
+                // Only Unix attributes are a file mode.
+                entry(b"b.png", b"two", WINDOWS, SYMBOLIC_LINK),
+            ],
+            rars::rar15_40::WriterOptions::new(rars::ArchiveVersion::Rar29, features),
+        )
+        .unwrap();
+        let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+        let names: Vec<_> = archive.entries().iter().map(|entry| &entry.name).collect();
+        assert_eq!(names, ["a.png", "b.png"], "solid: {solid}");
+        assert_eq!(archive.extract(0).unwrap(), b"one");
+        assert_eq!(archive.extract(1).unwrap(), b"two");
+    }
+}
+
+#[test]
+fn a_solid_rar_stream_within_the_history_limit_yields_its_members() {
+    // The second page repeats the first, so it is packed as matches into the
+    // history. The declared dictionary is above the limit; the stream is not.
+    let page = noise(7, 64 * 1024);
+    let entry = |name| rars::rar50::CompressedEntry {
+        name,
+        data: &page,
+        mtime: None,
+        attributes: 0x20,
+        host_os: 1,
+    };
+    let mut features = rars::FeatureSet::store_only();
+    features.solid = true;
+    let options = rars::rar50::WriterOptions::new(rars::ArchiveVersion::Rar50, features)
+        .with_compression_level(3)
+        .with_dictionary_size(1 << 30);
+    let bytes = rars::rar50::Rar50Writer::new(options)
+        .compressed_entries(&[entry(b"a.png"), entry(b"b.png")])
+        .finish()
+        .unwrap();
+    let parsed = rars::ArchiveReader::read_owned(bytes.clone()).unwrap();
+    let rars::Archive::Rar50Plus(parsed) = &parsed else {
+        panic!("the writer makes a RAR 5 archive");
+    };
+    let members: Vec<_> = parsed
+        .files()
+        .map(|file| (file.decoded_compression_info().unwrap(), file.packed_size()))
+        .collect();
+    assert_eq!(members[0].0.dictionary_size, 1 << 30);
+    assert!(members[1].0.solid);
+    assert!(members[1].1 < members[0].1 / 4);
+    let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+    assert_eq!(archive.extract(1).unwrap(), page);
+}
+
+#[test]
+fn the_rar_history_is_the_smaller_of_the_dictionary_and_what_was_decoded() {
+    const MIB: u64 = 1 << 20;
+    const HUGE: u64 = 64 << 30;
+    let fits = |members: &[(bool, u64, u64)]| rar::history_fits(members.iter().copied());
+
+    // A large dictionary with a small total, and a large total with a
+    // dictionary at the limit.
+    assert!(fits(&[(false, HUGE, 100 * MIB), (true, HUGE, 156 * MIB)]));
+    assert!(fits(&[
+        (false, 256 * MIB, HUGE),
+        (true, 256 * MIB, HUGE),
+        (true, 256 * MIB, 1),
+    ]));
+    // A large dictionary with a large total.
+    assert!(!fits(&[
+        (false, HUGE, 100 * MIB),
+        (true, HUGE, 156 * MIB + 1)
+    ]));
+    assert!(!fits(&[(false, 257 * MIB, MIB), (true, 257 * MIB, HUGE)]));
+    // A smaller dictionary does not count as a trim: its member may end early.
+    assert!(!fits(&[
+        (false, HUGE, 200 * MIB),
+        (true, 128 * 1024, 1),
+        (true, HUGE, 57 * MIB),
+    ]));
+    // A member without the solid flag starts the history anew.
+    assert!(fits(&[
+        (false, HUGE, 200 * MIB),
+        (false, HUGE, 200 * MIB),
+        (true, HUGE, 56 * MIB),
+    ]));
+    // Alone, an image-sized member may keep its own size; what builds on it
+    // or is larger than an image may not.
+    assert!(fits(&[(false, HUGE, MAX_IMAGE_BYTES)]));
+    assert!(!fits(&[(false, HUGE, MAX_IMAGE_BYTES + 1)]));
+    assert!(!fits(&[(false, HUGE, 300 * MIB), (true, HUGE, 1)]));
+    assert!(!fits(&[(true, HUGE, 300 * MIB)]));
+    // Declared sizes at the end of the range do not wrap.
+    assert!(!fits(&[(false, HUGE, 1), (true, u64::MAX, u64::MAX)]));
+    assert!(fits(&[(false, MIB, u64::MAX), (true, MIB, u64::MAX)]));
 }
 
 #[test]

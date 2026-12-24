@@ -6,7 +6,9 @@
 //! buffer. An archive with an encrypted member opens locked until
 //! [`ImageArchive::provide_password`] accepts a password. The ZIP, 7z and XZ
 //! decoders run under the dictionary and index limits of
-//! `ehviewer-codec-limits`, and an image is at most [`MAX_IMAGE_BYTES`].
+//! `ehviewer-codec-limits`, a RAR 5 page or password check whose decoding
+//! would keep too much history is refused before anything is decoded, and an
+//! image is at most [`MAX_IMAGE_BYTES`].
 
 mod copy;
 mod error;
@@ -36,6 +38,13 @@ pub use error::ImageArchiveError;
 
 /// The largest image member the reader indexes or extracts.
 pub const MAX_IMAGE_BYTES: u64 = MAX_MEMBER_BYTES;
+
+/// The largest dictionary a 7z block may declare, and the most RAR 5 history a
+/// solid member may take over or add to: above the dictionaries the ZIP and XZ
+/// decoders get, since 7-Zip's strongest presets declare up to this. A RAR 5
+/// member without the solid flag and no larger than an image may leave as much
+/// history as its own size.
+const MAX_DICTIONARY_BYTES: usize = 256 * 1024 * 1024;
 
 /// The most entries a RAR or 7z archive may list.
 const MAX_ARCHIVE_ENTRIES: usize = production_tar::MAX_ENTRIES;
@@ -234,8 +243,9 @@ impl ImageArchive {
     ///
     /// # Errors
     /// [`ImageArchiveError::InvalidPassword`] for a NUL byte,
-    /// [`ImageArchiveError::NoImages`] when the unlocked archive has none, and
-    /// decoder failures other than a wrong password.
+    /// [`ImageArchiveError::NoImages`] when the unlocked archive has none,
+    /// [`ImageArchiveError::DictionaryTooLarge`], and decoder failures other than
+    /// a wrong password.
     pub fn provide_password(&mut self, password: &[u8]) -> Result<bool, ImageArchiveError> {
         if !self.locked {
             return Ok(true);
@@ -321,7 +331,9 @@ impl ImageArchive {
     ///
     /// # Errors
     /// [`ImageArchiveError::PasswordRequired`] while locked,
-    /// [`ImageArchiveError::OutOfRange`], decoder, size and output failures.
+    /// [`ImageArchiveError::OutOfRange`],
+    /// [`ImageArchiveError::DictionaryTooLarge`], decoder, size and output
+    /// failures.
     pub fn extract_to(
         &mut self,
         index: usize,

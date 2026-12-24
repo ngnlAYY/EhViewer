@@ -33,6 +33,10 @@ pub enum ImageArchiveError {
         /// The decoder's failure.
         cause: sevenz_rust2::Error,
     },
+    /// Decoding would make the RAR decoder keep more history than the reader
+    /// allows.
+    #[error("RAR dictionary exceeds the supported size limit")]
+    DictionaryTooLarge,
     /// The archive lists more entries than the reader indexes.
     #[error("Archive contains too many entries")]
     TooManyEntries,
