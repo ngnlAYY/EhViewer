@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 
-use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until};
+use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until, until_suggested};
 use super::super::{Destination, DrawerDestination, EntryAccount, EntryActions, EntrySearch};
 use super::{FavoritesDialog, FavoritesFab, FavoritesScreen};
 use crate::ffi::launch;
@@ -111,42 +111,25 @@ fn exercise_favorites_search_and_actions(
     screen.set_fabs_expanded(true);
     screen.set_fabs_expanded(false);
     search.set_expanded(true);
+    // The empty field suggests every recorded search, which stays on the bar
+    // until the suggestions of the typed text have loaded.
+    until_suggested(
+        notices,
+        || screen.snapshot(0).map(|s| s.bar),
+        &["Fav 1", "RemoveMe"],
+    );
     search.set_text("R");
-    loop {
-        if let Some(s) = screen.snapshot(0)
-            && !s.bar.suggestions.is_empty()
-        {
-            break;
-        }
-        notices.recv_timeout(PATIENCE).unwrap();
-    }
-    let deleted = screen.snapshot(0).unwrap().bar.suggestions[0]
-        .keyword
-        .clone();
+    until_suggested(notices, || screen.snapshot(0).map(|s| s.bar), &["RemoveMe"]);
     search.delete_suggestion(0);
     assert!(matches!(
         screen.snapshot(0).unwrap().dialog,
         Some(FavoritesDialog::DeleteSearch { .. })
     ));
     search.answer_delete(true);
-    loop {
-        if let Some(s) = screen.snapshot(0)
-            && s.dialog.is_none()
-            && s.bar.suggestions.iter().all(|row| row.keyword != deleted)
-        {
-            break;
-        }
-        notices.recv_timeout(PATIENCE).unwrap();
-    }
+    assert!(screen.snapshot(0).unwrap().dialog.is_none());
+    until_suggested(notices, || screen.snapshot(0).map(|s| s.bar), &[]);
     search.set_text("Fav");
-    loop {
-        if let Some(s) = screen.snapshot(0)
-            && s.bar.suggestions.iter().any(|row| row.keyword == "Fav 1")
-        {
-            break;
-        }
-        notices.recv_timeout(PATIENCE).unwrap();
-    }
+    until_suggested(notices, || screen.snapshot(0).map(|s| s.bar), &["Fav 1"]);
     search.tap_suggestion(0);
     search.submit("Fav 1");
     let _ = screen.snapshot(0);

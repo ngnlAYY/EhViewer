@@ -13,9 +13,9 @@ use tempfile::TempDir;
 
 use super::launch::{self, Started};
 use super::{
-    Destination, DrawerDestination, EntryAccount, EntryActions, EntrySearch, GalleryAction,
-    ListQuery, PageRenderer, Phase, PlatformFacts, SavedEntry, SavedStack, Shell, ShellListener,
-    ShellSnapshot,
+    BarSnapshot, Destination, DrawerDestination, EntryAccount, EntryActions, EntrySearch,
+    GalleryAction, ListQuery, PageRenderer, Phase, PlatformFacts, SavedEntry, SavedStack, Shell,
+    ShellListener, ShellSnapshot,
 };
 use crate::screens::Facts;
 use crate::services::Services;
@@ -132,6 +132,26 @@ pub(super) fn until(
         let snapshot = shell.snapshot();
         if done(&snapshot) {
             return snapshot;
+        }
+        notices.recv_timeout(PATIENCE).unwrap();
+    }
+}
+
+/// Waits until the search bar that `bar` reads suggests exactly `keywords`,
+/// given in sorted order: two searches recorded in one millisecond show in
+/// either order.
+pub(super) fn until_suggested(
+    notices: &Receiver<Notice>,
+    bar: impl Fn() -> Option<BarSnapshot>,
+    keywords: &[&str],
+) {
+    loop {
+        if let Some(bar) = bar() {
+            let mut shown: Vec<_> = bar.suggestions.iter().map(|row| &*row.keyword).collect();
+            shown.sort_unstable();
+            if shown == keywords {
+                return;
+            }
         }
         notices.recv_timeout(PATIENCE).unwrap();
     }

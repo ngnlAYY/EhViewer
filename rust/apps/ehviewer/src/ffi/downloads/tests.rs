@@ -9,7 +9,7 @@ use ehviewer_screens::downloads::Status;
 use ehviewer_storage::downloads::{self, Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 
-use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until};
+use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until, until_suggested};
 use super::super::{DrawerDestination, EntrySearch, Phase};
 use super::{
     DownloadsBody, DownloadsButton, DownloadsDialog, DownloadsFabAction, DownloadsGroupKind,
@@ -322,45 +322,29 @@ fn exercise_downloads_filters_search_and_delete(
     screen.show_group("Keep");
     screen.show_all();
     search.set_expanded(true);
+    // The empty field suggests every recorded search, which stays on the bar
+    // until the suggestions of the typed text have loaded.
+    until_suggested(
+        notices,
+        || screen.snapshot(0).map(|s| s.bar),
+        &["Gallery 1", "OldQuery"],
+    );
     search.set_text("O");
-    loop {
-        if let Some(s) = screen.snapshot(0)
-            && !s.bar.suggestions.is_empty()
-        {
-            break;
-        }
-        notices.recv_timeout(PATIENCE).unwrap();
-    }
-    let deleted = screen.snapshot(0).unwrap().bar.suggestions[0]
-        .keyword
-        .clone();
+    until_suggested(notices, || screen.snapshot(0).map(|s| s.bar), &["OldQuery"]);
     search.delete_suggestion(0);
     assert!(matches!(
         screen.snapshot(0).unwrap().dialog,
         Some(DownloadsDialog::DeleteSearch { .. })
     ));
     search.answer_delete(true);
-    loop {
-        if let Some(s) = screen.snapshot(0)
-            && s.dialog.is_none()
-            && s.bar.suggestions.iter().all(|row| row.keyword != deleted)
-        {
-            break;
-        }
-        notices.recv_timeout(PATIENCE).unwrap();
-    }
+    assert!(screen.snapshot(0).unwrap().dialog.is_none());
+    until_suggested(notices, || screen.snapshot(0).map(|s| s.bar), &[]);
     search.set_text("Gallery");
-    loop {
-        if let Some(s) = screen.snapshot(0)
-            && s.bar
-                .suggestions
-                .iter()
-                .any(|row| row.keyword == "Gallery 1")
-        {
-            break;
-        }
-        notices.recv_timeout(PATIENCE).unwrap();
-    }
+    until_suggested(
+        notices,
+        || screen.snapshot(0).map(|s| s.bar),
+        &["Gallery 1"],
+    );
     search.tap_suggestion(0);
     search.submit("");
     search.open_image_search();

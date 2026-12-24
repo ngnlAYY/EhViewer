@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use ehviewer_domain::contracts::GalleryItemSummary;
 
 use super::super::gallery_list::GalleryAction;
-use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until};
+use super::super::tests::{FACTS, PATIENCE, ready, signed_in, started, until, until_suggested};
 use super::super::{Destination, DrawerDestination, EntryActions, EntrySearch};
 use super::{HistoryBody, HistoryDialog, HistoryScreen};
 use crate::ffi::launch;
@@ -111,42 +111,25 @@ fn exercise_history_search_and_clear(
     notices: &std::sync::mpsc::Receiver<super::super::tests::Notice>,
 ) {
     search.set_expanded(true);
+    // The empty field suggests every recorded search, which stays on the bar
+    // until the suggestions of the typed text have loaded.
+    until_suggested(
+        notices,
+        || screen.snapshot(0).map(|s| s.bar),
+        &["Hist", "OldHist"],
+    );
     search.set_text("Old");
-    loop {
-        if let Some(s) = screen.snapshot(0)
-            && !s.bar.suggestions.is_empty()
-        {
-            break;
-        }
-        notices.recv_timeout(PATIENCE).unwrap();
-    }
-    let deleted = screen.snapshot(0).unwrap().bar.suggestions[0]
-        .keyword
-        .clone();
+    until_suggested(notices, || screen.snapshot(0).map(|s| s.bar), &["OldHist"]);
     search.delete_suggestion(0);
     assert!(matches!(
         screen.snapshot(0).unwrap().dialog,
         Some(HistoryDialog::DeleteSearch { .. })
     ));
     search.answer_delete(true);
-    loop {
-        if let Some(s) = screen.snapshot(0)
-            && s.dialog.is_none()
-            && s.bar.suggestions.iter().all(|row| row.keyword != deleted)
-        {
-            break;
-        }
-        notices.recv_timeout(PATIENCE).unwrap();
-    }
+    assert!(screen.snapshot(0).unwrap().dialog.is_none());
+    until_suggested(notices, || screen.snapshot(0).map(|s| s.bar), &[]);
     search.set_text("H");
-    loop {
-        if let Some(s) = screen.snapshot(0)
-            && s.bar.suggestions.iter().any(|row| row.keyword == "Hist")
-        {
-            break;
-        }
-        notices.recv_timeout(PATIENCE).unwrap();
-    }
+    until_suggested(notices, || screen.snapshot(0).map(|s| s.bar), &["Hist"]);
     search.tap_suggestion(0);
     search.submit("no-such-match");
     let empty_match = loop {
