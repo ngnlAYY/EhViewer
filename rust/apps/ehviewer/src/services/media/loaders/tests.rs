@@ -9,8 +9,9 @@ use ehviewer_net::gallery::GallerySite;
 use ehviewer_reader::archive::{ArchiveFile, Opening};
 use ehviewer_reader::decode::{
     Device, Error as DecodeError, PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest,
+    Rendition,
 };
-use ehviewer_reader::picture::{Alpha, Content, Format, Frame, Renderer, Residency};
+use ehviewer_reader::picture::{Alpha, Content, Format, Frame, Renderer, Residency, Size};
 use ehviewer_spider::storage::{DiskCache, HostDownloads};
 use ehviewer_spider::{Gallery, Registry, Services};
 
@@ -124,6 +125,10 @@ fn content() -> Content {
     Content {
         width: 1,
         height: 1,
+        layout: Size {
+            width: 1,
+            height: 1,
+        },
         format: Format::Png,
         residency: Residency::Software,
         frames: vec![Frame {
@@ -281,7 +286,10 @@ fn heic() -> Vec<u8> {
 #[test]
 fn a_platform_decoder_reads_the_formats_the_reader_does_not() {
     let directory = tempfile::tempdir().unwrap();
-    let without = loaders(directory.path()).config().decoder.decode(heic());
+    let without = loaders(directory.path())
+        .config()
+        .decoder
+        .decode(heic(), Rendition::Full);
     assert!(matches!(
         without,
         Err(DecodeError::PlatformRequired(PlatformFormat::Heic))
@@ -294,5 +302,10 @@ fn a_platform_decoder_reads_the_formats_the_reader_does_not() {
         (256 << 20, 4 << 30),
         Some(Arc::new(RedPixel)),
     );
-    assert!(with.config().decoder.decode(heic()).is_ok());
+    assert!(
+        with.config()
+            .decoder
+            .decode(heic(), Rendition::Full)
+            .is_ok()
+    );
 }

@@ -162,12 +162,16 @@ impl PageCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::picture::{Content, Format, Residency};
+    use crate::picture::{Content, Format, Residency, Size};
 
     fn image() -> Arc<Image> {
         Image::new(Content {
             width: 1,
             height: 1,
+            layout: Size {
+                width: 1,
+                height: 1,
+            },
             format: Format::Png,
             residency: Residency::Software,
             frames: Vec::new(),

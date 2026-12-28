@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use ehviewer_reader::decode::{DecodeOptions, Decoder, Error};
-use ehviewer_reader::picture::{Content, Format, Frame, Residency};
+use ehviewer_reader::decode::{DecodeOptions, Decoder, Error, Rendition};
+use ehviewer_reader::picture::{Content, Format, Frame, Residency, Size};
 
 pub fn bytes(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -28,6 +28,10 @@ pub fn content(bytes: usize) -> Content {
     Content {
         width: 1,
         height: 1,
+        layout: Size {
+            width: 1,
+            height: 1,
+        },
         format: Format::Png,
         residency: Residency::Software,
         frames: vec![Frame {
@@ -69,7 +73,7 @@ impl Scripted {
 }
 
 impl Decoder for Scripted {
-    fn decode(&self, _source: Vec<u8>) -> Result<Content, Error> {
+    fn decode(&self, _source: Vec<u8>, _rendition: Rendition) -> Result<Content, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let answer = self
             .answers

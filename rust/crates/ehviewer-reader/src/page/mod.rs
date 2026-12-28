@@ -125,9 +125,9 @@ impl Page {
         self.status.borrow().schedule_state()
     }
 
-    /// The size of the page's image as it was last decoded, or `None` before
-    /// the first decode. It outlives the image, so a viewer lays the page out
-    /// at its real size while the pixels are away.
+    /// The layout size of the page's image as it was last decoded, or `None`
+    /// before the first decode. It outlives the image, so a viewer lays the
+    /// page out at that size while the pixels are away.
     #[must_use]
     pub fn size(&self) -> Option<Size> {
         *self.size.locked()
@@ -194,7 +194,7 @@ impl Page {
     /// Records the size and the bytes of `image`, which the page does not
     /// show.
     pub(crate) fn measured(&self, image: &Image) {
-        let size = Some(image.size());
+        let size = Some(image.layout());
         let resized = std::mem::replace(&mut *self.size.locked(), size) != size;
         self.bytes.store(
             usize::try_from(image.allocation_size()).unwrap_or(usize::MAX),

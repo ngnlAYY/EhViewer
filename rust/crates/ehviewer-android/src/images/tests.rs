@@ -1,6 +1,7 @@
 use ehviewer_reader::decode::Decoder as _;
 use ehviewer_reader::decode::{
-    DecodeOptions, Error, PlatformDecoder, PlatformFormat, PlatformRequest, StandardDecoder,
+    DecodeOptions, Error, PlatformDecoder, PlatformFormat, PlatformRequest, Rendition,
+    StandardDecoder,
 };
 use ehviewer_reader::picture::{Alpha, Format};
 use std::sync::{Arc, Mutex};
@@ -111,14 +112,14 @@ fn the_reader_decodes_a_heic_page_through_it() {
     };
     let decoder = StandardDecoder::new(options).with_platform(Arc::new(images));
     let heic = b"\0\0\0\x18ftypheic\0\0\0\0heicmif1".to_vec();
-    let content = decoder.decode(heic).unwrap();
+    let content = decoder.decode(heic, Rendition::Full).unwrap();
     assert_eq!(
         (content.format, content.width, content.height),
         (Format::Heic, 1, 2)
     );
     let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf".to_vec();
     assert!(matches!(
-        decoder.decode(avif),
+        decoder.decode(avif, Rendition::Full),
         Err(Error::PlatformRequired(PlatformFormat::Avif))
     ));
 }

@@ -7,4 +7,5 @@ mod decode;
 mod fixtures;
 mod gallery;
 mod loader;
+mod rendition;
 mod scroll;

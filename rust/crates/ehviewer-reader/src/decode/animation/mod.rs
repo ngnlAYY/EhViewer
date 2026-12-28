@@ -9,7 +9,7 @@ use ehviewer_image::webp::{self, AnimationDecoder as WebpAnimation, frame_length
 
 use super::Error;
 use super::sampling::buffer;
-use crate::picture::{Content, Format, Forward, Frame, Playback, Residency};
+use crate::picture::{Content, Format, Forward, Frame, Playback, Residency, Size};
 
 /// The delay a GIF frame shows for when the file says 10 ms or less, as
 /// browsers and the platform's image decoders do. A WebP frame of no duration
@@ -36,6 +36,10 @@ impl Animated {
         Content {
             width: self.width,
             height: self.height,
+            layout: Size {
+                width: self.width,
+                height: self.height,
+            },
             format,
             residency: Residency::Software,
             frames: self.frames,

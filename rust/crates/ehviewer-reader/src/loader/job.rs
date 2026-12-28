@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use ehviewer_spider::PageError;
 
 use super::{Inner, PageLoader};
-use crate::decode;
+use crate::decode::{self, Rendition};
 use crate::memory::{Removal, retry_after_trim};
 use crate::picture::{Content, Image, Pin};
 use ehviewer_locks::Locked;
@@ -100,7 +100,9 @@ impl Inner {
             },
             || {
                 let bytes = self.source.open(index).map_err(LoadError::Open)?;
-                self.decoder.decode(bytes).map_err(LoadError::Decode)
+                self.decoder
+                    .decode(bytes, Rendition::Reading)
+                    .map_err(LoadError::Decode)
             },
         )
     }

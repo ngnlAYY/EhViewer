@@ -79,6 +79,9 @@ pub struct Content {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
+    /// The size a viewer lays the image out at: the pixel size, or the larger
+    /// size of the full rendition for a reading one.
+    pub layout: Size,
     /// The format the image came from.
     pub format: Format,
     /// Where the pixels should live.
@@ -160,6 +163,7 @@ pub struct Image {
     pixels: Mutex<Option<Pixels>>,
     width: u32,
     height: u32,
+    layout: Size,
     allocation_size: u64,
     durations: Vec<Duration>,
     plays: Option<u32>,
@@ -192,6 +196,7 @@ impl Image {
             users: AtomicUsize::new(1),
             width: content.width,
             height: content.height,
+            layout: content.layout,
             allocation_size: content.allocation_size(),
             durations: content.durations(),
             plays: content.plays,
@@ -213,6 +218,19 @@ impl Image {
             width: self.width,
             height: self.height,
         }
+    }
+
+    /// The size a viewer lays the image out at.
+    #[must_use]
+    pub fn layout(&self) -> Size {
+        self.layout
+    }
+
+    /// Whether the page has more pixels than the image: its full rendition is
+    /// sharper when it is drawn wider than [`Image::size`].
+    #[must_use]
+    pub fn sharper(&self) -> bool {
+        self.layout != self.size()
     }
 
     /// The bytes the decoded content occupied, which is the measure the page

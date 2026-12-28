@@ -10,7 +10,7 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 use ehviewer_domain::reader::ReaderScheduleError;
-use ehviewer_reader::decode::{Decoder, Error as DecodeError};
+use ehviewer_reader::decode::{Decoder, Error as DecodeError, Rendition};
 use ehviewer_reader::loader::{Config, Error, PageLoader, PageSource, ReadProgress};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
@@ -631,7 +631,7 @@ async fn a_request_uses_the_image_a_viewer_still_draws_after_the_cache_gave_it_u
 struct Switched(Mutex<Vec<bool>>);
 
 impl Decoder for Switched {
-    fn decode(&self, _source: Vec<u8>) -> Result<Content, DecodeError> {
+    fn decode(&self, _source: Vec<u8>, _rendition: Rendition) -> Result<Content, DecodeError> {
         Ok(content(10))
     }
 
@@ -924,7 +924,7 @@ impl std::fmt::Debug for Counting {
 }
 
 impl Decoder for Counting {
-    fn decode(&self, _source: Vec<u8>) -> Result<Content, DecodeError> {
+    fn decode(&self, _source: Vec<u8>, _rendition: Rendition) -> Result<Content, DecodeError> {
         let now = self.now.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
         self.barrier.wait();
@@ -986,7 +986,7 @@ async fn the_pages_around_the_shown_one_are_decoded_before_a_viewer_asks() {
 struct Order(Mutex<Vec<u8>>);
 
 impl Decoder for Order {
-    fn decode(&self, source: Vec<u8>) -> Result<Content, DecodeError> {
+    fn decode(&self, source: Vec<u8>, _rendition: Rendition) -> Result<Content, DecodeError> {
         self.0.lock().unwrap().push(source[0]);
         Ok(content(10))
     }
@@ -1152,7 +1152,7 @@ async fn an_in_flight_decode_finishing_after_close_does_not_leak_into_page_cache
         }
     }
     impl Decoder for SignalDecoder {
-        fn decode(&self, _source: Vec<u8>) -> Result<Content, DecodeError> {
+        fn decode(&self, _source: Vec<u8>, _rendition: Rendition) -> Result<Content, DecodeError> {
             self.done.notify_one();
             Ok(content(10))
         }

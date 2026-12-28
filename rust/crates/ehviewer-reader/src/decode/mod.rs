@@ -10,14 +10,20 @@
 //! says. A still image is shrunk by the power of two that still fills the
 //! display's target box, its uniform border is cropped when asked, and
 //! [`Residency`](crate::picture::Residency) states whether a renderer may keep
-//! it in a GPU texture. Animations keep their native size and stay in CPU
+//! it in a GPU texture. That is the [full rendition](Rendition::Full). The
+//! [reading rendition](Rendition::Reading) is the full one resampled with
+//! Catmull-Rom to what the viewer draws at rest ([`View`]), when the page has
+//! enough more pixels than that; its
+//! [`layout`](crate::picture::Content::layout) stays the full size. Animations keep their native size and stay in CPU
 //! memory; see [`KEPT_ANIMATION_BYTES`]. The colors of every decoded frame are
 //! multiplied by its alpha, so a renderer uploads the pixels as they are.
 
 mod animation;
 mod error;
 mod jpeg;
+mod need;
 mod platform;
+mod resample;
 mod sampling;
 mod still;
 #[cfg(test)]
@@ -25,13 +31,17 @@ mod tests;
 mod wbmp;
 
 use std::fmt;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use ehviewer_locks::Locked;
 
 pub use error::Error;
+pub use need::View;
 pub use platform::{PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest};
 
 use crate::picture::{Alpha, Content, Format};
+use still::Raster;
 
 /// The largest width or height of an image, in pixels.
 pub const MAX_DIMENSION: u32 = 65_535;
@@ -96,37 +106,53 @@ impl DecodeOptions {
     }
 }
 
+/// Which of the two images of a page to decode.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Rendition {
+    /// What the viewer draws at rest: the full image, or that image resampled
+    /// down when this saves a lot.
+    Reading,
+    /// Every pixel the screen's need keeps, for a zoomed page.
+    Full,
+}
+
 /// Turns the bytes of a page into decoded content.
 pub trait Decoder: fmt::Debug + Send + Sync {
-    /// Decodes `source`.
+    /// Decodes the `rendition` of `source`.
     ///
     /// # Errors
     /// [`Error`] when the bytes are not a supported image or exceed the limits.
-    fn decode(&self, source: Vec<u8>) -> Result<Content, Error>;
+    fn decode(&self, source: Vec<u8>, rendition: Rendition) -> Result<Content, Error>;
+
+    /// Sets how the viewer shows pages, which the next reading renditions are
+    /// decoded for. A decoder without reading renditions ignores it.
+    fn set_view(&self, _view: View) {}
 
     /// Sets whether the next decodes crop a uniform border. A decoder
     /// without the option ignores it.
     fn set_crop_border(&self, _crop: bool) {}
 }
 
-/// The decoder of the application: [`decode_with`] with its options and the
-/// platform decoder of the host, if it has one. The border crop can change
-/// while pages decode ([`Decoder::set_crop_border`]); every other option is
-/// fixed.
+/// The decoder of the application: its options and the platform decoder of the
+/// host, if it has one. The border crop and the view can change while pages
+/// decode ([`Decoder::set_crop_border`], [`Decoder::set_view`]); every other
+/// option is fixed. Until a view is set the reading rendition is the full one.
 #[derive(Debug)]
 pub struct StandardDecoder {
     options: DecodeOptions,
     crop_border: AtomicBool,
+    view: Mutex<View>,
     platform: Option<Arc<dyn PlatformDecoder>>,
 }
 
 impl StandardDecoder {
     /// A decoder with `options` and no platform decoder.
     #[must_use]
-    pub const fn new(options: DecodeOptions) -> Self {
+    pub fn new(options: DecodeOptions) -> Self {
         Self {
             options,
             crop_border: AtomicBool::new(options.crop_border),
+            view: Mutex::new(View::default()),
             platform: None,
         }
     }
@@ -141,12 +167,20 @@ impl StandardDecoder {
 }
 
 impl Decoder for StandardDecoder {
-    fn decode(&self, source: Vec<u8>) -> Result<Content, Error> {
+    fn decode(&self, source: Vec<u8>, rendition: Rendition) -> Result<Content, Error> {
         let options = DecodeOptions {
             crop_border: self.crop_border.load(Ordering::Acquire),
             ..self.options
         };
-        decode_with(source, &options, self.platform.as_deref())
+        let reading = match rendition {
+            Rendition::Reading => Some(*self.view.locked()),
+            Rendition::Full => None,
+        };
+        decode_image(source, &options, self.platform.as_deref(), reading.as_ref())
+    }
+
+    fn set_view(&self, view: View) {
+        *self.view.locked() = view;
     }
 
     fn set_crop_border(&self, crop: bool) {
@@ -154,7 +188,8 @@ impl Decoder for StandardDecoder {
     }
 }
 
-/// Decodes one page image; `platform` reads HEIC, HEIF and AVIF.
+/// Decodes the [full rendition](Rendition::Full) of one page image;
+/// `platform` reads HEIC, HEIF and AVIF.
 ///
 /// # Errors
 /// [`Error::PlatformRequired`] for AVIF and HEIC without a platform decoder
@@ -166,13 +201,24 @@ pub fn decode_with(
     options: &DecodeOptions,
     platform: Option<&dyn PlatformDecoder>,
 ) -> Result<Content, Error> {
+    decode_image(source, options, platform, None)
+}
+
+/// Decodes one page image, resampled for the view of `reading` if there is one.
+fn decode_image(
+    source: Vec<u8>,
+    options: &DecodeOptions,
+    platform: Option<&dyn PlatformDecoder>,
+    reading: Option<&View>,
+) -> Result<Content, Error> {
     let Some((codec, format)) = still::detect(&source) else {
         if let Some(header) = wbmp::header(&source) {
             let (rgba, width, height) = wbmp::decode_rgba(&source, header)?;
-            return still::finish(Format::Wbmp, Alpha::Opaque, rgba, width, height, options);
+            let raster = Raster::rgba(rgba, width, height);
+            return still::finish(Format::Wbmp, Alpha::Opaque, raster, options, reading);
         }
         return match PlatformFormat::detect(&source) {
-            Some(format) => platform::decode(format, &source, platform, options),
+            Some(format) => platform::decode(format, &source, platform, options, reading),
             None => Err(Error::Unsupported),
         };
     };
@@ -187,14 +233,15 @@ pub fn decode_with(
                 && animated.frames.len() == 1
                 && let Some(frame) = animated.frames.pop()
             {
-                let (width, height) = (animated.width, animated.height);
-                return still::finish(format, Alpha::Straight, frame.rgba, width, height, options);
+                let raster = Raster::rgba(frame.rgba, animated.width, animated.height);
+                return still::finish(format, Alpha::Straight, raster, options, reading);
             }
             Ok(animated.content(format))
         }
         _ => {
-            let (rgba, width, height, alpha) = still::decode_rgba(&source, codec)?;
-            still::finish(format, alpha, rgba, width, height, options)
+            let keep_rgb = |size| still::keeps_rgb(size, options, reading);
+            let (raster, alpha) = still::decode(&source, codec, &keep_rgb)?;
+            still::finish(format, alpha, raster, options, reading)
         }
     }
 }

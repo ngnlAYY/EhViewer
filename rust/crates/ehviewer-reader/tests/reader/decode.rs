@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ehviewer_reader::decode::{
     DecodeOptions, Decoder, Device, Error, PlatformDecoder, PlatformFormat, PlatformImage,
-    PlatformRequest, StandardDecoder, decode_with,
+    PlatformRequest, Rendition, StandardDecoder, decode_with,
 };
 use ehviewer_reader::picture::{Alpha, Format, Residency};
 use image::codecs::jpeg::JpegEncoder;
@@ -359,14 +359,21 @@ fn a_uniform_border_is_cropped_and_cropped_images_need_the_hardware_crop() {
 #[test]
 fn the_standard_decoder_follows_the_crop_switch() {
     let decoder = StandardDecoder::new(options());
-    let plain = decoder.decode(bytes("bordered.png")).unwrap();
+    let plain = decoder
+        .decode(bytes("bordered.png"), Rendition::Full)
+        .unwrap();
     assert_ne!((plain.width, plain.height), (36, 26));
     decoder.set_crop_border(true);
-    let cropped = decoder.decode(bytes("bordered.png")).unwrap();
+    let cropped = decoder
+        .decode(bytes("bordered.png"), Rendition::Full)
+        .unwrap();
     assert_eq!((cropped.width, cropped.height), (36, 26));
     decoder.set_crop_border(false);
     assert_eq!(
-        decoder.decode(bytes("bordered.png")).unwrap().width,
+        decoder
+            .decode(bytes("bordered.png"), Rendition::Full)
+            .unwrap()
+            .width,
         plain.width
     );
 }
@@ -375,7 +382,7 @@ fn the_standard_decoder_follows_the_crop_switch() {
 fn a_decoder_without_the_crop_option_ignores_the_switch() {
     let decoder = crate::fixtures::Scripted::new(4, Vec::new());
     decoder.set_crop_border(true);
-    assert!(decoder.decode(Vec::new()).is_ok());
+    assert!(decoder.decode(Vec::new(), Rendition::Full).is_ok());
 }
 
 #[test]
@@ -456,7 +463,9 @@ fn options_follow_the_device() {
 #[test]
 fn the_standard_decoder_applies_its_options() {
     let decoder = StandardDecoder::new(options());
-    let content = decoder.decode(bytes("sample.bmp")).unwrap();
+    let content = decoder
+        .decode(bytes("sample.bmp"), Rendition::Full)
+        .unwrap();
     assert_eq!(content.width, 6);
 }
 
@@ -528,17 +537,17 @@ impl PlatformDecoder for Platform {
 fn the_platform_decoder_reads_the_formats_the_rust_decoder_cannot() {
     let decoder = StandardDecoder::new(options()).with_platform(Arc::new(Platform));
     let heic = b"\0\0\0\x18ftypheic\0\0\0\0heicmif1".to_vec();
-    let content = decoder.decode(heic.clone()).unwrap();
+    let content = decoder.decode(heic.clone(), Rendition::Full).unwrap();
     assert_eq!((content.width, content.height), (2, 1));
     assert_eq!(content.format, Format::Heic);
     assert_eq!(content.frames[0].rgba, [10, 20, 30, 128, 1, 2, 3, 255]);
     let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf".to_vec();
     assert!(matches!(
-        decoder.decode(avif),
+        decoder.decode(avif, Rendition::Full),
         Err(Error::PlatformRequired(PlatformFormat::Avif))
     ));
     assert!(matches!(
-        StandardDecoder::new(options()).decode(heic),
+        StandardDecoder::new(options()).decode(heic, Rendition::Full),
         Err(Error::PlatformRequired(PlatformFormat::Heic))
     ));
 }

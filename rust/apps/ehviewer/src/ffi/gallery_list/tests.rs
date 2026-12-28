@@ -14,7 +14,7 @@ use crate::services::{Desktop, Services};
 use ehviewer_effects::recorder::Recorder;
 use ehviewer_http::Route;
 use ehviewer_locks::Locked;
-use ehviewer_reader::picture::{Content, Format, Forward, Frame, Image, Playback, Residency};
+use ehviewer_reader::picture::{Content, Format, Forward, Frame, Image, Playback, Residency, Size};
 
 const LIST: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_list.html");
 const PAGE: &[u8] = include_bytes!("../../../../../test_data/reader/page.png");
@@ -549,6 +549,10 @@ fn picture(frames: Vec<Vec<u8>>) -> Arc<Image> {
     Image::new(Content {
         width: 1,
         height: 1,
+        layout: Size {
+            width: 1,
+            height: 1,
+        },
         format: Format::Png,
         residency: Residency::Hardware,
         frames: frames
@@ -610,6 +614,10 @@ fn an_animation_lends_the_frames_its_playback_draws() {
     let image = Image::new(Content {
         width: 1,
         height: 1,
+        layout: Size {
+            width: 1,
+            height: 1,
+        },
         format: Format::Gif,
         residency: Residency::Software,
         frames: vec![Frame {

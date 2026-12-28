@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, still};
+use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, View, still};
 use crate::picture::{Alpha, Content, Format};
 
 /// An image format the Rust decoder does not read and Android decodes.
@@ -111,6 +111,7 @@ pub(super) fn decode(
     source: &[u8],
     platform: Option<&dyn PlatformDecoder>,
     options: &DecodeOptions,
+    reading: Option<&View>,
 ) -> Result<Content, Error> {
     let platform = platform.ok_or(Error::PlatformRequired(format))?;
     let PlatformImage {
@@ -135,7 +136,8 @@ pub(super) fn decode(
             rgba.len()
         )));
     }
-    still::finish(format.into(), alpha, rgba, width, height, options)
+    let raster = still::Raster::rgba(rgba, width, height);
+    still::finish(format.into(), alpha, raster, options, reading)
 }
 
 impl fmt::Display for PlatformFormat {
@@ -243,6 +245,7 @@ mod tests {
             b"bytes",
             platform.map(|fake| fake as &dyn PlatformDecoder),
             &options(),
+            None,
         )
     }
 

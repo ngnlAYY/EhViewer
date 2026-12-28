@@ -8,11 +8,11 @@ use std::time::Duration;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_effects::request::Uri;
 use ehviewer_locks::Locked as _;
-use ehviewer_reader::decode::{Decoder, Error as DecodeError};
+use ehviewer_reader::decode::{Decoder, Error as DecodeError, Rendition};
 use ehviewer_reader::loader::{Config, PageLoader, PageSource, ReadProgress};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::{Content, Format, Frame, Residency};
+use ehviewer_reader::picture::{Content, Format, Frame, Residency, Size};
 
 use super::Queue;
 use crate::env::{Archive, Failure, Locked, Opened, Platform, Readers, Work};
@@ -87,10 +87,14 @@ impl Decoder for Pixel {
         self.0.cropped.locked().push(crop);
     }
 
-    fn decode(&self, _source: Vec<u8>) -> Result<Content, DecodeError> {
+    fn decode(&self, _source: Vec<u8>, _rendition: Rendition) -> Result<Content, DecodeError> {
         Ok(Content {
             width: 1,
             height: 1,
+            layout: Size {
+                width: 1,
+                height: 1,
+            },
             format: Format::Png,
             residency: Residency::Software,
             frames: vec![Frame {

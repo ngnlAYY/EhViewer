@@ -25,11 +25,23 @@ API serves a gallery fetched by the spider and an archive on disk.
 - `decode`: `Decoder`, `StandardDecoder` and `DecodeOptions`; dimension and
   byte limits, the turn a JPEG's or WebP's Exif orientation asks for,
   power-of-two down-sampling, border crop, and the hardware or
-  software residency decision as data. PNG, JPEG, GIF, WebP, BMP, ICO and
+  software residency decision as data. A still page has two renditions.
+  `Rendition::Full` is the image of those steps. `Rendition::Reading`, which
+  the loader caches, is the full one resampled with Catmull-Rom to the short
+  side the viewer draws at rest (at least the target box) when the full one is
+  1.4 times that, or 1.2 times for a page of more than 24 million bytes;
+  otherwise the two are equal. `Content::layout` is the full size either way.
+  The viewport, reading mode, scale type and landscape zoom are a `View`,
+  which `PageLoader::set_view` changes for the next decodes without dropping
+  a cached page; without a viewport, and in the original-size scale type,
+  nothing is resampled. An opaque 8-bit RGB page that is shrunk, or resampled
+  with the border crop off, is processed in three bytes a pixel, and a source of
+  four million pixels or more is resampled on two threads. PNG, JPEG, GIF, WebP, BMP, ICO and
   WBMP (type 0: width and height as multi-byte integers, one bit per pixel,
   rows padded to bytes, clear is black and set is white, always opaque) decode
-  in Rust; a color JPEG is decoded straight to RGBA, and an image without
-  transparent pixels is shrunk without alpha weights. `PlatformFormat` names the formats only the platform decoder reads
+  in Rust; a color JPEG is decoded straight to those three bytes, or to RGBA
+  otherwise, and an image without transparent pixels is shrunk without alpha
+  weights. `PlatformFormat` names the formats only the platform decoder reads
   (HEIC and HEIF from API 28, AVIF from API 31). `PlatformDecoder` is the
   host's decoder for them: it gets a `PlatformRequest` (format, bytes,
   `DecodeOptions::target_edge`) and returns a `PlatformImage` (pixels and

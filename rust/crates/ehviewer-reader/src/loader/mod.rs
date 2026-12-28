@@ -33,7 +33,7 @@ use thiserror::Error;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
-use crate::decode::Decoder;
+use crate::decode::{Decoder, View};
 use crate::memory::MemoryPolicy;
 use crate::page::{Ledger, Page};
 use crate::picture::Renderer;
@@ -281,6 +281,13 @@ impl PageLoader {
         self.inner.desk.locked().show(index);
         self.inner.source.show(index);
         self.inner.dispatch();
+    }
+
+    /// Tells the decoder how the viewer shows pages. The next decodes make
+    /// their reading rendition for it; nothing restarts and no cached page is
+    /// dropped.
+    pub fn set_view(&self, view: View) {
+        self.inner.decoder.set_view(view);
     }
 
     /// The sanitized file name of page `index`: the title, the page number

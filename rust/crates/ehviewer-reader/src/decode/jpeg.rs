@@ -1,5 +1,6 @@
-//! JPEG images. The usual color JPEG is decoded straight to RGBA, so no
-//! buffer of another layout stands between the decoder and the image.
+//! JPEG images. The usual color JPEG is decoded straight to the layout the
+//! image needs, so no buffer of another one stands between the decoder and the
+//! image.
 
 use image::metadata::Orientation;
 use zune_core::bytestream::ZCursor;
@@ -8,9 +9,10 @@ use zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::errors::DecodeErrors;
 
-use super::sampling::buffer;
-use super::still::opaque;
+use super::sampling::{Channels, buffer};
+use super::still::{Raster, opaque, turned};
 use super::{Error, MAX_DECODE_BYTES};
+use crate::picture::Size;
 
 impl From<DecodeErrors> for Error {
     fn from(error: DecodeErrors) -> Self {
@@ -18,9 +20,13 @@ impl From<DecodeErrors> for Error {
     }
 }
 
-/// Decodes the JPEG `source` to opaque RGBA as it is stored, with the turn
-/// its Exif data asks for.
-pub(super) fn decode_rgba(source: &[u8]) -> Result<(Vec<u8>, u32, u32, Orientation), Error> {
+/// Decodes the JPEG `source` as it is stored, with the turn its Exif data
+/// asks for. A color image is RGB when `keep_rgb` says so for its upright size;
+/// every other image is opaque RGBA.
+pub(super) fn decode(
+    source: &[u8],
+    keep_rgb: &dyn Fn(Size) -> bool,
+) -> Result<(Raster, Orientation), Error> {
     let mut header = decoder(source, ColorSpace::RGB);
     header.decode_headers()?;
     let (width, height) = header.dimensions().unwrap_or_default();
@@ -30,16 +36,28 @@ pub(super) fn decode_rgba(source: &[u8]) -> Result<(Vec<u8>, u32, u32, Orientati
     if pixels * 4 > MAX_DECODE_BYTES {
         return Err(Error::TooLarge { width, height });
     }
-    let rgba = match header.input_colorspace() {
-        Some(ColorSpace::YCbCr) => read(source, ColorSpace::RGBA, pixels * 4)?,
-        Some(ColorSpace::Luma) => opaque::<1>(&read(source, ColorSpace::Luma, pixels)?)?,
-        _ => opaque::<3>(&read(source, ColorSpace::RGB, pixels * 3)?)?,
-    };
     let orientation = header
         .exif()
         .and_then(|exif| Orientation::from_exif_chunk(exif))
         .unwrap_or(Orientation::NoTransforms);
-    Ok((rgba, width, height, orientation))
+    let input = header.input_colorspace();
+    let raster = if input != Some(ColorSpace::Luma)
+        && keep_rgb(turned(Size { width, height }, orientation))
+    {
+        Raster {
+            pixels: read(source, ColorSpace::RGB, pixels * 3)?,
+            channels: Channels::Rgb,
+            size: Size { width, height },
+        }
+    } else {
+        let rgba = match input {
+            Some(ColorSpace::YCbCr) => read(source, ColorSpace::RGBA, pixels * 4)?,
+            Some(ColorSpace::Luma) => opaque::<1>(&read(source, ColorSpace::Luma, pixels)?)?,
+            _ => opaque::<3>(&read(source, ColorSpace::RGB, pixels * 3)?)?,
+        };
+        Raster::rgba(rgba, width, height)
+    };
+    Ok((raster, orientation))
 }
 
 /// A decoder of `source` that writes the `output` layout. The layout is

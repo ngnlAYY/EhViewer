@@ -65,7 +65,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use ehviewer_reader::picture::{Format, Frame, Image};
+    use ehviewer_reader::picture::{Format, Frame, Image, Size};
 
     use super::*;
 
@@ -110,6 +110,7 @@ mod tests {
         Content {
             width,
             height,
+            layout: Size { width, height },
             format: Format::Png,
             residency: Residency::Hardware,
             frames: (0..frames)

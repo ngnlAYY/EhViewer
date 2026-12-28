@@ -58,25 +58,35 @@ pub(super) fn premultiply(rgba: &mut [u8]) {
     }
 }
 
-/// Shrinks an RGBA image by `sample` in each direction, averaging each block.
-/// Straight colors are weighted by their alpha; premultiplied colors already
-/// are, and opaque ones need no weight. A block is at most 32768 rows high, so
-/// a column sum of weighted bytes fits 32 bits.
-pub(super) fn downscale(
-    rgba: &[u8],
+/// What a pixel of decoded bytes holds.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Channels {
+    /// Red, green and blue of an opaque image.
+    Rgb,
+    /// Red, green, blue and alpha.
+    Rgba,
+}
+
+/// Shrinks an image of `N` bytes a pixel, RGB or RGBA, by `sample` in each
+/// direction to RGBA, averaging each block. Straight colors are weighted by
+/// their alpha; premultiplied colors already are, and opaque ones need no
+/// weight. RGB pixels are opaque. A block is at most 32768 rows high, so a
+/// column sum of weighted bytes fits 32 bits.
+pub(super) fn downscale<const N: usize>(
+    pixels: &[u8],
     width: u32,
     height: u32,
     sample: u32,
     alpha: Alpha,
 ) -> Result<(Vec<u8>, u32, u32), Error> {
-    let weighted = alpha == Alpha::Straight;
+    let weighted = N == 4 && alpha == Alpha::Straight;
     let (out_width, out_height) = (width.div_ceil(sample), height.div_ceil(sample));
     let mut out = allocate(out_width, out_height)?;
-    let stride = width as usize * 4;
-    let block = sample as usize * 4;
+    let stride = width as usize * N;
+    let block = sample as usize * N;
     out.resize(out_width as usize * out_height as usize * 4, 0);
     let mut columns = vec![0_u32; stride];
-    let blocks = rgba.chunks(stride.saturating_mul(sample as usize).max(1));
+    let blocks = pixels.chunks(stride.saturating_mul(sample as usize).max(1));
     for (line, rows) in out.chunks_exact_mut(out_width as usize * 4).zip(blocks) {
         columns.fill(0);
         for row in rows.chunks_exact(stride) {
@@ -89,23 +99,27 @@ pub(super) fn downscale(
             }
         }
         let lines = (rows.len() / stride) as u64;
-        for (mean, pixels) in line
+        for (mean, columns) in line
             .as_chunks_mut::<4>()
             .0
             .iter_mut()
             .zip(columns.chunks(block))
         {
             let mut sums = [0_u64; 4];
-            for pixel in pixels.as_chunks::<4>().0 {
+            for pixel in columns.as_chunks::<N>().0 {
                 for (sum, column) in sums.iter_mut().zip(pixel) {
                     *sum += u64::from(*column);
                 }
             }
-            let count = lines * (pixels.len() / 4) as u64;
+            let count = lines * (columns.len() / N) as u64;
             *mean = if weighted {
                 weighted_mean(sums, count)
             } else {
-                sums.map(|sum| byte(rounded(sum, count)))
+                let mut mean = sums.map(|sum| byte(rounded(sum, count)));
+                if N == 3 {
+                    mean[3] = u8::MAX;
+                }
+                mean
             };
         }
     }
@@ -179,7 +193,7 @@ mod tests {
         for (color, alpha) in [(200, 255), (0, 0), (100, 255), (50, 255)] {
             rgba.extend_from_slice(&[color, color, color, alpha]);
         }
-        let (out, width, height) = downscale(&rgba, 2, 2, 2, Alpha::Straight).unwrap();
+        let (out, width, height) = downscale::<4>(&rgba, 2, 2, 2, Alpha::Straight).unwrap();
         assert_eq!((width, height), (1, 1));
         assert_eq!(out, [117, 117, 117, 191]);
     }
@@ -204,8 +218,26 @@ mod tests {
         for (width, height, sample) in [(8, 8, 2), (7, 5, 2), (9, 10, 4), (5, 3, 8), (1, 1, 2)] {
             let rgba = noise(width, height, Some(u8::MAX));
             assert_eq!(
-                downscale(&rgba, width, height, sample, Alpha::Opaque).unwrap(),
-                downscale(&rgba, width, height, sample, Alpha::Straight).unwrap(),
+                downscale::<4>(&rgba, width, height, sample, Alpha::Opaque).unwrap(),
+                downscale::<4>(&rgba, width, height, sample, Alpha::Straight).unwrap(),
+                "{width}x{height} by {sample}"
+            );
+        }
+    }
+
+    #[test]
+    fn rgb_colors_shrink_to_the_bytes_of_opaque_rgba_ones() {
+        for (width, height, sample) in [(8, 8, 2), (7, 5, 2), (9, 10, 4), (1, 1, 2)] {
+            let rgba = noise(width, height, Some(u8::MAX));
+            let rgb: Vec<u8> = rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|&[red, green, blue, _]| [red, green, blue])
+                .collect();
+            assert_eq!(
+                downscale::<3>(&rgb, width, height, sample, Alpha::Opaque).unwrap(),
+                downscale::<4>(&rgba, width, height, sample, Alpha::Opaque).unwrap(),
                 "{width}x{height} by {sample}"
             );
         }
@@ -216,7 +248,7 @@ mod tests {
         let (width, height, sample) = (7, 5, 2);
         let rgba = noise(width, height, None);
         let (out, out_width, out_height) =
-            downscale(&rgba, width, height, sample, Alpha::Premultiplied).unwrap();
+            downscale::<4>(&rgba, width, height, sample, Alpha::Premultiplied).unwrap();
         assert_eq!((out_width, out_height), (4, 3));
         for block_y in 0..out_height {
             for block_x in 0..out_width {
@@ -243,7 +275,7 @@ mod tests {
         let (width, height, sample) = (7, 5, 2);
         let rgba = noise(width, height, None);
         let (out, out_width, out_height) =
-            downscale(&rgba, width, height, sample, Alpha::Straight).unwrap();
+            downscale::<4>(&rgba, width, height, sample, Alpha::Straight).unwrap();
         for block_y in 0..out_height {
             for block_x in 0..out_width {
                 let mut sums = [0_u32; 4];
@@ -285,11 +317,11 @@ mod tests {
     #[test]
     fn a_buffer_that_cannot_be_allocated_is_an_out_of_memory_failure() {
         assert!(matches!(
-            downscale(&[], u32::MAX, u32::MAX, 1, Alpha::Straight),
+            downscale::<4>(&[], u32::MAX, u32::MAX, 1, Alpha::Straight),
             Err(Error::OutOfMemory)
         ));
         assert!(matches!(
-            downscale(&[], u32::MAX, u32::MAX, 1, Alpha::Opaque),
+            downscale::<4>(&[], u32::MAX, u32::MAX, 1, Alpha::Opaque),
             Err(Error::OutOfMemory)
         ));
         assert!(matches!(buffer(u64::MAX), Err(Error::OutOfMemory)));
@@ -302,10 +334,10 @@ mod tests {
         for (color, alpha) in [(100, 200), (0, 0), (50, 50), (50, 50)] {
             rgba.extend_from_slice(&[color, color, color, alpha]);
         }
-        let (out, width, height) = downscale(&rgba, 2, 2, 2, Alpha::Premultiplied).unwrap();
+        let (out, width, height) = downscale::<4>(&rgba, 2, 2, 2, Alpha::Premultiplied).unwrap();
         assert_eq!((width, height), (1, 1));
         assert_eq!(out, [50, 50, 50, 75]);
-        let (out, ..) = downscale(&[0; 16], 2, 2, 2, Alpha::Premultiplied).unwrap();
+        let (out, ..) = downscale::<4>(&[0; 16], 2, 2, 2, Alpha::Premultiplied).unwrap();
         assert_eq!(out, [0; 4]);
     }
 
@@ -313,10 +345,10 @@ mod tests {
     fn downscale_keeps_fully_transparent_blocks_clear_and_rounds_sizes_up() {
         let rgba = vec![9; 3 * 3 * 4];
         let clear = vec![0; 3 * 3 * 4];
-        let (out, width, height) = downscale(&rgba, 3, 3, 2, Alpha::Straight).unwrap();
+        let (out, width, height) = downscale::<4>(&rgba, 3, 3, 2, Alpha::Straight).unwrap();
         assert_eq!((width, height, out.len()), (2, 2, 16));
         assert_eq!(&out[..4], [9, 9, 9, 9]);
-        let (out, ..) = downscale(&clear, 3, 3, 2, Alpha::Straight).unwrap();
+        let (out, ..) = downscale::<4>(&clear, 3, 3, 2, Alpha::Straight).unwrap();
         assert_eq!(out, vec![0; 16]);
     }
 }

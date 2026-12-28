@@ -25,6 +25,10 @@ fn content(bytes: usize, frames: usize) -> Content {
     Content {
         width: 1,
         height: 1,
+        layout: Size {
+            width: 1,
+            height: 1,
+        },
         format: Format::Png,
         residency: Residency::Software,
         frames: (0..frames)
