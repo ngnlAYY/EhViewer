@@ -28,6 +28,10 @@ Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
   `gallery_comments`, `reader`: the list, library, detail, comment and reader
   screens. A comment post that succeeds leaves a draft changed after it was
   sent.
+  The reader model composes the view the pages are decoded for (the viewport
+  the viewer tells, the reading mode, the scale type and the landscape zoom
+  setting) and gives it to the loader before the first decode and at each
+  change.
 - `gallery_update`: the update dialog of the downloads and the detail screen.
   It reads the newer gallery, judges which pages can be kept and, confirmed,
   starts the download through `gallery_actions`, which stores the answer about

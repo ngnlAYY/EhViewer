@@ -40,7 +40,10 @@ product and business rules live in the workspace crates.
   downloads, history and favorites snapshots carry the mark of a newer version
   on their rows and the progress of the running check for newer versions. The
   downloads and detail snapshots also carry the pill or card that offers an
-  update and the update dialog, answered through `EntryUpdate`.
+  update and the update dialog, answered through `EntryUpdate`. A `Reader`
+  takes the viewer's size, gives each ready page its layout size and whether it
+  has a sharper image, and `page_sharper` decodes and lends that image on the
+  calling thread.
 - `entry`, `daily_check_worker`: the native entries of the activity, the
   download service and the daily check worker.
 

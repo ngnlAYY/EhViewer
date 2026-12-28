@@ -74,16 +74,18 @@ impl ReaderModel {
     /// The pages are open: reads the settings, applies the window's effects
     /// and shows the first page, which loads while the viewer builds.
     fn begin(&mut self, loader: PageLoader, gallery: Option<GalleryItemSummary>) {
+        self.settings = self.readers.settings();
+        let mode = self.mode_of(gallery.as_ref());
+        // Before the loader hears of any page, which starts its decodes.
+        loader.set_view(self.view_in(mode));
         if let Some(page) = self.restored {
             loader.set_start_page(page);
         }
-        self.settings = self.readers.settings();
         // What changed before now is part of the sizes read here.
         drop(loader.take_changed());
         let sizes = Sizes::new(loader.pages());
         self.rows.replaced(loader.size());
         let start = loader.start_page();
-        let mode = self.mode_of(gallery.as_ref());
         self.state = State::Reading(Box::new(Open {
             loader,
             gallery,
@@ -220,8 +222,9 @@ impl ReaderModel {
     }
 
     /// Stores `setting` and applies what it changes: the window's effects,
-    /// the border crop, the reading mode, and the navigation overlay when the
-    /// tap layout or its inversion changes.
+    /// the border crop, the reading mode, the view the next pages are decoded
+    /// for, and the navigation overlay when the tap layout or its inversion
+    /// changes.
     pub fn set(&mut self, setting: Setting) {
         let setting = setting.clamped();
         let navigation = self.reading_ref().map(|open| self.navigation(open.mode));
@@ -241,6 +244,9 @@ impl ReaderModel {
                 }
             }
             _ => {}
+        }
+        if let Some(open) = self.reading_ref() {
+            open.loader.set_view(self.view_in(open.mode));
         }
         let changed = self
             .reading_ref()

@@ -11,7 +11,7 @@ use zip::{AesMode, CompressionMethod, ZipWriter};
 use super::{
     NavZone, OverlayBlend, PageRenderer, PageSize, PageState, PagerLayout, Platform, Reader,
     ReaderBody, ReaderChoice, ReaderDialog, ReaderDoubleTap, ReaderFlag, ReaderKey, ReaderMode,
-    ReaderMove, ReaderSettingsPage, ReaderSnapshot, ReadingSnapshot,
+    ReaderMove, ReaderSettingsPage, ReaderSnapshot, ReadingSnapshot, SharperSink,
 };
 use crate::ffi::images::{PixelBuffer, PixelSink};
 use crate::ffi::launch;
@@ -255,7 +255,15 @@ fn a_visible_page_loads_and_its_pixels_are_handed_over_until_released() {
 struct Held(Arc<Mutex<Vec<(u64, u32, u32)>>>);
 
 impl PageRenderer for Held {
-    fn upload(&self, image: u64, width: u32, height: u32, address: u64, _: bool) -> bool {
+    fn upload(
+        &self,
+        image: u64,
+        width: u32,
+        height: u32,
+        _: PageSize,
+        address: u64,
+        _: bool,
+    ) -> bool {
         assert_ne!(address, 0);
         self.0.lock().unwrap().push((image, width, height));
         true
@@ -283,6 +291,7 @@ fn the_platform_keeps_the_pixels_of_the_pages_it_takes_while_the_reader_has_them
             image,
             frame_millis,
             plays,
+            ..
         } = page.state
         {
             assert_eq!((frame_millis, plays), (vec![0], Some(1)));
@@ -309,6 +318,82 @@ fn the_platform_keeps_the_pixels_of_the_pages_it_takes_while_the_reader_has_them
         assert!(left.elapsed() < PATIENCE, "the platform keeps an image");
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// A WBMP page of 1000 by 1000 clear pixels: more than the desktop host's
+/// target box of 640 asks for.
+fn large_page() -> Vec<u8> {
+    let mut page = vec![0, 0, 0x87, 0x68, 0x87, 0x68];
+    page.resize(page.len() + 125 * 1000, 0);
+    page
+}
+
+type Sharpened = Arc<Mutex<Option<(u32, u32, bool)>>>;
+
+struct Sharp(Sharpened);
+
+impl SharperSink for Sharp {
+    fn pixels(&self, pixels: PixelBuffer, hardware: bool) {
+        assert_ne!(pixels.address, 0);
+        *self.0.lock().unwrap() = Some((pixels.width, pixels.height, hardware));
+    }
+}
+
+fn page_sharper(reader: &Reader, index: u32, image: u64) -> Option<(u32, u32, bool)> {
+    let lent = Sharpened::default();
+    let answered = reader.page_sharper(index, image, Box::new(Sharp(Arc::clone(&lent))));
+    let pixels = *lent.lock().unwrap();
+    assert_eq!(answered, pixels.is_some());
+    pixels
+}
+
+#[test]
+fn a_large_page_is_read_for_the_viewport_and_sharpened_on_request() {
+    let rig = rig();
+    let path = rig.files.path().join("large.cbz");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    zip.start_file("1.wbmp", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(&large_page()).unwrap();
+    zip.finish().unwrap();
+    let reader = rig.read(path.to_str().unwrap());
+    rig.reading(&reader);
+    reader.viewport(100, 200);
+    // The page may have been decoded before the viewport was told.
+    reader.retry(0, false);
+    let full = PageSize {
+        width: 1000,
+        height: 1000,
+    };
+    let (image, layout) = loop {
+        let page = rig.reading(&reader).pages.swap_remove(0);
+        if let PageState::Ready {
+            image,
+            layout,
+            sharper: true,
+            ..
+        } = page.state
+        {
+            assert_eq!(page.size, Some(full));
+            break (image, layout);
+        }
+        rig.notices.recv_timeout(PATIENCE).unwrap();
+    };
+    assert_eq!(layout, full);
+    assert!(reader.pin_image(0, image));
+    let read = page_pixels(&reader, 0, image).unwrap();
+    assert_eq!((read.width, read.height), (640, 640));
+
+    let (width, height, _) = page_sharper(&reader, 0, image).unwrap();
+    assert_eq!((width, height), (1000, 1000));
+    assert!(page_sharper(&reader, 0, image + 1).is_none());
+    reader.forget_sharper();
+    reader.page_released(0);
+    assert!(page_sharper(&reader, 0, image).is_none());
+    let other = Reader::open(&rig.shell, u64::MAX);
+    assert!(page_sharper(&other, 0, image).is_none());
+    other.forget_sharper();
+    other.viewport(1, 1);
 }
 
 #[test]

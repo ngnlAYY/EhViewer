@@ -14,10 +14,15 @@
 //! of a still page go to the [`Renderer`] of [`Config::renderer`] as its
 //! decode ends, on the decoder's thread, so a viewer draws the page without
 //! copying it.
+//!
+//! A decode gives the reading rendition of a page. A viewer that draws a page
+//! wider than that image asks for the full one with [`PageLoader::sharper`],
+//! which neither the cache nor the page's state takes.
 
 mod desk;
 mod job;
 mod schedule;
+mod sharper;
 
 use std::collections::BTreeSet;
 use std::io;
@@ -29,6 +34,7 @@ use std::sync::{Arc, Mutex, Weak};
 use desk::Desk;
 use ehviewer_domain::reader::MAX_READER_PAGE_COUNT;
 pub use ehviewer_domain::reader::ReaderScheduleError;
+use sharper::Sharper;
 use thiserror::Error;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
@@ -162,6 +168,7 @@ pub(crate) struct Inner {
     schedule: Mutex<()>,
     previous: AtomicI64,
     closed: AtomicBool,
+    sharper: Sharper,
 }
 
 /// The pages of one gallery or archive and what loads them. Clones share the
@@ -219,6 +226,7 @@ impl PageLoader {
             schedule: Mutex::new(()),
             previous: AtomicI64::new(-1),
             closed: AtomicBool::new(false),
+            sharper: Sharper::default(),
         });
         let loader = Self { inner };
         loader.inner.source.attach(&loader);

@@ -1,6 +1,7 @@
 //! The typed records of the reader screen's surface.
 
 use ehviewer_domain::reader_navigation::{Key, Mode, Side, Zone};
+use ehviewer_reader::picture::Size;
 use ehviewer_screens::reader::{Blend, Choice, Flag, Move, Scroll, SettingsPage};
 
 use super::super::rows::RowPatch;
@@ -46,6 +47,12 @@ pub enum PageState {
     Ready {
         /// Names the decoded image: a new image of the page has a new identity.
         image: u64,
+        /// The size the image is laid out at: that of its pixels, or larger
+        /// when the page has more of them.
+        layout: PageSize,
+        /// Whether [`Reader::page_sharper`](super::Reader::page_sharper) has
+        /// more pixels than the image.
+        sharper: bool,
         /// How long each frame shows, in milliseconds: one frame for a still
         /// image, the animation's frames otherwise.
         frame_millis: Vec<u32>,
@@ -59,13 +66,22 @@ pub enum PageState {
     },
 }
 
-/// The size of a page's image in pixels.
+/// A size of a page's image in pixels.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct PageSize {
     /// The width in pixels.
     pub width: u32,
     /// The height in pixels.
     pub height: u32,
+}
+
+impl From<Size> for PageSize {
+    fn from(size: Size) -> Self {
+        Self {
+            width: size.width,
+            height: size.height,
+        }
+    }
 }
 
 /// One page of the gallery or archive.

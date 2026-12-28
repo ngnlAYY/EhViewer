@@ -1,10 +1,12 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use ehviewer_domain::reader_navigation::{DoubleTap, Key, Mode, Side};
 use ehviewer_domain::reader_options::Orientation;
 use ehviewer_domain::system_bars::BarsEffect;
 use ehviewer_effects::request::Request;
 use ehviewer_effects::window::Brightness;
+use ehviewer_reader::decode::View;
 use ehviewer_reader::loader::{PageLoader, ReadProgress};
 use ehviewer_reader::page::PageStatus;
 use ehviewer_reader::picture::Size;
@@ -70,6 +72,72 @@ pub(super) fn body(model: &ReaderModel) -> Reading {
         Body::Reading(reading) => *reading,
         other => panic!("the pages are not open: {other:?}"),
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_viewport_told_while_the_pages_open_counts_from_the_first_decode() {
+    let host = Host::new();
+    let (loader, pages) = loader(5, Some(5), 0);
+    pages.stored.lock().unwrap().extend(0..5);
+    let answer = host.readers.galleries.expect();
+    let saved = Saved::Reader {
+        gallery_id: Some(5),
+        page: 2,
+    };
+    let mut model = ReaderModel::new(&context(&host), &target(-1), Some(&saved));
+    assert!(model.loader().is_none());
+    let viewport = Size {
+        width: 1440,
+        height: 3200,
+    };
+    model.set_viewport(viewport);
+    assert!(answer.send(opened(loader.clone(), gallery(5))).is_ok());
+    settle().await;
+    model.pump();
+    decoded(&loader, 2).await;
+
+    let view = View {
+        viewport: Some(viewport),
+        mode: Mode::RightToLeft,
+        scale_type: Choice::ImageScaleType.default_value(),
+        landscape_zoom: Flag::LandscapeZoom.default_value(),
+    };
+    assert!(!pages.sought_without_view.load(Ordering::SeqCst));
+    assert_eq!(lock_pages(&pages.views).first(), Some(&view));
+    assert_eq!(model.loader().map(|loader| loader.size()), Some(5));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_decoder_hears_each_change_of_the_view_and_pages_keep_their_images() {
+    let host = Host::new();
+    let (mut model, loader, pages) = reading_pages(&host, 3, 0).await;
+    pages.store(&loader, 0);
+    decoded(&loader, 0).await;
+    let image = match loader.pages()[0].status() {
+        PageStatus::Ready(image) => image.id(),
+        other => panic!("not ready: {other:?}"),
+    };
+    let told = || *pages.views.lock().unwrap().last().unwrap();
+    assert_eq!(told().viewport, None);
+
+    let viewport = Size {
+        width: 1080,
+        height: 2400,
+    };
+    model.set_viewport(viewport);
+    assert_eq!(told().viewport, Some(viewport));
+    model.set(Setting::Choice(Choice::ReadingMode, 4));
+    assert_eq!(told().mode, Mode::Webtoon);
+    model.set(Setting::Choice(Choice::ImageScaleType, 5));
+    assert_eq!(told().scale_type, 5);
+    let zoom = !Flag::LandscapeZoom.default_value();
+    model.set(Setting::Flag(Flag::LandscapeZoom, zoom));
+    assert_eq!(told().landscape_zoom, zoom);
+    assert_eq!(told().viewport, Some(viewport));
+    assert!(matches!(
+        loader.pages()[0].status(),
+        PageStatus::Ready(kept) if kept.id() == image
+    ));
 }
 
 #[tokio::test(start_paused = true)]

@@ -33,6 +33,8 @@ pub(super) fn state(status: &PageStatus, catalog: Catalog) -> PageState {
         },
         PageStatus::Ready(image) => PageState::Ready {
             image: image.id(),
+            layout: image.layout().into(),
+            sharper: image.sharper(),
             frame_millis: image
                 .durations()
                 .iter()
@@ -61,10 +63,7 @@ fn reading(
         ReaderPage {
             index: narrow(page.index()),
             state: state(&page.status(), catalog),
-            size: model.page_size(index).map(|size| PageSize {
-                width: size.width,
-                height: size.height,
-            }),
+            size: model.page_size(index).map(PageSize::from),
         }
     });
     ReadingSnapshot {

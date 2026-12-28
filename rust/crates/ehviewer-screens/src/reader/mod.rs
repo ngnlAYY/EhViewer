@@ -19,6 +19,7 @@
 //!   top again.
 
 mod actions;
+mod display;
 mod navigate;
 mod open;
 mod settings;
@@ -114,6 +115,8 @@ pub struct ReaderModel {
     source: Source,
     restored: Option<usize>,
     settings: ReaderSettings,
+    /// The pixels the viewer draws in, once it has told.
+    viewport: Option<Size>,
     state: State,
     dialog: Option<Dialog>,
     notices: VecDeque<Notice>,
@@ -163,6 +166,7 @@ impl ReaderModel {
         let mut model = Self {
             settings: readers.settings(),
             readers,
+            viewport: None,
             details: context.env.details(),
             effects: context.env.effects(),
             handle: context.env.handle(),

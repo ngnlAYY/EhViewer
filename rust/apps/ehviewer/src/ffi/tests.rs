@@ -12,6 +12,7 @@ use ehviewer_screens::sign_in::SignInModel;
 use tempfile::TempDir;
 
 use super::launch::{self, Started};
+use super::reader::PageSize;
 use super::{
     BarSnapshot, Destination, DrawerDestination, EntryAccount, EntryActions, EntrySearch,
     GalleryAction, ListQuery, PageRenderer, Phase, PlatformFacts, SavedEntry, SavedStack, Shell,
@@ -50,7 +51,7 @@ pub(super) const PATIENCE: Duration = Duration::from_secs(300);
 struct NoPages;
 
 impl PageRenderer for NoPages {
-    fn upload(&self, _: u64, _: u32, _: u32, _: u64, _: bool) -> bool {
+    fn upload(&self, _: u64, _: u32, _: u32, _: PageSize, _: u64, _: bool) -> bool {
         false
     }
 

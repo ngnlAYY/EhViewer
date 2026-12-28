@@ -8,7 +8,7 @@ use std::time::Duration;
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_effects::request::Uri;
 use ehviewer_locks::Locked as _;
-use ehviewer_reader::decode::{Decoder, Error as DecodeError, Rendition};
+use ehviewer_reader::decode::{Decoder, Error as DecodeError, Rendition, View};
 use ehviewer_reader::loader::{Config, PageLoader, PageSource, ReadProgress};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
@@ -26,6 +26,10 @@ pub(crate) struct Pages {
     pub closed: AtomicBool,
     /// The border-cropping switches the decoder was given.
     pub cropped: Mutex<Vec<bool>>,
+    /// The views the decoder was given.
+    pub views: Mutex<Vec<View>>,
+    /// Whether the loader looked for a page to decode before it had a view.
+    pub sought_without_view: AtomicBool,
 }
 
 impl Pages {
@@ -54,6 +58,9 @@ impl PageSource for Source {
     }
 
     fn stored(&self, index: usize) -> bool {
+        if self.pages.views.locked().is_empty() {
+            self.pages.sought_without_view.store(true, Ordering::SeqCst);
+        }
         self.pages.stored.locked().contains(&index)
     }
 
@@ -85,6 +92,10 @@ struct Pixel(Arc<Pages>);
 impl Decoder for Pixel {
     fn set_crop_border(&self, crop: bool) {
         self.0.cropped.locked().push(crop);
+    }
+
+    fn set_view(&self, view: View) {
+        self.0.views.locked().push(view);
     }
 
     fn decode(&self, _source: Vec<u8>, _rendition: Rendition) -> Result<Content, DecodeError> {

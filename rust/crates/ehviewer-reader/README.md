@@ -10,6 +10,11 @@ API serves a gallery fetched by the spider and an archive on disk.
   planner of `ehviewer-domain`, and the order of the decodes: the pages a
   viewer holds first, then the stored pages ahead of the reader and half as
   many behind. The loader tells its `PageSource` which page is on screen.
+  `PageLoader::sharper` decodes the full rendition of a held page that shows
+  fewer pixels, for a zoomed viewer: outside the cache and the decode slots,
+  one call at a time, the newest ending the older ones, as
+  `PageLoader::forget_sharper` does. It changes no page, and every failure
+  gives nothing.
 - `page`: `Page` and `PageStatus` (wait, loading with progress, ready,
   failed with a `PageError`), observable through a watch channel.
 - `memory`: `MemoryPolicy` and the size-weighted cache of decoded images,

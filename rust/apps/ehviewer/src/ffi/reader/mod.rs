@@ -12,6 +12,11 @@
 //! with [`Reader::page_frame`], and gives the image back with
 //! [`Reader::image_released`] or, when the page leaves the viewer, with
 //! [`Reader::page_released`].
+//!
+//! The viewer tells its size with [`Reader::viewport`], before it asks for a
+//! page, and a large still page is decoded with what it draws at rest. A page
+//! it draws wider than those pixels has a sharper image, which
+//! [`Reader::page_sharper`] decodes and lends without keeping it.
 
 mod convert;
 mod records;
@@ -21,10 +26,11 @@ mod texts;
 use std::sync::Arc;
 
 use ehviewer_domain::reader_navigation::{DoubleTap, Side, pager_direction};
+use ehviewer_reader::picture::{Residency, Size};
 use ehviewer_screens::reader::{ReaderModel, Setting};
 
 use super::access::{Access, widen};
-use super::images::{PixelSink, lend, lend_frame};
+use super::images::{PixelBuffer, PixelSink, buffer, lend, lend_frame};
 use super::shell::Shell;
 
 pub use records::{
@@ -47,6 +53,15 @@ pub struct ReaderSnapshot {
     pub notice: Option<String>,
     /// The reader's stored settings.
     pub settings: ReaderSettingsView,
+}
+
+/// The receiver of the sharper image of a page, lent while the call of
+/// [`Reader::page_sharper`] runs.
+#[uniffi::export(callback_interface)]
+pub trait SharperSink: Send + Sync {
+    /// Takes the pixels; `pixels` is readable until this call returns.
+    /// `hardware` says the image is small enough to live in a texture.
+    fn pixels(&self, pixels: PixelBuffer, hardware: bool);
 }
 
 /// The handle of one reader entry of the back stack: a gallery or an archive.
@@ -98,6 +113,48 @@ impl Reader {
         PagerLayout {
             rtl: layout.rtl,
             reverse_layout: layout.reverse_layout,
+        }
+    }
+
+    /// The viewer draws the pages in `width` by `height` pixels. Told before
+    /// the first page is asked for and again when it changes; no page is
+    /// loaded again for it.
+    pub fn viewport(&self, width: u32, height: u32) {
+        self.write(|model| model.set_viewport(Size { width, height }));
+    }
+
+    /// Decodes every pixel of page `index`, which shows the sharper image
+    /// `image`, and lends them to `sink`; blocks while it decodes, so it is
+    /// not called on the main thread. False, without a call to `sink`, when
+    /// the page is not held or shows another image, a newer call or
+    /// [`forget_sharper`](Self::forget_sharper) ended this one, or the page
+    /// cannot be decoded.
+    #[must_use]
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "the binding hands the sink over by value"
+    )]
+    pub fn page_sharper(&self, index: u32, image: u64, sink: Box<dyn SharperSink>) -> bool {
+        // The model is free again before the decode.
+        let Some(Some(loader)) = self.access.read(ReaderModel::loader) else {
+            return false;
+        };
+        let Some(content) = loader.sharper(widen(index), image) else {
+            return false;
+        };
+        let Some(pixels) = buffer(&content, 0) else {
+            return false;
+        };
+        sink.pixels(pixels, content.residency == Residency::Hardware);
+        true
+    }
+
+    /// The viewer wants no sharper image any more: the calls of
+    /// [`page_sharper`](Self::page_sharper) that have not lent their pixels
+    /// end without them.
+    pub fn forget_sharper(&self) {
+        if let Some(Some(loader)) = self.access.read(ReaderModel::loader) {
+            loader.forget_sharper();
         }
     }
 

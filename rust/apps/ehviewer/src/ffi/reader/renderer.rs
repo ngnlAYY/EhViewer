@@ -5,6 +5,7 @@ use std::fmt;
 use ehviewer_reader::picture::{Content, Renderer, Residency};
 
 use super::super::images::buffer;
+use super::PageSize;
 
 /// What keeps the pixels of the reader's still pages on the platform, so the
 /// viewer draws a page without asking Rust for its pixels. The decoder's
@@ -14,11 +15,21 @@ pub trait PageRenderer: Send + Sync {
     /// Takes the pixels of image `image`: `width` by `height` pixels of four
     /// bytes each (red, green, blue and alpha, the colors multiplied by the
     /// alpha), row by row, at `address` in the memory of the process. The
-    /// bytes are readable until the call returns. `hardware` says the image
-    /// is small enough to live in a texture. Returns false when the platform
-    /// keeps none of the pixels: Rust keeps them then, and
+    /// bytes are readable until the call returns. `layout` is the size the
+    /// image is laid out at, which is larger than the pixels' when the page
+    /// has more of them. `hardware` says the image is small enough to live
+    /// in a texture. Returns false when the platform keeps none of the
+    /// pixels: Rust keeps them then, and
     /// [`Reader::page_pixels`](super::Reader::page_pixels) lends them.
-    fn upload(&self, image: u64, width: u32, height: u32, address: u64, hardware: bool) -> bool;
+    fn upload(
+        &self,
+        image: u64,
+        width: u32,
+        height: u32,
+        layout: PageSize,
+        address: u64,
+        hardware: bool,
+    ) -> bool;
 
     /// Image `image`, which the platform took, is neither cached nor shown
     /// any more: the platform frees its pixels. It is called once for each
@@ -50,6 +61,7 @@ impl Renderer for Platform {
             id,
             pixels.width,
             pixels.height,
+            content.layout.into(),
             pixels.address,
             content.residency == Residency::Hardware,
         )
@@ -75,6 +87,7 @@ mod tests {
             image: u64,
             width: u32,
             height: u32,
+            layout: PageSize,
             hardware: bool,
         },
         Discard(u64),
@@ -88,6 +101,7 @@ mod tests {
             image: u64,
             width: u32,
             height: u32,
+            layout: PageSize,
             address: u64,
             hardware: bool,
         ) -> bool {
@@ -96,6 +110,7 @@ mod tests {
                 image,
                 width,
                 height,
+                layout,
                 hardware,
             });
             true
@@ -130,7 +145,14 @@ mod tests {
         let platform = Platform::new(Box::new(Recorder(Arc::clone(&calls))));
         assert_eq!(format!("{platform:?}"), "Platform");
         let renderer: Arc<dyn Renderer> = Arc::new(platform);
-        let image = Image::uploaded(content(2, 3, 24, 1), &renderer);
+        let reading = Content {
+            layout: Size {
+                width: 4,
+                height: 6,
+            },
+            ..content(2, 3, 24, 1)
+        };
+        let image = Image::uploaded(reading, &renderer);
         assert!(image.is_uploaded());
         let software = Content {
             residency: Residency::Software,
@@ -146,12 +168,20 @@ mod tests {
                     image: first,
                     width: 2,
                     height: 3,
+                    layout: PageSize {
+                        width: 4,
+                        height: 6,
+                    },
                     hardware: true,
                 },
                 Call::Upload {
                     image: second.id(),
                     width: 1,
                     height: 1,
+                    layout: PageSize {
+                        width: 1,
+                        height: 1,
+                    },
                     hardware: false,
                 },
                 Call::Discard(first),

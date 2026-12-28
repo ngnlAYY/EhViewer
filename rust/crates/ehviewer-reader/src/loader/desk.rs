@@ -133,6 +133,11 @@ impl Desk {
         self.refetched != Some(index) && self.cache.contains(index)
     }
 
+    /// Whether a viewer holds `index`.
+    pub(super) fn holds(&self, index: usize) -> bool {
+        self.held.contains(&index)
+    }
+
     pub(super) fn hold(&mut self, index: usize) {
         self.held.insert(index);
     }
