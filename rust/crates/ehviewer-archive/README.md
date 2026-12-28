@@ -13,8 +13,10 @@ galleries arrive in.
 - `archive_filters`: bounded seekable views over nested gzip and XZ streams.
 - `image_archive`: `ImageArchive`, the images of a ZIP, 7z, RAR (4 and 5)
   or TAR archive, plain or inside gzip and XZ streams, opened from a file by
-  content. It indexes the regular members with an image extension (sorted by
-  natural name order on request; symbolic and hard links, junctions and RAR 5
+  content. It indexes the regular members with an image extension, without the
+  AppleDouble files macOS adds (below `__MACOSX`, or named `._*`). On request
+  they sort by natural order over the name bytes the archive stores, so names
+  that are not UTF-8 keep apart (symbolic and hard links, junctions and RAR 5
   file copies are not regular members, and a 7z symbolic link is told by its
   Unix file mode), reports whether a password is needed, checks passwords,
   lists names, extensions and sizes, and decodes a member into a buffer or a

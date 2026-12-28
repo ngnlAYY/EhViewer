@@ -433,6 +433,10 @@ each frame for its own time, as many times as the file says and then resting
 on its last frame, or forever when the file loops. Not compared: the playback
 on a device.
 
+The pages of a local archive are ordered by natural order over the name bytes
+the archive stores, so the folders of names that are not UTF-8 stay apart. The
+AppleDouble files macOS adds (below `__MACOSX`, or named `._*`) are not pages.
+
 Below Android 9 the color filter offers the default, multiply and screen blends,
 as the original's list does. A stored overlay, lighten or darken blend is shown
 and drawn as the default there, and the stored value stays.

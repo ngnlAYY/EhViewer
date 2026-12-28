@@ -33,6 +33,9 @@ pub struct TarMember {
     pub index: usize,
     /// UTF-8 pathname with GNU/PAX overrides and C-style NUL termination.
     pub name: String,
+    /// The bytes of that pathname, decoded in [`Self::name`] with invalid
+    /// ones replaced.
+    pub raw_name: Vec<u8>,
     /// Logical decoded size, including sparse holes.
     pub size: u64,
     /// Regular or contiguous file, not a directory/link/device.
@@ -210,11 +213,13 @@ fn scan_inner<R: Read + Seek>(source: &mut R) -> Result<Vec<TarMember>, TarError
             validate_map(map, logical_size, expected)?;
             account(&mut metadata_bytes, (map.len() as u64) * 16)?;
         }
-        let name = member_name(header, &extensions);
+        let raw_name = member_name(header, &extensions);
+        let name = String::from_utf8_lossy(&raw_name).into_owned();
         account(&mut metadata_bytes, name.len() as u64)?;
         members.push(TarMember {
             index: members.len(),
             name,
+            raw_name,
             size: logical_size,
             regular: matches!(tag, 0 | b'0' | b'7' | b'S'),
             data_offset,
@@ -228,14 +233,17 @@ fn scan_inner<R: Read + Seek>(source: &mut R) -> Result<Vec<TarMember>, TarError
     Err(TarError::Limit)
 }
 
-fn member_name(header: &Header, extensions: &Extensions) -> String {
+fn member_name(header: &Header, extensions: &Extensions) -> Vec<u8> {
     if let Some(path) = extensions
         .value("GNU.sparse.name")
         .or(extensions.value("path"))
         .or(extensions.long_name.as_deref())
     {
-        return String::from_utf8_lossy(path.split(|byte| *byte == 0).next().unwrap_or_default())
-            .into_owned();
+        return path
+            .split(|byte| *byte == 0)
+            .next()
+            .unwrap_or_default()
+            .to_vec();
     }
     let bytes = header.as_bytes();
     let filename = bytes[..100]
@@ -254,7 +262,7 @@ fn member_name(header: &Header, extensions: &Extensions) -> String {
         }
     }
     path.extend(filename);
-    String::from_utf8_lossy(&path).into_owned()
+    path
 }
 
 fn padded(size: u64) -> Result<u64, TarError> {

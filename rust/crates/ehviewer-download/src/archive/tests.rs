@@ -305,6 +305,7 @@ fn page_members_keep_only_sorted_named_pages() {
     let member = |name: &str, regular: bool, encrypted: bool| ZipMember {
         index: 0,
         name: name.to_owned(),
+        raw_name: name.into(),
         size: 1,
         regular,
         encrypted,

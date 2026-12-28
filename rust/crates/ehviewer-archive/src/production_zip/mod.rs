@@ -28,6 +28,8 @@ pub struct ZipMember {
     pub index: usize,
     /// The name up to its first NUL, decoded as UTF-8 with invalid bytes replaced.
     pub name: String,
+    /// The bytes of the name up to its first NUL.
+    pub raw_name: Vec<u8>,
     /// Declared uncompressed size.
     pub size: u64,
     /// Regular file, excluding directories, links and special Unix types.
@@ -254,7 +256,7 @@ pub(crate) fn extract_from_archive<R: Read + Seek, W: Write + ?Sized>(
                 .is_some_and(|mode| !matches!(mode & 0o170_000, 0 | 0o100_000))
             || file.size() != member.size
             || file.encrypted() != member.encrypted
-            || raw_name(&file) != expected_name
+            || text_name(name_bytes(&file)) != expected_name
         {
             return Err(ProductionZipError::ChangedMember);
         }
@@ -297,19 +299,25 @@ fn open_indexed<R: Read + Seek>(source: R) -> Result<ZipArchive<R>, ProductionZi
     )?)
 }
 
-fn raw_name<R: Read>(file: &ZipFile<'_, R>) -> String {
+fn name_bytes<'a, R: Read>(file: &'a ZipFile<'_, R>) -> &'a [u8] {
     let bytes = file.name_raw();
     let end = bytes
         .iter()
         .position(|byte| *byte == 0)
         .unwrap_or(bytes.len());
-    String::from_utf8_lossy(&bytes[..end]).into_owned()
+    &bytes[..end]
+}
+
+fn text_name(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 fn observe<R: Read>(file: &ZipFile<'_, R>, index: usize) -> ZipMember {
+    let raw_name = name_bytes(file);
     ZipMember {
         index,
-        name: raw_name(file),
+        name: text_name(raw_name),
+        raw_name: raw_name.to_vec(),
         size: file.size(),
         regular: file.is_file()
             && file.unix_mode().is_none_or(|mode| {

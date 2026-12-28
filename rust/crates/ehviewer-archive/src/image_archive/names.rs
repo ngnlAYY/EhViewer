@@ -15,10 +15,20 @@ pub(super) fn playable_extension(name: &str) -> Option<&'static str> {
         .find(|candidate| extension.eq_ignore_ascii_case(candidate))
 }
 
+/// Whether a member is `AppleDouble` metadata, which macOS adds beside a file:
+/// one below a `__MACOSX` directory, or one whose own name starts with `._`.
+pub(super) fn apple_double(name: &str) -> bool {
+    let mut components = name.rsplit(['/', '\\']);
+    components
+        .next()
+        .is_some_and(|base| base == "__MACOSX" || base.starts_with("._"))
+        || components.any(|component| component == "__MACOSX")
+}
+
 /// Orders names with runs of digits compared as numbers: shorter numbers
-/// first, then by digits, then by the number of leading zeros.
-pub(super) fn natural_compare(left: &str, right: &str) -> Ordering {
-    let (left, right) = (left.as_bytes(), right.as_bytes());
+/// first, then by digits, then by the number of leading zeros. Every other
+/// byte compares by value, so names of any encoding keep apart.
+pub(super) fn natural_compare(left: &[u8], right: &[u8]) -> Ordering {
     let (mut left_at, mut right_at) = (0, 0);
     while left_at < left.len() && right_at < right.len() {
         if left[left_at].is_ascii_digit() && right[right_at].is_ascii_digit() {
@@ -81,14 +91,36 @@ mod tests {
         let mut names = [
             "p10.png", "p2.png", "p02.png", "p1.png", "a.png", "p10a.png", "p10",
         ];
-        names.sort_by(|left, right| natural_compare(left, right));
+        names.sort_by(|left, right| natural_compare(left.as_bytes(), right.as_bytes()));
         assert_eq!(
             names,
             [
                 "a.png", "p1.png", "p2.png", "p02.png", "p10", "p10.png", "p10a.png"
             ]
         );
-        assert_eq!(natural_compare("p0.png", "p00.png"), Ordering::Less);
-        assert_eq!(natural_compare("same", "same"), Ordering::Equal);
+        assert_eq!(natural_compare(b"p0.png", b"p00.png"), Ordering::Less);
+        assert_eq!(natural_compare(b"same", b"same"), Ordering::Equal);
+    }
+
+    #[test]
+    fn apple_double_members_are_told_by_their_path() {
+        for name in [
+            "__MACOSX/a.png",
+            "g/__MACOSX/deep/a.png",
+            "__MACOSX\\a.png",
+            "._a.png",
+            "g/._a.png",
+        ] {
+            assert!(apple_double(name), "{name}");
+        }
+        for name in [
+            "a.png",
+            "g/_a.png",
+            "g/.a.png",
+            "._g/a.png",
+            "__MACOSX_/a.png",
+        ] {
+            assert!(!apple_double(name), "{name}");
+        }
     }
 }

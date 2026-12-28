@@ -6,6 +6,7 @@ fn member(name: &str) -> ZipMember {
     ZipMember {
         index: 0,
         name: name.into(),
+        raw_name: name.into(),
         size: 3,
         regular: true,
         encrypted: false,

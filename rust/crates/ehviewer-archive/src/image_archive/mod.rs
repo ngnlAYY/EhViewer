@@ -2,8 +2,8 @@
 //! RAR (4 and 5) and TAR, plain or inside gzip and XZ streams.
 //!
 //! [`ImageArchive`] opens a file, indexes its image members (regular files with
-//! a known image extension) and extracts them one at a time into a writer or a
-//! buffer. An archive with an encrypted member opens locked until
+//! a known image extension, without the `AppleDouble` files macOS adds) and
+//! extracts them one at a time into a writer or a buffer. An archive with an encrypted member opens locked until
 //! [`ImageArchive::provide_password`] accepts a password. The ZIP, 7z and XZ
 //! decoders run under the dictionary and index limits of
 //! `ehviewer-codec-limits`, a RAR 5 page or password check whose decoding
@@ -52,8 +52,11 @@ const MAX_ARCHIVE_ENTRIES: usize = production_tar::MAX_ENTRIES;
 /// One image member of an archive.
 #[derive(Clone, Debug)]
 pub struct ImageEntry {
-    /// The member's path in the archive.
+    /// The member's path in the archive; bytes that are not UTF-8 are
+    /// replaced.
     pub name: String,
+    /// The path as the archive stores it, which orders the pages.
+    raw_name: Vec<u8>,
     /// The lowercase image extension.
     pub extension: &'static str,
     /// The uncompressed size in bytes.

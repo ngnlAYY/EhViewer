@@ -57,6 +57,7 @@ fn scan_limited(
         .filter(|(_, entry)| !entry.is_directory)
         .map(|(position, entry)| Candidate {
             name: entry.name.clone(),
+            raw_name: entry.name.clone().into_bytes(),
             size: entry.size,
             regular: !is_unix_link(entry),
             locator: Locator::SevenZip(position),

@@ -41,6 +41,7 @@ pub(super) fn scan(
         }
         candidates.push(Candidate {
             name: member.meta.name_lossy(),
+            raw_name: member.meta.name_bytes().to_vec(),
             size: member.meta.unpacked_size,
             regular: redirected.get(position) != Some(&true) && !is_unix_link(member),
             locator: Locator::Rar(position),

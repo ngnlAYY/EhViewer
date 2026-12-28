@@ -10,7 +10,7 @@ use crate::bounded;
 use crate::production_tar;
 use crate::production_zip::{self, ZipMember, ZipScan};
 
-use super::names::{natural_compare, playable_extension};
+use super::names::{apple_double, natural_compare, playable_extension};
 use super::{
     ContainerCache, ContainerSource, ImageArchiveError, ImageEntry, Kind, Locator,
     MAX_ARCHIVE_ENTRIES, MAX_IMAGE_BYTES, Member, Scan, filtered, rar, seven_zip,
@@ -129,10 +129,12 @@ fn zip_scan_from_members(members: Vec<ZipMember>, sort: bool) -> Result<Scan, Im
         .into_iter()
         .map(|mut member| {
             let name = std::mem::take(&mut member.name);
+            let raw_name = std::mem::take(&mut member.raw_name);
             let size = member.size;
             let regular = member.regular;
             Candidate {
                 name,
+                raw_name,
                 size,
                 regular,
                 locator: Locator::Container(Member::Zip(member)),
@@ -152,10 +154,12 @@ fn scan_tar(
         .into_iter()
         .map(|mut member| {
             let name = std::mem::take(&mut member.name);
+            let raw_name = std::mem::take(&mut member.raw_name);
             let size = member.size;
             let regular = member.regular;
             Candidate {
                 name,
+                raw_name,
                 size,
                 regular,
                 locator: Locator::Container(Member::Tar(member)),
@@ -181,20 +185,26 @@ pub(super) fn check_member_count(count: usize) -> Result<(), ImageArchiveError> 
 
 /// A member of any format before the image filter.
 pub(super) struct Candidate {
+    /// The name as text, for the extension and for display.
     pub(super) name: String,
+    /// The bytes the archive stores for the name, the sort key.
+    pub(super) raw_name: Vec<u8>,
     pub(super) size: u64,
     pub(super) regular: bool,
     pub(super) locator: Locator,
 }
 
-/// The regular members with an image extension, sorted by name when asked.
+/// The regular members with an image extension, `AppleDouble` metadata apart,
+/// sorted by the stored bytes of their names when asked.
 pub(super) fn image_entries(
     members: Vec<Candidate>,
     sort: bool,
 ) -> Result<Vec<ImageEntry>, ImageArchiveError> {
     let mut entries = Vec::new();
     for member in members {
-        let Some(extension) = playable_extension(&member.name).filter(|_| member.regular) else {
+        let Some(extension) = playable_extension(&member.name)
+            .filter(|_| member.regular && !apple_double(&member.name))
+        else {
             continue;
         };
         if member.size == 0 {
@@ -205,6 +215,7 @@ pub(super) fn image_entries(
         }
         entries.push(ImageEntry {
             name: member.name,
+            raw_name: member.raw_name,
             extension,
             size: member.size,
             locator: member.locator,
@@ -216,6 +227,6 @@ pub(super) fn image_entries(
 
 pub(super) fn sort_entries(entries: &mut [ImageEntry], sort: bool) {
     if sort {
-        entries.sort_by(|left, right| natural_compare(&left.name, &right.name));
+        entries.sort_by(|left, right| natural_compare(&left.raw_name, &right.raw_name));
     }
 }

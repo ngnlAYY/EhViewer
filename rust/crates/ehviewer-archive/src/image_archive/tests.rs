@@ -1,6 +1,8 @@
+use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::FileExt;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -1327,4 +1329,129 @@ fn multi_page_extraction_reuses_container_state_out_of_order_and_across_formats(
     ));
     assert_eq!(locked.extract(0).unwrap(), PAGE);
     assert_eq!(locked.extract(0).unwrap(), PAGE);
+}
+
+/// Two folder names that are not UTF-8 and read alike once their invalid bytes
+/// are replaced, in their byte order: Shift-JIS "一話" and "二話", then GBK
+/// "第三话" and "第六话".
+const UNDECODABLE_FOLDERS: [(&[u8], &[u8]); 2] = [
+    (b"\x88\xea\x98\x62", b"\x93\xf1\x98\x62"),
+    (b"\xb5\xda\xc1\xf9\xbb\xb0", b"\xb5\xda\xc8\xfd\xbb\xb0"),
+];
+
+/// The pages of the two folders, interleaved, and the position each takes
+/// among the sorted pages.
+fn interleaved(first: &[u8], second: &[u8]) -> [(Vec<u8>, &'static [u8]); 4] {
+    let page = |folder: &[u8], file: &str| [folder, file.as_bytes()].concat();
+    [
+        (page(second, "/10.png"), b"3"),
+        (page(first, "/10.png"), b"1"),
+        (page(second, "/2.png"), b"2"),
+        (page(first, "/2.png"), b"0"),
+    ]
+}
+
+fn sorted_contents(bytes: &[u8]) -> Vec<u8> {
+    let mut archive = ImageArchive::open_spooling(fixture_file(bytes), true, None).unwrap();
+    (0..archive.entries().len())
+        .flat_map(|index| archive.extract(index).unwrap())
+        .collect()
+}
+
+/// A RAR 4 archive storing the members under the given name bytes.
+fn rar4_of(entries: &[(&[u8], &[u8])]) -> Vec<u8> {
+    let entries: Vec<_> = entries
+        .iter()
+        .map(|&(name, data)| rars::rar15_40::StoredEntry {
+            name,
+            data,
+            file_time: 0,
+            file_attr: 0x20,
+            host_os: 2,
+            password: None,
+            file_comment: None,
+        })
+        .collect();
+    rars::rar15_40::write_stored_archive(&entries, rars::rar15_40::WriterOptions::default())
+        .unwrap()
+}
+
+/// A ZIP whose members carry the given bytes as names.
+fn zip_of_raw(entries: &[(Vec<u8>, &[u8])]) -> Vec<u8> {
+    let placeholders: Vec<String> = entries
+        .iter()
+        .enumerate()
+        .map(|(index, (name, _))| format!("{index}{}", "~".repeat(name.len() - 1)))
+        .collect();
+    let plain: Vec<(&str, &[u8])> = placeholders
+        .iter()
+        .zip(entries)
+        .map(|(placeholder, (_, data))| (placeholder.as_str(), *data))
+        .collect();
+    let mut bytes = zip_of(&plain);
+    for (placeholder, (name, _)) in placeholders.iter().zip(entries) {
+        // The local header and the central directory.
+        for _ in 0..2 {
+            let at = bytes
+                .windows(name.len())
+                .position(|window| window == placeholder.as_bytes())
+                .unwrap();
+            bytes[at..at + name.len()].copy_from_slice(name);
+        }
+    }
+    bytes
+}
+
+#[test]
+fn names_that_are_not_utf8_sort_by_their_stored_bytes() {
+    for (first, second) in UNDECODABLE_FOLDERS {
+        assert_eq!(
+            String::from_utf8_lossy(first),
+            String::from_utf8_lossy(second)
+        );
+        let pages = interleaved(first, second);
+        let mut tar = tar::Builder::new(Vec::new());
+        for (name, data) in &pages {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            tar.append_data(&mut header, OsStr::from_bytes(name), *data)
+                .unwrap();
+        }
+        assert_eq!(sorted_contents(&tar.into_inner().unwrap()), b"0123");
+
+        assert_eq!(sorted_contents(&zip_of_raw(&pages)), b"0123");
+
+        let members: Vec<_> = pages
+            .iter()
+            .map(|(name, data)| (name.as_slice(), *data))
+            .collect();
+        assert_eq!(sorted_contents(&rar4_of(&members)), b"0123");
+    }
+}
+
+#[test]
+fn apple_double_members_are_not_pages() {
+    let entries: [(&str, &[u8]); 5] = [
+        ("__MACOSX/g/._1.png", b"meta"),
+        ("g/._1.png", b"meta"),
+        ("g/1.png", b"page"),
+        ("._cover.jpg", b""),
+        ("__MACOSX/g/2.png", b"meta"),
+    ];
+    for bytes in [
+        tar_of(&entries),
+        zip_of(&entries),
+        seven_zip_of(&[], &entries, 0),
+    ] {
+        let archive = ImageArchive::open_spooling(fixture_file(&bytes), true, None).unwrap();
+        let names: Vec<_> = archive.entries().iter().map(|entry| &entry.name).collect();
+        assert_eq!(names, ["g/1.png"]);
+    }
+    let rar = rar4_of(&[
+        (b"__MACOSX\\1.png", b"meta"),
+        (b"._1.png", b"meta"),
+        (b"1.png", b"page"),
+    ]);
+    assert_eq!(sorted_contents(&rar), b"page");
 }
