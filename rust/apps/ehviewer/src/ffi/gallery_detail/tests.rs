@@ -598,3 +598,58 @@ fn detail_unfavorited_no_comments_and_local_favorite_render() {
         )
     });
 }
+
+#[test]
+fn a_signed_in_account_is_offered_the_votes_each_tag_allows() {
+    let page = DETAIL.replace("var apiuid = -1;", "var apiuid = 5;");
+    let (rig, screen) = rig(move || Reply::ok(page.clone()));
+    loaded(&rig, &screen);
+    let labels = |tag: &str| -> Vec<(TagAction, String)> {
+        screen
+            .tag_menu(tag)
+            .into_iter()
+            .filter(|row| {
+                matches!(
+                    row.action,
+                    TagAction::VoteUp | TagAction::VoteDown | TagAction::Withdraw
+                )
+            })
+            .map(|row| (row.action, row.label))
+            .collect()
+    };
+    assert_eq!(
+        labels("artist:Second Artist"),
+        [
+            (TagAction::VoteUp, "Vote up".to_owned()),
+            (TagAction::VoteDown, "Vote down".to_owned()),
+        ]
+    );
+    let withdraw = [(TagAction::Withdraw, "Withdraw vote".to_owned())];
+    assert_eq!(labels("artist:Alice & Bob"), withdraw);
+    assert_eq!(labels("language:english"), withdraw);
+
+    // Where no vote stands there is nothing to withdraw.
+    screen.pick_tag_action("artist:Second Artist", TagAction::Withdraw);
+    // Withdrawing votes against the vote that stands.
+    for (tag, value) in [("artist:Alice & Bob", -1), ("language:english", 1)] {
+        screen.pick_tag_action(tag, TagAction::Withdraw);
+        loop {
+            let sent = rig.server.requests().into_iter().any(|request| {
+                let body = request.body_text();
+                body.contains("taggallery")
+                    && body.contains(tag)
+                    && body.contains(&format!("\"vote\":{value}"))
+            });
+            if sent {
+                break;
+            }
+            rig.notices.recv_timeout(PATIENCE).unwrap();
+        }
+    }
+    let unvoted = rig
+        .server
+        .requests()
+        .into_iter()
+        .any(|request| request.body_text().contains("Second Artist"));
+    assert!(!unvoted);
+}

@@ -319,12 +319,14 @@ impl GalleryDetailScreen {
                     .access
                     .read(|model: &GalleryDetailModel| Self::vote_on(model, tag))
                     .flatten();
-                let value = match vote {
-                    Some(Direction::Up) => -1,
-                    Some(Direction::Down) => 1,
-                    None => 0,
-                };
-                self.write(|model| model.vote_tag(tag, value));
+                // Without a vote there is nothing to withdraw.
+                if let Some(vote) = vote {
+                    let against = match vote {
+                        Direction::Up => -1,
+                        Direction::Down => 1,
+                    };
+                    self.write(|model| model.vote_tag(tag, against));
+                }
             }
         }
     }
