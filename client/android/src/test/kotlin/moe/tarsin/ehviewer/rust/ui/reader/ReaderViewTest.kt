@@ -59,7 +59,7 @@ class ReaderViewTest {
   fun aWholeListOfAnotherLengthReplacesThePages() {
     val held = ReaderPages()
     held.show(patched(1uL, 3, null, pages))
-    val ready = ReaderPage(0u, PageState.Ready(7u, listOf(0u), 1u), null)
+    val ready = ReaderPage(0u, ready(7u), null)
     held.show(patched(2uL, 1, null, listOf(ready)))
     assertEquals(listOf(ready), held.all())
   }

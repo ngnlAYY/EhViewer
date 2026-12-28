@@ -102,6 +102,7 @@ internal fun PagerViewer(
   texts: ReaderTexts,
   pagerState: PagerState,
   zooms: ZoomCache,
+  sharper: SharperPages,
   modifier: Modifier = Modifier,
 ) {
   val rtl = mode == ReaderMode.RIGHT_TO_LEFT
@@ -109,7 +110,9 @@ internal fun PagerViewer(
   val systemRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val layout = remember(rtl, vertical, systemRtl) { reader.pagerLayout(rtl, systemRtl, vertical) }
   val content: @Composable (Int) -> Unit = { index ->
-    PagerPage(reader, pages, pages[index], layout.rtl, vertical, settings, texts, zooms)
+    PagerPage(reader, pages, pages[index], layout.rtl, vertical, settings, texts, zooms, sharper) {
+      pagerState.layoutInfo.visiblePagesInfo.any { it.index == index }
+    }
   }
   val wheel = modifier.pointerInput(reader) { turnOnWheel(reader) }
   if (vertical) {
@@ -169,6 +172,8 @@ private fun PagerPage(
   settings: ReaderSettingsView,
   texts: ReaderTexts,
   zooms: ZoomCache,
+  sharper: SharperPages,
+  visible: () -> Boolean,
 ) {
   val index = page.index.toInt()
   val zoom = remember(zooms, index) { zooms.getOrPut(index) { ZoomState(PAGER_MAX_ZOOM) } }
@@ -201,7 +206,10 @@ private fun PagerPage(
       },
     contentAlignment = Alignment.Center,
   ) {
-    PageItem(reader, pages, page, texts, placeholder = { Modifier.fillMaxSize() }) { bitmap ->
+    PageItem(reader, pages, page, texts, visible, placeholder = { Modifier.fillMaxSize() }) {
+      bitmap,
+      sharpens ->
+      sharper.Draws(index, sharpens, bitmap, zoom, 1f)
       val viewport = zoom.viewport
       if (viewport != Size.Zero) {
         val source = Size(bitmap.width.toFloat(), bitmap.height.toFloat())
@@ -259,6 +267,7 @@ internal fun WebtoonViewer(
   texts: ReaderTexts,
   listState: LazyListState,
   zoom: ZoomState,
+  sharper: SharperPages,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -328,7 +337,10 @@ internal fun WebtoonViewer(
       verticalArrangement = Arrangement.spacedBy(if (gaps) PAGE_GAP else 0.dp),
     ) {
       items(pages.size, key = { it }, contentType = { "page" }) { index ->
-        PageItem(reader, pages, pages[index], texts) { bitmap ->
+        val visible = { listState.layoutInfo.visibleItemsInfo.any { it.index == index } }
+        PageItem(reader, pages, pages[index], texts, visible) { bitmap, sharpens ->
+          val portion = 1f - 2f * settings.webtoonSidePadding / 100f
+          sharper.Draws(index, sharpens, bitmap, zoom, portion)
           Canvas(
             Modifier.fillMaxWidth()
               .aspectRatio(bitmap.width.toFloat() / bitmap.height)

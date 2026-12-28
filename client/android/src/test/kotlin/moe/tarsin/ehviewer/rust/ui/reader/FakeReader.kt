@@ -3,6 +3,7 @@ package moe.tarsin.ehviewer.rust.ui.reader
 import com.sun.jna.Memory
 import com.sun.jna.Pointer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import uniffi.ehviewer.ChoiceLabel
@@ -30,6 +31,7 @@ import uniffi.ehviewer.ReaderSnapshot
 import uniffi.ehviewer.ReaderTexts
 import uniffi.ehviewer.ReadingSnapshot
 import uniffi.ehviewer.RowPatch
+import uniffi.ehviewer.SharperSink
 
 /** The texts Rust gives in en-US. */
 internal val EnglishTexts =
@@ -185,7 +187,11 @@ internal class SolidImage(val width: Int, val height: Int, private val rgba: Byt
     }
   }
 
-  fun toPageBitmap(): PageBitmap = lend { it.toPageBitmap() }
+  /** A page of these pixels laid out at [layout]. */
+  fun toPageBitmap(layout: PageSize = PageSize(width.toUInt(), height.toUInt())): PageBitmap =
+    lend {
+      it.toPageBitmap(layout)
+    }
 }
 
 /**
@@ -207,11 +213,20 @@ internal fun solidImage(color: UInt, width: Int = 300, height: Int = 400): Solid
   return SolidImage(width, height, rgba)
 }
 
+/** A still image laid out at [layout], or an animated one of the frames [frameMillis]. */
+internal fun ready(
+  image: ULong,
+  layout: PageSize = PageSize(300u, 400u),
+  sharper: Boolean = false,
+  frameMillis: List<UInt> = listOf(0u),
+  plays: UInt? = 1u,
+) = PageState.Ready(image, layout, sharper, frameMillis, plays)
+
 /** A ready page: its image identity is its index plus one. */
 internal fun readyPage(index: Int, width: Int = 300, height: Int = 400) =
   ReaderPage(
     index.toUInt(),
-    PageState.Ready((index + 1).toULong(), listOf(0u), 1u),
+    ready((index + 1).toULong(), PageSize(width.toUInt(), height.toUInt())),
     PageSize(width.toUInt(), height.toUInt()),
   )
 
@@ -395,6 +410,28 @@ internal class FakeReader(initial: ReaderSnapshot? = readerSnapshot()) : ReaderI
     val at = index.toInt()
     (images[at] ?: solidImage(PageColors[at % PageColors.size])).lend(sink::pixels)
     return true
+  }
+
+  override fun viewport(width: UInt, height: UInt) {
+    calls += "viewport $width $height"
+  }
+
+  /** The pixels of the sharper image of a page, or none, which refuses the call. */
+  var sharperImage: SolidImage? = null
+
+  /** Holds the calls of [pageSharper] until it is opened. */
+  var sharperGate: CountDownLatch? = null
+
+  override fun pageSharper(index: UInt, image: ULong, sink: SharperSink): Boolean {
+    calls += "sharper $index $image"
+    sharperGate?.await()
+    val lent = sharperImage ?: return false
+    lent.lend { sink.pixels(it, hardware = false) }
+    return true
+  }
+
+  override fun forgetSharper() {
+    calls += "forget-sharper"
   }
 
   override fun pageFrame(index: UInt, image: ULong, frame: UInt, sink: PixelSink): Boolean {

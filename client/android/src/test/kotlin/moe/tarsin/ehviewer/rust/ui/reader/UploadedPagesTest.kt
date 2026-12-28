@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import uniffi.ehviewer.PageSize
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -60,7 +61,7 @@ class UploadedPagesTest {
   fun aPageIsCopiedIntoStripsThatOutliveThePixelsAndIsKeptUntilItIsDiscarded() {
     val pages = UploadedPages(rows = 2)
     val memory = pixels(3, 5)
-    assertTrue(pages.upload(7uL, 3u, 5u, memory.address(), hardware = false))
+    assertTrue(pages.upload(7uL, 3u, 5u, PageSize(3u, 5u), memory.address(), hardware = false))
     // Rust frees the pixels once the call returns.
     memory.clear()
     val page = assertNotNull(pages[7uL])
@@ -75,9 +76,23 @@ class UploadedPagesTest {
   }
 
   @Test
+  fun aPageWithFewerPixelsThanItsLayoutCoversTheLayoutExactly() {
+    val pages = UploadedPages(rows = 2)
+    assertTrue(pages.upload(5uL, 3u, 5u, PageSize(6u, 10u), pixels(3, 5).address(), false))
+    val page = assertNotNull(pages[5uL])
+    assertEquals(6 to 10, page.width to page.height)
+    assertEquals(3, page.pixelWidth)
+    val drawn = page.drawn()
+    // Every pixel is painted, from the first row's gray at the top to the last row's at the bottom.
+    assertTrue(drawn.none { it == 0 })
+    assertEquals(rows(3, 1).first(), drawn.first())
+    assertEquals(rows(3, 5).last(), drawn.last())
+  }
+
+  @Test
   fun aPageForTheGraphicsMemoryIsKeptAtItsSize() {
     val pages = UploadedPages()
-    assertTrue(pages.upload(1uL, 2u, 2u, pixels(2, 2).address(), hardware = true))
+    assertTrue(pages.upload(1uL, 2u, 2u, PageSize(2u, 2u), pixels(2, 2).address(), hardware = true))
     val page = assertNotNull(pages[1uL])
     assertEquals(2 to 2, page.width to page.height)
   }
@@ -85,7 +100,16 @@ class UploadedPagesTest {
   @Test
   fun aPageWhoseStripsCannotBeMadeStaysWithRust() {
     val pages = UploadedPages()
-    assertFalse(pages.upload(3uL, UInt.MAX_VALUE, 1u, pixels(1, 1).address(), hardware = false))
+    assertFalse(
+      pages.upload(
+        3uL,
+        UInt.MAX_VALUE,
+        1u,
+        PageSize(UInt.MAX_VALUE, 1u),
+        pixels(1, 1).address(),
+        hardware = false,
+      )
+    )
     assertNull(pages[3uL])
   }
 }

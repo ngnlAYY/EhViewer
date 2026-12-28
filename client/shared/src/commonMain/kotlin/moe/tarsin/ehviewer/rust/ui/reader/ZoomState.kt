@@ -71,6 +71,10 @@ class ZoomState(private val maxScale: Float) {
   var offset by mutableStateOf(Offset.Zero)
     private set
 
+  /** Whether a pinch or a pan of the fingers moves the content. */
+  var transforming by mutableStateOf(false)
+    internal set
+
   private var horizontal = 0f
   private var vertical = 1f
 
@@ -170,60 +174,66 @@ internal suspend fun PointerInputScope.detectZoomGestures(
     var pan = Offset.Zero
     // Whether another detector took the gesture.
     var yielded = false
-    do {
-      val claimed =
-        if (claimsPinch) {
-          awaitPointerEvent(PointerEventPass.Initial).takeIf { first ->
-            first.changes.count { it.pressed } > 1
+    // The effect is cancelled with the gesture unfinished when the viewer leaves.
+    try {
+      do {
+        val claimed =
+          if (claimsPinch) {
+            awaitPointerEvent(PointerEventPass.Initial).takeIf { first ->
+              first.changes.count { it.pressed } > 1
+            }
+          } else {
+            null
           }
-        } else {
-          null
-        }
-      val event = claimed ?: awaitPointerEvent(PointerEventPass.Main)
-      val canceled = event.changes.any { it.isConsumed }
-      yielded = canceled || (yielded && claimed == null)
-      if (!yielded) {
-        val zoomChange = event.calculateZoom()
-        val panChange = event.calculatePan()
-        if (!slop) {
-          zoom *= zoomChange
-          pan += panChange
-          val zoomMotion = abs(1f - zoom) * event.calculateCentroidSize(useCurrent = false)
-          if (
-            zoomMotion > viewConfiguration.touchSlop ||
-              pan.getDistance() > viewConfiguration.touchSlop
-          ) {
-            slop = true
+        val event = claimed ?: awaitPointerEvent(PointerEventPass.Main)
+        val canceled = event.changes.any { it.isConsumed }
+        yielded = canceled || (yielded && claimed == null)
+        if (!yielded) {
+          val zoomChange = event.calculateZoom()
+          val panChange = event.calculatePan()
+          if (!slop) {
+            zoom *= zoomChange
+            pan += panChange
+            val zoomMotion = abs(1f - zoom) * event.calculateCentroidSize(useCurrent = false)
+            if (
+              zoomMotion > viewConfiguration.touchSlop ||
+                pan.getDistance() > viewConfiguration.touchSlop
+            ) {
+              slop = true
+              state.transforming = true
+            }
+          }
+          // An event with no pointer held since the one before (a lift, a new touch) has no
+          // centroid and moves nothing.
+          val centroid = event.calculateCentroid(useCurrent = false)
+          if (slop && centroid.isSpecified) {
+            val pointers = event.changes.count { it.pressed }
+            val moved =
+              state.transform(
+                centroid - Offset(size.width / 2f, size.height / 2f),
+                panChange,
+                zoomChange,
+              )
+            val zoomed = zoomChange != 1f
+            val usable =
+              pointers > 1 ||
+                zoomed ||
+                when (axis) {
+                  PagerAxis.Horizontal ->
+                    if (abs(panChange.x) >= abs(panChange.y)) moved.x != 0f else moved.y != 0f
+                  PagerAxis.Vertical ->
+                    if (abs(panChange.y) >= abs(panChange.x)) moved.y != 0f else moved.x != 0f
+                }
+            if (usable) event.changes.forEach { if (it.positionChanged()) it.consume() }
+          }
+          // Before the slop too: the child would take the gesture at its own.
+          if (claimed != null) {
+            event.changes.forEach { if (it.positionChanged()) it.consume() }
           }
         }
-        // An event with no pointer held since the one before (a lift, a new touch) has no
-        // centroid and moves nothing.
-        val centroid = event.calculateCentroid(useCurrent = false)
-        if (slop && centroid.isSpecified) {
-          val pointers = event.changes.count { it.pressed }
-          val moved =
-            state.transform(
-              centroid - Offset(size.width / 2f, size.height / 2f),
-              panChange,
-              zoomChange,
-            )
-          val zoomed = zoomChange != 1f
-          val usable =
-            pointers > 1 ||
-              zoomed ||
-              when (axis) {
-                PagerAxis.Horizontal ->
-                  if (abs(panChange.x) >= abs(panChange.y)) moved.x != 0f else moved.y != 0f
-                PagerAxis.Vertical ->
-                  if (abs(panChange.y) >= abs(panChange.x)) moved.y != 0f else moved.x != 0f
-              }
-          if (usable) event.changes.forEach { if (it.positionChanged()) it.consume() }
-        }
-        // Before the slop too: the child would take the gesture at its own.
-        if (claimed != null) {
-          event.changes.forEach { if (it.positionChanged()) it.consume() }
-        }
-      }
-    } while ((claimsPinch || !yielded) && event.changes.any { it.pressed })
+      } while ((claimsPinch || !yielded) && event.changes.any { it.pressed })
+    } finally {
+      state.transforming = false
+    }
   }
 }

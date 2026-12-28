@@ -44,8 +44,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import moe.tarsin.ehviewer.rust.ui.image.pixelTiles
+import uniffi.ehviewer.PageSize
 import uniffi.ehviewer.PageState
 import uniffi.ehviewer.PixelBuffer
 import uniffi.ehviewer.PixelSink
@@ -66,16 +68,25 @@ const val SPINNER_DELAY_MILLIS = 150L
 const val TILE_ROWS = 4096
 
 /**
- * A decoded page held as strips of at most [TILE_ROWS] rows, top to bottom; an animated page swaps
- * in the strips of the frame on show.
+ * A decoded page of layout size [width] by [height], held as strips of at most [TILE_ROWS] rows,
+ * top to bottom; an animated page swaps in the strips of the frame on show. The strips have as many
+ * pixels as the layout size or fewer, and a page with fewer may hold [sharper] strips for a while.
  */
 class PageBitmap(val width: Int, val height: Int, tiles: List<ImageBitmap>) {
   internal var tiles by mutableStateOf(tiles)
 
+  /** The strips of every pixel of the page, drawn in place of the others while they are held. */
+  var sharper by mutableStateOf<List<ImageBitmap>?>(null)
+    internal set
+
+  /** How many pixels wide the strips are that the page keeps. */
+  val pixelWidth: Int = tiles.firstOrNull()?.width ?: width
+
   fun DrawScope.draw(filter: ColorFilter?) {
-    val scaleY = size.height / height
+    val drawn = sharper ?: tiles
+    val scaleY = size.height / drawn.sumOf { it.height }
     var top = 0
-    for (tile in tiles) {
+    for (tile in drawn) {
       val bottom = top + tile.height
       val from = (top * scaleY).roundToInt()
       val to = (bottom * scaleY).roundToInt()
@@ -94,21 +105,21 @@ class PageBitmap(val width: Int, val height: Int, tiles: List<ImageBitmap>) {
 }
 
 /**
- * These pixels as a page of strips of at most [TILE_ROWS] rows, in software bitmaps: Rust keeps the
- * pages the graphics memory does not take. Called inside the call that lends the pixels.
+ * These pixels as a page of layout size [layout], in strips of at most [TILE_ROWS] rows in software
+ * bitmaps: Rust keeps the pages the graphics memory does not take. Called inside the call that
+ * lends the pixels.
  */
-fun PixelBuffer.toPageBitmap(): PageBitmap {
-  val w = width.toInt()
-  val h = height.toInt()
-  return PageBitmap(w, h, pixelTiles(address, w, h, hardware = false, TILE_ROWS))
+fun PixelBuffer.toPageBitmap(layout: PageSize): PageBitmap {
+  val tiles = pixelTiles(address, width.toInt(), height.toInt(), hardware = false, TILE_ROWS)
+  return PageBitmap(layout.width.toInt(), layout.height.toInt(), tiles)
 }
 
-private fun lentPage(lend: (PixelSink) -> Boolean): PageBitmap? {
+private fun lentPage(layout: PageSize, lend: (PixelSink) -> Boolean): PageBitmap? {
   var page: PageBitmap? = null
   lend(
     object : PixelSink {
       override fun pixels(pixels: PixelBuffer) {
-        page = pixels.toPageBitmap()
+        page = pixels.toPageBitmap(layout)
       }
     }
   )
@@ -184,7 +195,7 @@ private fun copiedPage(
       val shown =
         drawn
           ?: withContext(Dispatchers.Default) {
-              lentPage { reader.pagePixels(index, image, it) }
+              lentPage(state.layout) { reader.pagePixels(index, image, it) }
             }
             ?.also {
               last.keep(image, it)
@@ -193,7 +204,7 @@ private fun copiedPage(
       if (shown != null && state.frameMillis.size > 1) {
         shown.play(state.frameMillis, state.plays) { frame ->
           withContext(Dispatchers.Default) {
-            lentPage { reader.pageFrame(index, image, frame.toUInt(), it) }?.tiles
+            lentPage(state.layout) { reader.pageFrame(index, image, frame.toUInt(), it) }?.tiles
           }
         }
       }
@@ -203,13 +214,15 @@ private fun copiedPage(
 }
 
 /**
- * Page [page]: its progress while it downloads, a spinner once it has waited [SPINNER_DELAY_MILLIS]
- * for its image, its message and a retry button when it failed, and [ready] with its pixels once it
- * is decoded. The page is requested when it enters the composition and again whenever it falls back
- * to waiting, and it is released when it leaves. A still page the platform keeps is drawn in the
- * composition that finds it ready; the pixels of any other page come from Rust. While the page has
- * no image it draws the one it drew last, and [placeholder] sizes the stand-ins of a page that drew
- * none from the size Rust gives the page, so the page keeps its place.
+ * Page [page]: its progress while it downloads, a spinner once it has been [visible] for
+ * [SPINNER_DELAY_MILLIS] without its image, its message and a retry button when it failed, and
+ * [ready] with its pixels once it is decoded, with the identity of their image when the page has
+ * more pixels than them. A page that has all its bytes and is being decoded waits like any other.
+ * The page is requested when it enters the composition and again whenever it falls back to waiting,
+ * and it is released when it leaves. A still page the platform keeps is drawn in the composition
+ * that finds it ready; the pixels of any other page come from Rust. While the page has no image it
+ * draws the one it drew last, and [placeholder] sizes the stand-ins of a page that drew none from
+ * the size Rust gives the page, so the page keeps its place.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -218,8 +231,9 @@ internal fun PageItem(
   pages: ReaderPages,
   page: ReaderPage,
   texts: ReaderTexts,
+  visible: () -> Boolean,
   placeholder: (aspect: Float) -> Modifier = { Modifier.fillMaxWidth().aspectRatio(it) },
-  ready: @Composable (PageBitmap) -> Unit,
+  ready: @Composable (PageBitmap, sharpens: ULong?) -> Unit,
 ) {
   val index = page.index.toInt()
   val state = page.state
@@ -231,22 +245,25 @@ internal fun PageItem(
   DisposableEffect(index) { onDispose { reader.pageReleased(page.index) } }
   val standIn = placeholder(page.aspect())
   val last = remember(index) { DrawnPage() }
+  val seen = rememberUpdatedState(visible)
   when (state) {
     is PageState.Wait,
     is PageState.Loading -> {
       val kept = last.bitmap
       if (kept != null) {
-        ready(kept)
+        ready(kept, null)
       } else {
         var overdue by remember(index) { mutableStateOf(false) }
         LaunchedEffect(index) {
+          snapshotFlow { seen.value() }.first { it }
           delay(SPINNER_DELAY_MILLIS)
           overdue = true
         }
+        val downloading = state is PageState.Loading && state.progress < 1f
         Box(standIn, contentAlignment = Alignment.Center) {
-          if (overdue || state is PageState.Loading) {
+          if (overdue || downloading) {
             AnimatedContent(
-              targetState = state is PageState.Loading,
+              targetState = downloading,
               transitionSpec = { fadeIn() togetherWith fadeOut() },
               label = "progressState",
             ) { determinate ->
@@ -270,7 +287,8 @@ internal fun PageItem(
       val image = state.image
       val uploaded = remember(image) { pages.uploadedPage(image) }?.also { last.keep(image, it) }
       val bitmap = uploaded ?: copiedPage(reader, page.index, state, last)
-      bitmap?.let { ready(it) } ?: Spacer(standIn)
+      if (bitmap == null) Spacer(standIn)
+      else ready(bitmap, image.takeIf { state.sharper && last.of(image) === bitmap })
     }
     is PageState.Failed -> {
       Box(standIn) {

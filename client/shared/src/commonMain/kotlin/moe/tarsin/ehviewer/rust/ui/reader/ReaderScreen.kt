@@ -43,6 +43,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
@@ -118,6 +119,13 @@ fun ReaderScreen(
       remember(dark) {
         DefaultThemeSnapshot.copy(darkMode = if (dark) DarkMode.DARK else DarkMode.LIGHT)
       }
+    // Measured before the pages compose, which ask for themselves, so Rust knows the viewer's size
+    // by then. It is told while the pages open, as Rust asks for the first one itself.
+    Box(
+      Modifier.fillMaxSize().windowInsetsPadding(viewerInsets(settings)).onSizeChanged {
+        reader.viewport(it.width.toUInt(), it.height.toUInt())
+      }
+    )
     when (val body = current.body) {
       ReaderBody.Opening ->
         EhTheme(theme) {
@@ -162,6 +170,15 @@ fun ReaderScreen(
   }
 }
 
+/** The insets the pages keep clear of under the settings. */
+@Composable
+private fun viewerInsets(settings: ReaderSettingsView): WindowInsets =
+  if (settings.fullscreen) {
+    if (settings.cutoutShort) WindowInsets() else WindowInsets.displayCutout
+  } else {
+    WindowInsets.systemBars
+  }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReadingContent(
@@ -184,6 +201,10 @@ private fun ReadingContent(
     )
   val webZoom = remember { ZoomState(WEBTOON_MAX_ZOOM) }
   val zooms = remember { ZoomCache() }
+  val sharper =
+    rememberSharperPages(reader) {
+      if (webtoon) columnView(listState, webZoom) else pagerView(pagerState)
+    }
   val currentReading = rememberUpdatedState(reading)
   val currentSettings = rememberUpdatedState(settings)
   val currentWebtoon = rememberUpdatedState(webtoon)
@@ -240,12 +261,6 @@ private fun ReadingContent(
       .focusable()
   ) {
     EhTheme(theme) {
-      val insets =
-        if (settings.fullscreen) {
-          if (settings.cutoutShort) WindowInsets() else WindowInsets.displayCutout
-        } else {
-          WindowInsets.systemBars
-        }
       // A touch on the viewer, once it ends or the scrolling takes it over, lets the pages move the
       // slider again; a touch on the bars does not.
       Box(
@@ -256,7 +271,7 @@ private fun ReadingContent(
               reader.touchReleased()
             }
           }
-          .windowInsetsPadding(insets)
+          .windowInsetsPadding(viewerInsets(settings))
       ) {
         if (webtoon) {
           WebtoonViewer(
@@ -267,6 +282,7 @@ private fun ReadingContent(
             texts,
             listState,
             webZoom,
+            sharper,
             Modifier.fillMaxSize(),
           )
         } else {
@@ -278,6 +294,7 @@ private fun ReadingContent(
             texts,
             pagerState,
             zooms,
+            sharper,
             Modifier.fillMaxSize(),
           )
         }

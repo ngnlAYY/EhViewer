@@ -167,7 +167,7 @@ class ReaderScreenTest {
   fun anAnimatedPageFetchesItsNextFrame() {
     val pages =
       listOf(
-        ReaderPage(0u, PageState.Ready(7u, listOf(100u, 100u), 1u), PageSize(300u, 400u)),
+        ReaderPage(0u, ready(7u, frameMillis = listOf(100u, 100u)), PageSize(300u, 400u)),
         readyPage(1),
         readyPage(2),
       )
@@ -231,7 +231,7 @@ class ReaderScreenTest {
         pages =
           reading.pages.map {
             if (it.index == 0u) {
-              it.copy(state = PageState.Ready(1u, listOf(0u), 1u))
+              it.copy(state = ready(1u))
             } else {
               it
             }
@@ -264,7 +264,7 @@ class ReaderScreenTest {
       reading.copy(
         pages =
           reading.pages.map {
-            if (it.index == 0u) it.copy(state = PageState.Ready(9u, listOf(0u), 1u)) else it
+            if (it.index == 0u) it.copy(state = ready(9u)) else it
           }
       )
     }
@@ -282,7 +282,7 @@ class ReaderScreenTest {
       reading.copy(
         pages =
           reading.pages.map {
-            if (it.index == 0u) it.copy(state = PageState.Ready(9u, listOf(0u), 1u)) else it
+            if (it.index == 0u) it.copy(state = ready(9u)) else it
           }
       )
     }
@@ -631,7 +631,7 @@ class ReaderScreenTest {
 
   @Test
   fun theWebtoonCacheWindowDecodesBelowTheViewport() {
-    val pages = List(20) { readyPage(it) }
+    val pages = List(20) { readyPage(it, 300, 100) }
     val session = FakeReader(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON)))
     for (index in pages.indices) {
       session.images[index] = solidImage(0xFF336699u + index.toUInt(), 300, 100)

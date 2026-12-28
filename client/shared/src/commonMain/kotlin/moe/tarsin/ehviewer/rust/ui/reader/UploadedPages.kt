@@ -5,6 +5,7 @@ import kotlinx.atomicfu.locks.synchronized
 import moe.tarsin.ehviewer.rust.ui.image.keepsPages
 import moe.tarsin.ehviewer.rust.ui.image.pixelTiles
 import uniffi.ehviewer.PageRenderer
+import uniffi.ehviewer.PageSize
 
 /**
  * The still pages whose pixels the platform keeps, by the identity of their image. Rust's decoder
@@ -22,6 +23,7 @@ class UploadedPages(private val rows: Int = TILE_ROWS) : PageRenderer {
     image: ULong,
     width: UInt,
     height: UInt,
+    layout: PageSize,
     address: ULong,
     hardware: Boolean,
   ): Boolean {
@@ -30,7 +32,8 @@ class UploadedPages(private val rows: Int = TILE_ROWS) : PageRenderer {
     if (!keepsPages) return false
     val tiles =
       runCatching { pixelTiles(address, w, h, hardware, rows) }.getOrNull() ?: return false
-    synchronized(lock) { pages[image] = PageBitmap(w, h, tiles) }
+    val page = PageBitmap(layout.width.toInt(), layout.height.toInt(), tiles)
+    synchronized(lock) { pages[image] = page }
     return true
   }
 

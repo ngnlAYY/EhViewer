@@ -437,6 +437,18 @@ overlay blends, the failed and loading pages, left-to-right bars) have no
 original counterpart. Not compared: the real page in the window, its insets under the
 system bars and the IME, and the zoom and pan feel on a device.
 
+A large still page is kept with the pixels the viewer draws at rest, where the
+original draws the decoded page at every zoom. A page drawn wider than those
+pixels gets every pixel once it has rested for 150 ms, without a transition,
+and keeps them while it is the pager's page or until it leaves the column's
+screen; at most two pages of the column hold them, those that cover most of the
+zoomed screen. Its zoom, place and size do not change with them. Not compared:
+how this looks while zooming on a device.
+
+A waiting page shows its spinner 150 ms after it is first on the screen, not
+after the viewer composed it ahead. The download ring shows at once, and a page
+that has all its bytes and is being decoded waits like any other.
+
 While the gallery downloads, showing a failed page or retrying it fetches the
 page again, as does refreshing or reloading the original of a stored page, and
 the fetch can spend image quota. The original's `SpiderQueen.request` starts no
