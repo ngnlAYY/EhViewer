@@ -290,8 +290,12 @@ impl ReaderModel {
         self.base.bump();
     }
 
-    /// Applies the orientation, the screen kept on and the brightness.
+    /// Applies the orientation, the screen kept on and the brightness; nothing
+    /// while the reader is covered.
     pub(super) fn apply_window(&self) {
+        if self.covered {
+            return;
+        }
         let settings = &self.settings;
         self.perform(Request::HoldOrientation(Orientation::from_preference(
             settings.choice(Choice::Orientation),
@@ -307,8 +311,12 @@ impl ReaderModel {
     }
 
     /// Shows the system bars while the app bars show or the reader is not
-    /// fullscreen, and hides them otherwise.
+    /// fullscreen, and hides them otherwise; nothing while the reader is
+    /// covered.
     pub(super) fn apply_bars(&self) {
+        if self.covered {
+            return;
+        }
         let show = self.reading_ref().is_some_and(|open| open.bars)
             || !self.settings.flag(Flag::Fullscreen);
         self.perform(Request::Bars(BarsEffect::SetBehavior(

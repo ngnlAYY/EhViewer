@@ -476,6 +476,12 @@ archive password dialog, the slider and pager sync, the volume keys, the
 window effects of the orientation and the brightness, the color overlay
 modes and every page action with its messages.
 
+The original ties the reader's window settings to the composition, so another
+destination over the reader takes them away. Here the navigator tells the
+reader it is covered: it gives back the orientation, the screen kept on, the
+brightness and the system bars, and applies them when it is on top again. The
+app bars keep the state they had, where the original's start hidden.
+
 ## Downloads
 
 The original has no Roborazzi baseline of the downloads list: its `download/`

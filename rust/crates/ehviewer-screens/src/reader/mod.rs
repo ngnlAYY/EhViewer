@@ -13,6 +13,10 @@
 //! - **Page actions.** A long tap opens the page's sheet; share, copy, save and
 //!   save to a document follow `ehviewer_screen_rules::page_actions` through
 //!   the platform's effects.
+//! - **Window.** The open reader holds the orientation, the screen, the
+//!   brightness and the system bars while it is on top of the back stack: it
+//!   gives them back when it is covered or left and applies them when it is on
+//!   top again.
 
 mod actions;
 mod navigate;
@@ -121,6 +125,8 @@ pub struct ReaderModel {
     waiting: Option<(Tag, Waiting)>,
     moves: Vec<Move>,
     moved: u64,
+    /// Another entry is on top: the window is not the reader's.
+    covered: bool,
     closed: bool,
 }
 
@@ -173,6 +179,7 @@ impl ReaderModel {
             waiting: None,
             moves: Vec::new(),
             moved: 0,
+            covered: false,
             closed: false,
         };
         model.start();
@@ -336,7 +343,10 @@ impl ReaderModel {
             if let Some(progress) = open.loader.close() {
                 self.readers.save_progress(progress);
             }
-            self.release_window();
+            // A covered reader gave the window back already.
+            if !self.covered {
+                self.release_window();
+            }
         }
     }
 }
@@ -376,6 +386,20 @@ impl Model for ReaderModel {
         }
     }
 
+    fn on_covered(&mut self) {
+        let was = std::mem::replace(&mut self.covered, true);
+        if !was && self.reading_ref().is_some() {
+            self.release_window();
+        }
+    }
+
+    fn on_resume(&mut self) {
+        if std::mem::take(&mut self.covered) && self.reading_ref().is_some() {
+            self.apply_window();
+            self.apply_bars();
+        }
+    }
+
     fn answered(&mut self, tag: Tag, answer: Answer) {
         self.answer(tag, answer);
         self.base.bump();
@@ -384,6 +408,8 @@ impl Model for ReaderModel {
 
 #[cfg(test)]
 mod action_tests;
+#[cfg(test)]
+mod cover_tests;
 #[cfg(test)]
 mod image_tests;
 #[cfg(test)]

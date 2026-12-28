@@ -162,6 +162,12 @@ pub trait Model: Any + Send {
     /// on the window: the new window needs it again.
     fn on_attached(&mut self) {}
 
+    /// Called on the top entry before a push covers it, for a model that has
+    /// set something on the window: it gives that back, and sets nothing
+    /// until [`on_resume`](Self::on_resume). A covered entry is called again
+    /// when the screen above it is replaced.
+    fn on_covered(&mut self) {}
+
     /// Called on the top entry after a push, a pop or a sign-in.
     fn on_resume(&mut self) {}
 

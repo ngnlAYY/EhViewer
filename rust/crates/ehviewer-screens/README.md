@@ -20,7 +20,10 @@ Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
   wake of the pump, and the revisions a renderer follows.
 - `navigator`, `root`, `router`, `factory`: the back stack with its saved
   form, the application root, the platform's answers and the model of each
-  destination.
+  destination. A model that sets something on the window gives it back when a
+  push covers its entry and sets it again when the entry is on top again or a
+  new activity attaches to it; the reader holds the orientation, the screen,
+  the brightness and the system bars only while it is on top.
 - `gallery_list`, `favorites`, `history`, `downloads`, `gallery_detail`,
   `gallery_comments`, `reader`: the list, library, detail, comment and reader
   screens. A comment post that succeeds leaves a draft changed after it was

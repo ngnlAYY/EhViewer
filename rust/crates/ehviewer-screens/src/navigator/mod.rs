@@ -337,7 +337,12 @@ impl Navigator {
         self.insert(id, destination, saved);
     }
 
+    /// Every entry is pushed here: the top is told that it is covered before
+    /// the model above it exists.
     fn insert(&mut self, id: EntryId, destination: Target, saved: Option<&Saved>) {
+        if let Some(top) = self.stack.last_mut() {
+            top.model.on_covered();
+        }
         let changes = self.changes.child();
         let context = Context {
             id,
