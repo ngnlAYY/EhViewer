@@ -16,6 +16,24 @@ fn start_selects_cache_or_tokens_before_any_other_effect() {
 }
 
 #[test]
+fn a_stored_page_of_an_earlier_version_finishes_the_page_unless_it_is_forced() {
+    let acquiring = planned(
+        planned(initial(false, false, false), ReaderFetchEvent::Start).state,
+        ReaderFetchEvent::CacheMiss,
+    )
+    .state;
+    let reused = planned(acquiring, ReaderFetchEvent::StoredPageReused);
+    assert_eq!(reused.state.phase, ReaderFetchPhase::Finished);
+    assert_eq!(reused.actions, vec![ReaderFetchAction::SetFinished]);
+
+    let forced = planned(initial(true, false, false), ReaderFetchEvent::Start).state;
+    assert_eq!(
+        plan_reader_fetch(forced, ReaderFetchEvent::StoredPageReused),
+        Err(ReaderFetchError::InvalidTransition)
+    );
+}
+
+#[test]
 fn cache_and_token_outcomes_publish_exact_terminal_or_fetch_actions() {
     let checking = planned(initial(false, false, false), ReaderFetchEvent::Start).state;
     let hit = planned(checking.clone(), ReaderFetchEvent::CacheHit);

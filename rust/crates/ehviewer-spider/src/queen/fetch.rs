@@ -22,9 +22,11 @@ use sha1::{Digest, Sha1};
 use super::Queen;
 use super::cancel::{Cancel, Reason};
 use super::job::Request;
+use super::reuse::Settled;
 use crate::den::{extension_of, signed};
 use crate::error::{Failure, PageError};
 use crate::event::{Event, PageState};
+use crate::info;
 
 /// The message of a page the site reports as not existing.
 const INVALID_PAGE: &str = "Invalid page.";
@@ -35,11 +37,29 @@ pub(super) async fn run(
     request: Request,
     cancel: &Cancel,
 ) -> Result<(), Reason> {
+    loop {
+        let forgotten = queen.den.forgotten();
+        match attempt(queen, index, request, cancel, forgotten).await? {
+            Settled::Done => return Ok(()),
+            // The directory went while the page was stored in it.
+            Settled::Gone => {}
+        }
+    }
+}
+
+async fn attempt(
+    queen: &Queen,
+    index: usize,
+    request: Request,
+    cancel: &Cancel,
+    forgotten: u64,
+) -> Result<Settled, Reason> {
     let original = queen.live().download_original || request.original;
     let initial = ReaderFetchState::initial(request.force, request.skip_hath, original);
     let start = step(initial, FetchEvent::Start);
     let (state, p_token, previous) = match bootstrap(queen, index, cancel, start).await? {
-        Bootstrap::Done => return Ok(()),
+        Bootstrap::Done => return Ok(Settled::Done),
+        Bootstrap::Stored => return Ok(queen.settle_finished(index, forgotten).await),
         Bootstrap::Tokens(state, p_token, previous) => (state, p_token, previous),
     };
     let show_key_available = cancel.run(queen.show_key.lock()).await?.is_some();
@@ -69,13 +89,10 @@ pub(super) async fn run(
                 Action::SetDownloading => {
                     queen.update_page_state(index, PageState::Downloading, None);
                 }
-                Action::SetFinished => {
-                    queen.update_page_state(index, PageState::Finished, None);
-                    return Ok(());
-                }
+                Action::SetFinished => return Ok(queen.settle_finished(index, forgotten).await),
                 Action::SetFailed { error } => {
                     queen.update_page_state(index, PageState::Failed, attempt.message(error));
-                    return Ok(());
+                    return Ok(Settled::Done);
                 }
                 Action::FetchPage { source } => {
                     attempt.image_url = None;
@@ -135,10 +152,13 @@ pub(super) async fn run(
 
 enum Bootstrap {
     Done,
+    /// The page is stored and has to be marked finished.
+    Stored,
     Tokens(ReaderFetchState, String, Option<String>),
 }
 
-/// Checks the cache and acquires the tokens, in the order of requests.
+/// Checks the cache, acquires the tokens and looks for the page among those of
+/// earlier versions, in the order of requests.
 async fn bootstrap(
     queen: &Queen,
     index: usize,
@@ -176,14 +196,17 @@ async fn bootstrap(
                     plan = step(state, FetchEvent::TokensMissing);
                     continue;
                 };
+                let original = state.original_requested;
+                // A forced request fetches from the site.
+                if !state.force && queen.reuse(index, &p_token, original, cancel).await? {
+                    plan = step(state, FetchEvent::StoredPageReused);
+                    continue;
+                }
                 let previous = cancel.run(queen.p_token(signed - 1)).await?;
                 cancel.run(queen.throttle()).await?;
                 return Ok(Bootstrap::Tokens(state, p_token, previous));
             }
-            Action::SetFinished => {
-                queen.update_page_state(index, PageState::Finished, None);
-                return Ok(Bootstrap::Done);
-            }
+            Action::SetFinished => return Ok(Bootstrap::Stored),
             Action::SetFailed { error } => {
                 let message = match error {
                     ErrorSource::PTokenMessage => Some(PageError::keyed(Str::ErrorGetPtokenError)),
@@ -462,11 +485,23 @@ impl Queen {
         *self.last_request.locked() = tokio::time::Instant::now();
     }
 
-    /// Drops the token of a page the site called invalid.
+    /// Drops the token of a page the site called invalid, here and in the info
+    /// cache, so that the next queen of the gallery asks the site for it.
     async fn forget_token(&self, index: usize) {
         let _order = self.p_token_lock.lock().await;
-        if let Some(info) = self.info.locked().as_mut() {
-            info.p_token_map.remove(&signed(index));
+        let page = signed(index);
+        let forgotten = self.info.locked().as_mut().and_then(|info| {
+            let token = info.p_token_map.remove(&page)?;
+            Some((info.clone(), token))
+        });
+        let Some((info, token)) = forgotten else {
+            return;
+        };
+        let cache = Arc::clone(&self.services.info_cache);
+        let removed =
+            super::blocking(move || info::forget_cached(cache.as_ref(), &info, page, &token)).await;
+        if let Err(error) = removed {
+            log::warn!("page token not removed from the cache: {error}");
         }
     }
 }

@@ -1,12 +1,15 @@
 use std::collections::BTreeMap;
+use std::io;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ehviewer_archive::writer::{CbzEntry, write_generated_cbz};
 use ehviewer_domain::comic_info::{GalleryInfo, encode_xml, from_gallery};
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_spider::Downloads;
+use ehviewer_preferences::shared::SharedPreferences;
+use ehviewer_spider::{Directory, Downloads};
 use ehviewer_storage::downloads;
 use ehviewer_storage::lists::{self, DownloadLabel};
 
@@ -14,6 +17,7 @@ use crate::FilterMode;
 use crate::error::Error;
 use crate::event::Event;
 use crate::item::{Item, state_code};
+use crate::location::{HostLocation, Location};
 use crate::sort_mode::{SortField, SortMode, SortOrder};
 use crate::testing::{add, fixture, summary};
 
@@ -692,6 +696,89 @@ fn removing_downloads_reports_them_and_their_files_go_on_request() {
     let mut nameless = removed[0].clone();
     nameless.dirname = None;
     library.remove_files(&nameless).unwrap();
+}
+
+/// The host's location, which looks a directory up while it removes one, and on
+/// request has a removal begin during a lookup.
+struct Watched {
+    host: HostLocation,
+    library: std::sync::OnceLock<std::sync::Weak<super::Library>>,
+    /// What lookups during removals found, and whether the next removal fails.
+    found: std::sync::Mutex<Vec<bool>>,
+    fail: AtomicBool,
+    removal_begins: AtomicBool,
+}
+
+impl Watched {
+    fn finds(&self) -> bool {
+        let library = self.library.get().and_then(std::sync::Weak::upgrade);
+        library
+            .unwrap()
+            .directory(&summary(1, "One"), false)
+            .unwrap()
+            .is_some()
+    }
+}
+
+impl Location for Watched {
+    fn root(&self) -> io::Result<Option<Arc<dyn Directory>>> {
+        self.host.root()
+    }
+
+    fn directories(&self) -> io::Result<Vec<String>> {
+        self.host.directories()
+    }
+
+    fn directory(&self, dirname: &str, create: bool) -> io::Result<Option<Arc<dyn Directory>>> {
+        if self.removal_begins.swap(false, Ordering::SeqCst) {
+            let library = self.library.get().and_then(std::sync::Weak::upgrade);
+            library.unwrap().removals.lock().unwrap().push(1);
+        }
+        self.host.directory(dirname, create)
+    }
+
+    fn remove(&self, dirname: &str) -> io::Result<()> {
+        let found = self.finds();
+        self.found.lock().unwrap().push(found);
+        if self.fail.swap(false, Ordering::SeqCst) {
+            return Err(io::Error::other("refused"));
+        }
+        self.host.remove(dirname)
+    }
+}
+
+#[test]
+fn a_directory_that_is_being_removed_is_not_found() {
+    let fixture = fixture(&[]);
+    let location = Arc::new(Watched {
+        host: HostLocation::new(fixture.downloads()),
+        library: std::sync::OnceLock::new(),
+        found: std::sync::Mutex::default(),
+        fail: AtomicBool::new(true),
+        removal_begins: AtomicBool::new(false),
+    });
+    let library = super::Library::open(
+        crate::testing::writer(&fixture.temp.path().join("eh.db")),
+        location.clone(),
+        SharedPreferences::deferred(fixture.temp.path().join("settings.preferences_pb")),
+        Arc::new(|| 0),
+    )
+    .unwrap();
+    location.library.set(Arc::downgrade(&library)).unwrap();
+    let item = add(&library, 1, "One", 1);
+    library.directory(&item.summary(), true).unwrap();
+    let item = library.item(1).unwrap();
+
+    // A removal that fails ends the mark too.
+    assert!(library.remove_files(&item).is_err());
+    assert!(location.finds());
+    library.remove_files(&item).unwrap();
+    assert_eq!(*location.found.lock().unwrap(), [false, false]);
+
+    library.directory(&item.summary(), true).unwrap();
+    assert!(location.finds());
+    location.removal_begins.store(true, Ordering::SeqCst);
+    assert!(!location.finds());
 }
 
 #[test]

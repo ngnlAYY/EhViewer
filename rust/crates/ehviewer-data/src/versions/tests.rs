@@ -180,12 +180,24 @@ fn links_keep_every_step_the_user_took() {
 
     versions.follow(2, 3);
     versions.follow(7, 2);
-    // The direct ones, most recently followed first, then theirs.
-    assert_eq!(versions.ancestors(3), [2, 1, 7]);
+    // Every gallery behind 3, highest identifier first, however it was reached.
+    assert_eq!(versions.ancestors(3), [7, 2, 1]);
     versions.follow(1, 3);
-    assert_eq!(versions.ancestors(3), [1, 2, 7]);
+    assert_eq!(versions.ancestors(3), [7, 2, 1]);
     // Links are not version records.
     assert_eq!(known(&versions), []);
+}
+
+#[test]
+fn ancestors_order_followed_and_recorded_galleries_by_identifier() {
+    let versions = Versions::new(path());
+    versions.learned(&[replaced(4, 9), replaced(6, 9), replaced(5, 9)]);
+    versions.follow(2, 9);
+    versions.follow(1, 4);
+    versions.follow(6, 9);
+    // Each once.
+    assert_eq!(versions.ancestors(9), [6, 5, 4, 2, 1]);
+    assert_eq!(versions.ancestors(4), [1]);
 }
 
 #[test]
@@ -461,6 +473,8 @@ fn the_stored_value_is_bounded() {
     let big = i64::MAX - 100_000;
     let count = i64::try_from(MAX_RECORDS + MAX_LINKS + MAX_WISHES).unwrap();
     let mut state = State {
+        delete_earlier: false,
+        checked: None,
         records: (0..count)
             .map(|n| (big + n, i64::MAX, token.clone()))
             .collect(),
@@ -754,4 +768,58 @@ async fn a_step_dropped_behind_another_check_sends_nothing() {
     drop((ahead, behind));
     sleep(Duration::from_mins(1)).await;
     assert_eq!(site.server.hits(API), 4);
+}
+
+#[test]
+fn the_answer_and_the_time_of_the_automatic_check_are_kept() {
+    let path = path();
+    let versions = Versions::new(&path);
+    assert!(!versions.delete_earlier_answer());
+    assert_eq!(versions.last_automatic_check(), None);
+    versions.set_delete_earlier_answer(true);
+    versions.set_last_automatic_check(1_700_000_000_000);
+    versions.flush().unwrap();
+    let reread = Versions::new(&path);
+    assert!(reread.delete_earlier_answer());
+    assert_eq!(reread.last_automatic_check(), Some(1_700_000_000_000));
+}
+
+#[test]
+fn a_file_without_the_answer_and_the_time_keeps_what_it_holds() {
+    #[derive(serde::Serialize)]
+    struct Without {
+        records: Vec<(i64, i64, String)>,
+        links: Vec<(i64, i64)>,
+        wishes: Vec<(i64, i64, i64)>,
+    }
+    let mut bytes = Vec::new();
+    let content = Without {
+        records: vec![(1, 2, "t2".to_owned())],
+        links: Vec::new(),
+        wishes: Vec::new(),
+    };
+    ciborium::into_writer(&content, &mut bytes).unwrap();
+    let path = path();
+    seed(&path, Value::Bytes(bytes));
+    let versions = Versions::new(&path);
+    assert_eq!(known(&versions), [(1, 2)]);
+    assert!(!versions.delete_earlier_answer());
+    assert_eq!(versions.last_automatic_check(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turns_and_checks_share_one_pace() {
+    let site = Checked::quiet().await;
+    let start = Instant::now();
+    for _ in 0..3 {
+        drop(site.versions.turn().await);
+    }
+    drain(&mut site.run(2)).await;
+    assert_eq!(site.seconds(start), [0, 5]);
+    for _ in 0..3 {
+        drop(site.versions.turn().await);
+    }
+    let waited = Instant::now();
+    drop(site.versions.turn().await);
+    assert_eq!(waited.elapsed(), Duration::from_secs(5));
 }

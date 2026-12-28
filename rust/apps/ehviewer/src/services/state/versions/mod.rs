@@ -18,6 +18,10 @@
 //! stored, and when a download ends or leaves the list, in every process that
 //! has the services, with or without a screen.
 
+mod judge;
+
+pub use judge::Judgements;
+
 use std::collections::HashSet;
 use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard};

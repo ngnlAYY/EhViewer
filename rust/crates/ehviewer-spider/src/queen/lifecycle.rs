@@ -88,7 +88,8 @@ impl Queen {
     /// Ends the queen: no fetch starts any more, every running one is
     /// cancelled and waited for, a download gets its `ComicInfo.xml` and the
     /// metadata is stored. With `save_as_cbz` a download directory that holds
-    /// its `<gid>.cbz` gets neither: the gallery is kept as its archive.
+    /// its `<gid>.cbz` gets neither file, only the cached metadata: the gallery
+    /// is kept as its archive.
     pub async fn stop(&self, save_as_cbz: bool) {
         self.finish_stop(save_as_cbz).await;
         self.ended.send_replace(true);
@@ -112,6 +113,9 @@ impl Queen {
             let gid = self.gallery().summary.gallery_id;
             let archived = blocking(move || archived(&den, gid)).await.unwrap_or(false);
             if archived {
+                // The page tokens stay at hand: a newer version of the gallery
+                // finds the pages of the archive by them.
+                self.cache_info().await;
                 return;
             }
         }
@@ -142,6 +146,17 @@ impl Queen {
         }
     }
 
+    async fn cache_info(&self) {
+        let info = { self.info.locked().clone() }.filter(|_| self.size() > 0);
+        if let Some(info) = info {
+            let info_cache = Arc::clone(&self.services.info_cache);
+            let written = blocking(move || info::write_cache(info_cache.as_ref(), &info)).await;
+            if let Err(error) = written {
+                log::warn!("metadata not cached: {error}");
+            }
+        }
+    }
+
     /// Cancels every job and returns once all of them have ended, so that
     /// none still writes a file of the gallery.
     async fn end_jobs(&self) {
@@ -162,9 +177,7 @@ impl Queen {
 }
 
 fn read_local(den: &Den, info_cache: &dyn BlobCache, gid: i64, token: &str) -> Option<SpiderInfo> {
-    den.directory()
-        .and_then(|directory| info::read_directory(directory.as_ref(), gid, token))
-        .or_else(|| info::read_cache(info_cache, gid, token))
+    info::read_stored(den.directory().as_deref(), info_cache, gid, token)
 }
 
 fn archived(den: &Den, gallery_id: i64) -> bool {

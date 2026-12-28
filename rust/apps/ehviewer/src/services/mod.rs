@@ -81,7 +81,7 @@ pub use startup::Startup;
 pub use system_log::SystemLog;
 pub use tags::TagDatabase;
 pub use thumbnails::Images;
-pub use versions::Replacements;
+pub use versions::{Judgements, Replacements};
 pub use visits::VisitLog;
 
 /// What the process was started for.
@@ -125,6 +125,9 @@ pub struct Services {
     pub versions: Versions,
     /// The stored wishes to delete earlier downloads.
     pub(crate) replacements: Arc<Replacements>,
+    /// Judges whether a newer version of a gallery can be updated from the
+    /// downloads of its earlier ones.
+    pub judgements: Arc<Judgements>,
     /// The tag translations.
     pub tags: Arc<TagDatabase>,
     /// The thumbnail and image loader over the cache of thumbnails.
@@ -288,12 +291,20 @@ impl Services {
 
         let caches = caches::open(&layout, startup.read_cache_mib)?;
         let stored = Arc::new(ehviewer_data::settings::Settings::new(settings.clone()));
+        // A download of a newer version takes the pages it can from the
+        // downloads of the earlier ones.
+        let info_cache: Arc<dyn BlobCache> = Arc::new(caches.info);
+        let lineage = versions.clone();
+        library.set_earlier_versions(
+            Arc::new(move |gallery_id| lineage.ancestors(gallery_id)),
+            Arc::clone(&info_cache),
+        );
         let registry = Arc::new(Registry::new(
             ehviewer_spider::Services {
                 engine: engine.clone(),
                 downloads: Arc::clone(&library) as Arc<dyn Downloads>,
                 image_cache: Arc::new(caches.images),
-                info_cache: Arc::new(caches.info),
+                info_cache,
             },
             live::spider(Arc::clone(&library), Arc::clone(&stored), host.cookies())?,
         ));
@@ -307,6 +318,11 @@ impl Services {
         // Subscribed before anything can start a download.
         let download_events = downloads.library().subscribe();
         let replacements = Replacements::new(Arc::clone(&downloads), versions.clone());
+        let judgements = Judgements::new(
+            Arc::clone(&library),
+            Arc::clone(&registry),
+            versions.clone(),
+        );
         let starter = host.attach_downloads(&downloads, runtime.handle())?;
         // The list shows the favorite slot its galleries have now.
         let mut favorites = data.favorite_events();
@@ -378,6 +394,7 @@ impl Services {
             visits: VisitLog::new(Arc::clone(&data)),
             versions,
             replacements,
+            judgements,
             remembered_file,
             engine,
             data,

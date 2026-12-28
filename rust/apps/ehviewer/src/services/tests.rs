@@ -1,13 +1,19 @@
 use std::fs;
 use std::sync::Arc;
 
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::download::DownloadState;
+use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_download::Event;
 use ehviewer_http::TrustStore;
 use ehviewer_preferences::preferences::Value;
 use ehviewer_preferences::store::PreferencesFile;
+use ehviewer_spider::Downloads;
+use ehviewer_storage::downloads::DownloadInfo;
 
-use super::testing::{TestHost, closed_origin, desktop, download, layout, start, store};
+use super::testing::{
+    TestHost, closed_origin, desktop, download, layout, start, start_listing, store,
+};
 use super::{Desktop, Error, Host, Services, transport_config};
 
 #[test]
@@ -49,6 +55,34 @@ fn the_transport_checks_against_the_trust_store_of_the_host() {
     host.trust_store = Some(Arc::clone(&trust_store));
     let given = transport_config(&host, false).trust_store.unwrap();
     assert!(Arc::ptr_eq(&given, &trust_store));
+}
+
+#[test]
+fn the_downloads_see_the_stored_pages_of_the_followed_earlier_version() {
+    let root = tempfile::tempdir().unwrap();
+    let earlier = DownloadInfo {
+        dirname: Some("1-gallery".to_owned()),
+        ..download(1, 3)
+    };
+    let services = start_listing(root.path(), &closed_origin(), &[earlier]);
+    let directory = desktop(root.path(), &closed_origin())
+        .environment()
+        .downloads
+        .join("1-gallery");
+    let info = SpiderInfo {
+        gid: 1,
+        token: download(1, 3).gallery.token,
+        pages: 12,
+        p_token_map: std::collections::BTreeMap::from([(0, "00000000ab".to_owned())]),
+        preview_per_page: -1,
+    };
+    fs::write(directory.join(".ehviewer"), info.to_cbor()).unwrap();
+    let newer = GalleryItemSummary::sample(2);
+    let library = services.downloads.library();
+    assert!(library.earlier_pages(&newer).is_none());
+    services.versions.follow(1, 2);
+    let pages = library.earlier_pages(&newer).unwrap();
+    assert_eq!(pages.find("00000000ab").len(), 1);
 }
 
 #[test]

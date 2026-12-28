@@ -1,5 +1,6 @@
 //! The ways a page fails.
 
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,7 +11,7 @@ use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_spider::event::PageState;
 use ehviewer_spider::storage::ReadSeek;
 use ehviewer_spider::{Directory, Downloads, Event, Fatal, Queen};
-use ehviewer_testing::site::{GID, Site, api_markup, image_bytes, page_markup};
+use ehviewer_testing::site::{GID, Site, TOKEN, api_markup, image_bytes, page_markup};
 use ehviewer_testing::{Reply, until};
 use sha1::{Digest, Sha1};
 
@@ -93,6 +94,23 @@ async fn an_invalid_page_drops_its_token() {
     let mut site = Site::new(7);
     site.page = Arc::new(|_, _| Reply::ok("Invalid page."));
     let rig = Rig::new(&site).await;
+    // A stored token that the site no longer takes, cached before the queen.
+    let stale = SpiderInfo {
+        gid: GID,
+        token: TOKEN.to_owned(),
+        pages: 7,
+        p_token_map: BTreeMap::from([(0, "0123456789".to_owned()), (1, "abcdefabcd".to_owned())]),
+        preview_per_page: -1,
+    };
+    ehviewer_spider::BlobCache::write(
+        rig.info_cache.as_ref(),
+        &GID.to_string(),
+        "",
+        &stale.to_cbor(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(rig.directory()).unwrap();
+    std::fs::write(rig.directory().join(".ehviewer"), stale.to_cbor()).unwrap();
     let queen = rig.queen(gallery(7));
     queen.await_ready().await.unwrap();
     let mut events = queen.subscribe();
@@ -114,6 +132,9 @@ async fn an_invalid_page_drops_its_token() {
     let info = SpiderInfo::from_cbor(&blob.data).unwrap();
     assert!(!info.p_token_map.contains_key(&0));
     assert!(info.p_token_map.contains_key(&1));
+    let filed = std::fs::read(rig.directory().join(".ehviewer")).unwrap();
+    let filed = SpiderInfo::from_file(&filed).unwrap();
+    assert!(!filed.p_token_map.contains_key(&0));
 }
 
 #[tokio::test]

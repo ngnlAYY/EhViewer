@@ -3,7 +3,8 @@
 The spider: the per-gallery page fetcher the reader and the downloads share.
 A `Queen` serves one gallery: it resolves page tokens, asks the site for each
 page's image, downloads it and stores it in the gallery's download directory or
-in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
+in the read cache. A download copies the pages that earlier versions of the
+gallery have stored instead of fetching them. Depends on `ehviewer-domain`, `ehviewer-net`,
 `ehviewer-http`, `ehviewer-engine`, `ehviewer-i18n` and `ehviewer-locks`.
 
 ## Modules
@@ -14,14 +15,25 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
 - `gallery`: `Gallery`, the list summary and optional detail tags of a gallery.
 - `event`: `Event`, the typed progress values, and `Mode`.
 - `error`: `Error` and `Fatal`.
+- `page_tokens`: `GalleryTokens`, the token map of one gallery for a reader
+  other than the queen (`Registry::gallery_tokens`): what is stored first, then
+  one document at a time (`next` names it, `read` requests it): the multi-page
+  viewer when the account has it, else the preview page of a missing token.
+  Every document goes into the info cache, merged with what is there. A preview
+  page that brings no new token ends the reading.
+- `stored_tokens`: the page tokens of a gallery that are stored in its metadata
+  file or the info cache.
 - `storage`: the `Directory` (also opening files for reading and seeking, as
   `ReadSeek`, and handing out the plain file of a host directory), `BlobCache` and `Downloads` traits, the host
-  `HostDirectory`, `HostDownloads` and the bounded `DiskCache`.
+  `HostDirectory`, `HostDownloads` and the bounded `DiskCache`; `StoredPages`,
+  the pages of earlier versions that `Downloads::earlier_pages` hands out, with
+  `copy_stored_page` and `holds_page`.
 - `queen`: `Queen`, the page queue, workers and page states.
 - `registry`: `Registry`, one queen per gallery with read and download
   references; `Registry::new` reads a `Source` for each new queen; `Registry::release` takes the `save_as_cbz` setting and reports whether the last reference ended and
   the queen stopped. `Registry::clear_cache` removes a gallery's pages from the
-  read cache without a queen.
+  read cache without a queen; `Registry::let_go_of_directory` is called before a
+  download directory is removed.
 - Private: `info` (the metadata file and token map), `den` (where pages
   live), `comic` (`ComicInfo.xml`).
 
@@ -51,7 +63,19 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   available) or the preview page that lists it, tried twice; the file is read
   from the download directory, else the info cache, and is written back when
   the queen stops. A stopping download queen with `save_as_cbz` whose
-  directory holds `<gid>.cbz` writes neither `ComicInfo.xml` nor the file.
+  directory holds `<gid>.cbz` writes neither `ComicInfo.xml` nor the file, only
+  the info cache. The token of a page the site calls invalid is removed from
+  the queen and from the info cache.
+- A page job of a downloading queen that finds its page neither in the
+  directory nor in the read cache gets its token and then looks among the pages
+  of earlier versions, which the queen asks for once per download run. A stored
+  page with that token is copied through a `.tmp` file under this gallery's
+  page number with its own extension, with no request for the page and no
+  pause. With original images wanted it is taken only when its SHA-1 starts
+  with the token. A forced request takes none. Any failure falls back to the
+  fetch and leaves no file; a cancelled job ends once its copy has stopped.
+  While such pages are at hand, the site reads of page tokens are paced by
+  `Config::delay` themselves.
 - The image location comes from the reader page (HTML, or the API once a show
   key is known); the original image is requested when asked for and offered.
   A failed attempt retries up to twice with the transitions of
@@ -62,13 +86,18 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
   blocks of 256 KiB) when the gallery has one, else to the read cache while the
   queen is in read mode. A page stored in the directory replaces the page's
   files of other extensions, so it has one; a file that cannot be deleted is
-  logged and stays. It also drops the page's read-cache entry, which would be
+  logged and stays. In download mode a page is finished only once its file is
+  in the directory: one whose transfer began before the download is copied from
+  the read cache, or fails. It also drops the page's read-cache entry, which would be
   read ahead of the file. The caches read and write the contents of their files
   outside the lock of their index, each write through a scratch file of its
   own; the order of use outlives the process through the files' modification
   times. A read mode
   queen that receives a download reference copies cached pages into the
   directory instead of fetching them again.
+- A queen whose download directory is removed lets go of it: finished pages that
+  are not in the read cache are not stored any more and are fetched into the
+  read cache when they are requested.
 - A failed page reports a `PageError`: its text in the base locale and, for
   the page token error, the timeouts, the quota, the funds and the engine's
   Cloudflare, IP ban and parse errors, the `ehviewer-i18n` key a renderer
@@ -79,6 +108,10 @@ in the read cache. Depends on `ehviewer-domain`, `ehviewer-net`,
 - `ehviewer-download` makes the CBZ archives. `ehviewer-android` implements
   `Directory` and `Downloads` over the Storage Access Framework and plain
   paths, with the directory name and artist records in the database.
+
+- The info cache is written by merging: `BlobCache::update` takes turns, and a
+  queen or a token reader keeps the page tokens the other stored. A queen fills
+  the holes of its metadata file from the cached tokens.
 
 ## Checks
 

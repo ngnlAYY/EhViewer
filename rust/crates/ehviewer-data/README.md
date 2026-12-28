@@ -73,7 +73,10 @@ plain async and sync Rust with typed results and no UI. Depends on
 - `versions`: `Versions`, what is known of gallery versions, in a preferences
   file of its own (one CBOR value): the newest version of each gallery known to
   be replaced, the links `earlier -> newer` the user followed and the wishes to
-  delete an earlier download, each with the time that download was added. It is
+  delete an earlier download, each with the time that download was added, the last answer about deleting an earlier version and the
+  time of the last complete automatic check.
+  `ancestors` gives the versions a gallery succeeds by both the links and the
+  records, highest gallery id first. It is
   the engine's `VersionSink`. An answer of
   the metadata API replaces or removes a record; a detail page only raises it;
   what pointed at a replaced gallery points at its replacement. At most 4096
@@ -84,7 +87,8 @@ plain async and sync Rust with typed results and no UI. Depends on
   cannot be read reads as empty and is not written. `Versions::check` asks
   about galleries in requests of 25 (`CheckRun::step`): the checks of one store
   take turns and together send four requests, then pause five seconds; dropping
-  a step sends nothing further.
+  a step sends nothing further. `Versions::turn` gives other requests a turn at
+  the same pace.
 - `dawn`: `check_dawn` (the daily news read for a signed-in account once per
   UTC day) and the last-seen day in the settings. Notices are returned as HTML
   for the caller to show; the settings can hide the monster event.

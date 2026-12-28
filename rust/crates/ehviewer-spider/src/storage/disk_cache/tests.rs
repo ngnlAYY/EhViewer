@@ -403,3 +403,24 @@ fn a_file_left_half_written_is_removed_when_the_cache_opens() {
     assert!(!left.exists());
     assert_eq!(cache.read("7").unwrap(), None);
 }
+
+#[test]
+fn updates_of_one_entry_take_turns() {
+    let directory = tempfile::tempdir().unwrap();
+    let cache = DiskCache::new(directory.path(), 1 << 20).unwrap();
+    std::thread::scope(|threads| {
+        for _ in 0..8 {
+            threads.spawn(|| {
+                for _ in 0..25 {
+                    let mut add = |stored: Option<crate::storage::Blob>| {
+                        let mut data = stored.map_or_default(|blob| blob.data);
+                        data.push(b'x');
+                        data
+                    };
+                    cache.update("7", "", &mut add).unwrap();
+                }
+            });
+        }
+    });
+    assert_eq!(cache.read("7").unwrap().unwrap().data.len(), 200);
+}

@@ -6,12 +6,13 @@ use std::sync::Arc;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::file_rules;
-use ehviewer_spider::{Directory, Downloads};
+use ehviewer_spider::{Directory, Downloads, StoredPages};
 use ehviewer_storage::downloads::{self, Dirname};
 
 use super::{Library, artist_rows};
 use crate::error::Error;
 use crate::event::Event;
+use crate::update::StoredVersions;
 use ehviewer_domain::gallery_rules::suitable_title;
 
 impl Library {
@@ -95,12 +96,17 @@ impl Library {
 
 impl Downloads for Library {
     /// A name is stored only for a directory that may be created: the import
-    /// takes a stored name without a download for one the user removed.
+    /// takes a stored name without a download for one the user removed. A
+    /// directory that is being removed is found only with `create`.
     fn directory(
         &self,
         gallery: &GalleryItemSummary,
         create: bool,
     ) -> io::Result<Option<Arc<dyn Directory>>> {
+        let removing = || !create && self.removing_files(gallery.gallery_id);
+        if removing() {
+            return Ok(None);
+        }
         let dirname = if create {
             self.dirname(gallery)
         } else {
@@ -111,7 +117,15 @@ impl Downloads for Library {
             }
         }
         .map_err(io::Error::other)?;
-        self.location.directory(&dirname, create)
+        let directory = self.location.directory(&dirname, create)?;
+        // A removal that began during the lookup told no queen of this one.
+        Ok(directory.filter(|_| !removing()))
+    }
+
+    fn earlier_pages(&self, gallery: &GalleryItemSummary) -> Option<Arc<dyn StoredPages>> {
+        let (versions, info_cache) = self.lineage(gallery.gallery_id)?;
+        let stored = StoredVersions::open(self, &versions, info_cache.as_ref());
+        (!stored.is_empty()).then(|| Arc::new(stored) as Arc<dyn StoredPages>)
     }
 
     fn artists_written(&self, gid: i64, artists: &[String]) {

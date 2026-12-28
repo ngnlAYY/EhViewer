@@ -14,11 +14,12 @@ mod records;
 mod removal;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use ehviewer_domain::download::DownloadState;
 use ehviewer_domain::download_startup::normalize_state;
 use ehviewer_preferences::shared::SharedPreferences;
+use ehviewer_spider::BlobCache;
 use ehviewer_storage::downloads::{self, Artist, Download, DownloadInfo};
 use ehviewer_storage::library::Gallery;
 use ehviewer_storage::lists::{self, DownloadLabel};
@@ -90,8 +91,26 @@ impl Lists {
     }
 }
 
+/// Reads the known earlier versions of a gallery, nearest first. It may read
+/// files, and is called on a blocking thread.
+pub type EarlierVersions = Arc<dyn Fn(i64) -> Vec<i64> + Send + Sync>;
+
+/// Told the gallery whose download directory is about to be removed.
+type RemovalHook = Box<dyn Fn(i64) + Send + Sync>;
+
+/// Where the earlier versions of a download and their page tokens are read.
+struct Lineage {
+    versions: EarlierVersions,
+    info_cache: Arc<dyn BlobCache>,
+}
+
 /// The download list and labels.
 pub struct Library {
+    lineage: OnceLock<Lineage>,
+    removing: OnceLock<RemovalHook>,
+    /// The galleries whose download directory is being removed, once for each
+    /// removal that runs.
+    removals: Mutex<Vec<i64>>,
     database: Mutex<Writer>,
     location: Arc<dyn Location>,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
@@ -129,6 +148,9 @@ impl Library {
             downloads::update_downloads(&mut database, &restored)?;
         }
         Ok(Arc::new(Self {
+            lineage: OnceLock::new(),
+            removing: OnceLock::new(),
+            removals: Mutex::default(),
             database: Mutex::new(database),
             location,
             clock,
@@ -139,6 +161,46 @@ impl Library {
             )),
             events: Events::default(),
         }))
+    }
+
+    /// Lets downloads take pages from the downloads of their earlier versions,
+    /// which `versions` names; `info_cache` is the spider's, for the page tokens
+    /// of archived ones. The first call counts.
+    pub fn set_earlier_versions(&self, versions: EarlierVersions, info_cache: Arc<dyn BlobCache>) {
+        let _ = self.lineage.set(Lineage {
+            versions,
+            info_cache,
+        });
+    }
+
+    /// The known earlier versions of a gallery, nearest first and without the
+    /// gallery itself, and the info cache their page tokens are in; `None`
+    /// before [`Library::set_earlier_versions`]. It may read files.
+    pub(crate) fn lineage(&self, gallery_id: i64) -> Option<(Vec<i64>, Arc<dyn BlobCache>)> {
+        let lineage = self.lineage.get()?;
+        let mut versions = (lineage.versions)(gallery_id);
+        versions.retain(|version| *version != gallery_id);
+        Some((versions, Arc::clone(&lineage.info_cache)))
+    }
+
+    /// The listed downloads among the earlier versions of a gallery, nearest
+    /// first. It reads no download directory.
+    #[must_use]
+    pub fn earlier_downloads(&self, gallery_id: i64) -> Vec<i64> {
+        let Some((mut versions, _)) = self.lineage(gallery_id) else {
+            return Vec::new();
+        };
+        versions.retain(|version| {
+            self.with_item(*version, |item| item.state != DownloadState::Invalid)
+                .unwrap_or(false)
+        });
+        versions
+    }
+
+    /// Has `hook` told of every download directory before it is removed. The
+    /// first call counts.
+    pub(crate) fn before_removal(&self, hook: impl Fn(i64) + Send + Sync + 'static) {
+        let _ = self.removing.set(Box::new(hook));
     }
 
     /// The download location.

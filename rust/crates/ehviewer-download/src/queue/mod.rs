@@ -108,6 +108,12 @@ impl Manager {
         if mode != sort_mode::DEFAULT {
             library.sort(mode)?;
         }
+        let queens = Arc::downgrade(&registry);
+        library.before_removal(move |gallery_id| {
+            if let Some(registry) = queens.upgrade() {
+                registry.let_go_of_directory(gallery_id);
+            }
+        });
         Ok(Arc::new(Self {
             library,
             registry,

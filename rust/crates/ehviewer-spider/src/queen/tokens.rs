@@ -23,6 +23,11 @@ impl Queen {
         if known.is_some() {
             return known;
         }
+        // Reused pages make no pause, so while there are some the site reads of
+        // the tokens keep the pace themselves.
+        if self.earlier.active() {
+            self.throttle().await;
+        }
         if let Some(token) = self.token_from_viewer(index).await {
             return Some(token);
         }

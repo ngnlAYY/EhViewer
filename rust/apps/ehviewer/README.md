@@ -25,6 +25,13 @@ product and business rules live in the workspace crates.
   download deletes the earlier one with its files; a failed or removed one, or
   a removal of the earlier one, drops the wish. A wish deletes only the
   download it was made about, told apart by the time it was added.
+  The composition root also gives the download library this store's earlier
+  versions and the info cache, so a download of a newer version takes the pages
+  the earlier downloads hold.
+- `services::state::versions::Judgements` (`Services::judgements`): judges
+  whether a newer version of a gallery can be updated from the downloads of its
+  earlier ones, at the pace of the version checks, one judgement of a gallery at
+  a time; and lists those downloads.
 - `screens`: host implementations of the `ehviewer-screens::env` traits over
   `Services`. Long database and file work runs on the blocking pool through
   `blocking.rs`; some short reads and writes run on the calling thread.

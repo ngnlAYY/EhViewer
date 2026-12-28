@@ -11,6 +11,7 @@ use ehviewer_engine::{Engine, Error};
 use ehviewer_net::engine_decision::{
     METADATA_ITEMS_PER_REQUEST, METADATA_WAVE_DELAY_MILLIS, VERSION_REQUESTS_PER_WAVE,
 };
+use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio::time::{Instant, sleep_until};
 
 const PAUSE: Duration = Duration::from_millis(METADATA_WAVE_DELAY_MILLIS);
@@ -24,26 +25,30 @@ pub(super) struct Pacer {
     idle_since: Option<Instant>,
 }
 
-/// One request's turn; dropping it ends the request for the pace.
-struct Turn<'a>(&'a mut Pacer);
+/// One request's turn at the pace the version checks and judgements share.
+/// The request is sent while it is held, and dropping it ends the request for
+/// the pace.
+pub struct PaceTurn(OwnedMutexGuard<Pacer>);
 
 impl Pacer {
-    /// Waits until a request may be sent and counts it.
-    async fn turn(&mut self) -> Turn<'_> {
-        if let Some(since) = self.idle_since {
-            if self.sent >= VERSION_REQUESTS_PER_WAVE {
+    /// Waits for the turns ahead and the pause the pace calls for, and counts a
+    /// request. A dropped wait counts nothing.
+    pub(super) async fn turn(pacer: Arc<Mutex<Self>>) -> PaceTurn {
+        let mut pacer = pacer.lock_owned().await;
+        if let Some(since) = pacer.idle_since {
+            if pacer.sent >= VERSION_REQUESTS_PER_WAVE {
                 sleep_until(since + PAUSE).await;
             }
             if since.elapsed() >= PAUSE {
-                self.sent = 0;
+                pacer.sent = 0;
             }
         }
-        self.sent += 1;
-        Turn(self)
+        pacer.sent += 1;
+        PaceTurn(pacer)
     }
 }
 
-impl Drop for Turn<'_> {
+impl Drop for PaceTurn {
     fn drop(&mut self) {
         self.0.idle_since = Some(Instant::now());
     }
@@ -63,7 +68,7 @@ pub struct CheckStep {
 /// A check in progress. Dropping it, or the future of a step, cancels: no
 /// request is sent afterwards.
 pub struct CheckRun {
-    pacer: Arc<tokio::sync::Mutex<Pacer>>,
+    pacer: Arc<Mutex<Pacer>>,
     engine: Engine,
     site: GallerySite,
     galleries: Vec<VersionKey>,
@@ -115,8 +120,7 @@ impl CheckRun {
         let batch = &self.galleries[self.done..end];
         let answer = {
             // Held through the request, so that checks take turns.
-            let mut pacer = self.pacer.lock().await;
-            let _turn = pacer.turn().await;
+            let _turn = Pacer::turn(Arc::clone(&self.pacer)).await;
             self.engine.versions(self.site, batch).await
         };
         match answer {

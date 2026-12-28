@@ -26,6 +26,12 @@ pub(super) struct State {
     /// `(earlier, newer, added)`, one per earlier gallery; `added` is the
     /// time the download of `earlier` the wish is about was added.
     pub(super) wishes: Vec<(i64, i64, i64)>,
+    /// The last answer about deleting an earlier version.
+    #[serde(default)]
+    pub(super) delete_earlier: bool,
+    /// When the last complete automatic check ended, in epoch milliseconds.
+    #[serde(default)]
+    pub(super) checked: Option<i64>,
 }
 
 fn usable(gallery: i64, newest: i64, token: &str) -> bool {
@@ -147,19 +153,29 @@ impl State {
         self.links.push((newer, earlier));
     }
 
-    /// Breadth first over the links, each gallery once.
+    /// Breadth first over the links and the records, each gallery once; then
+    /// the nearest of them all, by identifier.
     pub(super) fn ancestors(&self, newer: i64) -> Vec<i64> {
         let mut found = vec![newer];
         let mut next = 0;
         while let Some(&gallery) = found.get(next) {
-            for &(successor, earlier) in self.links.iter().rev() {
+            for &(successor, earlier) in &self.links {
                 if successor == gallery && !found.contains(&earlier) {
                     found.push(earlier);
                 }
             }
+            for record in &self.records {
+                if record.1 == gallery && !found.contains(&record.0) {
+                    found.push(record.0);
+                }
+            }
             next += 1;
         }
-        found.into_iter().skip(1).take(MAX_ANCESTORS).collect()
+        found.remove(0);
+        // A later gallery has a higher id, so it is the nearer version.
+        found.sort_unstable_by(|a, b| b.cmp(a));
+        found.truncate(MAX_ANCESTORS);
+        found
     }
 
     pub(super) fn wishes(&self) -> &[(i64, i64, i64)] {

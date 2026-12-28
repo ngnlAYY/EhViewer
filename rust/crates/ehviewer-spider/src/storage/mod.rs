@@ -2,11 +2,12 @@
 //!
 //! [`Directory`] is one flat directory of files, [`BlobCache`] a bounded cache
 //! of named blobs with a short tag, and [`Downloads`] finds the download
-//! directory of a gallery. [`HostDirectory`] and [`HostDownloads`] implement the
+//! directory of a gallery and the [`StoredPages`] of its earlier versions. [`HostDirectory`] and [`HostDownloads`] implement the
 //! traits over plain paths, and [`DiskCache`] is the blob cache.
 
 mod disk_cache;
 mod host;
+mod stored;
 
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
@@ -16,6 +17,7 @@ use ehviewer_domain::contracts::GalleryItemSummary;
 
 pub use disk_cache::DiskCache;
 pub use host::{HostDirectory, HostDownloads};
+pub use stored::{StoredPage, StoredPages, copy_stored_page, holds_page};
 
 /// A file that can be read and repositioned.
 pub trait ReadSeek: Read + Seek + Send {}
@@ -133,6 +135,19 @@ pub trait BlobCache: Send + Sync {
     /// Any failure to store.
     fn write(&self, key: &str, tag: &str, data: &[u8]) -> io::Result<()>;
 
+    /// Replaces the blob of `key`, with `tag`, by what `change` makes of the
+    /// stored one, which is `None` when there is no readable entry. Updates of
+    /// a cache take turns, so none of them loses what another stored.
+    ///
+    /// # Errors
+    /// Any failure to store.
+    fn update(
+        &self,
+        key: &str,
+        tag: &str,
+        change: &mut dyn FnMut(Option<Blob>) -> Vec<u8>,
+    ) -> io::Result<()>;
+
     /// Removes the entry of `key`; the result tells whether there was one.
     fn remove(&self, key: &str) -> bool;
 }
@@ -149,6 +164,13 @@ pub trait Downloads: Send + Sync {
         gallery: &GalleryItemSummary,
         create: bool,
     ) -> io::Result<Option<Arc<dyn Directory>>>;
+
+    /// The pages that earlier versions of the gallery have stored; `None` when
+    /// no earlier version has a download. It is asked once per download run,
+    /// on a blocking thread.
+    fn earlier_pages(&self, _gallery: &GalleryItemSummary) -> Option<Arc<dyn StoredPages>> {
+        None
+    }
 
     /// Called after `ComicInfo.xml` was written, with the artists it lists.
     fn artists_written(&self, gid: i64, artists: &[String]);

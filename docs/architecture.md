@@ -162,8 +162,17 @@ database, the library, the loaders and the thumbnail loader exist; the session
 restore, the tag dictionary refresh, the download metadata read, the trimming
 of the report directories, the scratch clean-up and the daily event check run
 in background tasks on the services' runtime. One store of known gallery
-versions (`ehviewer-data`) is the engine's sink, and a task of the same runtime
-deletes the earlier downloads the user chose to replace. The host also supplies
+versions (`ehviewer-data`) is the engine's sink, it names the earlier versions
+of a download to the library, which gives the spider their stored pages, and a
+task of the same runtime deletes the earlier downloads the user chose to
+replace. `Services::judgements` tells the screens whether a newer version can
+take pages from those downloads (`ehviewer-download::update`), reading missing
+page tokens through the spider at the pace of the version checks. The
+downloads and the detail screen share one update dialog
+(`ehviewer-screens::gallery_update`), which judges every page and starts the
+newer version's download as the download button does; its Compose components
+are in `client/shared`'s `component/gallery`, and its inputs reach Rust through
+the `EntryUpdate` object of the entry. The host also supplies
 the time zone, the platform image decoder, the download service attachment and
 the scheduler of the daily check (`Services::request_news` reschedules or
 cancels its job when the settings change; `ehviewer-data` plans the day's

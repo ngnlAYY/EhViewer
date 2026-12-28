@@ -5,6 +5,7 @@ mod cancel;
 mod fetch;
 mod job;
 mod lifecycle;
+mod reuse;
 mod tokens;
 
 use std::collections::HashMap;
@@ -87,6 +88,7 @@ pub struct Queen {
     source: Source,
     gallery: Mutex<Gallery>,
     den: Arc<Den>,
+    earlier: reuse::Earlier,
     core: Mutex<Core>,
     info: Mutex<Option<SpiderInfo>>,
     listeners: Mutex<Vec<UnboundedSender<Event>>>,
@@ -127,6 +129,7 @@ impl Queen {
             source,
             gallery: Mutex::new(gallery),
             den,
+            earlier: reuse::Earlier::default(),
             core: Mutex::new(Core {
                 states: Vec::new(),
                 finished: 0,
@@ -262,9 +265,24 @@ impl Queen {
         state: PageState,
         error: Option<PageError>,
     ) {
+        self.update_page_state_if(index, state, error, || true);
+    }
+
+    /// [`Queen::update_page_state`] when `holds` is true under the lock of the
+    /// states; whether it was.
+    fn update_page_state_if(
+        &self,
+        index: usize,
+        state: PageState,
+        error: Option<PageError>,
+        holds: impl FnOnce() -> bool,
+    ) -> bool {
         let mut events = Vec::new();
         {
             let mut core = self.core.locked();
+            if !holds() {
+                return false;
+            }
             let plan = Self::record_state(&mut core, index, state);
             let total = core.states.len();
             let (finished, downloaded) = (core.finished, core.downloaded);
@@ -304,6 +322,15 @@ impl Queen {
         }
         for event in events {
             self.notify(&event);
+        }
+        true
+    }
+
+    /// Requests start their own jobs again once nothing downloads.
+    fn leave_download_mode(core: &mut Core) {
+        core.download_mode = false;
+        if core.fetching == Fetching::Everything {
+            core.fetching = Fetching::RequestsAfterDownload;
         }
     }
 
@@ -403,7 +430,12 @@ impl Queen {
             }
         }
         let into_download = mode == Mode::Download;
-        if into_download && !self.core.locked().download_mode {
+        let changes = into_download != self.core.locked().download_mode;
+        if changes {
+            // A new run looks for the pages of earlier versions again.
+            self.earlier.forget();
+        }
+        if into_download && changes {
             let mut core = self.core.locked();
             let Core { states, jobs, .. } = &mut *core;
             for (index, state) in states.iter_mut().enumerate() {
@@ -426,10 +458,10 @@ impl Queen {
             self.enter_download_mode();
         }
         let mut core = self.core.locked();
-        core.download_mode = into_download;
-        // Requests start their own jobs again once nothing downloads.
-        if !into_download && core.fetching == Fetching::Everything {
-            core.fetching = Fetching::RequestsAfterDownload;
+        if into_download {
+            core.download_mode = true;
+        } else {
+            Self::leave_download_mode(&mut core);
         }
     }
 }

@@ -54,6 +54,16 @@ impl BlobCache for MemoryCache {
         Ok(())
     }
 
+    fn update(
+        &self,
+        key: &str,
+        tag: &str,
+        change: &mut dyn FnMut(Option<Blob>) -> Vec<u8>,
+    ) -> io::Result<()> {
+        let stored = self.read(key).ok().flatten();
+        self.write(key, tag, &change(stored))
+    }
+
     fn remove(&self, key: &str) -> bool {
         self.entries.locked().remove(key).is_some()
     }

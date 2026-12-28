@@ -684,6 +684,7 @@ dependencies = [
  "ehviewer-storage",
  "ehviewer-testing",
  "log",
+ "sha1",
  "tempfile",
  "tokio",
  "zip",

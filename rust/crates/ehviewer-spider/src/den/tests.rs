@@ -363,6 +363,72 @@ fn the_directory_is_only_made_in_download_mode() {
 }
 
 #[test]
+fn a_directory_that_cannot_be_made_leaves_the_mode() {
+    let f = fixture();
+    // A file in the directory's place.
+    std::fs::write(f.root.join("5-Title"), b"").unwrap();
+    assert!(f.den.set_mode(Mode::Download, &gallery()).is_err());
+    assert!(!f.den.downloading());
+    // Pages still go to the read cache.
+    assert!(f.den.open_sink(0, "jpg").unwrap().is_some());
+}
+
+#[test]
+fn a_directory_let_go_of_takes_no_page_any_more() {
+    let f = fixture();
+    f.den.set_mode(Mode::Download, &gallery()).unwrap();
+    write_page(&f.den, 0, "jpg", b"stored");
+    let mut sink = f.den.open_sink(1, "jpg").unwrap().unwrap();
+    sink.write(b"late").unwrap();
+    let (epoch, forgotten) = (f.den.epoch(), f.den.forgotten());
+    f.den.forget_directory();
+    assert!(f.den.directory().is_none());
+    assert!(!f.den.downloading());
+    assert_ne!(f.den.epoch(), epoch);
+    assert_ne!(f.den.forgotten(), forgotten);
+    assert!(f.den.finish(sink).is_err());
+    assert!(!f.root.join("5-Title/00000002.jpg").exists());
+    assert!(!f.den.contains(0).unwrap());
+    // A download makes the directory again and sees its files.
+    f.den.set_mode(Mode::Download, &gallery()).unwrap();
+    assert!(f.den.contains(0).unwrap());
+}
+
+/// Makes its den let go of the directory while it looks one up.
+#[derive(Default)]
+struct RemovedMeanwhile {
+    den: std::sync::OnceLock<std::sync::Weak<Den>>,
+}
+
+impl Downloads for RemovedMeanwhile {
+    fn directory(
+        &self,
+        _gallery: &GalleryItemSummary,
+        _create: bool,
+    ) -> io::Result<Option<Arc<dyn Directory>>> {
+        if let Some(den) = self.den.get().and_then(std::sync::Weak::upgrade) {
+            den.forget_directory();
+        }
+        Ok(Some(Arc::new(DummyDir)))
+    }
+
+    fn artists_written(&self, _gid: i64, _artists: &[String]) {}
+}
+
+#[test]
+fn a_lookup_that_straddles_a_removal_takes_no_directory() {
+    let downloads = Arc::new(RemovedMeanwhile::default());
+    let den = Arc::new(Den::new(
+        5,
+        downloads.clone(),
+        Arc::new(MemoryCache::default()),
+    ));
+    downloads.den.set(Arc::downgrade(&den)).unwrap();
+    den.find_directory(&gallery()).unwrap();
+    assert!(den.directory().is_none());
+}
+
+#[test]
 fn an_existing_directory_is_found_with_its_pages() {
     let f = fixture();
     std::fs::create_dir(f.root.join("5-Title")).unwrap();
@@ -647,4 +713,69 @@ fn a_page_is_looked_up_by_its_name_prefix_among_final_and_temporary_files() {
     assert_eq!(find(1, true).as_deref(), Some("00000002.png.tmp"));
     assert_eq!(find(9, false).as_deref(), Some("00000010.jpg"));
     assert_eq!(find(2, true), None);
+}
+
+/// Two stored pages of every token; a copy writes, flushes and then does as
+/// `after` says.
+struct TwoStored {
+    copies: std::sync::atomic::AtomicUsize,
+    after: Box<dyn Fn() -> io::Result<()> + Send + Sync>,
+}
+
+impl TwoStored {
+    fn new(after: impl Fn() -> io::Result<()> + Send + Sync + 'static) -> Self {
+        Self {
+            copies: std::sync::atomic::AtomicUsize::new(0),
+            after: Box::new(after),
+        }
+    }
+}
+
+impl crate::storage::StoredPages for TwoStored {
+    fn find(&self, _token: &str) -> Vec<crate::storage::StoredPage> {
+        (0..2)
+            .map(|page| crate::storage::StoredPage {
+                gallery_id: 4,
+                page,
+                extension: "png".to_owned(),
+            })
+            .collect()
+    }
+
+    fn copy(&self, _page: &crate::storage::StoredPage, out: &mut dyn Write) -> io::Result<()> {
+        self.copies.fetch_add(1, Ordering::SeqCst);
+        out.write_all(b"stored")?;
+        out.flush()?;
+        (self.after)()
+    }
+}
+
+#[test]
+fn a_stored_page_is_taken_only_by_a_download() {
+    let f = fixture();
+    let pages = TwoStored::new(|| Ok(()));
+    assert!(!f.den.reuse(0, "token", false, &pages, &|| false));
+    assert_eq!(pages.copies.load(Ordering::SeqCst), 0);
+    f.den.set_mode(Mode::Download, &gallery()).unwrap();
+    assert!(f.den.reuse(0, "token", false, &pages, &|| false));
+    assert_eq!(f.den.page_image(0).unwrap().data, b"stored");
+}
+
+#[test]
+fn a_cancelled_copy_tries_no_further_page_and_leaves_no_file() {
+    let f = fixture();
+    f.den.set_mode(Mode::Download, &gallery()).unwrap();
+    let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let cancel = Arc::clone(&cancelled);
+    let pages = TwoStored::new(move || {
+        cancel.store(true, Ordering::SeqCst);
+        Err(io::Error::other("cancelled"))
+    });
+    let reused = f.den.reuse(0, "token", false, &pages, &|| {
+        cancelled.load(Ordering::SeqCst)
+    });
+    assert!(!reused);
+    assert_eq!(pages.copies.load(Ordering::SeqCst), 1);
+    let directory = f.den.directory().unwrap();
+    assert_eq!(listed(directory.as_ref()), [] as [String; 0]);
 }

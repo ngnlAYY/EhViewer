@@ -3,6 +3,8 @@
 //! site tells about the newer one, and what becomes of an earlier download
 //! that the newer one replaces.
 
+use std::collections::BTreeMap;
+
 use crate::contracts::GalleryVersionSummary;
 use crate::download::DownloadState;
 
@@ -122,6 +124,115 @@ pub const fn replacement(newer: Option<DownloadState>) -> Replacement {
         Some(DownloadState::Finished) => Replacement::Delete,
         Some(DownloadState::Failed) | None => Replacement::Drop,
         Some(_) => Replacement::Wait,
+    }
+}
+
+/// How much of a newer version a judgement compares.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Depth {
+    /// Stop at the first page in common.
+    Quick,
+    /// Compare every page.
+    Exact,
+}
+
+/// Whether the download of a newer version can take pages from the downloads
+/// of the earlier ones.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reuse {
+    /// Some of the newer version's pages are stored.
+    Incremental {
+        /// The pages of the newer version that are stored: all of them when
+        /// `exact`, else at least this many.
+        shared: usize,
+        /// The pages of the newer version.
+        pages: usize,
+        /// Whether every page of the newer version was compared.
+        exact: bool,
+    },
+    /// Every page has to be downloaded.
+    Full {
+        /// The pages of the newer version.
+        pages: usize,
+        /// Why none can be kept.
+        reason: FullReason,
+    },
+}
+
+/// Why a download takes no page from the earlier versions.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FullReason {
+    /// The earlier download has no stored page.
+    NothingStored,
+    /// Every page was compared and none is the same.
+    NothingShared,
+    /// Original images are wanted and pages in common are stored, none of them
+    /// as the original.
+    NoOriginal,
+}
+
+/// What is known when a newer version is compared with the earlier downloads.
+/// Pages count from zero.
+#[derive(Clone, Copy, Debug)]
+pub struct Comparison<'a> {
+    /// The pages of the newer version.
+    pub pages: usize,
+    /// The known page tokens of the newer version.
+    pub newer: &'a BTreeMap<usize, String>,
+    /// Whether the token of every stored page of the earlier downloads is
+    /// known.
+    pub stored_known: bool,
+    /// Whether no further token can be read.
+    pub read_all: bool,
+}
+
+/// Judges a comparison. `stored` answers whether a usable page with a token is
+/// stored; a quick judgement asks no further once one is. `None` when the
+/// tokens that are known do not decide it: more have to be read, or, with
+/// `read_all`, pages that could not be compared leave it open. A gallery
+/// without pages is never decided.
+#[must_use]
+pub fn reuse(
+    comparison: &Comparison<'_>,
+    depth: Depth,
+    mut stored: impl FnMut(&str) -> bool,
+) -> Option<Reuse> {
+    let Comparison {
+        pages,
+        newer,
+        stored_known,
+        read_all,
+    } = *comparison;
+    if pages == 0 {
+        return None;
+    }
+    let mut shared = 0;
+    for (_, token) in newer.range(..pages) {
+        if stored(token) {
+            shared += 1;
+            if depth == Depth::Quick {
+                break;
+            }
+        }
+    }
+    let incremental = |exact| Reuse::Incremental {
+        shared,
+        pages,
+        exact,
+    };
+    if depth == Depth::Quick && shared > 0 {
+        return Some(incremental(shared == pages));
+    }
+    // A page that is stored needs no token of the others to be told apart.
+    let compared = newer.range(..pages).count() == pages && (stored_known || shared == pages);
+    match (compared, shared) {
+        (true, 0) => Some(Reuse::Full {
+            pages,
+            reason: FullReason::NothingShared,
+        }),
+        (true, _) => Some(incremental(true)),
+        (false, 1..) if read_all => Some(incremental(false)),
+        (false, _) => None,
     }
 }
 

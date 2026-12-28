@@ -22,6 +22,12 @@ adapter renders; the crate makes no platform call. Depends on
   `start_range`, `start_all`, `stop_download`, `stop_range`, `stop_all`,
   `delete_download`, `delete_range`, and `delete_download_if`, which removes
   one download only while a condition still holds once it has stopped.
+- `update`: `StoredVersions`, the stored pages of the downloads of earlier
+  versions (page files, else the archive by page number) found by page token,
+  and the pages whose tokens are not known (`untokened`, `learn`); `compare`,
+  the judgement of how many pages of a newer version those pages cover.
+  `Library::earlier_downloads` names the listed downloads that are earlier
+  versions of a gallery.
 - `item`: `Item`, one download with its state and progress.
 - `event`: `Event`, the listener events as one typed stream
   (`Library::subscribe`).
@@ -46,6 +52,20 @@ adapter renders; the crate makes no platform call. Depends on
   of the fetcher comes from the settings.
 - Each state change is stored in the database and reported as an `Event`.
   Volatile states found at start-up are reset to `None`.
+- A download takes pages from the listed downloads among the earlier versions
+  of its gallery, nearest first, which the source given to
+  `Library::set_earlier_versions` names; tokens come from `.ehviewer`, else
+  from the info cache. Those downloads are only read.
+- `compare` answers `ehviewer_domain::gallery_versions::Reuse`. It uses the
+  stored tokens and those the caller has first, then asks the site for missing
+  ones, one document at a time, each with a turn of the caller's `Pace`; the
+  earlier version's missing tokens come from its own preview pages. With
+  original images wanted only originals count. A failed request, and tokens the
+  site does not list while no page in common is known, are errors. Dropping the
+  future stops it.
+- Before a download directory is removed, the queen of its gallery lets go of
+  it, so an open reader goes on; until the removal ends, a lookup that does not
+  create the directory finds none.
 - A download runs in download mode of the `Registry`. A finished gallery with
   `save_as_cbz` is archived first: the archive is written beside its name,
   validated, then renamed to `<gid>.cbz`; an attempt that fails is made once

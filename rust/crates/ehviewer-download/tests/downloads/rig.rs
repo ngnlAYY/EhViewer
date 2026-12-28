@@ -29,6 +29,7 @@ pub struct Rig {
     pub library: Arc<Library>,
     pub registry: Arc<Registry>,
     pub manager: Arc<Manager>,
+    pub info_cache: Arc<DiskCache>,
 }
 
 pub fn gallery(gallery_id: i64, pages: i32) -> GalleryItemSummary {
@@ -129,13 +130,14 @@ impl Rig {
             })
             .collect();
         let engine = Engine::new(http, Arc::new(MemoryJar::new())).expect("engine");
+        let info_cache = Arc::new(DiskCache::info(temp.path().join("info")).expect("info cache"));
         let services = Services {
             engine: engine.clone(),
             downloads: library.clone(),
             image_cache: Arc::new(
                 DiskCache::images(temp.path().join("images"), 64).expect("image cache"),
             ),
-            info_cache: Arc::new(DiskCache::info(temp.path().join("info")).expect("info cache")),
+            info_cache: info_cache.clone(),
         };
         let mut config = library
             .settings()
@@ -162,6 +164,7 @@ impl Rig {
             library,
             registry,
             manager,
+            info_cache,
         }
     }
 

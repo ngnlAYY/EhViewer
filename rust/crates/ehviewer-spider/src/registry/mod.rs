@@ -6,11 +6,13 @@ use std::sync::{Arc, Mutex};
 use ehviewer_net::cache_keys::image_key;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::config::{Services, Source};
+use crate::config::{Config, Services, Source};
 use crate::error::Error;
 use crate::event::{Event, Mode};
 use crate::gallery::Gallery;
+use crate::page_tokens::GalleryTokens;
 use crate::queen::Queen;
+use crate::storage::Directory;
 use ehviewer_locks::Locked;
 
 /// The queens of the galleries in use.
@@ -73,6 +75,25 @@ impl Registry {
         Ok(Arc::clone(queen))
     }
 
+    /// The settings as they are stored now.
+    #[must_use]
+    pub fn config(&self) -> Config {
+        (self.source)()
+    }
+
+    /// The token map of a gallery, with what the info cache and the metadata
+    /// file in `directory` hold, on the site and with the multi-page viewer
+    /// the settings name now. It reads files.
+    #[must_use]
+    pub fn gallery_tokens(
+        &self,
+        gallery_id: i64,
+        token: &str,
+        directory: Option<&dyn Directory>,
+    ) -> GalleryTokens {
+        GalleryTokens::open(&self.services, &self.config(), gallery_id, token, directory)
+    }
+
     /// Removes the cached images of the first `pages` pages of a gallery,
     /// whether or not a queen serves it.
     pub fn clear_cache(&self, gallery_id: i64, pages: i32) {
@@ -80,6 +101,16 @@ impl Registry {
             self.services
                 .image_cache
                 .remove(&image_key(gallery_id, index));
+        }
+    }
+
+    /// Makes the queen of `gallery_id`, if there is one, let go of its download
+    /// directory, which is about to be removed: pages that lived only there are
+    /// fetched again into the read cache when they are requested.
+    pub fn let_go_of_directory(&self, gallery_id: i64) {
+        let queen = self.queens.locked().get(&gallery_id).map(Arc::clone);
+        if let Some(queen) = queen {
+            queen.let_go_of_directory();
         }
     }
 

@@ -1,6 +1,7 @@
 //! Reader-image fetch control flow.
 //!
-//! Pure state transitions from cache selection through token acquisition,
+//! Pure state transitions from cache selection through token acquisition, the
+//! reuse of a stored page of an earlier version,
 //! page-source retries and original-image resolution to the terminal page
 //! result. The caller performs every effect.
 
@@ -123,6 +124,10 @@ pub enum ReaderFetchEvent {
     CacheHit,
     /// Reports a cache miss or a forced cache bypass.
     CacheMiss,
+    /// Reports that the page was stored from the pages of an earlier version of
+    /// the gallery, found by its acquired token. A forced request never
+    /// accepts it.
+    StoredPageReused,
     /// Reports acquired tokens and the current shared show-key availability.
     TokensReady {
         /// Whether a usable show key is held after token acquisition.
@@ -289,6 +294,10 @@ pub fn plan_reader_fetch(
         (ReaderFetchPhase::CheckingCache, ReaderFetchEvent::CacheMiss) => {
             state.phase = ReaderFetchPhase::AcquiringTokens;
             Ok(plan(state, vec![ReaderFetchAction::AcquireTokens]))
+        }
+        (ReaderFetchPhase::AcquiringTokens, ReaderFetchEvent::StoredPageReused) if !state.force => {
+            state.phase = ReaderFetchPhase::Finished;
+            Ok(plan(state, vec![ReaderFetchAction::SetFinished]))
         }
         (ReaderFetchPhase::AcquiringTokens, ReaderFetchEvent::TokensMissing) => {
             state.phase = ReaderFetchPhase::Failed;

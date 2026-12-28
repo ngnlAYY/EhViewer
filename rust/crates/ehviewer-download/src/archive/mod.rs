@@ -23,9 +23,9 @@ use ehviewer_engine::Engine;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_spider::{Directory, Downloads, Gallery, ReadSeek};
 
-pub(crate) use cbz::is_extension;
 pub use cbz::page_files;
-use cbz::{page_name, split_page_name};
+use cbz::page_name;
+pub(crate) use cbz::{is_extension, split_page_name};
 
 /// The name of the comic metadata file of a download directory.
 pub const COMIC_INFO_FILE: &str = ehviewer_archive::COMIC_INFO_ENTRY_NAME;
@@ -216,12 +216,12 @@ fn page_file_index(name: &str) -> Option<usize> {
     number.checked_sub(1)
 }
 
-type Archive = OpenZip<Box<dyn ReadSeek>>;
+pub(crate) type Archive = OpenZip<Box<dyn ReadSeek>>;
 
 /// The pages of an archive: index from zero, extension and member.
-type Pages = Vec<(usize, String, ZipMember)>;
+pub(crate) type Pages = Vec<(usize, String, ZipMember)>;
 
-fn archive_pages(
+pub(crate) fn archive_pages(
     directory: &dyn Directory,
     gallery_id: i64,
 ) -> Result<Option<(Archive, Pages)>, Error> {

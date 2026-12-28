@@ -1,20 +1,23 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::io;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config as HttpConfig, MemoryJar};
+use ehviewer_net::cache_keys::image_key;
 use ehviewer_net::gallery::GallerySite;
 
 use super::cancel::Cancel;
 use super::cancel::Reason;
+use super::reuse::Settled;
 use super::{Fetching, Queen};
 use crate::config::{Config, Services};
 use crate::event::{Mode, PageState};
 use crate::gallery::Gallery;
 use crate::info;
-use crate::storage::HostDownloads;
+use crate::storage::{Blob, BlobCache, HostDownloads};
 use crate::testing::{MemoryCache, summary};
 use ehviewer_locks::Locked;
 
@@ -37,8 +40,50 @@ async fn only_the_first_cancellation_reason_sticks_and_waiters_wake() {
     assert_eq!(result, Err(Reason::ForceRetry));
 }
 
+/// A read cache that does something once, while a page is looked for in it.
+#[derive(Default)]
+struct Meanwhile {
+    cache: MemoryCache,
+    act: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl BlobCache for Meanwhile {
+    fn contains(&self, key: &str) -> bool {
+        let act = self.act.locked().take();
+        if let Some(act) = act {
+            act();
+        }
+        self.cache.contains(key)
+    }
+
+    fn read(&self, key: &str) -> io::Result<Option<Blob>> {
+        self.cache.read(key)
+    }
+
+    fn write(&self, key: &str, tag: &str, data: &[u8]) -> io::Result<()> {
+        self.cache.write(key, tag, data)
+    }
+
+    fn update(
+        &self,
+        key: &str,
+        tag: &str,
+        change: &mut dyn FnMut(Option<Blob>) -> Vec<u8>,
+    ) -> io::Result<()> {
+        self.cache.update(key, tag, change)
+    }
+
+    fn remove(&self, key: &str) -> bool {
+        self.cache.remove(key)
+    }
+}
+
 /// A ready queen of three pages over `downloads` below `temp`.
 async fn three_pages(temp: &std::path::Path) -> Arc<Queen> {
+    three_pages_over(temp, Arc::new(MemoryCache::default())).await
+}
+
+async fn three_pages_over(temp: &std::path::Path, image_cache: Arc<dyn BlobCache>) -> Arc<Queen> {
     let info_cache = Arc::new(MemoryCache::default());
     let gallery = Gallery {
         summary: summary(1, "Title"),
@@ -58,12 +103,81 @@ async fn three_pages(temp: &std::path::Path) -> Arc<Queen> {
     let services = Services {
         engine: Engine::new(http, Arc::new(MemoryJar::new())).unwrap(),
         downloads: Arc::new(HostDownloads::new(temp)),
-        image_cache: Arc::new(MemoryCache::default()),
+        image_cache,
         info_cache,
     };
     let queen = Queen::new(services, Config::new(GallerySite::Public).fixed(), gallery);
     queen.await_ready().await.unwrap();
     queen
+}
+
+// A transfer that began while the gallery was only read ends in the read cache.
+#[tokio::test]
+async fn a_page_is_finished_in_a_download_only_with_its_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let queen = three_pages(temp.path()).await;
+    queen.acquire(Mode::Download).unwrap();
+    {
+        // Holds the jobs of the download, so only these calls record.
+        let _order = queen.p_token_lock.lock().await;
+        queen.update_mode().await;
+        queen
+            .services
+            .image_cache
+            .write(&image_key(1, 0), "png", b"cached")
+            .unwrap();
+        queen.settle_finished(0, 0).await;
+        queen.settle_finished(1, 0).await;
+        assert_eq!(queen.page_state(0), PageState::Finished);
+        assert_eq!(queen.page_state(1), PageState::Failed);
+    }
+    let directory = queen.den.directory().unwrap();
+    assert_eq!(directory.read_file("00000001.png").unwrap(), b"cached");
+}
+
+#[tokio::test]
+async fn a_page_of_a_directory_that_was_let_go_of_is_to_be_fetched_again() {
+    let temp = tempfile::tempdir().unwrap();
+    let queen = three_pages(temp.path()).await;
+    let forgotten = queen.den.forgotten();
+    queen.let_go_of_directory();
+    let settled = queen.settle_finished(0, forgotten).await;
+    assert!(matches!(settled, Settled::Gone));
+    assert_eq!(queen.page_state(0), PageState::None);
+}
+
+#[tokio::test]
+async fn a_page_whose_directory_cannot_be_listed_fails() {
+    let temp = tempfile::tempdir().unwrap();
+    let queen = three_pages(temp.path()).await;
+    queen.acquire(Mode::Download).unwrap();
+    // Holds the jobs of the download, so only this call records.
+    let _order = queen.p_token_lock.lock().await;
+    queen.update_mode().await;
+    let directory = temp.path().join("1-Title");
+    std::fs::remove_dir_all(&directory).unwrap();
+    std::fs::write(&directory, b"no directory").unwrap();
+    queen.settle_finished(0, 0).await;
+    assert_eq!(queen.page_state(0), PageState::Failed);
+}
+
+#[tokio::test]
+async fn a_download_that_begins_while_a_page_is_looked_for_gets_its_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = Arc::new(Meanwhile::default());
+    let queen = three_pages_over(temp.path(), cache.clone()).await;
+    let forgotten = queen.den.forgotten();
+    queen.let_go_of_directory();
+    cache.write(&image_key(1, 0), "png", b"cached").unwrap();
+    let den = Arc::clone(&queen.den);
+    let summary = queen.gallery().summary;
+    *cache.act.locked() = Some(Box::new(move || {
+        den.set_mode(Mode::Download, &summary).unwrap();
+    }));
+    queen.settle_finished(0, forgotten).await;
+    assert_eq!(queen.page_state(0), PageState::Finished);
+    let directory = queen.den.directory().expect("the download's directory");
+    assert_eq!(directory.read_file("00000001.png").unwrap(), b"cached");
 }
 
 // A job records its page's outcome before its task ends, so a request from

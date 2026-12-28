@@ -181,6 +181,8 @@ pub struct DiskCache {
     directory: PathBuf,
     max_bytes: u64,
     state: Mutex<CacheIndex>,
+    /// Held through each update.
+    updates: Mutex<()>,
 }
 
 impl DiskCache {
@@ -196,6 +198,7 @@ impl DiskCache {
             directory,
             max_bytes,
             state: Mutex::new(index),
+            updates: Mutex::new(()),
         })
     }
 
@@ -356,6 +359,20 @@ impl BlobCache for DiskCache {
         }
         remove_files(&retired);
         renamed
+    }
+
+    fn update(
+        &self,
+        key: &str,
+        tag: &str,
+        change: &mut dyn FnMut(Option<Blob>) -> Vec<u8>,
+    ) -> io::Result<()> {
+        let _turn = self.updates.locked();
+        let stored = self.read(key).unwrap_or_else(|error| {
+            log::warn!("cache entry unreadable: {error}");
+            None
+        });
+        self.write(key, tag, &change(stored))
     }
 
     fn remove(&self, key: &str) -> bool {

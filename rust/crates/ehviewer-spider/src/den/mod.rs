@@ -1,6 +1,7 @@
 //! Where the pages of a gallery live: the download directory, with its
 //! `.tmp` files, and the read cache.
 
+mod reuse;
 mod sink;
 
 use std::collections::BTreeSet;
@@ -34,6 +35,10 @@ struct State {
     directory: Option<Arc<dyn Directory>>,
     mode: Mode,
     names: Option<BTreeSet<String>>,
+    /// Counts the changes of the mode and the directory.
+    epoch: u64,
+    /// Counts the directories the den was made to let go of.
+    forgotten: u64,
 }
 
 pub(crate) struct Den {
@@ -56,6 +61,8 @@ impl Den {
                 directory: None,
                 mode: Mode::Read,
                 names: None,
+                epoch: 0,
+                forgotten: 0,
             }),
             replacing: std::sync::Mutex::new(()),
         }
@@ -69,21 +76,69 @@ impl Den {
         self.state.locked().directory.clone()
     }
 
-    /// Looks up the download directory without creating it.
+    /// Looks up the download directory without creating it. What was looked up
+    /// while the den let go of a directory is not taken.
     pub(crate) fn find_directory(&self, gallery: &GalleryItemSummary) -> io::Result<()> {
+        let forgotten = self.forgotten();
         let directory = self.downloads.directory(gallery, false)?;
-        self.state.locked().directory = directory;
+        let mut state = self.state.locked();
+        if state.forgotten == forgotten {
+            state.publish(directory);
+        }
         Ok(())
     }
 
-    /// Switches the mode; download mode makes the download directory.
+    /// Switches the mode. Download mode makes the download directory first and
+    /// publishes both at once, so a download always has a directory; when it
+    /// cannot be made, the mode stays.
     pub(crate) fn set_mode(&self, mode: Mode, gallery: &GalleryItemSummary) -> io::Result<()> {
-        self.state.locked().mode = mode;
-        if mode == Mode::Download && self.directory().is_none() {
+        let new_directory = if mode == Mode::Download && self.directory().is_none() {
             let directory = self.downloads.directory(gallery, true)?;
-            self.state.locked().directory = directory;
+            Some(directory.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?)
+        } else {
+            None
+        };
+        let mut state = self.state.locked();
+        if new_directory.is_some() {
+            state.publish(new_directory);
+        }
+        if state.mode != mode {
+            state.mode = mode;
+            state.epoch += 1;
         }
         Ok(())
+    }
+
+    /// Lets go of the download directory, which is about to be removed: no
+    /// directory, no file names, read mode. A page file that is still being
+    /// written is not completed there.
+    pub(crate) fn forget_directory(&self) {
+        let _replacing = self.replacing.locked();
+        let mut state = self.state.locked();
+        state.publish(None);
+        state.mode = Mode::Read;
+        state.forgotten += 1;
+    }
+
+    /// Changes whenever the mode or the directory does.
+    pub(crate) fn epoch(&self) -> u64 {
+        self.state.locked().epoch
+    }
+
+    /// Changes whenever the den lets go of a directory.
+    pub(crate) fn forgotten(&self) -> u64 {
+        self.state.locked().forgotten
+    }
+
+    /// Whether pages are being stored in the download directory.
+    pub(crate) fn downloading(&self) -> bool {
+        let state = self.state.locked();
+        state.mode == Mode::Download && state.directory.is_some()
+    }
+
+    /// Whether the read cache holds the page.
+    pub(crate) fn cached(&self, index: usize) -> bool {
+        self.cache.contains(&self.key(index))
     }
 
     /// Whether the page is stored. In read mode the read cache counts; in
@@ -132,7 +187,7 @@ impl Den {
                 }
                 return Err(error);
             }
-            if let Some(names) = self.state.locked().names.as_mut() {
+            if let Some(names) = self.state.locked().names_of(&directory) {
                 names.insert(name);
             }
             Ok(true)
@@ -155,7 +210,10 @@ impl Den {
             let temp = format!("{name}{TEMP_SUFFIX}");
             let writer = directory.create(&temp)?;
             let mut state = self.state.locked();
-            names(&mut state)?.insert(temp.clone());
+            if state.holds(&directory) {
+                names(&mut state)?.insert(temp.clone());
+            }
+            drop(state);
             let key = self.key(index);
             return Ok(Some(Sink::file(directory, temp, name, key, writer)));
         }
@@ -177,6 +235,12 @@ impl Den {
                 key,
             } => {
                 let _replacing = self.replacing.locked();
+                if !self.state.locked().holds(&directory) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::NotFound,
+                        "the download directory was removed",
+                    ));
+                }
                 // A file system that ignores case takes a name that differs
                 // only in case for `name` itself: after the rename, deleting
                 // it would delete the new image.
@@ -320,6 +384,27 @@ impl Den {
         };
         let data = directory.read_file(&name)?;
         Ok(Some((name, data)))
+    }
+}
+
+impl State {
+    /// Takes another directory, whose files are listed anew.
+    fn publish(&mut self, directory: Option<Arc<dyn Directory>>) {
+        self.directory = directory;
+        self.names = None;
+        self.epoch += 1;
+    }
+
+    fn holds(&self, directory: &Arc<dyn Directory>) -> bool {
+        self.directory
+            .as_ref()
+            .is_some_and(|held| Arc::ptr_eq(held, directory))
+    }
+
+    /// The listed names, when they are those of `directory`.
+    fn names_of(&mut self, directory: &Arc<dyn Directory>) -> Option<&mut BTreeSet<String>> {
+        let held = self.holds(directory);
+        self.names.as_mut().filter(|_| held)
     }
 }
 

@@ -73,7 +73,7 @@ pub(super) fn validate(directory: &dyn Directory, name: &str, pages: usize) -> R
 
 /// Splits a page file name, eight digits, a dot and an extension, into its
 /// one-based number and everything after the dot.
-pub(super) fn split_page_name(name: &str) -> Option<(usize, &str)> {
+pub(crate) fn split_page_name(name: &str) -> Option<(usize, &str)> {
     let (number, extension) = name.split_once('.')?;
     if number.len() != 8 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;

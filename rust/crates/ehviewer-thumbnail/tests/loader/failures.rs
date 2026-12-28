@@ -94,6 +94,15 @@ impl BlobCache for Broken {
         Err(io::Error::other("full"))
     }
 
+    fn update(
+        &self,
+        _key: &str,
+        _tag: &str,
+        _change: &mut dyn FnMut(Option<Blob>) -> Vec<u8>,
+    ) -> io::Result<()> {
+        Err(io::Error::other("full"))
+    }
+
     fn remove(&self, _key: &str) -> bool {
         false
     }

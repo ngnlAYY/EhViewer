@@ -33,6 +33,15 @@ impl BlobCache for Counting {
         self.inner.write(key, tag, data)
     }
 
+    fn update(
+        &self,
+        key: &str,
+        tag: &str,
+        change: &mut dyn FnMut(Option<Blob>) -> Vec<u8>,
+    ) -> io::Result<()> {
+        self.inner.update(key, tag, change)
+    }
+
     fn remove(&self, key: &str) -> bool {
         self.inner.remove(key)
     }
