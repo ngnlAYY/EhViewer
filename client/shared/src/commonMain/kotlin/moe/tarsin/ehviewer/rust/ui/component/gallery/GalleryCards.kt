@@ -39,9 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.transparentCardBorder
@@ -150,30 +154,18 @@ fun GalleryListItem(
         )
         Spacer(modifier = Modifier.weight(1f))
         ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-              text = data.uploader,
-              modifier = Modifier.alignByBaseline(),
-              color = uploaderColor(data.uploaderDisowned),
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            if (data.favorite) {
-              if (!data.favoriteNote) {
-                Icon(
-                  Icons.Default.Favorite,
-                  contentDescription = null,
-                  modifier = Modifier.size(16.dp).align(Alignment.CenterVertically),
-                )
-              }
-              data.favoriteText?.let {
-                Text(
-                  text = it,
-                  modifier = Modifier.alignByBaseline(),
-                  fontStyle = if (data.favoriteNote) FontStyle.Italic else null,
-                )
-              }
-            }
-          }
+          SharedLine(
+            modifier = Modifier.fillMaxWidth(),
+            start = {
+              Text(
+                text = data.uploader,
+                color = uploaderColor(data.uploaderDisowned),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            },
+            end = { if (data.favorite) FavoriteLine(data) },
+          )
           Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -193,6 +185,61 @@ fun GalleryListItem(
           }
         }
       }
+    }
+  }
+}
+
+/** A favorite's mark and name, or its note. */
+@Composable
+private fun FavoriteLine(data: GalleryCardData) {
+  Row(horizontalArrangement = Arrangement.spacedBy(LineGap)) {
+    if (!data.favoriteNote) {
+      Icon(
+        Icons.Default.Favorite,
+        contentDescription = null,
+        modifier = Modifier.size(16.dp).align(Alignment.CenterVertically),
+      )
+    }
+    data.favoriteText?.let {
+      Text(
+        text = it,
+        modifier = Modifier.alignByBaseline(),
+        fontStyle = if (data.favoriteNote) FontStyle.Italic else null,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}
+
+private val LineGap = 6.dp
+
+/**
+ * [start] at the start of a line and [end], which may be empty, at its end, on a shared baseline.
+ * Where the two do not fit whole, each has half of the line and what the other leaves of its half.
+ */
+@Composable
+private fun SharedLine(
+  start: @Composable () -> Unit,
+  end: @Composable () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Layout(listOf(start, end), modifier) { (starts, ends), constraints ->
+    val width = constraints.maxWidth
+    val first = starts.single()
+    val room = if (ends.isEmpty()) width else (width - LineGap.roundToPx()).coerceAtLeast(0)
+    val wanted = first.maxIntrinsicWidth(constraints.maxHeight)
+    val last = ends.singleOrNull()?.measure(Constraints(maxWidth = maxOf(room / 2, room - wanted)))
+    val text = first.measure(Constraints(maxWidth = room - (last?.width ?: 0)))
+    // A mark without a name has no baseline; it is centered on the line.
+    val lastBaseline = last?.get(FirstBaseline)?.takeIf { it != AlignmentLine.Unspecified }
+    val baseline = maxOf(text[FirstBaseline], lastBaseline ?: 0)
+    val textTop = baseline - text[FirstBaseline]
+    val lastTop = lastBaseline?.let { baseline - it }
+    val height = maxOf(textTop + text.height, (lastTop ?: 0) + (last?.height ?: 0))
+    layout(width, height) {
+      text.placeRelative(0, textTop)
+      last?.placeRelative(width - last.width, lastTop ?: ((height - last.height) / 2))
     }
   }
 }

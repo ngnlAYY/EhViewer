@@ -128,7 +128,6 @@
     <string name="filter_the_tag">隱藏標籤“%s”？</string>
     <string name="filter_added">已經新增篩選條件</string>
     <string name="newer_version_available">此圖庫有新版本可以使用。</string>
-    <string name="newer_version_title">%1$s, 於 %2$s 加入</string>
     <string name="newer_version_mark">有新版本可用</string>
     <string name="check_newer_versions">檢查新版本</string>
     <string name="checking_newer_versions">正在檢查新版本：%1$d/%2$d</string>

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
+import moe.tarsin.ehviewer.rust.ui.component.BarTitle
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.windowSize
 import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
@@ -231,12 +232,7 @@ private fun RootScaffold(
     topBar = {
       if (!ownsBar && !listScreen)
         TopAppBar(
-          title = {
-            Text(
-              top?.title.orEmpty(),
-              Modifier.testTag(TITLE_TAG),
-            )
-          },
+          title = { BarTitle(top?.title.orEmpty(), Modifier.testTag(TITLE_TAG)) },
           navigationIcon = {
             if (drawerGestures) {
               IconButton(onClick = openDrawer, modifier = Modifier.testTag(MENU_TAG)) {

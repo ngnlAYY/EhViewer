@@ -21,15 +21,14 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.component.BarTitle
 import moe.tarsin.ehviewer.rust.ui.component.DraggableRow
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.RestingElevation
@@ -68,7 +67,7 @@ internal fun GroupSheet(
 ) {
   SideSheet(visible = visible, onDismissRequest = onDismiss) {
     TopAppBar(
-      title = { Text(sheet.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      title = { BarTitle(sheet.title) },
       actions = {
         if (sheet.editable) {
           IconButton(
@@ -178,7 +177,8 @@ private fun GroupRow(
   trailing: (@Composable () -> Unit)?,
 ) {
   SideSheetRow(
-    text = row.text,
+    text = row.label,
+    count = row.count,
     selected = row.selected,
     modifier =
       modifier.clip(CardDefaults.shape).clickable(onClick = onClick).testTag(groupTag(index)),

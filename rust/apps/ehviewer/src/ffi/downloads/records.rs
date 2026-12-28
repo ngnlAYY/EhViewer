@@ -179,8 +179,10 @@ pub struct DownloadsGroupRow {
     pub kind: DownloadsGroupKind,
     /// The label or artist the inputs name; empty for the other kinds.
     pub name: String,
-    /// The text of the row, with the count of its downloads.
-    pub text: String,
+    /// The name the row shows.
+    pub label: String,
+    /// The count of its downloads, shown after the name.
+    pub count: String,
     /// Whether the screen shows the group.
     pub selected: bool,
 }

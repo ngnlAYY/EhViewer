@@ -273,9 +273,9 @@ class DownloadsScreenTest {
 
     val artistRows =
       listOf(
-        DownloadsGroupRow(DownloadsGroupKind.ALL, "", "All (2)", true),
-        DownloadsGroupRow(DownloadsGroupKind.UNGROUPED, "", "Unknown (1)", false),
-        DownloadsGroupRow(DownloadsGroupKind.NAMED, "artist:a", "artist:a (1)", false),
+        DownloadsGroupRow(DownloadsGroupKind.ALL, "", "All", "(2)", true),
+        DownloadsGroupRow(DownloadsGroupKind.UNGROUPED, "", "Unknown", "(1)", false),
+        DownloadsGroupRow(DownloadsGroupKind.NAMED, "artist:a", "artist:a", "(1)", false),
       )
     surface.state.value = fakeDownloadsSnapshot(editable = false, sheetRows = artistRows)
     composeRule.onNodeWithTag(DOWNLOADS_MENU_TAG).performClick()

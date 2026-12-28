@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
@@ -144,7 +146,8 @@ internal fun NewerVersions(
   }
   if (choosing) {
     SelectItemDialog(
-      rows = page.newerVersions,
+      rows = page.newerVersions.map { it.title },
+      details = page.newerVersions.map { it.posted },
       onDismissRequest = { choosing = false },
       onPick = { index ->
         choosing = false
@@ -192,7 +195,10 @@ internal fun ActionRow(
     modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
   ) {
-    ActionColumn(page.favoriteText) {
+    // The name of a favorite's place is the user's, so it has a width to end at.
+    // Without a favorite the label is the application's and stays whole.
+    val favoriteWidth = if (page.favorited) Modifier.widthIn(max = FavoriteLabelWidth) else Modifier
+    ActionColumn(page.favoriteText, favoriteWidth) {
       FilledTonalIconToggleButton(
         checked = page.favorited,
         onCheckedChange = { screen.favorite() },
@@ -237,11 +243,26 @@ private fun Round(icon: ImageVector, tag: String, onClick: () -> Unit) {
   }
 }
 
+private val FavoriteLabelWidth = 144.dp
+
 @Composable
-private fun ActionColumn(label: String, button: @Composable () -> Unit) {
-  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun ActionColumn(
+  label: String,
+  modifier: Modifier = Modifier,
+  button: @Composable () -> Unit,
+) {
+  // Only a wrapped label is aligned: it moves a label of one line by a part of a pixel.
+  var wrapped by remember(label) { mutableStateOf(false) }
+  Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     button()
-    Text(label, style = MaterialTheme.typography.bodyLarge)
+    Text(
+      label,
+      textAlign = if (wrapped) TextAlign.Center else TextAlign.Unspecified,
+      onTextLayout = { wrapped = it.lineCount > 1 },
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
+      style = MaterialTheme.typography.bodyLarge,
+    )
   }
 }
 

@@ -199,11 +199,17 @@ private fun Progress(card: DownloadsCard) {
         Row {
           Text(
             text = card.uploader,
-            modifier = Modifier.alignByBaseline(),
+            modifier = Modifier.weight(1f).alignByBaseline(),
             color = uploaderColor(card.disowned),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
-          Spacer(modifier = Modifier.weight(1f))
-          Text(text = card.status, modifier = Modifier.alignByBaseline())
+          Text(
+            text = card.status,
+            modifier = Modifier.alignByBaseline(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
       }
     DownloadsProgress.Preparing ->

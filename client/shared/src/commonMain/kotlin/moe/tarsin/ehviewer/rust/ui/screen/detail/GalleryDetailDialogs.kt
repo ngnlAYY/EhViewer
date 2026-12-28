@@ -136,7 +136,9 @@ private fun AddTagsDialog(
     title = dialog.title,
   ) {
     Column(Modifier.width(DialogContentWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      // The tags scroll, so the field stays however many and long they are.
       FlowRow(
+        modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
@@ -144,7 +146,7 @@ private fun AddTagsDialog(
           InputChip(
             selected = false,
             onClick = { tags.remove(tag) },
-            label = { Text(tag) },
+            label = { Text(tag, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
           )
         }

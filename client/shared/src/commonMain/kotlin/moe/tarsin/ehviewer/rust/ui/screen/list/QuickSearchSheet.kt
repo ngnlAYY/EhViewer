@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import moe.tarsin.ehviewer.rust.ui.component.BarTitle
 import moe.tarsin.ehviewer.rust.ui.component.DraggableRow
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.SideSheet
@@ -62,7 +63,7 @@ internal fun QuickSearchSheet(
   LaunchedEffect(visible) { if (visible) search.quickSheetShown() }
   SideSheet(visible = visible, onDismissRequest = onDismiss) {
     TopAppBar(
-      title = { Text(sheet.title) },
+      title = { BarTitle(sheet.title) },
       actions = {
         IconButton(
           onClick = search::quickHelp,

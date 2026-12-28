@@ -1,5 +1,7 @@
 //! The search of a gallery list as the records of the surface.
 
+use std::borrow::Cow;
+
 use ehviewer_domain::catalog_state::PageRangeError;
 use ehviewer_domain::gallery_enrichment::{LANGUAGE_COUNT, language_tag};
 use ehviewer_domain::gallery_rules::{
@@ -265,9 +267,23 @@ pub(in crate::ffi) fn account(catalog: Catalog, view: Account) -> AccountSnapsho
 pub(super) fn notice(catalog: Catalog, notice: &Notice) -> String {
     match notice {
         Notice::ImageSearchNotQuickSearch => text(catalog, Str::ImageSearchNotQuickSearch),
-        Notice::DuplicateQuickSearch(name) => {
-            format_one(catalog, Str::DuplicateQuickSearch, Arg::Text(name))
-        }
+        Notice::DuplicateQuickSearch(name) => format_one(
+            catalog,
+            Str::DuplicateQuickSearch,
+            Arg::Text(&shortened(name)),
+        ),
+    }
+}
+
+/// The most characters of a name that a notice quotes.
+const NOTICE_NAME_CHARS: usize = 40;
+
+/// `name` as a notice quotes it: a longer one ends in an ellipsis, which keeps the notice to a few
+/// lines.
+fn shortened(name: &str) -> Cow<'_, str> {
+    match name.char_indices().nth(NOTICE_NAME_CHARS) {
+        Some((end, _)) => Cow::Owned(format!("{}…", name[..end].trim_end())),
+        None => Cow::Borrowed(name),
     }
 }
 

@@ -82,6 +82,39 @@ start with an empty item, which keeps them at their start while rows are added
 before the first one; the chips begin 16 dp from the edge, in line with the
 filter's second row.
 
+## Long names
+
+Gallery titles run to 250 characters, and the names of uploaders, labels, quick
+searches, favorite places and tags are the user's or the site's. The shared
+components bound them; a text node that is cut still gives a screen reader the
+whole text.
+
+- Detail bar (`EhCollapsingTopAppBar`, Material's `TwoRowsTopAppBar`): two lines
+  while expanded, as the original's `GalleryDetailScreen`, and one while
+  collapsed, each with an ellipsis. A title of one line has Material's flexible
+  medium bar's place; a second line makes the expanded bar higher. The whole
+  title and the Japanese one are in the info sheet, which the facts card opens.
+- Other bars (`BarTitle`): one line, in type down to 14 sp where the bar is too
+  narrow, then an ellipsis. The reader's bar has two lines, as the original's.
+- The gallery's action menu: two lines of the title above the actions, which
+  scroll on a low window. The original shows the whole title.
+- Questions and notices keep the whole name and scroll above the buttons; the
+  removal question's check box stays in view below its message.
+- Chips (category, uploader, tags, typed tags): one line. The original lets the
+  uploader run out of its chip.
+- List card: uploader and favorite name or note have one line together, each at
+  least half of it where both are long. Download card: the status is whole and
+  the uploader takes the rest. Comment: the commenter gives way to the time.
+- Rows of lists to pick from, side sheets and search suggestions: two lines; a
+  label's count follows its cut name, or goes below it where the row has no room
+  for both. A row of a newer version has the posting date on its own line. The
+  favorite button's name of a favorite has two lines of 144 dp.
+- A notice that quotes a quick search's name quotes 40 characters of it.
+
+`LongNamesTest` holds the bounds at 360 dp, also at font scale 2, and checks
+that every catalog title of a bar fits it; the pictures are in
+`screenshots/long_names`.
+
 ## Sign-in
 
 - `rust/crates/ehviewer-signin/src/state` holds the sign-in reducer; its tests are

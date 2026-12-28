@@ -146,7 +146,6 @@
     <string name="filter_the_tag">Block the tag \"%s\"?</string>
     <string name="filter_added">Blocker added</string>
     <string name="newer_version_available">There are newer versions of this gallery available.</string>
-    <string name="newer_version_title">%1$s, added %2$s</string>
     <string name="newer_version_mark">A newer version is available</string>
     <string name="check_newer_versions">Check for newer versions</string>
     <string name="checking_newer_versions">Checking for newer versions: %1$d/%2$d</string>

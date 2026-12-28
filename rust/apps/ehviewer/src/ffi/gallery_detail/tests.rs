@@ -17,7 +17,7 @@ use super::super::images::{ImageFailure, PreviewClip, PreviewKey};
 use super::super::tests::{PATIENCE, ready, until};
 use super::{
     DetailBody, DetailDialog, DetailSnapshot, DetailState, GalleryDetailScreen, InfoAction,
-    TagAction,
+    TagAction, VersionRow,
 };
 use crate::services::testing::Reply;
 
@@ -762,8 +762,14 @@ fn a_newer_version_the_page_does_not_list_is_named_without_a_title() {
     assert_eq!(
         page_of(&snapshot).newer_versions,
         [
-            "New & Version, added 2026-08-03".to_owned(),
-            "Newest version".to_owned()
+            VersionRow {
+                title: "New & Version".to_owned(),
+                posted: "2026-08-03".to_owned(),
+            },
+            VersionRow {
+                title: "Newest version".to_owned(),
+                posted: String::new(),
+            },
         ]
     );
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailImage
@@ -74,7 +75,7 @@ internal fun DetailHeader(
           content.info?.let { Facts(it, onClick = screen::info) }
           AssistChip(
             onClick = screen::category,
-            label = { Text(content.category.label) },
+            label = { ChipLabel(content.category.label) },
             modifier = Modifier.testTag(DETAIL_CATEGORY_TAG),
             leadingIcon = {
               Icon(
@@ -87,7 +88,7 @@ internal fun DetailHeader(
           if (content.uploader.isNotEmpty()) {
             AssistChip(
               onClick = screen::uploader,
-              label = { Text(content.uploader) },
+              label = { ChipLabel(content.uploader) },
               leadingIcon = {
                 Icon(
                   EhIcons.NoAccounts,
@@ -109,6 +110,11 @@ internal fun DetailHeader(
       }
     }
   }
+}
+
+@Composable
+private fun ChipLabel(text: String) {
+  Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

@@ -126,11 +126,20 @@ pub struct PreviewCell {
     pub image: Option<PreviewKey>,
 }
 
+/// One of the newer versions to pick from.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct VersionRow {
+    /// The version's title, or what names a version the page does not list.
+    pub title: String,
+    /// When the version was posted; empty when unknown.
+    pub posted: String,
+}
+
 /// What the loaded page shows below the header.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct DetailPage {
-    /// The texts of the newer versions; empty for none.
-    pub newer_versions: Vec<String>,
+    /// The newer versions; empty for none.
+    pub newer_versions: Vec<VersionRow>,
     /// The text of the newer versions banner.
     pub newer_text: String,
     /// Whether the gallery is a favorite.

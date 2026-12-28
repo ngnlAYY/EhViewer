@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
@@ -23,6 +25,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -43,6 +46,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
@@ -151,6 +155,16 @@ private fun DialogButton(
   }
 }
 
+/** A dialog's question or notice, which scrolls where the window has no room for all of it. */
+@Composable
+private fun Message(
+  text: String,
+  modifier: Modifier = Modifier,
+  style: TextStyle = LocalTextStyle.current,
+) {
+  Text(text, modifier.verticalScroll(rememberScrollState()), style = style)
+}
+
 /** An [EhAlertDialog] that asks [message]; dismissing it in any way calls [onDismiss]. */
 @Composable
 fun ConfirmDialog(
@@ -174,7 +188,7 @@ fun ConfirmDialog(
     dismissModifier = dismissModifier,
     expressive = expressive,
   ) {
-    Text(message)
+    Message(message)
   }
 }
 
@@ -196,13 +210,14 @@ fun NoticeDialog(
     confirmModifier = confirmModifier,
     expressive = expressive,
   ) {
-    Text(message)
+    Message(message)
   }
 }
 
 /**
  * A dialog of [rows] to pick one from, under [title] when there is one, with [selected] marked
- * checked and an optional [footer] below the list; [rowTag] names each row.
+ * checked and an optional [footer] below the list; [rowTag] names each row. [details] holds a line
+ * under each row, blank for none.
  */
 @Composable
 fun SelectItemDialog(
@@ -212,6 +227,7 @@ fun SelectItemDialog(
   rowTag: (Int) -> String,
   title: String? = null,
   selected: Int? = null,
+  details: List<String>? = null,
   footer: (@Composable () -> Unit)? = null,
 ) {
   EhDialogFrame(onDismissRequest = onDismissRequest) {
@@ -229,6 +245,7 @@ fun SelectItemDialog(
           CheckableItem(
             text = row,
             checked = index == selected,
+            detail = details?.getOrNull(index)?.ifEmpty { null },
             modifier =
               Modifier.fillMaxWidth()
                 .clickable { onPick(index) }
@@ -269,7 +286,12 @@ fun ConfirmRemoveDialog(
     confirmModifier = confirmModifier,
   ) {
     Column {
-      Text(message, style = MaterialTheme.typography.titleMedium)
+      // The message gives way, so the check box stays in view below it.
+      Message(
+        message,
+        Modifier.weight(1f, fill = false),
+        style = MaterialTheme.typography.titleMedium,
+      )
       Spacer(Modifier.height(16.dp))
       LabeledCheckbox(
         checked = files,

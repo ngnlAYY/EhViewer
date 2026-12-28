@@ -28,6 +28,7 @@ import uniffi.ehviewer.PreviewKey
 import uniffi.ehviewer.PreviewState
 import uniffi.ehviewer.ThumbnailKey
 import uniffi.ehviewer.TorrentRow
+import uniffi.ehviewer.VersionRow
 
 internal val DetailLabelTexts =
   DetailLabels(
@@ -62,7 +63,7 @@ internal fun loadedPage(
     ),
 ) =
   DetailPage(
-    newerVersions = newer,
+    newerVersions = newer.map { VersionRow(it, "") },
     newerText = "Newer versions",
     favorited = true,
     favoriteText = "Read Later",

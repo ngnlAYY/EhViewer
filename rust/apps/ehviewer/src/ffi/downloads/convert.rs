@@ -163,15 +163,16 @@ fn fab(view: &Fab) -> DownloadsFab {
     }
 }
 
-fn counted(name: &str, count: usize) -> String {
-    format!("{name} [{count}]")
+fn counted(count: usize) -> String {
+    format!("[{count}]")
 }
 
 fn group(group: &Group) -> DownloadsGroupRow {
     DownloadsGroupRow {
         kind: DownloadsGroupKind::Named,
         name: group.name.clone(),
-        text: counted(&group.shown, group.count),
+        label: group.shown.clone(),
+        count: counted(group.count),
         selected: group.selected,
     }
 }
@@ -181,13 +182,15 @@ fn sheet(catalog: Catalog, mode: FilterMode, sheet: &Sheet) -> DownloadsSheet {
         DownloadsGroupRow {
             kind: DownloadsGroupKind::All,
             name: String::new(),
-            text: counted(&text(catalog, Str::DownloadAll), sheet.total),
+            label: text(catalog, Str::DownloadAll),
+            count: counted(sheet.total),
             selected: sheet.all_selected,
         },
         DownloadsGroupRow {
             kind: DownloadsGroupKind::Ungrouped,
             name: String::new(),
-            text: counted(&ungrouped_name(catalog, mode), sheet.ungrouped),
+            label: ungrouped_name(catalog, mode),
+            count: counted(sheet.ungrouped),
             selected: sheet.ungrouped_selected,
         },
     ];

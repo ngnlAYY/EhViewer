@@ -169,10 +169,17 @@ fun CommentCardView(
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(
           card.user,
-          Modifier.clickable(onClick = onAuthor),
+          Modifier.weight(1f, fill = false).clickable(onClick = onAuthor),
+          overflow = TextOverflow.Ellipsis,
+          maxLines = 1,
           style = MaterialTheme.typography.titleSmall,
         )
-        Text(card.time, style = MaterialTheme.typography.labelLarge)
+        Text(
+          card.time,
+          Modifier.padding(start = 8.dp),
+          maxLines = 1,
+          style = MaterialTheme.typography.labelLarge,
+        )
       }
       Text(
         commentText(card, onLink),

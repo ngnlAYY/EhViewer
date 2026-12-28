@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -195,6 +196,7 @@ private fun LabelNameDialog(
       trailingIcon = dialog.error?.let { { Icon(Icons.Filled.Info, contentDescription = null) } },
       supportingText = dialog.error?.let { { Text(it) } },
       isError = dialog.error != null,
+      lineLimits = TextFieldLineLimits.SingleLine,
     )
   }
 }

@@ -28,7 +28,7 @@ pub use records::{
     ArchiveItem, CommentsPreview, DetailBody, DetailContent, DetailDialog, DetailLabels,
     DetailPage, DetailSnapshot, DetailState, DetailTag, DetailTagGroup, DetailUpdateCard,
     FundsItem, InfoAction, InfoCard, InfoRow, PreviewCell, PreviewState, ReadOffer, TagAction,
-    TagMenuRow, TorrentRow,
+    TagMenuRow, TorrentRow, VersionRow,
 };
 
 /// The handle of the entry of a gallery's detail screen.

@@ -34,6 +34,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
 import moe.tarsin.ehviewer.rust.ui.ShellSession
 import moe.tarsin.ehviewer.rust.ui.component.BackButton
+import moe.tarsin.ehviewer.rust.ui.component.BarTitle
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
@@ -63,7 +64,7 @@ fun PageTopBar(
   actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
   TopAppBar(
-    title = { Text(title) },
+    title = { BarTitle(title) },
     navigationIcon = {
       if (root) {
         IconButton(

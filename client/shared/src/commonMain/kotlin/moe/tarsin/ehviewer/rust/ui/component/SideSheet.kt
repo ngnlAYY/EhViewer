@@ -11,9 +11,11 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -155,6 +158,10 @@ fun SideSheet(
   }
 }
 
+/**
+ * A row of a side sheet: [text] on two lines at most, [count] after it or below it, which is never
+ * cut, and [trailing] at the end.
+ */
 @Composable
 fun SideSheetRow(
   text: String,
@@ -162,11 +169,18 @@ fun SideSheetRow(
   modifier: Modifier = Modifier,
   shadowElevation: Dp = ListItemDefaults.Elevation,
   trailing: (@Composable () -> Unit)? = null,
+  count: String? = null,
 ) {
   ListItem(
     modifier = modifier,
     shadowElevation = shadowElevation,
-    headlineContent = { Text(text) },
+    headlineContent = {
+      // The count takes no room from the name: where both do not fit on a line, it goes below.
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text, Modifier.alignByBaseline(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        count?.let { Text(it, Modifier.alignByBaseline(), maxLines = 1) }
+      }
+    },
     trailingContent = trailing,
     colors =
       if (selected) {

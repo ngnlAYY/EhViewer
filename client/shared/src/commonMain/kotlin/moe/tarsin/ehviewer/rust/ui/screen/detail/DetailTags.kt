@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
@@ -132,6 +133,8 @@ private fun TagChip(
       modifier.clip(CircleShape).background(container).padding(horizontal = 12.dp, vertical = 4.dp),
     color = content,
     textDecoration = if (underline) TextDecoration.Underline else null,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
     style = MaterialTheme.typography.labelLarge,
   )
 }

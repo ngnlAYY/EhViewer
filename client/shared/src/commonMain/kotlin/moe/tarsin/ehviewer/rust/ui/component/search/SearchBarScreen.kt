@@ -45,6 +45,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
@@ -207,8 +208,11 @@ fun SearchBarScreen(
           contentType = { _, _ -> "suggestion" },
         ) { row, suggestion ->
           ListItem(
-            headlineContent = { Text(suggestion.keyword) },
-            supportingContent = suggestion.hint?.let { { Text(it) } },
+            headlineContent = {
+              Text(suggestion.keyword, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            },
+            supportingContent =
+              suggestion.hint?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
             leadingContent =
               if (suggestion.opensGallery) {
                 { Icon(EhIcons.MenuBook, contentDescription = null) }

@@ -23,6 +23,7 @@ use super::dialogs::{dialog, info_rows, notice, rating_text};
 use super::records::{
     CommentsPreview, DetailBody, DetailContent, DetailLabels, DetailPage, DetailSnapshot,
     DetailState, DetailTag, DetailTagGroup, DetailUpdateCard, InfoCard, PreviewCell, PreviewState,
+    VersionRow,
 };
 use ehviewer_data::clock::Clock;
 
@@ -192,15 +193,15 @@ fn page(
             .iter()
             .map(|version| {
                 // The page does not list the newest version the host knows.
-                if version.title.is_empty() && version.posted.is_empty() {
-                    return text(catalog, Str::NewerVersionUnnamed);
+                let title = if version.title.is_empty() && version.posted.is_empty() {
+                    text(catalog, Str::NewerVersionUnnamed)
+                } else {
+                    version.title.clone()
+                };
+                VersionRow {
+                    title,
+                    posted: version.posted.clone(),
                 }
-                catalog
-                    .format(
-                        Str::NewerVersionTitle,
-                        &[Arg::Text(&version.title), Arg::Text(&version.posted)],
-                    )
-                    .unwrap_or_default()
             })
             .collect(),
         update: loaded.update.map(|card| update_card(catalog, card)),

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.awaitCancellation
 
@@ -53,14 +54,27 @@ fun LabeledCheckbox(
   }
 }
 
+/** A row of a list to pick from: [text] on two lines at most, [detail] on one line below it. */
 @Composable
-fun CheckableItem(text: String, checked: Boolean, modifier: Modifier = Modifier) {
+fun CheckableItem(
+  text: String,
+  checked: Boolean,
+  modifier: Modifier = Modifier,
+  detail: String? = null,
+) {
   val style = MaterialTheme.typography.titleMedium
   val checkedColor = MaterialTheme.colorScheme.primary
   ListItem(
     headlineContent = {
-      Text(text = text, style = if (checked) style.copy(color = checkedColor) else style)
+      Text(
+        text = text,
+        style = if (checked) style.copy(color = checkedColor) else style,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+      )
     },
+    supportingContent =
+      detail?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     modifier = modifier,
     trailingContent =
       if (checked) {

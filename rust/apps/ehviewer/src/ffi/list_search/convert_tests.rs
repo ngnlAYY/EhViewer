@@ -136,10 +136,15 @@ fn a_notice_names_its_reason() {
     use ehviewer_screens::search_bar::{SearchBar, Suggestion, SuggestionKind};
 
     assert_ne!(notice(english(), &Notice::ImageSearchNotQuickSearch), "");
-    assert_ne!(
-        notice(english(), &Notice::DuplicateQuickSearch("dup".to_owned())),
-        ""
+    assert!(notice(english(), &Notice::DuplicateQuickSearch("dup".to_owned())).contains("\"dup\""));
+    let long = format!("{}尾", "长".repeat(39));
+    let whole = notice(english(), &Notice::DuplicateQuickSearch(long.clone()));
+    assert!(whole.contains(&format!("\"{long}\"")));
+    let cut = notice(
+        english(),
+        &Notice::DuplicateQuickSearch(format!("{long} and more")),
     );
+    assert!(cut.contains(&format!("\"{long}…\"")));
     let bar = super::convert::bar_snapshot(
         english(),
         SearchBar {

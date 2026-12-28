@@ -64,10 +64,10 @@ fun fakeDownloadsSnapshot(
   editable: Boolean = true,
   sheetRows: List<DownloadsGroupRow> =
     listOf(
-      DownloadsGroupRow(DownloadsGroupKind.ALL, "", "All (6)", true),
-      DownloadsGroupRow(DownloadsGroupKind.UNGROUPED, "", "Default (2)", false),
-      DownloadsGroupRow(DownloadsGroupKind.NAMED, "Favs", "Favs (2)", false),
-      DownloadsGroupRow(DownloadsGroupKind.NAMED, "Later", "Later (2)", false),
+      DownloadsGroupRow(DownloadsGroupKind.ALL, "", "All", "(6)", true),
+      DownloadsGroupRow(DownloadsGroupKind.UNGROUPED, "", "Default", "(2)", false),
+      DownloadsGroupRow(DownloadsGroupKind.NAMED, "Favs", "Favs", "(2)", false),
+      DownloadsGroupRow(DownloadsGroupKind.NAMED, "Later", "Later", "(2)", false),
     ),
   dialog: DownloadsDialog? = null,
   notice: String? = null,

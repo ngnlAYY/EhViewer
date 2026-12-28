@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -116,7 +118,7 @@ internal fun ActionSheetDialog(
         onDismiss = { actions.answerReplacement(false) },
         title = sheet.title,
       ) {
-        Text(sheet.message)
+        Text(sheet.message, Modifier.verticalScroll(rememberScrollState()))
       }
   }
 }
@@ -174,30 +176,33 @@ internal fun DownloadLabelDialog(
 @Composable
 private fun ActionMenu(sheet: ActionSheet.Menu, actions: EntryActionsInterface) {
   EhDialogFrame(onDismissRequest = actions::dismiss) {
-    LazyColumn {
-      stickyHeader {
-        Text(
-          sheet.title,
-          Modifier.padding(horizontal = 16.dp).padding(top = 16.dp),
-          style = MaterialTheme.typography.titleMedium,
-        )
-      }
-      itemsIndexed(sheet.rows, contentType = { _, _ -> "action" }) { _, row ->
-        ListItem(
-          headlineContent = { Text(row.label, style = MaterialTheme.typography.titleMedium) },
-          modifier =
-            Modifier.clickable { actions.pick(row.action) }
-              .padding(horizontal = 8.dp)
-              .testTag(actionTag(row.action)),
-          leadingContent = {
-            Icon(
-              row.action.icon(),
-              contentDescription = null,
-              tint = AlertDialogDefaults.iconContentColor,
-            )
-          },
-          colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
+    Column {
+      // Above the list, so the actions scroll under it on a low window.
+      Text(
+        sheet.title,
+        Modifier.padding(horizontal = 16.dp).padding(top = 16.dp),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 2,
+        style = MaterialTheme.typography.titleMedium,
+      )
+      LazyColumn {
+        itemsIndexed(sheet.rows, contentType = { _, _ -> "action" }) { _, row ->
+          ListItem(
+            headlineContent = { Text(row.label, style = MaterialTheme.typography.titleMedium) },
+            modifier =
+              Modifier.clickable { actions.pick(row.action) }
+                .padding(horizontal = 8.dp)
+                .testTag(actionTag(row.action)),
+            leadingContent = {
+              Icon(
+                row.action.icon(),
+                contentDescription = null,
+                tint = AlertDialogDefaults.iconContentColor,
+              )
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+          )
+        }
       }
     }
   }
