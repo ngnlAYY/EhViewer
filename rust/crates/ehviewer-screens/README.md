@@ -23,7 +23,8 @@ Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
   destination.
 - `gallery_list`, `favorites`, `history`, `downloads`, `gallery_detail`,
   `gallery_comments`, `reader`: the list, library, detail, comment and reader
-  screens.
+  screens. A comment post that succeeds leaves a draft changed after it was
+  sent.
 - `search_bar`, `gallery_actions`, `account_button`: the parts several screens
   share.
 - `version_check`: the check for newer versions of the downloads, history and

@@ -11,26 +11,41 @@ pub(super) fn plain(html: &str) -> String {
 }
 
 /// The text of a comment body as the draft of an edit: the bold, italic,
-/// underline and strikethrough tags become the styles of their text.
+/// underline and strikethrough tags and the underline and line-through
+/// declarations of spans become the styles of their text.
 pub(super) fn styled(html: &str) -> StyledText {
     let mut styles = Styles::default();
     let text = convert(html, Some(&mut styles));
     let end = text.len();
-    styles.spans.extend(
-        styles
-            .open
-            .drain(..)
-            .map(|(flags, start)| TextSpan { start, end, flags }),
-    );
+    while let Some((flags, start)) = styles.open.pop() {
+        styles.close(flags, start, end);
+    }
+    while let Some((flags, start)) = styles.spans_open.pop() {
+        styles.close(flags, start, end);
+    }
     StyledText::new(text, styles.spans)
 }
 
 /// The styles a body's tags open and close.
 #[derive(Default)]
 struct Styles {
-    /// The open styles and where each starts.
+    /// The open style tags and where each starts.
     open: Vec<(u8, usize)>,
+    /// The open spans, innermost last, with the styles each declares.
+    spans_open: Vec<(u8, usize)>,
     spans: Vec<TextSpan>,
+}
+
+impl Styles {
+    /// Ends the styles `flags` opened at `start`, one span for each.
+    fn close(&mut self, flags: u8, start: usize, end: usize) {
+        self.spans.extend(
+            [1, 2, 4, 8]
+                .into_iter()
+                .filter(|flag| flags & flag != 0)
+                .map(|flags| TextSpan { start, end, flags }),
+        );
+    }
 }
 
 fn convert(html: &str, mut styles: Option<&mut Styles>) -> String {
@@ -72,6 +87,19 @@ fn push_tag(text: &mut String, tag: &str, styles: Option<&mut Styles>) {
             text.push('\n');
             return;
         }
+        "span" => {
+            let Some(styles) = styles else {
+                return;
+            };
+            if closing {
+                if let Some((flags, start)) = styles.spans_open.pop() {
+                    styles.close(flags, start, text.len());
+                }
+            } else if !tag.ends_with('/') {
+                styles.spans_open.push((decorations(tag), text.len()));
+            }
+            return;
+        }
         "b" | "strong" => 1,
         "i" | "em" => 2,
         "u" => 4,
@@ -85,10 +113,33 @@ fn push_tag(text: &mut String, tag: &str, styles: Option<&mut Styles>) {
         styles.open.push((flags, text.len()));
     } else if let Some(at) = styles.open.iter().rposition(|&(open, _)| open == flags) {
         let (_, start) = styles.open.remove(at);
-        styles.spans.push(TextSpan {
-            start,
-            end: text.len(),
-            flags,
-        });
+        styles.close(flags, start, text.len());
     }
+}
+
+/// The styles the `text-decoration` of the `style` attribute of `tag` names.
+fn decorations(tag: &str) -> u8 {
+    let tag = tag.to_ascii_lowercase();
+    let declared = tag.match_indices("style").find_map(|(at, name)| {
+        let value = tag[at + name.len()..].trim_start().strip_prefix('=')?;
+        if !tag[..at].ends_with(char::is_whitespace) {
+            return None;
+        }
+        let value = value.trim_start();
+        let quote = value
+            .chars()
+            .next()
+            .filter(|&unit| matches!(unit, '"' | '\''))?;
+        value[1..].split(quote).next()
+    });
+    declared
+        .unwrap_or_default()
+        .split(';')
+        .filter_map(|declaration| declaration.split_once(':'))
+        .filter(|(property, _)| property.trim() == "text-decoration")
+        .fold(0, |flags, (_, value)| {
+            let underline = if value.contains("underline") { 4 } else { 0 };
+            let strike = if value.contains("line-through") { 8 } else { 0 };
+            flags | underline | strike
+        })
 }

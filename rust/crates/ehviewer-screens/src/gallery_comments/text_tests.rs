@@ -21,6 +21,25 @@ fn the_style_tags_become_the_styles_of_a_draft() {
 }
 
 #[test]
+fn the_decorations_of_spans_become_the_styles_of_a_draft() {
+    let struck = styled("a<span style=\"text-decoration:line-through;\">b</span>c");
+    assert_eq!(struck.to_bbcode(), "a[s]b[/s]c");
+
+    let nested = styled(
+        "<span style='text-decoration: underline'>a<span style=\"color:red\">b</span>c\
+         </span><SPAN STYLE=\"Text-Decoration:Line-Through\">d</SPAN>e</span>",
+    );
+    assert_eq!(nested.text(), "abcde");
+    assert_eq!(nested.to_bbcode(), "[u]abc[/u][s]d[/s]e");
+
+    let open = styled(
+        "<span data-style=\"text-decoration:underline\">a</span><span/>\
+         <span style=\"text-decoration:line-through\">b",
+    );
+    assert_eq!(open.to_bbcode(), "a[s]b[/s]");
+}
+
+#[test]
 fn entities_decode_and_a_stray_ampersand_stays() {
     assert_eq!(
         plain("&amp;&lt;&gt;&quot;&apos;&nbsp;&#65;&#x42;"),

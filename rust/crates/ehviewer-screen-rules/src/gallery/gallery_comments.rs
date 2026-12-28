@@ -9,9 +9,9 @@
 //! The reply button opens the composer; when the draft was an edit it is
 //! emptied first, so a reply never edits. Going back closes the composer.
 //! Sending closes it, clears the focus and posts the draft. A post that
-//! went through empties the draft, shows the comments the site sent back
-//! and says the comment was posted, or edited; one that failed keeps the
-//! draft and says so, with the reason.
+//! went through empties the draft unless it changed since it was sent,
+//! shows the comments the site sent back and says the comment was posted,
+//! or edited; one that failed keeps the draft and says so, with the reason.
 //!
 //! Tapping a comment offers its actions ([`ehviewer_domain::gallery_actions::comment_menu`] lists
 //! them) and runs the one picked: copy the text; block the commenter (only
@@ -118,7 +118,8 @@ pub enum Effect {
     PadForComposer,
     /// Leave the composer's smallest height free below the comments.
     PadMinimum,
-    /// Empty the draft; it edits no comment any more.
+    /// Empty the draft; it edits no comment any more. After a post, a draft
+    /// that changed since it was sent stays.
     ClearDraft,
     /// Open the composer.
     OpenComposer,

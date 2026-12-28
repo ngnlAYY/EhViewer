@@ -357,7 +357,9 @@ italic, underlined and struck-through text, and the text menu of a selection
 offers those formats and plain text next to cut, copy, paste and select all, as
 the original's `addBBCodeTextContextMenuItems` did; the original's link entry
 changed nothing and is left out. An edited comment loads with its styles
-(`compact_editing` shows its underline).
+(`compact_editing` shows its underline), those a span's `text-decoration`
+declares too. A post that succeeds empties the draft unless it changed since it
+was sent, so text typed or a comment loaded meanwhile stays.
 
 A preview that failed to load loads again on a long press. A tag opens its
 actions in a dialog of rows, and the newer versions show as a centered line in

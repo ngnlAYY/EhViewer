@@ -138,6 +138,37 @@ async fn a_posted_comment_shows_the_answer_and_empties_the_draft() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_post_that_succeeds_keeps_a_draft_changed_after_it_was_sent() {
+    let host = host(false);
+    let mut model = model(&host);
+    model.set_draft("first");
+    let answer = host.comments.posts.expect();
+    model.send();
+    model.reply();
+    model.set_draft("second");
+    answer.send(Ok(page_of(&[2]))).unwrap();
+    pumped(&mut model).await;
+    let view = model.view();
+    assert_eq!(
+        (view.draft.as_str(), view.notice),
+        ("second", Some(Notice::Posted))
+    );
+
+    // An edit loaded meanwhile stays loaded.
+    let host = super::tests::host(false);
+    let mut model = super::tests::model(&host);
+    model.set_draft("third");
+    let answer = host.comments.posts.expect();
+    model.send();
+    model.comment_tapped(1);
+    model.action_picked(CommentAction::Edit);
+    answer.send(Ok(page_of(&[2]))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(model.view().draft, "comment 2");
+    assert_eq!(model.draft.editing, Some(2));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_format_styles_the_selection_and_the_draft_posts_as_bbcode() {
     let host = host(false);
     let mut model = model(&host);

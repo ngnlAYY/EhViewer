@@ -1,6 +1,5 @@
 //! The effects the domain decides for the comments screen.
 
-use ehviewer_domain::bbcode::StyledText;
 use ehviewer_domain::destination::{Links as _, url_destination};
 use ehviewer_domain::gallery_actions::{
     CommentAction, CommentFacts, Direction, comment_menu, vote_feedback, vote_status,
@@ -10,7 +9,7 @@ use ehviewer_net::gallery::site_links::SiteLinks;
 use ehviewer_screen_rules::gallery_comments::{Action, Effect, update};
 
 use super::view::{Dialog, Notice, Voter};
-use super::{GalleryCommentsModel, Message, text};
+use super::{Draft, GalleryCommentsModel, Message, text};
 use crate::env::Failure;
 use crate::gallery_detail::{list, open_reader};
 use crate::navigator::query::UPLOADER;
@@ -91,8 +90,15 @@ impl GalleryCommentsModel {
     fn local(&mut self, effect: Effect) {
         match effect {
             Effect::ClearDraft => {
-                self.draft.text = StyledText::default();
-                self.draft.editing = None;
+                // After a post, only the draft that was sent is emptied.
+                if self
+                    .flow
+                    .posted
+                    .as_ref()
+                    .is_none_or(|posted| *posted == self.draft)
+                {
+                    self.draft = Draft::default();
+                }
             }
             Effect::OpenComposer => self.commenting = true,
             Effect::CloseComposer => self.commenting = false,
@@ -218,6 +224,7 @@ impl GalleryCommentsModel {
             &self.slots.posts,
             async move { Message::Posted(work.await) },
         );
+        self.flow.posted = Some(self.draft.clone());
         self.await_post(editing.is_some());
         Step::Wait
     }

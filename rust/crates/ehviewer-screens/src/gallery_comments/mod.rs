@@ -13,7 +13,8 @@
 //!   styles on their characters and the text menu's formats style a
 //!   selection. Sending posts the draft as `BBCode`, as an edit when a
 //!   comment was loaded into it, and shows the comments the site answers
-//!   with.
+//!   with. A post that succeeds empties the draft unless it changed since
+//!   it was sent.
 //! - **Comment actions.** A tapped comment offers copy, block, edit, the votes
 //!   and the vote details; blocking asks for a confirmation first.
 //! - **Loading.** The more button and a pull load every comment.
@@ -74,6 +75,8 @@ enum Message {
 /// What the effects of the running action act on.
 #[derive(Default)]
 struct Flow {
+    /// The draft a post sent.
+    posted: Option<Draft>,
     comment: Option<GalleryComment>,
     comments: Option<GalleryCommentsPage>,
     error: Option<Failure>,
@@ -83,7 +86,7 @@ struct Flow {
     url: String,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Draft {
     text: StyledText,
     editing: Option<i64>,
