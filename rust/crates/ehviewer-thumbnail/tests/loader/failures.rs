@@ -50,7 +50,7 @@ async fn an_empty_body_is_an_error_and_is_not_cached() {
 #[tokio::test]
 async fn a_body_over_the_limit_is_an_error() {
     let png = fixture("page.png");
-    let rig = Rig::with(34, move |_| Reply::ok(&png), |config| config.max_body = 100).await;
+    let rig = Rig::with(move |_| Reply::ok(&png), |config| config.max_body = 100).await;
     let failed = rig.thumbnails.load(&gallery()).await.unwrap_err();
     assert!(matches!(failed, Error::TooLarge { limit: 100 }));
 }

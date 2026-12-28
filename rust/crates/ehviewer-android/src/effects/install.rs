@@ -3,21 +3,19 @@
 use std::path::Path;
 
 use ehviewer_effects::port::{Error as EffectError, Outcome};
-use ehviewer_updater::install::{FIRST_API_WITH_PERMISSION, UnknownSources, View};
+use ehviewer_updater::install::{UnknownSources, View};
 
 use super::{Android, failure};
 use crate::install::Installer;
 
-/// Whether the application may install packages: always before the API level
-/// that asks for it, else as the package manager says.
+/// Whether the application may install packages, as the package manager says.
 pub(super) fn allowed(android: &Android) -> bool {
-    android.sdk.level() < FIRST_API_WITH_PERMISSION
-        || Installer::new(android.runtime)
-            .can_request_package_installs()
-            .unwrap_or_else(|error| {
-                log::warn!("can install packages: {error}");
-                false
-            })
+    Installer::new(android.runtime)
+        .can_request_package_installs()
+        .unwrap_or_else(|error| {
+            log::warn!("can install packages: {error}");
+            false
+        })
 }
 
 /// Starts the installer on `file`. Where the application may not install
@@ -28,10 +26,9 @@ pub(super) fn install(android: &Android, file: &Path) -> Result<Outcome, EffectE
     let package = installer
         .package_name()
         .map_err(|error| failure("package name", &error))?;
-    if android.sdk.level() >= FIRST_API_WITH_PERMISSION
-        && !installer
-            .can_request_package_installs()
-            .map_err(|error| failure("can install packages", &error))?
+    if !installer
+        .can_request_package_installs()
+        .map_err(|error| failure("can install packages", &error))?
     {
         installer
             .open_unknown_sources(&UnknownSources::of(&package))

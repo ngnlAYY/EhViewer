@@ -1,9 +1,9 @@
 //! The install of a downloaded APK, as data the platform executes.
 //!
 //! The package is handed to the system installer as a `VIEW` intent over a
-//! content URI of the application's file provider ([`View`]). From API 26 the
-//! user must allow the application to install packages first, on the settings
-//! screen [`UnknownSources`] names.
+//! content URI of the application's file provider ([`View`]). The user must
+//! allow the application to install packages first, on the settings screen
+//! [`UnknownSources`] names.
 
 use std::fs::File;
 use std::io::{Seek, SeekFrom};
@@ -13,9 +13,6 @@ use ehviewer_archive::update_package;
 
 use crate::Error;
 
-/// The first API level that asks the user before an application installs
-/// packages.
-pub const FIRST_API_WITH_PERMISSION: u32 = 26;
 /// The action of the intent that installs the package.
 pub const VIEW_ACTION: &str = "android.intent.action.VIEW";
 /// The type of the package the installer opens.

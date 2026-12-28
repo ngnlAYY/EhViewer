@@ -36,7 +36,7 @@ impl Installer {
     }
 
     /// Whether the application may request package installs
-    /// (`PackageManager.canRequestPackageInstalls`, API 26 and later).
+    /// (`PackageManager.canRequestPackageInstalls`).
     ///
     /// # Errors
     /// [`Error`] when the call fails.

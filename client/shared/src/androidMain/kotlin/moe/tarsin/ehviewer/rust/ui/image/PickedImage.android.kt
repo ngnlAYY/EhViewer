@@ -44,8 +44,7 @@ actual fun PickedImage(address: String, modifier: Modifier) {
 
 /**
  * The image at [uri], the way up its EXIF data says and at most [PREVIEW_EDGE] pixels on its
- * longest edge; null when it cannot be read. Android 6 reads no EXIF data from a stream, so there
- * the image stays as it is stored.
+ * longest edge; null when it cannot be read.
  */
 fun Context.decodePreview(uri: Uri): Bitmap? = runCatching {
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) decodeByDecoder(uri) else decodeByFactory(uri)
@@ -86,12 +85,8 @@ private fun Context.decodeByFactory(uri: Uri): Bitmap? {
 
 private fun Context.orientation(uri: Uri): Matrix {
   val stored =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-      contentResolver.openInputStream(uri)?.use {
-        ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)
-      }
-    } else {
-      null
+    contentResolver.openInputStream(uri)?.use {
+      ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)
     }
   val degrees =
     when (stored) {

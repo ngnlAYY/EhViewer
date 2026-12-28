@@ -25,7 +25,7 @@ use ehviewer_data::dawn::Schedule;
 use ehviewer_download::{Manager, Service};
 use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::{Effects, Unsupported};
-use ehviewer_http::{CookieJar, ProxySource, TrustStore, trust};
+use ehviewer_http::{CookieJar, ProxySource, TrustStore};
 use ehviewer_reader::decode::{Device, PlatformDecoder};
 use ehviewer_screens::env::{Settings, Sink as PageSink, WebPage, WebPages};
 use ehviewer_storage::writer::{JournalMode, Platform};
@@ -281,8 +281,7 @@ impl Host for Android {
     }
 
     fn trust_store(&self) -> Option<Arc<dyn TrustStore>> {
-        let store = Arc::new(SystemStore::new(self.runtime));
-        trust::store_at(self.environment.device.sdk, store)
+        Some(Arc::new(SystemStore::new(self.runtime)))
     }
 
     fn identity(&self) -> Arc<dyn Identity> {

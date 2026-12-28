@@ -10,8 +10,7 @@ const FIRST_PAGE_COVER_EDGE: u32 = 512;
 
 /// The options the reader's decoder gets for `request`: the original size
 /// (except under `FIRST_PAGE_COVER_EDGE`), the first frame of an animation, no
-/// border crop, and hardware residency at any size where the device has
-/// hardware bitmaps.
+/// border crop, and hardware residency at any size.
 pub(super) fn options(device: Device, request: &Request) -> DecodeOptions {
     let mut options = DecodeOptions::for_device(device, u32::MAX, false);
     options.target_edge = if request

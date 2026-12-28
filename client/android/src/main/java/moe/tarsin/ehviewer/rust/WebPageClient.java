@@ -31,7 +31,7 @@ final class WebPageClient extends WebViewClient {
 
     /**
      * Ends a {@code WebView} whose renderer crashed or was killed, which otherwise ends the
-     * application (API 26 and later). The page area stays empty, and Back leaves the screen.
+     * application. The page area stays empty, and Back leaves the screen.
      */
     @Override
     public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {

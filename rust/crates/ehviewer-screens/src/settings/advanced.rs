@@ -150,17 +150,13 @@ impl AdvancedModel {
                     selected,
                 },
             ),
-        ];
-        if config.hardware_bitmaps() {
-            rows.push(fixed(Id::HardwareBitmapThreshold));
-        }
-        rows.extend([
+            fixed(Id::HardwareBitmapThreshold),
             row(Id::PreloadThumbAggressively),
             fixed(Id::AnimateItems),
             fixed(Id::DesktopSite),
             action(Id::ExportData),
             action(Id::ImportData),
-        ]);
+        ];
         if config.signed_in() {
             rows.push(action(Id::BackupFavorites));
         }

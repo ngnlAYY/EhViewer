@@ -119,7 +119,7 @@ internal object ApkVerifier {
         },
         {
           ApkManifestVerifier.verifyShortcuts(
-            dumpXmltree(aapt2, resolvedApk, "res/xml-v25/shortcuts.xml")
+            dumpXmltree(aapt2, resolvedApk, "res/xml/shortcuts.xml")
           )
         },
         {

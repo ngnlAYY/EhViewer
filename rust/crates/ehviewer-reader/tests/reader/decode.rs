@@ -321,7 +321,7 @@ fn a_large_still_is_shrunk_by_a_power_of_two() {
 }
 
 #[test]
-fn residency_follows_the_threshold_and_the_device() {
+fn residency_follows_the_threshold() {
     let mut limited = options();
     limited.hardware_threshold = 40;
     assert_eq!(
@@ -332,11 +332,6 @@ fn residency_follows_the_threshold_and_the_device() {
     assert_eq!(
         decode(bytes("page.png"), &limited).unwrap().residency,
         Residency::Hardware
-    );
-    limited.hardware_supported = false;
-    assert_eq!(
-        decode(bytes("page.png"), &limited).unwrap().residency,
-        Residency::Software
     );
 }
 
@@ -351,6 +346,10 @@ fn a_uniform_border_is_cropped_and_cropped_images_need_the_hardware_crop() {
     crop.hardware_crop_supported = false;
     let content = decode(bytes("bordered.png"), &crop).unwrap();
     assert_eq!(content.residency, Residency::Software);
+    crop.crop_border = false;
+    let content = decode(bytes("bordered.png"), &crop).unwrap();
+    assert_eq!(content.residency, Residency::Hardware);
+    crop.crop_border = true;
     // A crop has to keep more than three quarters of each side.
     let plain = decode(bytes("sample.jpg"), &crop).unwrap();
     assert!(plain.width >= 12 && plain.height >= 12);
@@ -442,12 +441,12 @@ fn options_follow_the_device() {
         screen_width: 1080,
         screen_height: 2400,
     };
-    let old = DecodeOptions::for_device(device(25), 16_384, true);
-    assert_eq!(old.target_edge, 1440);
-    assert!(old.crop_border);
-    assert!(!old.hardware_supported && !old.hardware_crop_supported && !old.first_frame_only);
+    let oreo = DecodeOptions::for_device(device(26), 16_384, true);
+    assert_eq!(oreo.target_edge, 1440);
+    assert!(oreo.crop_border);
+    assert!(!oreo.hardware_crop_supported && !oreo.first_frame_only);
     let pie = DecodeOptions::for_device(device(28), 4096, false);
-    assert!(pie.hardware_supported && !pie.hardware_crop_supported);
+    assert!(!pie.hardware_crop_supported);
     assert_eq!(pie.hardware_threshold, 4096);
     let android_10 = DecodeOptions::for_device(device(29), 16_384, false);
     assert!(android_10.hardware_crop_supported);

@@ -47,8 +47,6 @@ const EX_HENTAI: &str = "https://exhentai.org";
 const CI_CHANNEL: &str = catalog::CI_UPDATE_CHANNEL.key;
 /// Below this API level, Android 10, the app may ask for storage access instead of a picker.
 const SDK_SCOPED_STORAGE: u32 = 29;
-/// The first API level with hardware bitmaps.
-const SDK_HARDWARE_BITMAPS: u32 = 26;
 
 pub(super) struct Configured {
     pub settings: SharedPreferences,
@@ -412,10 +410,6 @@ impl Configuration for Configured {
             kept: default.is_dir() && fs::remove_dir(default).is_err(),
             at_default: self.target() == Some(Target::Directory(default.clone())),
         }
-    }
-
-    fn hardware_bitmaps(&self) -> bool {
-        self.sdk >= SDK_HARDWARE_BITMAPS
     }
 
     fn old_platform(&self) -> bool {

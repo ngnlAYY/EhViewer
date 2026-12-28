@@ -106,8 +106,6 @@ dependencies {
   implementation(libs.androidx.activity)
   implementation(libs.androidx.browser)
   implementation(libs.androidx.biometric)
-  // The version name of the current WebView package, read through WebViewCompat (API 23 and later).
-  implementation(libs.androidx.webkit)
   // Android's trust manager for TLS, called from Rust through JNI.
   implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
 

@@ -56,7 +56,6 @@
 -keep class androidx.core.view.WindowInsetsCompat$Type { *; }
 -keep class androidx.core.view.WindowInsetsControllerCompat { *; }
 -keep class androidx.fragment.app.FragmentActivity { *; }
--keep class androidx.webkit.WebViewCompat { *; }
 -keep class androidx.work.Constraints { *; }
 -keep class androidx.work.Constraints$Builder { *; }
 -keep class androidx.work.ExistingPeriodicWorkPolicy { *; }

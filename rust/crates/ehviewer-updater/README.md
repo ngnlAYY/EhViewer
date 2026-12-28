@@ -52,7 +52,7 @@ is an `Installed`, both supplied by the host. Depends on `ehviewer-domain`
   file provider authority (`<application id>.fileprovider`), the file, the
   action `android.intent.action.VIEW`, the type
   `application/vnd.android.package-archive` and the flags new task and read
-  URI grant; from API 26, while the application may not install packages yet,
+  URI grant; while the application may not install packages yet,
   `UnknownSources` names the "install unknown apps" screen of the application.
 - Errors carry no URL, path, body or token.
 

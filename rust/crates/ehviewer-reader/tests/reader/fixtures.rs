@@ -18,7 +18,6 @@ pub fn options() -> DecodeOptions {
     DecodeOptions {
         target_edge: 4096,
         hardware_threshold: 16_384,
-        hardware_supported: true,
         hardware_crop_supported: true,
         crop_border: false,
         first_frame_only: false,

@@ -46,8 +46,6 @@ pub struct Environment {
     /// each.
     pub build_fields: String,
     /// The version name of the `WebView` package, such as `131.0.6778.39`.
-    ///
-    /// Read through `WebViewCompat`, which also answers on API 23 to 25.
     pub webview_version: String,
     /// The Android API level.
     pub sdk: u32,
@@ -132,7 +130,7 @@ pub fn read(runtime: &Runtime) -> Result<Environment, Error> {
             external_cache_dirs: external_cache_dirs(env, context)?,
             package: device::package(env, context)?,
             build_fields: device::build_fields(env)?,
-            webview_version: webview_version(runtime, env, context)?,
+            webview_version: webview_version(env)?,
             sdk: sdk_int(env)?,
             screen_width,
             screen_height,
@@ -168,18 +166,13 @@ fn absolute_path(
     path_of(env, &file)
 }
 
-fn webview_version(
-    runtime: &Runtime,
-    env: &mut Env<'_>,
-    context: &JObject<'_>,
-) -> Result<String, Error> {
-    let class = runtime.load_class(env, jni_str!("androidx.webkit.WebViewCompat"))?;
+fn webview_version(env: &mut Env<'_>) -> Result<String, Error> {
     let package = env
         .call_static_method(
-            &class,
+            jni_str!("android/webkit/WebView"),
             jni_str!("getCurrentWebViewPackage"),
-            jni_sig!((context: android.content.Context) -> android.content.pm.PackageInfo),
-            &[JValue::Object(context)],
+            jni_sig!(() -> android.content.pm.PackageInfo),
+            &[],
         )?
         .l()?;
     if package.is_null() {

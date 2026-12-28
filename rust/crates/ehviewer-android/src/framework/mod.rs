@@ -14,9 +14,6 @@ use crate::runtime::{Error, Runtime};
 /// `PackageManager.PERMISSION_GRANTED`.
 const PERMISSION_GRANTED: jint = 0;
 
-/// The first API level with a list of locales in the configuration.
-const LOCALE_LIST_SDK: u32 = 24;
-
 /// Runs `cleanup` after `result`, also when a Java exception is pending, during
 /// which JNI calls are refused: the exception is set aside for `cleanup` and
 /// thrown again. The failure of `result` comes before that of `cleanup`.
@@ -170,38 +167,22 @@ pub(crate) fn catalog(env: &mut Env<'_>, context: &JObject<'_>) -> Result<Catalo
             &[],
         )?
         .l()?;
-    let tags = if sdk_int(env)? >= LOCALE_LIST_SDK {
-        let locales = env
-            .call_method(
-                &configuration,
-                jni_str!("getLocales"),
-                jni_sig!(() -> android.os.LocaleList),
-                &[],
-            )?
-            .l()?;
-        env.call_method(
+    let locales = env
+        .call_method(
+            &configuration,
+            jni_str!("getLocales"),
+            jni_sig!(() -> android.os.LocaleList),
+            &[],
+        )?
+        .l()?;
+    let tags = env
+        .call_method(
             &locales,
             jni_str!("toLanguageTags"),
             jni_sig!(() -> JString),
             &[],
         )?
-        .l()?
-    } else {
-        let locale = env
-            .get_field(
-                &configuration,
-                jni_str!("locale"),
-                jni_sig!(java.util.Locale),
-            )?
-            .l()?;
-        env.call_method(
-            &locale,
-            jni_str!("toLanguageTag"),
-            jni_sig!(() -> JString),
-            &[],
-        )?
-        .l()?
-    };
+        .l()?;
     let tags = java_string(env, tags)?;
     Ok(Catalog::for_tags(&tags.split(',').collect::<Vec<_>>()))
 }

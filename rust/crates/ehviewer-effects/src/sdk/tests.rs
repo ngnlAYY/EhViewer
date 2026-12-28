@@ -3,7 +3,7 @@ use super::Sdk;
 #[test]
 fn rules_change_at_their_api_levels() {
     let rows: [(u32, [bool; 7]); 6] = [
-        (23, [false, true, false, false, false, false, false]),
+        (26, [false, true, false, false, false, false, false]),
         (28, [false, true, false, false, false, false, false]),
         (29, [true, true, false, false, true, false, false]),
         (31, [true, true, false, true, true, true, false]),

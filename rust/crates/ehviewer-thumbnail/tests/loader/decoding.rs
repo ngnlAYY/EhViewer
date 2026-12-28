@@ -46,12 +46,10 @@ async fn an_animated_gif_loads_as_its_first_frame() {
 }
 
 #[tokio::test]
-async fn a_still_image_is_hardware_resident_where_the_device_has_hardware_bitmaps() {
+async fn a_still_image_is_hardware_resident() {
     let rig = Rig::new(serving("page.png")).await;
     let request = Request::gallery("a/b.png", false, None);
     assert_eq!(residency_of(&rig, &request).await, Residency::Hardware);
-    let old = Rig::with(25, serving("page.png"), |_| {}).await;
-    assert_eq!(residency_of(&old, &request).await, Residency::Software);
 }
 
 #[tokio::test]

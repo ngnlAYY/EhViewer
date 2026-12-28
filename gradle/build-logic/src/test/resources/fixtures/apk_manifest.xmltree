@@ -8,7 +8,7 @@ N: android=http://schemas.android.com/apk/res/android (line=2)
     A: platformBuildVersionCode=37
     A: platformBuildVersionName=17
       E: uses-sdk (line=7)
-        A: http://schemas.android.com/apk/res/android:minSdkVersion(0x0101020c)=23
+        A: http://schemas.android.com/apk/res/android:minSdkVersion(0x0101020c)=26
         A: http://schemas.android.com/apk/res/android:targetSdkVersion(0x01010270)=37
       E: uses-feature (line=11)
         A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.software.leanback" (Raw: "android.software.leanback")

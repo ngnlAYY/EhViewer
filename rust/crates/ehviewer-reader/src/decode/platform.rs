@@ -222,7 +222,6 @@ mod tests {
         DecodeOptions {
             target_edge: 4,
             hardware_threshold: 16,
-            hardware_supported: true,
             hardware_crop_supported: true,
             crop_border: false,
             first_frame_only: false,

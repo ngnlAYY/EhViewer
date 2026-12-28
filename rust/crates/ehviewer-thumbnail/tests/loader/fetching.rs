@@ -71,7 +71,6 @@ async fn the_previews_of_one_sprite_share_one_fetch() {
 async fn a_slow_server_times_out() {
     let png = fixture("page.png");
     let rig = Rig::with(
-        34,
         move |_| Reply::ok(&png).after(Duration::from_secs(2)),
         |config| config.request_timeout = Some(Duration::from_millis(100)),
     )
@@ -91,7 +90,6 @@ async fn a_slow_server_times_out() {
 async fn a_request_without_a_timeout_waits_for_the_answer() {
     let png = fixture("page.png");
     let rig = Rig::with(
-        34,
         move |_| Reply::ok(&png).after(Duration::from_millis(150)),
         |config| config.request_timeout = None,
     )

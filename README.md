@@ -126,7 +126,7 @@ class inventory, compile SDK stubs and narrowly named D8 support classes; unknow
 JVM origins are rejected. APK identity, SDK levels, merged permissions,
 exported components, 16-KiB ZIP alignment and signatures are checked before it
 publishes `build/android/ehviewer-rust.apk`. Signing uses the local Gradle debug
-key; the APK verifies v1/v2.
+key; the APK verifies v2.
 
 Nothing is installed or launched. The application ID `moe.tarsin.ehviewer.rust`
 cannot upgrade the original application.
@@ -178,7 +178,7 @@ whose name contains the device's ABI, else the first asset
 
 ## Device runs
 
-Min SDK 23 and target SDK 37 are build settings, not device evidence. The
+Min SDK 26 and target SDK 37 are build settings, not device evidence. The
 [roadmap](docs/roadmap.md) lists the open device checks. Credentials never go
 through logs; see [input gates](docs/ui-parity.md#android-input-gates).
 

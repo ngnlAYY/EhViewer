@@ -17,9 +17,8 @@ with a trust store.
   `ehviewer_net::http_defaults`, the 512 KiB page limit, extra roots, a trust
   store and `Route`s that send a host's requests to another origin.
 - `trust`: `TrustStore`, the certificates of the platform's trust store by
-  alias, and `store_at`, which names the store from API 24. With one in
-  `Config::trust_store`, a chain the platform verifier accepts must also reach
-  a root under a `system:` alias.
+  alias. With one in `Config::trust_store`, a chain the platform verifier
+  accepts must also reach a root under a `system:` alias.
 - `api`: `ApiRequest`, a `POST` of a JSON object to an API endpoint, and
   `ApiKey`, the user id and key a signed request carries after its `method`
   member; `Transport::fetch_api` sends it with the login-bounce decision.
@@ -73,15 +72,15 @@ with a trust store.
 ## Android
 
 TLS trust comes from `rustls-platform-verifier`, which calls the Android trust
-manager through JNI. From API 24 a chain it accepts must also reach a system
-root, checked by rustls's WebPKI verifier against the `system:` entries of
-`AndroidCAStore` (module `trust`, `Config::trust_store`), so a user-installed
-root is refused, as by the application's `WebView`. On API 23 the platform
-verifier alone decides. The second check builds its path from the certificates
-the server sends and is stricter than the platform: it also refuses a chain
-whose server leaves out an intermediate that the platform remembers from an
-earlier connection, an intermediate whose extended key usage lacks server
-authentication, an RSA key under 2048 bits and an unknown critical extension.
+manager through JNI. A chain it accepts must also reach a system root, checked
+by rustls's WebPKI verifier against the `system:` entries of `AndroidCAStore`
+(module `trust`, `Config::trust_store`), so a user-installed root is refused,
+as by the application's `WebView`. The second check builds its path from the
+certificates the server sends and is stricter than the platform: it also
+refuses a chain whose server leaves out an intermediate that the platform
+remembers from an earlier connection, an intermediate whose extended key usage
+lacks server authentication, an RSA key under 2048 bits and an unknown critical
+extension.
 The system roots are read at the first chain the platform verifier accepts and
 kept; a read that fails or finds none refuses the connection and is tried again.
 

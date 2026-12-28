@@ -172,10 +172,6 @@ pub trait Configuration: Send + Sync {
     /// for storage access instead of a picker.
     fn old_platform(&self) -> bool;
 
-    /// Whether the platform draws images held in graphics memory, which the
-    /// hardware bitmap threshold bounds.
-    fn hardware_bitmaps(&self) -> bool;
-
     /// Makes the picked document tree the download location once it proves a
     /// writable directory.
     fn use_tree(&self, tree: Uri) -> Work<Result<(), Failure>>;

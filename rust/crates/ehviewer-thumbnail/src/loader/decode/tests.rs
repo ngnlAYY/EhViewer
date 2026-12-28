@@ -14,7 +14,6 @@ fn images_load_still_at_their_original_size_without_cropping() {
     let options = options(device(34), &Request::url("u"));
     assert_eq!(options.target_edge, u32::MAX);
     assert_eq!(options.hardware_threshold, u32::MAX);
-    assert!(options.hardware_supported);
     assert!(options.first_frame_only);
     assert!(!options.crop_border);
 }
@@ -32,9 +31,4 @@ fn a_cover_from_a_first_page_is_shrunk() {
         options(device(34), &request).target_edge,
         FIRST_PAGE_COVER_EDGE
     );
-}
-
-#[test]
-fn devices_before_api_26_have_no_hardware() {
-    assert!(!options(device(25), &Request::url("u")).hardware_supported);
 }

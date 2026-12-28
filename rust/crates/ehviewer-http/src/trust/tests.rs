@@ -449,10 +449,3 @@ fn a_refusal_is_logged_by_its_kind() {
         "the chain fails the check against the system roots"
     );
 }
-
-#[test]
-fn the_store_counts_from_api_24() {
-    let store = Store::of([]) as Arc<dyn TrustStore>;
-    let at = |sdk| store_at(sdk, Arc::clone(&store)).is_some();
-    assert_eq!([at(23), at(24), at(37)], [false, true, true]);
-}

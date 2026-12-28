@@ -34,7 +34,7 @@ fn the_screens_of_one_application_name_its_package() {
 fn screens_appear_at_their_api_levels() {
     assert!(!Screen::OpenByDefault.available(Sdk::new(30)));
     assert!(Screen::OpenByDefault.available(Sdk::new(31)));
-    assert!(Screen::ApplicationDetails.available(Sdk::new(23)));
+    assert!(Screen::ApplicationDetails.available(Sdk::new(26)));
     assert!(!Screen::InternetPanel.available(Sdk::new(28)));
     assert!(Screen::InternetPanel.available(Sdk::new(29)));
 }

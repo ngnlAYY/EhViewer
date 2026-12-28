@@ -302,10 +302,8 @@ internal object ApkPayloadVerifier {
         continue
       }
       val syntheticOwner = descriptor.substringBefore("\$\$ExternalSynthetic") + ";"
-      val companionOwner = descriptor.removeSuffix("$-CC;") + ";"
       val ownedSynthetic = "\$\$ExternalSynthetic" in descriptor && syntheticOwner in framework
-      val ownedCompanion = descriptor.endsWith("$-CC;") && companionOwner in framework
-      if (descriptor !in framework && !ownedSynthetic && !ownedCompanion) {
+      if (descriptor !in framework && !ownedSynthetic) {
         throw IllegalArgumentException(
           "APK has a JVM class with no framework artifact origin: '${descriptor.take(240)}'"
         )

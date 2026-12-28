@@ -30,9 +30,8 @@ python3 -B tools/parity/icu-like/verify.py --write   # regenerate cases after re
    derived from their patterns; 555 match). The output is
    `src/icu_like/cases.txt`; the Rust unit test replays every case.
 
-Not covered: devices run their own `SQLite`/ICU versions (API 23 ships an older
-`icu.c` that decodes with `U8_NEXT_UNSAFE` and an older Unicode version), so
-behavior is identical for well-formed UTF-8 and current Unicode data, not for
-every malformed byte sequence or newly encoded character. REAL operands and
+Not covered: devices run their own `SQLite`/ICU versions, so behavior is
+identical for well-formed UTF-8 and current Unicode data, not for every
+malformed byte sequence or newly encoded character. REAL operands and
 ill-formed `ESCAPE` strings fail closed instead of being formatted or turned
 into `U_SENTINEL`.

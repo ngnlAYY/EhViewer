@@ -137,13 +137,16 @@ Open device checks:
 - Release APK: every path that reaches Java by name after shrinking (sign-in
   `WebView`, download service and notifications, daily check, platform
   effects, image decoder, TLS verifier).
+- Start: the environment read over JNI, whose failure ends the start: the
+  version of the `WebView` package, which the User-Agent carries as its Chrome
+  version, and the locale list.
 - Sign-in with credentials: password and `WebView` sign-in, the desktop-site
   switch, cookie persistence and removal, sign-out, the site change, favorite
   changes and batches, cloud favorite paging, my tags and user config.
 - TLS and transport: a public chain accepted; with a user-installed CA and an
-  intercepting server, refused from API 24 and accepted on API 23; a revoked or
-  untrusted chain rejected. In the release APK:
-  - API 24 or later, preferably 34 or later, without a user CA: the list,
+  intercepting server, refused; a revoked or untrusted chain rejected. In the
+  release APK:
+  - Preferably API 34 or later, without a user CA: the list,
     thumbnails, reader pages from several Hentai@Home hosts, an original
     download, sign-in and the update check work; the `EhViewerRust` log has one
     `TLS: N system roots, 0 unreadable` line with `N` over 100 and no `refused`
@@ -153,7 +156,6 @@ Open device checks:
     `no system root vouches for the chain`; with the proxy removed and the CA
     still installed they work. As the control, the proxy setup is first shown to
     be trusted by a client that accepts user roots.
-  - API 23: the list loads, and the intercepting setup is accepted.
 - Storage Access Framework: tree grant across restart, reboot and revocation,
   file operations on two providers, large and many-page writes, document export
   and import.
@@ -170,7 +172,7 @@ Open device checks:
 - UI and input: IME, selection, autofill, the password reveal timing, TalkBack,
   font scaling, RTL, predictive Back, low memory, dynamic and wallpaper color,
   the screenshot comparison.
-- Platforms: Android 6 to 14 (image formats, notification and settings screens
+- Platforms: Android 8 to 14 (image formats, notification and settings screens
   that depend on the API level), x86_64 and armeabi-v7a.
 
 ## Rules

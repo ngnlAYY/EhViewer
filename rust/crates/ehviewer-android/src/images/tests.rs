@@ -105,7 +105,6 @@ fn the_reader_decodes_a_heic_page_through_it() {
     let options = DecodeOptions {
         target_edge: 1440,
         hardware_threshold: 16_384,
-        hardware_supported: true,
         hardware_crop_supported: true,
         crop_border: false,
         first_frame_only: false,

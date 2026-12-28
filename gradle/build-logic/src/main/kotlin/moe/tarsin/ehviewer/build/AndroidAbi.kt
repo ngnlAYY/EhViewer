@@ -59,8 +59,8 @@ internal fun pathRemaps(
 /**
  * The environment that points Cargo and the C and C++ build scripts of its dependencies at the
  * NDK's compilers and linker for [abi]. [packRelocations] stores the library's dynamic relocations
- * in Android's packed format, which the loader reads from API 23 on. The compilers write the name
- * of each of [remaps] in place of its directory.
+ * in Android's packed format. The compilers write the name of each of [remaps] in place of its
+ * directory.
  */
 internal fun ndkEnvironment(
   ndk: File,

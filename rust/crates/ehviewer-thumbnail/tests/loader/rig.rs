@@ -77,11 +77,10 @@ pub fn device(sdk: u32) -> Device {
 
 impl Rig {
     pub async fn new(handler: impl Fn(&str) -> Reply + Send + Sync + 'static) -> Self {
-        Self::with(34, handler, |_| {}).await
+        Self::with(handler, |_| {}).await
     }
 
     pub async fn with(
-        sdk: u32,
         handler: impl Fn(&str) -> Reply + Send + Sync + 'static,
         tweak: impl FnOnce(&mut Config),
     ) -> Self {
@@ -104,7 +103,7 @@ impl Rig {
                 origin: server.origin(),
             })
             .collect();
-        let mut config = Config::new(device(sdk));
+        let mut config = Config::new(device(34));
         config.request_timeout = Some(Duration::from_secs(5));
         tweak(&mut config);
         let thumbnails = Thumbnails::new(

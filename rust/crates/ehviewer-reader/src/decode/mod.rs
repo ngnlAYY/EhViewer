@@ -48,8 +48,6 @@ pub const MAX_ANIMATION_BYTES: usize = 256 * 1024 * 1024;
 /// [`MAX_ANIMATION_BYTES`].
 pub const KEPT_ANIMATION_BYTES: usize = 32 * 1024 * 1024;
 
-/// First Android release with hardware bitmaps.
-const SDK_HARDWARE: u32 = 26;
 /// First Android release that crops into hardware buffers.
 const SDK_HARDWARE_CROP: u32 = 29;
 
@@ -66,10 +64,6 @@ pub struct Device {
 
 /// What decoding decides, as data.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "each switch is an independent device capability or setting"
-)]
 pub struct DecodeOptions {
     /// The edge of the box a still image has to fill; larger images are
     /// shrunk by the largest power of two that keeps both sides at or above
@@ -78,8 +72,6 @@ pub struct DecodeOptions {
     /// The longest side, in pixels, up to which an image may be
     /// [`Hardware`](crate::picture::Residency::Hardware) resident.
     pub hardware_threshold: u32,
-    /// Whether the device has hardware bitmaps.
-    pub hardware_supported: bool,
     /// Whether the device copies cropped regions into hardware buffers.
     pub hardware_crop_supported: bool,
     /// Whether a uniform black or white border is cropped away.
@@ -90,14 +82,13 @@ pub struct DecodeOptions {
 
 impl DecodeOptions {
     /// The options of `device`: the target box is four thirds of the shorter
-    /// display side, hardware bitmaps need API 26 (cropped ones API 29), and
-    /// animations play.
+    /// display side, cropped hardware bitmaps need API 29, and animations
+    /// play.
     #[must_use]
     pub fn for_device(device: Device, hardware_threshold: u32, crop_border: bool) -> Self {
         Self {
             target_edge: device.screen_width.min(device.screen_height) * 4 / 3,
             hardware_threshold,
-            hardware_supported: device.sdk >= SDK_HARDWARE,
             hardware_crop_supported: device.sdk >= SDK_HARDWARE_CROP,
             crop_border,
             first_frame_only: false,

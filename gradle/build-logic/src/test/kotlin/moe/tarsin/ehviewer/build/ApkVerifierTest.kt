@@ -277,7 +277,7 @@ class ApkVerifierTest {
         .joinToString("") { "uses-permission: name='$it'\n" }
     val metadata =
       "package: name='${ApkContract.APPLICATION_ID}' versionCode='2'\n" +
-        "minSdkVersion:'23'\n" +
+        "minSdkVersion:'26'\n" +
         "targetSdkVersion:'37'\n" +
         "launchable-activity: name='${ApkContract.APPLICATION_ID}.MainActivity' label=''\n" +
         "uses-permission: name='${ApkContract.APPLICATION_ID}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'\n" +
@@ -287,10 +287,10 @@ class ApkVerifierTest {
     for (changed in
       listOf(
         metadata.replace(ApkContract.APPLICATION_ID, "wrong.application"),
-        metadata.replace("minSdkVersion:'23'", "minSdkVersion:'26'"),
+        metadata.replace("minSdkVersion:'26'", "minSdkVersion:'23'"),
         metadata.replace("targetSdkVersion:'37'", "targetSdkVersion:'34'"),
         metadata.replace("MainActivity", "NativeActivity"),
-        metadata + "sdkVersion:'23'\n",
+        metadata + "sdkVersion:'26'\n",
       )) {
       assertFailureMessage("contract drifted") { ApkManifestVerifier.verifyApkMetadata(changed) }
     }
@@ -487,7 +487,7 @@ class ApkVerifierTest {
         .joinToString("") { "uses-permission: name='$it'\n" }
     val metadata =
       "package: name='${ApkContract.APPLICATION_ID}' versionCode='2'\n" +
-        "minSdkVersion:'23'\n" +
+        "minSdkVersion:'26'\n" +
         "targetSdkVersion:'37'\n" +
         "launchable-activity: name='${ApkContract.APPLICATION_ID}.MainActivity' label=''\n" +
         granted
@@ -569,8 +569,6 @@ class ApkVerifierTest {
   fun unknown_namespaces_and_unowned_synthetics_are_rejected() {
     val synthetic = activity.removeSuffix(";") + "\$\$ExternalSyntheticLambda0;"
     ApkPayloadVerifier.verifyClassDescriptors(required + synthetic, framework)
-    val companion = activity.removeSuffix(";") + "\$-CC;"
-    ApkPayloadVerifier.verifyClassDescriptors(required + companion, framework)
     ApkPayloadVerifier.verifyClassDescriptors(required + ApkContract.D8_SUPPORT_CLASSES, framework)
     val unknowns =
       listOf(

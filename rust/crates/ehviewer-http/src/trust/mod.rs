@@ -17,17 +17,6 @@ use rustls::{
     SignatureScheme,
 };
 
-/// The first Android API level on which user-installed roots are refused; on
-/// earlier levels the platform trusts them for every application.
-const USER_ROOTS_REFUSED_SINCE: u32 = 24;
-
-/// The store a client at API level `sdk` checks against: `store`, or none
-/// where user-installed roots are trusted.
-#[must_use]
-pub fn store_at(sdk: u32, store: Arc<dyn TrustStore>) -> Option<Arc<dyn TrustStore>> {
-    (sdk >= USER_ROOTS_REFUSED_SINCE).then_some(store)
-}
-
 /// The certificates of the platform's trust store.
 pub trait TrustStore: fmt::Debug + Send + Sync {
     /// The DER certificates of the entries whose alias `wanted` accepts.

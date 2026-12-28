@@ -9,7 +9,7 @@ class AndroidAbiTest {
     packRelocations: Boolean = false,
     remaps: List<PathRemap> = emptyList(),
   ): Map<String, String> =
-    ndkEnvironment(File("ndk"), AndroidAbi.ARM64, 23, packRelocations, remaps)
+    ndkEnvironment(File("ndk"), AndroidAbi.ARM64, 26, packRelocations, remaps)
 
   private fun rustFlags(environment: Map<String, String>): List<String> =
     environment.getValue("CARGO_ENCODED_RUSTFLAGS").split('\u001f')

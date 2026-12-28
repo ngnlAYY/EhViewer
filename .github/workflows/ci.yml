@@ -85,10 +85,10 @@ jobs:
             triple="${target%%:*}"
             compiler="${target##*:}"
             key="${triple//-/_}"
-            export "CC_$key=$ndk_bin/${compiler}23-clang"
-            export "CXX_$key=$ndk_bin/${compiler}23-clang++"
+            export "CC_$key=$ndk_bin/${compiler}26-clang"
+            export "CXX_$key=$ndk_bin/${compiler}26-clang++"
             export "AR_$key=$ndk_bin/llvm-ar"
-            export "CARGO_TARGET_${key^^}_LINKER=$ndk_bin/${compiler}23-clang"
+            export "CARGO_TARGET_${key^^}_LINKER=$ndk_bin/${compiler}26-clang"
             cargo clippy --locked --workspace --all-targets --all-features \
               --target "$triple" -- -D warnings
           done

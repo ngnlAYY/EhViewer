@@ -133,11 +133,7 @@ pub(super) fn finish(
     if alpha == Alpha::Straight {
         premultiply(&mut rgba);
     }
-    let supported = if cropped {
-        options.hardware_crop_supported
-    } else {
-        options.hardware_supported
-    };
+    let supported = !cropped || options.hardware_crop_supported;
     let residency = if supported && width.max(height) <= options.hardware_threshold {
         Residency::Hardware
     } else {

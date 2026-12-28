@@ -1,7 +1,7 @@
 [versions]
 # The application's Android SDK and NDK; build-logic and the CI workflow read them from here.
 compile-sdk = "37"
-min-sdk = "23"
+min-sdk = "26"
 target-sdk = "37"
 build-tools = "37.0.0"
 ndk = "30.0.16248370"
@@ -21,7 +21,6 @@ androidx-core = "1.18.0"
 androidx-work = "2.11.2"
 androidx-browser = "1.10.0"
 androidx-biometric = "1.4.0-alpha07"
-androidx-webkit = "1.15.0"
 androidx-navigationevent = "1.0.0"
 androidx-test-core = "1.7.0"
 compose-material-icons = "1.7.3"
@@ -40,7 +39,6 @@ androidx-core = { module = "androidx.core:core", version.ref = "androidx-core" }
 androidx-work = { module = "androidx.work:work-runtime", version.ref = "androidx-work" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "androidx-browser" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "androidx-biometric" }
-androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "androidx-webkit" }
 androidx-navigationevent-compose = { module = "androidx.navigationevent:navigationevent-compose", version.ref = "androidx-navigationevent" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-test-core" }
 compose-material-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "compose-material-icons" }
