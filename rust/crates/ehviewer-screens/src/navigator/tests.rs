@@ -1070,14 +1070,8 @@ async fn a_startup_dialog_replaces_the_url_prompt() {
 
 #[tokio::test(start_paused = true)]
 async fn the_lock_covers_the_composed_application_until_the_user_authenticates() {
-    let mut rig = rig_with(
-        Config {
-            authentication_supported: true,
-            ..CONFIG
-        },
-        None,
-    )
-    .unwrap_or_else(|_| unreachable!());
+    let mut rig = rig();
+    rig.recorder.set_authentication_supported(true);
     assert!(!rig.navigator.locked());
     rig.configuration
         .put_flag(ehviewer_domain::settings::catalog::SECURITY, true);
@@ -1128,6 +1122,40 @@ async fn the_lock_covers_the_composed_application_until_the_user_authenticates()
         asked(&rig),
         [prompt.clone(), Request::MoveTaskToBack, prompt]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_lock_follows_what_the_device_can_authenticate_at_each_resume() {
+    let mut rig = rig();
+    rig.configuration
+        .put_flag(ehviewer_domain::settings::catalog::SECURITY, true);
+    rig.navigator.initialized();
+    let away_and_back = async |rig: &mut Rig| {
+        rig.navigator.paused();
+        tokio::time::advance(Duration::from_secs(1)).await;
+        rig.navigator.resumed();
+        rig.navigator.lock_focused("Unlock".to_owned());
+        rig.navigator.pump();
+    };
+    away_and_back(&mut rig).await;
+    assert!(!rig.navigator.locked());
+
+    // A screen lock added later locks the application.
+    rig.recorder.set_authentication_supported(true);
+    away_and_back(&mut rig).await;
+    assert!(rig.navigator.locked());
+
+    // One removed later opens it, and a late answer of its prompt does
+    // nothing.
+    rig.recorder.set_authentication_supported(false);
+    away_and_back(&mut rig).await;
+    assert!(!rig.navigator.locked());
+    rig.sink.send(Event::Authenticated {
+        ticket: Ticket::new(0),
+        succeeded: false,
+    });
+    rig.navigator.pump();
+    assert!(!rig.recorder.requests().contains(&Request::MoveTaskToBack));
 }
 
 #[tokio::test(start_paused = true)]

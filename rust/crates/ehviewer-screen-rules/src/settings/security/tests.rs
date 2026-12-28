@@ -118,3 +118,14 @@ fn elapsed_time_and_delay_are_compared_without_overflow() {
     backwards.update(resumed(true, 0, i64::MIN));
     assert_eq!(backwards.view(), UNLOCKED);
 }
+
+#[test]
+fn a_lock_the_device_cannot_authenticate_for_opens() {
+    let mut state = State::new(true, T0);
+    state.update(WindowFocused);
+    assert_eq!(state.update(Action::Unavailable), [] as [_; 0]);
+    assert_eq!(state.view(), UNLOCKED);
+    state.update(resumed(true, 0, T0 + SECOND));
+    assert_eq!(state.view(), LOCKED);
+    assert_eq!(state.update(WindowFocused), vec![LaunchAuthentication]);
+}

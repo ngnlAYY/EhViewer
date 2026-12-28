@@ -22,6 +22,7 @@ struct State {
     metered: bool,
     app_links_unverified: Option<bool>,
     authentication: bool,
+    authentication_unknown: bool,
     language: Option<AppLanguage>,
     granted: Vec<Permission>,
     pictures: Option<PathBuf>,
@@ -92,9 +93,13 @@ impl Recorder {
         self.state().app_links_unverified = unverified;
     }
 
-    /// Sets whether authentication is supported.
-    pub fn set_authentication_supported(&self, supported: bool) {
-        self.state().authentication = supported;
+    /// Sets whether authentication is supported; `None` when the platform
+    /// cannot tell.
+    pub fn set_authentication_supported(&self, supported: impl Into<Option<bool>>) {
+        let supported = supported.into();
+        let mut state = self.state();
+        state.authentication = supported == Some(true);
+        state.authentication_unknown = supported.is_none();
     }
 
     /// Sets the application's language.
@@ -182,8 +187,9 @@ impl Effects for Recorder {
         }
     }
 
-    fn authentication_supported(&self) -> bool {
-        self.state().authentication
+    fn authentication_supported(&self) -> Option<bool> {
+        let state = self.state();
+        (!state.authentication_unknown).then_some(state.authentication)
     }
 
     fn clipboard_url(&self) -> Option<String> {

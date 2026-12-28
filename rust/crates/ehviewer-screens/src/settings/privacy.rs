@@ -75,7 +75,7 @@ impl PrivacyModel {
     /// What the page shows.
     #[must_use]
     pub fn view(&self) -> View {
-        let supported = self.effects.authentication_supported();
+        let supported = self.effects.authentication_supported() == Some(true);
         let config = &*self.page.config;
         let mut rows = vec![store::row(config, Id::Security).enabled(supported)];
         if config.flag(catalog::SECURITY) {

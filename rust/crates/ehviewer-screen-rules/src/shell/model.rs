@@ -40,8 +40,6 @@ pub struct Config {
     pub has_network: bool,
     /// A benchmark build: the startup checks are skipped.
     pub benchmark: bool,
-    /// The device can authenticate: the app lock covers the shell.
-    pub authentication_supported: bool,
     /// The app-link tip was dismissed for good.
     pub app_link_verify_tip_shown: bool,
     /// The metered-network warning setting.

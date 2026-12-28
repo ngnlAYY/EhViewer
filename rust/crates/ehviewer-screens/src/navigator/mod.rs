@@ -19,8 +19,8 @@
 //! The host calls it after each input, when the [`Changes`] revision moves and
 //! on a [`scope::wake`](crate::scope::wake).
 //!
-//! **Lock.** Where the device can authenticate, the application lock
-//! ([`Lock`]) covers the stack while its setting asks for it: it follows the
+//! **Lock.** The application lock ([`Lock`]) covers the stack while its
+//! setting asks for it and the device can authenticate: it follows the
 //! activity's lifecycle and the window's focus beside the entries.
 
 mod entry;
@@ -64,7 +64,7 @@ pub struct Navigator {
     changes: Changes,
     root: Root,
     host: Host,
-    lock: Option<Lock>,
+    lock: Lock,
     /// The start of the monotonic time the lock measures.
     epoch: tokio::time::Instant,
 }
@@ -105,14 +105,14 @@ impl Navigator {
         );
         let changes = Changes::new();
         let configuration = env.configuration();
-        let lock = config.authentication_supported.then(|| {
-            let context = Context {
+        let lock = Lock::new(
+            &Context {
                 id: LOCK,
                 env: Arc::clone(&env),
                 changes: changes.child(),
-            };
-            Lock::new(&context, 0)
-        });
+            },
+            0,
+        );
         let mut navigator = Self {
             env,
             factory,

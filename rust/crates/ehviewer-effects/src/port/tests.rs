@@ -36,7 +36,7 @@ fn an_unsupported_host_performs_nothing() {
 #[test]
 fn an_unsupported_host_answers_queries_with_nothing() {
     let host = Unsupported;
-    assert!(!host.authentication_supported());
+    assert_eq!(host.authentication_supported(), Some(false));
     assert_eq!(host.clipboard_url(), None);
     assert!(!host.metered_network());
     assert_eq!(host.app_language(), AppLanguage::System);

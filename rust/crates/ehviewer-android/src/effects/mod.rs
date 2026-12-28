@@ -216,7 +216,7 @@ impl Effects for Android {
         }
     }
 
-    fn authentication_supported(&self) -> bool {
+    fn authentication_supported(&self) -> Option<bool> {
         authentication::supported(self)
     }
 

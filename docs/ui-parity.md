@@ -244,7 +244,10 @@ compact window and compared by eye; the original has no baseline of them.
   Focus cannot enter what the surface covers, and of the keys only Back, the
   keys that fall back to it, the volume keys and the media keys pass, so a
   keyboard or D-pad reaches nothing behind the lock; the original's surface
-  stops touches only.
+  stops touches only. Each resume asks whether the device can authenticate:
+  without a screen lock or a biometric there is no lock, and a closed one
+  opens. A query that fails or answers that the state is unknown or passing
+  leaves the lock as it is, and at start the lock setting closes it.
 - Shared text: a shared text that is no link of the site opens a search for
   its first 1,000 characters. The original searches for the whole text, which
   the saved state of the list cannot hold when the text is long.

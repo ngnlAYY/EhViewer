@@ -40,7 +40,9 @@ Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
   has finished; several galleries at once, and downloads already listed, are not
   affected.
 - `image_search`, `progress`, `sign_in`, `web_view_sign_in`, `settings`: the
-  remaining screens and the application lock.
+  remaining screens and the application lock. The lock asks at each resume
+  whether the device can authenticate and is open where it cannot; a query
+  without an answer leaves it as it is.
 - `testing` (test builds): scripted doubles of the host.
 
 ## Checks

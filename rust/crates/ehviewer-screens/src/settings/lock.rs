@@ -1,11 +1,13 @@
 //! The application lock: it covers the application until the user
-//! authenticates.
+//! authenticates, except where the device cannot authenticate, which it asks
+//! at each resume. A query without an answer leaves the lock as it is.
 
 use std::convert::Infallible;
 use std::sync::Arc;
 
 use ehviewer_domain::settings::catalog;
 use ehviewer_effects::event::Event;
+use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Request;
 use ehviewer_screen_rules::security::{Action, Effect, State};
 
@@ -22,6 +24,7 @@ use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 /// [`Model::answered`].
 pub struct Lock {
     config: Arc<dyn Configuration>,
+    effects: Arc<dyn Effects>,
     state: State,
     title: String,
     base: Base<Infallible>,
@@ -30,14 +33,19 @@ pub struct Lock {
 }
 
 impl Lock {
-    /// A new lock, closed when the lock setting is on; `now` is the
-    /// platform's monotonic time in nanoseconds.
+    /// A new lock, closed when the lock setting is on unless the device
+    /// cannot authenticate; `now` is the platform's monotonic time in
+    /// nanoseconds.
     #[must_use]
     pub fn new(context: &Context, now: i64) -> Self {
         let config = context.env.configuration();
+        let effects = context.env.effects();
+        let closed =
+            config.flag(catalog::SECURITY) && effects.authentication_supported() != Some(false);
         Self {
-            state: State::new(config.flag(catalog::SECURITY), now),
+            state: State::new(closed, now),
             config,
+            effects,
             title: String::new(),
             base: Base::new(context),
             prompt: None,
@@ -51,8 +59,15 @@ impl Lock {
     }
 
     /// The application resumed at `now`: the lock closes when the setting
-    /// is on and the delay has passed.
+    /// is on and the delay has passed, and opens when the device cannot
+    /// authenticate.
     pub fn resumed(&mut self, now: i64) {
+        if self.effects.authentication_supported() == Some(false) {
+            // An answer to a prompt still out has nothing to report.
+            self.prompt = None;
+            self.act(Action::Unavailable);
+            return;
+        }
         self.act(Action::Resumed {
             security: self.config.flag(catalog::SECURITY),
             delay_minutes: self.config.number(catalog::SECURITY_DELAY),

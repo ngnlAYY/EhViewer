@@ -326,16 +326,11 @@ fn the_snackbar_padding_follows_the_measured_host() {
 }
 
 #[test]
-fn the_lock_overlay_shows_once_composed_when_the_device_can_authenticate() {
-    let config = Config {
-        authentication_supported: true,
-        ..CONFIG
-    };
-    let mut state = created(config);
+fn the_lock_overlay_shows_once_composed() {
+    let mut state = created(CONFIG);
     assert!(!state.view().lock_overlay);
     run(&mut state, Action::Initialized);
     assert!(state.view().lock_overlay);
-    assert!(!composed(CONFIG).view().lock_overlay);
 }
 
 #[test]

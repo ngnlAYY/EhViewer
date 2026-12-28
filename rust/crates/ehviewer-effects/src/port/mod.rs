@@ -65,8 +65,9 @@ pub trait Effects: Send + Sync {
     fn perform(&self, request: Request) -> Result<Outcome>;
 
     /// Whether a biometric or the device credential can authenticate the
-    /// user.
-    fn authentication_supported(&self) -> bool;
+    /// user; `None` when the platform cannot tell, because the query failed
+    /// or it answers that the state is unknown or passing.
+    fn authentication_supported(&self) -> Option<bool>;
 
     /// The text of the clipboard's first item when it can be a link.
     fn clipboard_url(&self) -> Option<String>;
@@ -141,8 +142,8 @@ impl Effects for Unsupported {
         Err(Error::Unsupported)
     }
 
-    fn authentication_supported(&self) -> bool {
-        false
+    fn authentication_supported(&self) -> Option<bool> {
+        Some(false)
     }
 
     fn clipboard_url(&self) -> Option<String> {

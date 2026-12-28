@@ -4,6 +4,7 @@
 //! host; the code that calls the platform is `cfg(target_os = "android")` and is
 //! exempt from host coverage.
 
+pub mod biometric;
 #[cfg(target_os = "android")]
 pub mod cookies;
 pub mod daily;

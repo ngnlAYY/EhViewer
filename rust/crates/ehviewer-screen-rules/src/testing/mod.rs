@@ -15,7 +15,6 @@ pub const CONFIG: Config = Config {
     launch_page: 0,
     has_network: true,
     benchmark: false,
-    authentication_supported: false,
     app_link_verify_tip_shown: true,
     metered_warning: false,
     platform: PLATFORM,

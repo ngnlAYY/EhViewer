@@ -33,25 +33,16 @@ impl From<WrongType> for Error {
 /// [`Error::Setting`] when the settings cannot be read or a setting holds a
 /// value of another type.
 pub fn shell_config(services: &Services, facts: Facts) -> Result<Config, Error> {
-    from_settings(
-        &services.settings,
-        services.effects.authentication_supported(),
-        facts,
-    )
+    from_settings(&services.settings, facts)
 }
 
-pub(super) fn from_settings(
-    settings: &SharedPreferences,
-    authentication_supported: bool,
-    facts: Facts,
-) -> Result<Config, Error> {
+pub(super) fn from_settings(settings: &SharedPreferences, facts: Facts) -> Result<Config, Error> {
     let config = settings.with(|preferences| -> Result<_, Error> {
         Ok(Config {
             need_sign_in: preferences.try_flag(catalog::NEED_SIGN_IN)?,
             launch_page: preferences.try_number(catalog::LAUNCH_PAGE)?,
             has_network: facts.has_network,
             benchmark: facts.benchmark,
-            authentication_supported,
             app_link_verify_tip_shown: preferences.try_flag(catalog::APP_LINK_VERIFY_TIP)?,
             metered_warning: preferences.try_flag(catalog::METERED_NETWORK_WARNING)?,
             platform: Platform {

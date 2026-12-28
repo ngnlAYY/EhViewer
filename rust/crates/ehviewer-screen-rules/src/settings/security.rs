@@ -6,7 +6,8 @@
 //! created), the lock closes. While it is locked, its window gaining focus
 //! starts an authentication unless one is running. Success opens the lock;
 //! any other result reports an error, which sends the app to the background.
-//! The lock's state does not survive recreation.
+//! A lock the device cannot authenticate for opens. The lock's state does not
+//! survive recreation.
 //!
 //! The module reads no clock: the platform passes its monotonic time, in
 //! nanoseconds, with each action that needs it, and the elapsed time is
@@ -31,6 +32,8 @@ pub enum Action {
         /// The platform's monotonic time, in nanoseconds.
         now: i64,
     },
+    /// The device cannot authenticate: there is no lock to open.
+    Unavailable,
     /// The locked screen's window gained focus.
     WindowFocused,
     /// The authentication ended.
@@ -95,6 +98,10 @@ impl State {
                 if !self.locked {
                     self.left_at = now;
                 }
+            }
+            Action::Unavailable => {
+                self.locked = false;
+                self.authenticating = false;
             }
             Action::WindowFocused => {
                 if self.locked && !self.authenticating {

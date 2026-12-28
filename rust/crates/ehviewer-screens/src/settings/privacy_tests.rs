@@ -24,6 +24,9 @@ async fn the_lock_rows_follow_the_switch_and_the_platforms_support() {
     );
     assert!(!find(&rows, Id::Security).enabled);
 
+    host.effects.set_authentication_supported(None);
+    assert!(!find(&model.view().rows, Id::Security).enabled);
+
     host.effects.set_authentication_supported(true);
     host.configuration.put_flag(catalog::SECURITY, true);
     let rows = model.view().rows;

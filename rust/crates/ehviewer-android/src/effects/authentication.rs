@@ -6,6 +6,7 @@ use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::Android;
+use crate::biometric;
 use crate::runtime::{Error, Runtime};
 
 /// `BiometricManager.Authenticators.BIOMETRIC_WEAK`.
@@ -14,14 +15,11 @@ const BIOMETRIC_WEAK: i32 = 255;
 /// `BiometricManager.Authenticators.DEVICE_CREDENTIAL`.
 const DEVICE_CREDENTIAL: i32 = 32768;
 
-/// `BiometricManager.BIOMETRIC_SUCCESS`.
-const BIOMETRIC_SUCCESS: i32 = 0;
-
 const ALLOWED: i32 = BIOMETRIC_WEAK | DEVICE_CREDENTIAL;
 
 /// Whether `BiometricManager.canAuthenticate` accepts weak biometrics or the
-/// device credential.
-pub(super) fn supported(android: &Android) -> bool {
+/// device credential; `None` when the query fails or does not decide it.
+pub(super) fn supported(android: &Android) -> Option<bool> {
     android
         .runtime
         .with_env(|env, context| {
@@ -44,11 +42,11 @@ pub(super) fn supported(android: &Android) -> bool {
                     &[JValue::Int(ALLOWED)],
                 )?
                 .i()?;
-            Ok::<_, Error>(status == BIOMETRIC_SUCCESS)
+            Ok::<_, Error>(biometric::support(status))
         })
         .unwrap_or_else(|error| {
             log::warn!("biometric support: {error}");
-            false
+            None
         })
 }
 

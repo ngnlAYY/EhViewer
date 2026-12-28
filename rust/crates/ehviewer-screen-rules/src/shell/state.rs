@@ -219,7 +219,7 @@ impl State {
             // Open, the drawer always takes swipes so that it can be swiped shut.
             nav_gestures_enabled: (self.drawer_enabled() && !self.side_sheet_open)
                 || self.nav_drawer_open,
-            lock_overlay: self.composed && self.config.authentication_supported,
+            lock_overlay: self.composed,
             dialog: self.dialog,
             snackbar: self.snackbars.showing().cloned(),
             snackbar_padding_dp: self.snackbar_padding_dp,

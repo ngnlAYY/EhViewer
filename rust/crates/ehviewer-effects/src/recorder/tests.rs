@@ -100,7 +100,7 @@ fn queries_answer_what_they_were_given() {
     assert_eq!(recorder.app_language(), AppLanguage::System);
     assert_eq!(recorder.clipboard_url(), None);
     assert!(!recorder.metered_network());
-    assert!(!recorder.authentication_supported());
+    assert_eq!(recorder.authentication_supported(), Some(false));
     assert_eq!(recorder.pictures_directory(), None);
     assert_eq!(recorder.app_links_unverified(), None);
     assert!(!recorder.may_install_packages());
@@ -117,7 +117,11 @@ fn queries_answer_what_they_were_given() {
         Some("https://e-hentai.org")
     );
     assert!(recorder.metered_network());
-    assert!(recorder.authentication_supported());
+    assert_eq!(recorder.authentication_supported(), Some(true));
+    recorder.set_authentication_supported(None);
+    assert_eq!(recorder.authentication_supported(), None);
+    recorder.set_authentication_supported(false);
+    assert_eq!(recorder.authentication_supported(), Some(false));
     assert_eq!(recorder.pictures_directory(), Some(PathBuf::from("/p")));
 }
 

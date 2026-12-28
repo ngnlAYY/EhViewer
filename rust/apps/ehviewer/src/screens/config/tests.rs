@@ -28,7 +28,6 @@ fn the_settings_and_the_platform_make_the_configuration() {
     assert!(config.need_sign_in);
     assert_eq!(config.launch_page, 0);
     assert!(config.has_network && !config.benchmark);
-    assert!(!config.authentication_supported);
     assert!(!config.app_link_verify_tip_shown && !config.metered_warning);
     assert!(config.platform.at_least_r && config.platform.at_least_q && config.platform.at_least_s);
 
@@ -95,7 +94,7 @@ fn an_unreadable_settings_file_returns_a_settings_error() {
     std::fs::write(&path, [0xff_u8; 8]).unwrap();
     let broken = SharedPreferences::deferred(path);
     assert_eq!(
-        from_settings(&broken, false, FACTS),
+        from_settings(&broken, FACTS),
         Err(Error::Setting("settings"))
     );
 }
