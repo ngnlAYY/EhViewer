@@ -18,6 +18,7 @@ fn every_error_has_a_text_without_data() {
         (Error::InvalidHeader, "invalid header"),
         (Error::MissingCredentials, "the form needs credentials"),
         (Error::Timeout, "timeout"),
+        (Error::Certificate, "the server's certificate was refused"),
         (Error::Connect("refused".to_owned()), "connect: refused"),
         (Error::Transfer("reset".to_owned()), "transfer: reset"),
         (Error::TooManyRedirects, "too many redirects"),

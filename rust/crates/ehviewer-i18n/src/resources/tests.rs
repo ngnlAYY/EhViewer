@@ -4,18 +4,18 @@ use crate::template::{Placeholder, placeholders};
 use crate::{Arg, ArgKind, Catalog, FormatError, Locale, ParseError, Plural, Str};
 
 const STRINGS: [(Locale, usize); 12] = [
-    (Locale::Base, 565),
+    (Locale::Base, 566),
     (Locale::De, 283),
     (Locale::Es, 274),
     (Locale::Fr, 289),
-    (Locale::Ja, 545),
+    (Locale::Ja, 546),
     (Locale::Ko, 260),
     (Locale::NbNo, 177),
     (Locale::Th, 268),
     (Locale::Tr, 67),
-    (Locale::ZhCn, 548),
+    (Locale::ZhCn, 549),
     (Locale::ZhHk, 381),
-    (Locale::ZhTw, 532),
+    (Locale::ZhTw, 533),
 ];
 
 /// The locales without a `plurals.xml`.
@@ -49,7 +49,7 @@ fn every_locale_defines_its_strings_and_plurals() {
 
 #[test]
 fn keys_cover_the_base_resources() {
-    assert_eq!(Str::ALL.len(), 565);
+    assert_eq!(Str::ALL.len(), 566);
     assert_eq!(Plural::ALL.len(), 8);
     assert_eq!(Str::AppName.name(), "app_name");
     assert_eq!(Str::ErrorGetPtokenError.name(), "error_get_ptoken_error");
@@ -261,6 +261,15 @@ fn error_texts_of_the_site_are_in_the_catalog() {
     assert_eq!(text(Locale::Base, Str::ErrorParseError), "Parse error");
     assert_eq!(text(Locale::Base, Str::ErrorIpBanned), "IP banned");
     assert_eq!(text(Locale::Base, Str::Error509), "Image quota exhausted");
+    for (locale, expected) in [
+        (Locale::Base, "The server's certificate was refused"),
+        (Locale::Ja, "サーバーの証明書が拒否されました"),
+        (Locale::ZhCn, "服务器证书被拒绝"),
+        (Locale::ZhTw, "伺服器憑證遭拒"),
+        (Locale::ZhHk, "伺服器憑證遭拒"),
+    ] {
+        assert_eq!(text(locale, Str::ErrorCertificateRefused), expected);
+    }
 }
 
 #[test]

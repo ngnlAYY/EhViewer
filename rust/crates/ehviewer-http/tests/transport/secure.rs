@@ -16,15 +16,15 @@ use tokio_rustls::rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 
 use crate::support::{CHROME, get, with_config};
 
-struct TlsServer {
-    address: SocketAddr,
-    root: Vec<u8>,
+pub struct TlsServer {
+    pub address: SocketAddr,
+    pub root: Vec<u8>,
     versions: Arc<Mutex<Vec<Version>>>,
 }
 
 /// An HTTPS server on 127.0.0.1 whose certificate is its own root; it answers
 /// `/redirect` with a redirect to plain HTTP and everything else with 200.
-async fn tls_server() -> TlsServer {
+pub async fn tls_server() -> TlsServer {
     let key = KeyPair::generate().unwrap();
     let mut params = CertificateParams::new(Vec::new()).unwrap();
     params.subject_alt_names = vec![SanType::IpAddress("127.0.0.1".parse().unwrap())];
@@ -78,7 +78,7 @@ async fn tls_server() -> TlsServer {
 }
 
 impl TlsServer {
-    fn url(&self, path: &str) -> String {
+    pub fn url(&self, path: &str) -> String {
         format!("https://{}{path}", self.address)
     }
 }
@@ -98,11 +98,11 @@ async fn a_configured_root_is_trusted_and_http2_is_negotiated() {
 }
 
 #[tokio::test]
-async fn an_unknown_root_is_a_connect_error() {
+async fn an_unknown_root_is_a_certificate_error() {
     let server = tls_server().await;
     let (transport, _) = with_config(Config::new(CHROME));
     let error = transport.send(&get(&server.url("/page"), true), None).await;
-    assert!(matches!(error, Err(Error::Connect(_))), "{error:?}");
+    assert!(matches!(error, Err(Error::Certificate)), "{error:?}");
 }
 
 /// A trust store of the given aliases and certificates.
@@ -138,7 +138,7 @@ async fn with_a_trust_store_only_its_system_roots_count() {
     assert_eq!(response.text(), "secure");
     assert_eq!(*system.versions.lock().unwrap(), [Version::HTTP_2]);
     let error = transport.send(&get(&user.url("/page"), true), None).await;
-    assert!(matches!(error, Err(Error::Connect(_))), "{error:?}");
+    assert!(matches!(error, Err(Error::Certificate)), "{error:?}");
     assert_eq!(*user.versions.lock().unwrap(), []);
 }
 

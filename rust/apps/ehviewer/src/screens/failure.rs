@@ -6,15 +6,18 @@ use ehviewer_i18n::Str;
 use ehviewer_screens::env::Failure;
 
 /// The catalog key of the text that shows `error`, found on the error or on
-/// the first site error or transfer timeout in its chain of sources.
+/// the first site error, transfer timeout or refused certificate in its chain of
+/// sources.
 fn key(error: &(dyn Error + 'static)) -> Option<Str> {
     let mut current = Some(error);
     while let Some(error) = current {
         if let Some(site) = error.downcast_ref::<ehviewer_engine::Error>() {
             return site.key();
         }
-        if let Some(ehviewer_http::Error::Timeout) = error.downcast_ref::<ehviewer_http::Error>() {
-            return Some(Str::ErrorTimeout);
+        match error.downcast_ref::<ehviewer_http::Error>() {
+            Some(ehviewer_http::Error::Timeout) => return Some(Str::ErrorTimeout),
+            Some(ehviewer_http::Error::Certificate) => return Some(Str::ErrorCertificateRefused),
+            _ => {}
         }
         current = error.source();
     }

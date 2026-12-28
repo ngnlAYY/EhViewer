@@ -206,6 +206,7 @@ impl Failure {
         }
         match self {
             Self::Quota => Some(Str::Error509),
+            Self::Http(HttpError::Certificate) => Some(Str::ErrorCertificateRefused),
             Self::Engine(error) => error.key(),
             _ => None,
         }

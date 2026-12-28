@@ -50,6 +50,14 @@ fn the_catalog_texts_have_keys() {
         Error::Http(ehviewer_http::Error::Timeout).key(),
         Some(Str::ErrorTimeout)
     );
+    assert_eq!(
+        Error::from(ehviewer_http::Error::Certificate).key(),
+        Some(Str::ErrorCertificateRefused)
+    );
+    assert_eq!(
+        Error::Http(ehviewer_http::Error::Connect("refused".to_owned())).key(),
+        None
+    );
     assert_eq!(Error::InsufficientGp.key(), Some(Str::InsufficientGp));
     assert_eq!(
         Error::Failure(Failure::NoHathClient).key(),

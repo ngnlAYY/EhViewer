@@ -36,6 +36,7 @@
     <string name="clipboard_gallery_url_snack_message">クリップボードからギャラリーの URL が検出されました。</string>
     <string name="clipboard_gallery_url_snack_action">表示</string>
     <string name="error_timeout">タイムアウト</string>
+    <string name="error_certificate_refused">サーバーの証明書が拒否されました</string>
     <string name="error_unknown">不明なエラー</string>
     <string name="error_cant_find_activity">アクティビティが見つかりません。</string>
     <string name="error_cannot_parse_the_url">リンクを解析できません</string>

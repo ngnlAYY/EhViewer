@@ -34,6 +34,7 @@
     <string name="clipboard_gallery_url_snack_message">剪貼簿裡有圖庫連結</string>
     <string name="clipboard_gallery_url_snack_action">檢視</string>
     <string name="error_timeout">逾時</string>
+    <string name="error_certificate_refused">伺服器憑證遭拒</string>
     <string name="error_unknown">奇怪的錯誤</string>
     <string name="error_cant_find_activity">找不到相對應的應用程式</string>
     <string name="error_cannot_parse_the_url">無法解析連結</string>

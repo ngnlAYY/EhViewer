@@ -12,7 +12,7 @@ resource files of the application: `base` (English, the unqualified resources),
 `de`, `es`, `fr`, `ja`, `ko`, `nb-rNO`, `th`, `tr`, `zh-rCN`, `zh-rHK` and
 `zh-rTW`. They are the only source: `build.rs` reads them and generates
 
-- `Str`, one variant per `<string>` of the base (565), and `Plural`, one per
+- `Str`, one variant per `<string>` of the base (566), and `Plural`, one per
   `<plurals>` (8), named from the resource name (`error_509` is
   `Str::Error509`); `name()` gives the resource name, `Str::is_translatable`
   is false for `translatable="false"` (they exist only in the base) and

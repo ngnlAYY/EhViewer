@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use ehviewer_i18n::{Arg, Catalog, Str};
+use ehviewer_screens::env::Failure;
 use ehviewer_screens::sign_in::{SignInModel, View};
 use ehviewer_signin::state::PasswordIcon as Icon;
 
@@ -60,8 +61,8 @@ pub struct SignInTexts {
 pub struct SignInDialog {
     /// The dialog's title.
     pub title: String,
-    /// The failure's text, a line feed and the hint to sign in through the
-    /// `WebView`.
+    /// The failure's text and, unless the server's certificate was refused, a
+    /// line feed and the hint to sign in through the `WebView`.
     pub message: String,
     /// The text of the only button.
     pub confirm: String,
@@ -110,6 +111,22 @@ fn texts(catalog: Catalog) -> SignInTexts {
     }
 }
 
+/// The failure's text and, unless the server's certificate was refused, a line
+/// feed and the hint to sign in through the `WebView`.
+fn dialog_message(failure: &Failure, catalog: Catalog) -> String {
+    let message = failure.text(catalog);
+    if failure.key() == Some(Str::ErrorCertificateRefused) {
+        return message;
+    }
+    let hint = catalog
+        .format(
+            Str::SignInFailedTip,
+            &[Arg::Text(catalog.text(Str::SignInViaWebview))],
+        )
+        .unwrap_or_default();
+    format!("{message}\n{hint}")
+}
+
 fn snapshot_of(view: &View, catalog: Catalog) -> SignInSnapshot {
     let form = view.form;
     SignInSnapshot {
@@ -119,18 +136,10 @@ fn snapshot_of(view: &View, catalog: Catalog) -> SignInSnapshot {
         password_hidden: form.password_hidden,
         password_icon: form.password_icon.into(),
         progress_visible: form.progress_indicator_visible,
-        dialog: view.dialog.as_ref().map(|dialog| {
-            let hint = catalog
-                .format(
-                    Str::SignInFailedTip,
-                    &[Arg::Text(catalog.text(Str::SignInViaWebview))],
-                )
-                .unwrap_or_default();
-            SignInDialog {
-                title: text(catalog, Str::SignInFailed),
-                message: format!("{}\n{hint}", dialog.failure.text(catalog)),
-                confirm: text(catalog, Str::GetIt),
-            }
+        dialog: view.dialog.as_ref().map(|dialog| SignInDialog {
+            title: text(catalog, Str::SignInFailed),
+            message: dialog_message(&dialog.failure, catalog),
+            confirm: text(catalog, Str::GetIt),
         }),
         focus_clears: view.focus_clears,
         notice: view.notice.as_ref().map(|failure| failure.text(catalog)),

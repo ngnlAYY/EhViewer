@@ -105,6 +105,25 @@ fn a_copy_is_announced_in_the_applications_language_before_android_13() {
 }
 
 #[test]
+fn a_refused_certificate_is_keyed_however_it_is_wrapped() {
+    use std::error::Error as _;
+
+    use ehviewer_i18n::Str;
+
+    use super::failure::failure;
+
+    let refused = || ehviewer_http::Error::Certificate;
+    let key = Some(Str::ErrorCertificateRefused);
+    assert_eq!(failure(refused()).key(), key);
+    let data = ehviewer_data::Error::Engine(ehviewer_engine::Error::from(refused()));
+    assert_eq!(failure(data).key(), key);
+    assert_eq!(failure(ehviewer_updater::Error::from(refused())).key(), key);
+    let unreachable = ehviewer_http::Error::Connect("refused".to_owned());
+    assert_eq!(failure(unreachable).key(), None);
+    assert!(ehviewer_updater::Error::Empty.source().is_none());
+}
+
+#[test]
 fn timeout_failure_maps_to_timeout_key_and_offload_catches_panics() {
     use ehviewer_i18n::{Catalog, Locale, Str};
     use ehviewer_screens::env::Failure;

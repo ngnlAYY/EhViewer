@@ -1,6 +1,6 @@
 //! The transport's error.
 
-use std::fmt;
+use std::{fmt, io};
 
 use crate::response::Response;
 
@@ -20,6 +20,8 @@ pub enum Error {
     MissingCredentials,
     /// A request, transfer, connect or read timeout ran out.
     Timeout,
+    /// A server's certificate was refused, so nothing was sent to that server.
+    Certificate,
     /// The connection could not be made.
     Connect(String),
     /// The request failed after it was sent, or the body could not be read.
@@ -51,12 +53,33 @@ impl Error {
         let error = error.without_url();
         if error.is_timeout() {
             Self::Timeout
+        } else if refuses_certificate(&error) {
+            Self::Certificate
         } else if error.is_connect() {
             Self::Connect(error.to_string())
         } else {
             Self::Transfer(error.to_string())
         }
     }
+}
+
+/// Whether a cause of `error` is rustls refusing the peer's certificate.
+fn refuses_certificate(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut current = Some(error);
+    while let Some(cause) = current {
+        if let Some(tls) = cause.downcast_ref::<rustls::Error>() {
+            return matches!(tls, rustls::Error::InvalidCertificate(_));
+        }
+        // An I/O error's `source` skips the error it wraps.
+        current = match cause
+            .downcast_ref::<io::Error>()
+            .and_then(io::Error::get_ref)
+        {
+            Some(wrapped) => Some(wrapped),
+            None => cause.source(),
+        };
+    }
+    false
 }
 
 impl fmt::Display for Error {
@@ -67,6 +90,7 @@ impl fmt::Display for Error {
             Self::InvalidHeader => f.write_str("invalid header"),
             Self::MissingCredentials => f.write_str("the form needs credentials"),
             Self::Timeout => f.write_str("timeout"),
+            Self::Certificate => f.write_str("the server's certificate was refused"),
             Self::Connect(message) => write!(f, "connect: {message}"),
             Self::Transfer(message) => write!(f, "transfer: {message}"),
             Self::TooManyRedirects => f.write_str("too many redirects"),

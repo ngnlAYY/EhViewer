@@ -53,9 +53,10 @@ history, local favorites, the event notice) are in `ehviewer-data`.
 - The archive list of `exhentai.org` requests the funds and archive pages
   together and reports the funds page's failure when both fail.
 - `Error::key` names the catalog string of an IP ban (empty response from the
-  public site), of the archive refusals (no H@H client, insufficient funds)
-  and of a parse failure; their `Display` text is the base
-  locale's. The Sad Panda text of `exhentai.org` is a fixed message.
+  public site), of the archive refusals (no H@H client, insufficient funds),
+  of a parse failure and of a refused server certificate. The `Display` text
+  of the IP ban and of the parse failure is the base locale's. The Sad Panda
+  text of `exhentai.org` is a fixed message.
 - Sign-in fields come from `ehviewer_http::Credentials` and the signed API
   requests from `ehviewer_http::ApiKey`; neither is stored.
 

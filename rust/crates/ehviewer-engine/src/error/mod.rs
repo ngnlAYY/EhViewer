@@ -41,6 +41,7 @@ impl Error {
     pub const fn key(&self) -> Option<Str> {
         match self {
             Self::Http(ehviewer_http::Error::Timeout) => Some(Str::ErrorTimeout),
+            Self::Http(ehviewer_http::Error::Certificate) => Some(Str::ErrorCertificateRefused),
             Self::InsufficientGp => Some(Str::InsufficientGp),
             Self::Failure(Failure::NoHathClient) => Some(Str::DownloadArchiveFailureNoHath),
             Self::Failure(Failure::InsufficientFunds) => Some(Str::InsufficientFunds),

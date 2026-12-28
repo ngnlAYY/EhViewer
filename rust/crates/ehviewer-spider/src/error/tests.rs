@@ -92,6 +92,15 @@ fn page_errors_carry_the_catalog_key_of_their_text() {
         "Get pToken error"
     );
     assert_eq!(PageError::plain("x".to_owned()).key(), None);
+    for refused in [
+        Failure::Http(HttpError::Certificate),
+        Failure::Engine(EngineError::Http(HttpError::Certificate)),
+    ] {
+        assert_eq!(
+            refused.page_error(),
+            PageError::keyed(Str::ErrorCertificateRefused)
+        );
+    }
 }
 
 #[test]

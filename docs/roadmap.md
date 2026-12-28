@@ -152,10 +152,12 @@ Open device checks:
     `TLS: N system roots, 0 unreadable` line with `N` over 100 and no `refused`
     line. Note any delay of the first load.
   - The same device with a test CA installed as a user CA and an intercepting
-    system proxy: the connections fail and the log says
-    `no system root vouches for the chain`; with the proxy removed and the CA
-    still installed they work. As the control, the proxy setup is first shown to
-    be trusted by a client that accepts user roots.
+    system proxy: the connections fail, the screens say that the server's
+    certificate was refused, a failed password sign-in shows no `WebView`
+    hint, and the log says `no system root vouches for the chain`; with the
+    proxy removed and the CA still installed they work. As the control, the
+    proxy setup is first shown to be trusted by a client that accepts user
+    roots.
 - Storage Access Framework: tree grant across restart, reboot and revocation,
   file operations on two providers, large and many-page writes, document export
   and import.

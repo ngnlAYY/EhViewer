@@ -45,6 +45,8 @@ with a trust store.
   its key, `NotLoggedIn`, `InsufficientGp` and
   `MissingLocation`, which `engine_decision` maps from the final URL and the
   original-image `Location`.
+  `Certificate` is rustls refusing the server's certificate, apart from every
+  other failure to connect.
 
 ## Client behaviour
 
@@ -83,6 +85,8 @@ lacks server authentication, an RSA key under 2048 bits and an unknown critical
 extension.
 The system roots are read at the first chain the platform verifier accepts and
 kept; a read that fails or finds none refuses the connection and is tried again.
+A refused certificate is `Error::Certificate`; a store that cannot be read is a
+connect error.
 
 `ehviewer-android` provides the JNI access, lists the certificate store,
 initializes the verifier at startup in `apps/ehviewer`, and implements

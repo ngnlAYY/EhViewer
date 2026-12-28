@@ -1,6 +1,7 @@
 use ehviewer_i18n::{Catalog, Locale, Str};
+use ehviewer_screens::env::Failure;
 
-use super::{PasswordIcon, SignInScreen};
+use super::{PasswordIcon, SignInScreen, dialog_message};
 use crate::ffi::Destination;
 use crate::ffi::probe::Rig;
 use crate::ffi::tests::{destinations, ready, until};
@@ -87,6 +88,20 @@ fn a_failed_sign_in_shows_the_dialog_with_the_hint_until_it_is_dismissed() {
     screen.dismiss_failure();
     let after = screen.snapshot().unwrap();
     assert_eq!(after.dialog, None);
+}
+
+#[test]
+fn a_refused_certificate_gets_no_web_view_hint() {
+    let catalog = Catalog::new(Locale::Base);
+    let message = |key| dialog_message(&Failure::keyed(key), catalog);
+    assert_eq!(
+        message(Str::ErrorCertificateRefused),
+        "The server's certificate was refused"
+    );
+    assert_eq!(
+        message(Str::ErrorTimeout),
+        "Timeout\nIf this issue continues, try \"Sign in via WebView\"."
+    );
 }
 
 #[test]

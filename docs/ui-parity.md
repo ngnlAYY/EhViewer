@@ -105,6 +105,9 @@ filter's second row.
   guest mode, the links, the page decisions and completion outcomes, the
   generation rules of the session and the four follow-up requests with the
   `ExHentai` probe.
+- For a refused server certificate the dialog holds only the catalog's sentence,
+  without the original's WebView hint: a session from the `WebView` does not
+  change which chains the application accepts.
 
 Source anchor: `app/src/main/kotlin/com/hippo/ehviewer/ui/login/SignInScreen.kt:77-379`.
 
