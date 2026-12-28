@@ -1,15 +1,15 @@
 //! The cards of the download list.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use ehviewer_domain::download::DownloadState;
 use ehviewer_thumbnail::request::Request;
 
-use super::view::{Button, Card, Status};
+use super::view::{Button, Card, Pill, Status};
 use crate::env::DownloadItem;
 
 /// The card of `item`; `reads` holds the page the reader stopped at of each
-/// gallery, when progress shows, and `newer` the galleries that have a newer
+/// gallery, when progress shows, and `newer` is what the card says of a newer
 /// version.
 pub(super) fn card(
     item: &DownloadItem,
@@ -17,7 +17,7 @@ pub(super) fn card(
     ex_hentai: bool,
     checked: bool,
     reads: &HashMap<i64, i32>,
-    newer: &HashSet<i64>,
+    newer: Option<Pill>,
 ) -> Card {
     let gallery = item.summary();
     let read = reads
@@ -37,7 +37,7 @@ pub(super) fn card(
             _ => Button::Start,
         },
         checked,
-        newer: newer.contains(&item.gid()),
+        newer,
         gallery,
     }
 }

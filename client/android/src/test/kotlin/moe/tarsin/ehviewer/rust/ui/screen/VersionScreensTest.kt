@@ -98,7 +98,14 @@ class VersionScreensTest {
   }
 
   private fun downloads(surface: FakeDownloadsSurface) = show {
-    DownloadsScreen(surface.view, surface.bar, labels, onMenu = {})
+    DownloadsScreen(
+      surface.view,
+      surface.bar,
+      surface.actions,
+      surface.update,
+      labels,
+      onMenu = {},
+    )
   }
 
   private fun history(surface: FakeHistorySurface) = show {

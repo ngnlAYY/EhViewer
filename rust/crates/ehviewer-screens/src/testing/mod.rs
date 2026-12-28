@@ -43,7 +43,7 @@ pub(crate) use lists::ScriptedLists;
 pub(crate) use readers::{PASSWORD, Pages, ScriptedReaders, decoded, loader, locked, opened};
 pub(crate) use searches::{ScriptedSearches, Wrote, quick_search};
 pub(crate) use transfers::{ScriptedTransfers, archive, archives, torrent};
-pub(crate) use versions::{Call as VersionCall, ScriptedVersions};
+pub(crate) use versions::{Asked, Call as VersionCall, ScriptedVersions};
 
 use crate::env::{
     Account, Comments, Configuration, Cookies, Details, Downloads, Env, Failure, Favorites,

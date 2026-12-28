@@ -14,8 +14,8 @@ use super::shell::Shell;
 
 pub use records::{
     DownloadsBody, DownloadsButton, DownloadsCard, DownloadsDialog, DownloadsFab,
-    DownloadsFabAction, DownloadsGroupKind, DownloadsGroupRow, DownloadsMenu, DownloadsProgress,
-    DownloadsSheet, DownloadsSnapshot,
+    DownloadsFabAction, DownloadsGroupKind, DownloadsGroupRow, DownloadsMenu, DownloadsPill,
+    DownloadsPillKind, DownloadsProgress, DownloadsSheet, DownloadsSnapshot,
 };
 
 /// The handle of one downloads entry of the back stack.
@@ -125,6 +125,12 @@ impl DownloadsScreen {
     /// The menu's start all from the end of the list.
     pub fn start_all_reversed(&self) {
         self.write(DownloadsModel::start_all_reversed);
+    }
+
+    /// The pill of the card of the download `gid` was tapped: opens the
+    /// update dialog, unless cards select.
+    pub fn open_update(&self, gid: i64) {
+        self.write(|model| model.open_update(gid));
     }
 
     /// The menu's check of the downloads shown for newer versions.

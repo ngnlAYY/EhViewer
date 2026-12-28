@@ -58,6 +58,7 @@ class GalleryDetailDialogsTest {
         GalleryDetailScreen(
           session.view,
           session.actions,
+          session.update,
           DialogLabels("OK", "Cancel"),
           onBack = {},
         )

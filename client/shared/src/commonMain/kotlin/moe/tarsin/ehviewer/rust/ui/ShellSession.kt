@@ -12,6 +12,7 @@ import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.EntryAccountInterface
 import uniffi.ehviewer.EntryActionsInterface
 import uniffi.ehviewer.EntrySearchInterface
+import uniffi.ehviewer.EntryUpdateInterface
 import uniffi.ehviewer.FavoritesScreenInterface
 import uniffi.ehviewer.FavoritesSnapshot
 import uniffi.ehviewer.FilterPageInterface
@@ -143,6 +144,9 @@ interface ShellSession {
 
   /** The action sheet of the stack entry [entry]. */
   fun entryActions(entry: ULong): EntryActionsInterface
+
+  /** The update dialog of the stack entry [entry]. */
+  fun entryUpdate(entry: ULong): EntryUpdateInterface
 
   /** The search bar of the stack entry [entry]. */
   fun entrySearch(entry: ULong): EntrySearchInterface

@@ -38,7 +38,9 @@ product and business rules live in the workspace crates.
 - `ffi`: UniFFI objects, records, enums, callbacks, and view-model adapters
   (`Shell`, screen handles, `ImageLoader`, `Appearance`, `launch.rs`). The
   downloads, history and favorites snapshots carry the mark of a newer version
-  on their rows and the progress of the running check for newer versions.
+  on their rows and the progress of the running check for newer versions. The
+  downloads and detail snapshots also carry the pill or card that offers an
+  update and the update dialog, answered through `EntryUpdate`.
 - `entry`, `daily_check_worker`: the native entries of the activity, the
   download service and the daily check worker.
 

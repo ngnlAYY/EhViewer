@@ -310,6 +310,8 @@ private fun EntryScreen(
         DownloadsScreen(
           remember(session) { session.downloads(id) },
           remember(session) { session.entrySearch(id) },
+          remember(session) { session.entryActions(id) },
+          remember(session) { session.entryUpdate(id) },
           labels,
           onMenu,
         )
@@ -351,6 +353,7 @@ private fun EntryScreen(
         GalleryDetailScreen(
           remember(session) { session.galleryDetail(id) },
           remember(session) { session.entryActions(id) },
+          remember(session) { session.entryUpdate(id) },
           labels,
           onBack = { session.back() },
         )

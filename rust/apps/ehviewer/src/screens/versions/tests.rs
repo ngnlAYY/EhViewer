@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
@@ -7,18 +7,20 @@ use std::time::Duration;
 use ehviewer_data::Data;
 use ehviewer_database::schema::Database;
 use ehviewer_domain::contracts::GalleryItemSummary;
-use ehviewer_domain::gallery_versions::{VersionFact, VersionKey};
+use ehviewer_domain::gallery_versions::{Depth, FullReason, Reuse, VersionFact, VersionKey};
+use ehviewer_domain::session::{Failure as SiteFailure, GallerySite};
 use ehviewer_domain::settings::catalog;
-use ehviewer_engine::VersionSink;
+use ehviewer_download::update::CompareError;
+use ehviewer_engine::{Error as SiteError, VersionSink};
 use ehviewer_i18n::Str;
 use ehviewer_locks::Locked;
 use ehviewer_preferences::preferences::Value;
-use ehviewer_screens::env::{CheckScope, CheckStep, Env, Failure, Inherited, Versions};
+use ehviewer_screens::env::{CheckScope, CheckStep, Env, Failure, Inherited, JudgeError, Versions};
 use ehviewer_storage::downloads::DownloadInfo;
 use ehviewer_storage::lists::DownloadLabel;
 use tokio::runtime::Runtime;
 
-use super::{Check, Stage, usable};
+use super::{Check, Stage, judge_error, usable};
 use crate::services::Services;
 use crate::services::testing::{Reply, Server, download, start_listing};
 
@@ -49,6 +51,10 @@ fn rig_listing(downloads: &[DownloadInfo]) -> Rig {
         answer,
         root,
     }
+}
+
+fn newer(rig: &Rig, galleries: &[i64]) -> HashSet<i64> {
+    rig.port().newer(galleries).into_keys().collect()
 }
 
 fn rig() -> Rig {
@@ -147,7 +153,7 @@ fn a_check_asks_about_each_gallery_of_the_list_once_and_counts_what_it_finds() {
     ]));
     assert_eq!(steps, [Ok(step(0, 3, 0, 0)), Ok(step(3, 3, 1, 1))]);
     assert_eq!(requests, [[1, 2, 3]]);
-    assert_eq!(rig.port().newer(&[1, 2, 3]), HashSet::from([1]));
+    assert_eq!(newer(&rig, &[1, 2, 3]), HashSet::from([1]));
     let (steps, requests) = rig.check(CheckScope::Galleries(Vec::new()));
     assert_eq!(steps, []);
     assert_eq!(requests, Vec::<Vec<i64>>::new());
@@ -166,7 +172,7 @@ fn a_refused_gallery_is_not_counted_as_newer_whatever_was_known_of_it() {
     let (steps, _) = rig.check(scope);
     assert_eq!(steps.last(), Some(&Ok(step(1, 1, 1, 0))));
     // The mark stays: the refusal says nothing about the version.
-    assert_eq!(rig.port().newer(&[1]), HashSet::from([1]));
+    assert_eq!(newer(&rig, &[1]), HashSet::from([1]));
 }
 
 #[test]
@@ -431,5 +437,184 @@ fn the_newer_galleries_are_those_the_store_knows() {
             token: "aa".to_owned(),
         },
     }]);
-    assert_eq!(rig.port().newer(&[1, 2, 3]), HashSet::from([1]));
+    assert_eq!(newer(&rig, &[1, 2, 3]), HashSet::from([1]));
+}
+
+fn metadata(gallery_id: i64, pages: i32, current: Option<i64>) -> String {
+    let current = current.map_or_else(String::new, |current| {
+        format!(r#","current_gid":"{current}","current_key":"token{current}""#)
+    });
+    format!(
+        concat!(
+            r#"{{"gid":{0},"title":"gallery {0}","title_jpn":"","category":"Manga","#,
+            r#""thumb":"","uploader":"up","posted":"0","filecount":"{1}","#,
+            r#""rating":"4","tags":[]{2}}}"#
+        ),
+        gallery_id, pages, current
+    )
+}
+
+fn key(gallery_id: i64) -> VersionKey {
+    VersionKey {
+        gallery_id,
+        token: format!("token{gallery_id}"),
+    }
+}
+
+#[test]
+fn the_summary_is_of_the_newest_version_the_answers_name() {
+    let rig = rig();
+    *rig.answer.locked() = format!(
+        r#"{{"gmetadata":[{},{}]}}"#,
+        metadata(6, 10, Some(7)),
+        metadata(7, 12, None)
+    );
+    let summary = rig
+        .runtime
+        .block_on(rig.port().newest_summary(key(6)))
+        .unwrap();
+    assert_eq!((summary.gallery_id, summary.page_count), (7, 12));
+    let requests: Vec<Vec<i64>> = rig
+        .server
+        .requests()
+        .iter()
+        .map(|request| asked(&request.body_text()))
+        .filter(|galleries| !galleries.is_empty())
+        .collect();
+    assert_eq!(requests, [[6], [7]]);
+}
+
+#[test]
+fn a_gallery_the_site_does_not_describe_has_no_summary() {
+    let rig = rig();
+    *rig.answer.locked() = r#"{"gmetadata":[]}"#.to_owned();
+    assert_eq!(
+        rig.runtime.block_on(rig.port().newest_summary(key(6))),
+        Err(Failure::keyed(Str::UpdateGalleryUnavailable))
+    );
+    *rig.answer.locked() = r#"{"gmetadata":[{"gid":6,"error":"Key missing"}]}"#.to_owned();
+    assert_eq!(
+        rig.runtime.block_on(rig.port().newest_summary(key(6))),
+        Err(Failure::keyed(Str::UpdateGalleryUnavailable))
+    );
+}
+
+#[test]
+fn the_automatic_check_is_due_a_day_after_the_last_one() {
+    let rig = rig();
+    let port = rig.port();
+    let now = rig.services.clock.now_millis();
+    assert!(port.automatic_check_due());
+    port.automatic_check_done();
+    assert!(!port.automatic_check_due());
+    let day = 24 * 60 * 60 * 1000;
+    rig.services.versions.set_last_automatic_check(now - day);
+    assert!(port.automatic_check_due());
+    rig.services
+        .versions
+        .set_last_automatic_check(now - day + 60_000);
+    assert!(!port.automatic_check_due());
+    // A clock that was set back.
+    rig.services.versions.set_last_automatic_check(now + day);
+    assert!(port.automatic_check_due());
+}
+
+#[test]
+fn only_what_one_judgement_meets_is_a_failure_of_its_gallery() {
+    let site = |error| judge_error(CompareError::Site(error));
+    for error in [
+        SiteError::Failure(SiteFailure::GalleryUnavailable("removed".to_owned())),
+        SiteError::HttpStatus(404),
+    ] {
+        assert!(matches!(site(error), JudgeError::Gallery(_)));
+    }
+    for error in [CompareError::Incomplete, CompareError::Interrupted] {
+        assert!(matches!(judge_error(error), JudgeError::Gallery(_)));
+    }
+    for error in [
+        SiteError::Failure(SiteFailure::NeedLogin),
+        SiteError::Failure(SiteFailure::IpBanned("banned".to_owned())),
+        SiteError::EmptyResponse(GallerySite::Public),
+        SiteError::Http(ehviewer_http::Error::Timeout),
+        SiteError::HttpStatus(503),
+    ] {
+        assert!(matches!(site(error), JudgeError::Site(_)));
+    }
+}
+
+#[test]
+fn the_newer_version_is_judged_against_the_earlier_download() {
+    let rig = rig_listing(&[download(1, FINISHED)]);
+    let port = rig.port();
+    port.follow(1, 6);
+    assert_eq!(port.earlier_downloads(6), [1]);
+    let verdict = rig
+        .runtime
+        .block_on(port.judge(key(6), Some(10), BTreeMap::new(), Depth::Quick));
+    assert_eq!(
+        verdict,
+        Ok(Reuse::Full {
+            pages: 10,
+            reason: FullReason::NothingStored
+        })
+    );
+}
+
+#[test]
+fn a_cached_page_gives_the_summary_without_asking() {
+    let rig = rig();
+    let cached = summary(6, 30);
+    let mut page = ehviewer_net::gallery::detail::parse(include_str!(
+        "../../../../../crates/ehviewer-net/test_data/gallery_detail.html"
+    ))
+    .unwrap();
+    page.detail.gallery_info = cached.clone();
+    rig.services.data.cache_detail(page);
+    let described = rig.runtime.block_on(rig.port().newest_summary(key(6)));
+    assert_eq!(described, Ok(cached));
+    assert!(!rig.server.paths().contains(&"/api.php".to_owned()));
+}
+
+#[test]
+fn a_gallery_whose_description_fails_keeps_the_failure() {
+    const UNREADABLE: (u16, &str) = (200, r#"{"gmetadata":[{"gid":6,"error":"Key missing"}]}"#);
+    let ask = |replies: &'static [(u16, &'static str)]| {
+        let runtime = Runtime::new().unwrap();
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let server = runtime.block_on(Server::start(move |request| {
+            if request.path() != "/api.php" {
+                return Reply::status(404, "");
+            }
+            let at = asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let (status, body) = replies[at.min(replies.len() - 1)];
+            Reply::status(status, body)
+        }));
+        let root = tempfile::tempdir().unwrap();
+        let services = start_listing(root.path(), &server.origin(), &[]);
+        let failed = runtime.block_on(Env::versions(&services).newest_summary(key(6)));
+        let asked = server.paths().into_iter().filter(|path| path == "/api.php");
+        (failed, asked.count())
+    };
+    // A failure of the site itself is not asked about again.
+    let (failed, requests) = ask(&[(503, "")]);
+    assert!(failed.is_err());
+    assert_ne!(failed, Err(Failure::keyed(Str::UpdateGalleryUnavailable)));
+    assert_eq!(requests, 1);
+    // An answer that refuses no gallery, and none at all.
+    for second in [(200, r#"{"gmetadata":[]}"#), (503, "")] {
+        let replies: &'static [(u16, &'static str)] = Box::leak(Box::new([UNREADABLE, second]));
+        let (failed, requests) = ask(replies);
+        assert!(failed.is_err(), "{second:?}");
+        assert_ne!(failed, Err(Failure::keyed(Str::UpdateGalleryUnavailable)));
+        assert_eq!(requests, 2);
+    }
+}
+
+#[test]
+fn the_answer_about_the_earlier_version_is_remembered() {
+    let rig = rig();
+    let port = rig.port();
+    assert!(!port.delete_earlier_answer());
+    port.set_delete_earlier_answer(true);
+    assert!(rig.port().delete_earlier_answer());
 }

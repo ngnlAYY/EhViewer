@@ -26,8 +26,9 @@ pub(super) mod tests;
 
 pub use records::{
     ArchiveItem, CommentsPreview, DetailBody, DetailContent, DetailDialog, DetailLabels,
-    DetailPage, DetailSnapshot, DetailState, DetailTag, DetailTagGroup, FundsItem, InfoAction,
-    InfoCard, InfoRow, PreviewCell, PreviewState, ReadOffer, TagAction, TagMenuRow, TorrentRow,
+    DetailPage, DetailSnapshot, DetailState, DetailTag, DetailTagGroup, DetailUpdateCard,
+    FundsItem, InfoAction, InfoCard, InfoRow, PreviewCell, PreviewState, ReadOffer, TagAction,
+    TagMenuRow, TorrentRow,
 };
 
 /// The handle of the entry of a gallery's detail screen.
@@ -211,6 +212,11 @@ impl GalleryDetailScreen {
     /// The rating dialog's answer, in stars.
     pub fn rating_chosen(&self, stars: f32) {
         self.write(|model| model.rating_chosen(stars));
+    }
+
+    /// The button of the update card: opens the update dialog.
+    pub fn open_update(&self) {
+        self.write(GalleryDetailModel::open_update);
     }
 
     /// A newer version was picked.

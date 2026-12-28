@@ -2,7 +2,9 @@ use ehviewer_domain::contracts::{GalleryTag, GalleryTagPower, GalleryTagVote};
 use ehviewer_domain::download::DownloadState;
 use ehviewer_i18n::{Catalog, Locale};
 
-use super::convert::{detail_tag, download_text};
+use super::convert::{detail_tag, download_text, update_card};
+use ehviewer_domain::gallery_versions::Reuse;
+use ehviewer_screens::gallery_detail::{UpdateCard, UpdateKind};
 
 fn tag(power: GalleryTagPower, vote: GalleryTagVote) -> GalleryTag {
     GalleryTag {
@@ -53,6 +55,19 @@ fn the_download_button_says_update_when_the_gallery_gained_pages() {
         "Downloaded"
     );
     assert_eq!(download_text(catalog, None, false), "Download");
+    for (state, text) in [
+        (DownloadState::Invalid, "Download"),
+        (DownloadState::None, "Idle"),
+        (DownloadState::Waiting, "Waiting"),
+        (DownloadState::Downloading, "Downloading"),
+        (DownloadState::Failed, "Failed"),
+    ] {
+        assert_eq!(
+            download_text(catalog, Some(state), false),
+            text,
+            "{state:?}"
+        );
+    }
     assert_eq!(
         download_text(
             Catalog::new(Locale::ZhCn),
@@ -61,4 +76,47 @@ fn the_download_button_says_update_when_the_gallery_gained_pages() {
         ),
         "更新"
     );
+}
+
+#[test]
+fn the_update_card_replaces_the_line_only_on_a_downloaded_gallery() {
+    let catalog = Catalog::new(Locale::Base);
+    let card = |kind, reuse, checking| {
+        update_card(
+            catalog,
+            UpdateCard {
+                kind,
+                reuse,
+                checking,
+            },
+        )
+    };
+    let downloaded = card(UpdateKind::Downloaded, None, true);
+    assert!(downloaded.replaces_line);
+    assert_eq!(
+        downloaded.title,
+        "There are newer versions of this gallery available."
+    );
+    assert_eq!(
+        downloaded.verdict.as_deref(),
+        Some("Checking which pages can be kept")
+    );
+    assert_eq!(downloaded.button, "Update");
+
+    let reuse = Reuse::Incremental {
+        shared: 1,
+        pages: 10,
+        exact: false,
+    };
+    let earlier = card(UpdateKind::Earlier, Some(reuse), false);
+    assert!(!earlier.replaces_line);
+    assert_eq!(
+        earlier.title,
+        "An earlier version of this gallery is downloaded."
+    );
+    assert_eq!(
+        earlier.verdict.as_deref(),
+        Some("Pages that are already downloaded will be kept.")
+    );
+    assert_eq!(card(UpdateKind::Earlier, None, false).verdict, None);
 }

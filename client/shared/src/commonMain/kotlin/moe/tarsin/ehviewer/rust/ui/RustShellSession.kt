@@ -22,6 +22,7 @@ import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.EntryAccount
 import uniffi.ehviewer.EntryActions
 import uniffi.ehviewer.EntrySearch
+import uniffi.ehviewer.EntryUpdate
 import uniffi.ehviewer.FavoritesItem
 import uniffi.ehviewer.FavoritesScreen
 import uniffi.ehviewer.FilterPage
@@ -252,6 +253,8 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
     readerView(Reader.open(shell, entry), notices(entry), uploads::get, Dispatchers.Default)
 
   override fun entryActions(entry: ULong) = EntryActions.open(shell, entry)
+
+  override fun entryUpdate(entry: ULong) = EntryUpdate.open(shell, entry)
 
   override fun entrySearch(entry: ULong) = EntrySearch.open(shell, entry)
 

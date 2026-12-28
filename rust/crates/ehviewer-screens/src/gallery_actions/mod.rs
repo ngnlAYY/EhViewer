@@ -29,7 +29,9 @@
 //!   with no question and without touching the default. Once the start has
 //!   succeeded, [`Sheet::ReplaceEarlier`] asks whether to delete the earlier
 //!   download after this one has finished; the question waits while something
-//!   else is being asked.
+//!   else is being asked. The update dialog (`crate::gallery_update`) starts
+//!   the newer version the same way, with its own answer about the earlier
+//!   download applied once the start has succeeded, and no question.
 //! - **Favorite.** The favorite slot is applied at once where the settings
 //!   decide it, else [`Sheet::FavoriteSlot`] asks, after loading the note of a
 //!   cloud favorite. A dismissed question says nothing.
@@ -90,6 +92,13 @@ struct Replacing {
     title: String,
 }
 
+/// What the update dialog answered about the download it starts.
+struct Plan {
+    earlier: i64,
+    newer: i64,
+    delete: bool,
+}
+
 /// The gallery action sheet.
 pub struct GalleryActions {
     details: Arc<dyn Details>,
@@ -111,6 +120,8 @@ pub struct GalleryActions {
     downloading: Vec<GalleryItemSummary>,
     /// The gallery of a download requested for one gallery only.
     single: Option<i64>,
+    /// The answer to apply once the update's download has started.
+    planned: Option<Plan>,
     /// The question about an earlier download that has yet to be answered.
     replacing: Option<Replacing>,
     /// Whether the download waits for the notification permission's answer.
@@ -137,6 +148,7 @@ impl GalleryActions {
             favoring: None,
             downloading: Vec::new(),
             single: None,
+            planned: None,
             replacing: None,
             permission: false,
             downloads_changed: false,
@@ -316,6 +328,7 @@ impl GalleryActions {
         self.sheet = None;
         self.favoring = None;
         self.downloading.clear();
+        self.planned = None;
         self.base.bump();
     }
 

@@ -1,18 +1,36 @@
 //! Adding galleries to the downloads, and what a newer version takes over from
 //! an earlier download.
 
+use std::sync::Arc;
+
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::entry_actions::{DefaultLabel as Default, Start, default_start, partition};
 use ehviewer_effects::request::{Permission, Request};
 use ehviewer_screen_rules::common_operations::{Action as Step, Effect, LabelStart, update};
 
-use super::{GalleryActions, Message, Notice, PERMISSION_TAG, Replacing, Sheet, label_of};
+use super::{GalleryActions, Message, Notice, PERMISSION_TAG, Plan, Replacing, Sheet, label_of};
 use crate::env::DefaultLabel;
 use crate::navigator::Command;
 
 impl GalleryActions {
     /// Downloads `galleries`; an empty list does nothing.
     pub fn download(&mut self, galleries: Vec<GalleryItemSummary>) {
+        self.request(galleries, None);
+    }
+
+    /// Downloads `newer` as the update of the download `earlier`, which is
+    /// deleted or kept as `delete` says once the start has succeeded. A
+    /// request that is dismissed or fails stores nothing.
+    pub(crate) fn update(&mut self, newer: GalleryItemSummary, earlier: i64, delete: bool) {
+        let plan = Plan {
+            earlier,
+            newer: newer.gallery_id,
+            delete,
+        };
+        self.request(vec![newer], Some(plan));
+    }
+
+    fn request(&mut self, galleries: Vec<GalleryItemSummary>, plan: Option<Plan>) {
         if galleries.is_empty() {
             return;
         }
@@ -21,6 +39,7 @@ impl GalleryActions {
             _ => None,
         };
         self.downloading = galleries;
+        self.planned = plan;
         let notifications = self.downloads.asks_notifications();
         for effect in update(Step::DownloadRequested { notifications }) {
             if effect == Effect::AskNotifications {
@@ -203,10 +222,28 @@ impl GalleryActions {
                     .start(gallery.clone(), label.map(str::to_owned))
             })
             .collect();
+        // The answer of the update dialog replaces the question.
+        let plan = self
+            .planned
+            .take_if(|plan| {
+                galleries
+                    .iter()
+                    .any(|gallery| gallery.gallery_id == plan.newer)
+            })
+            .map(|plan| (plan, Arc::clone(&self.versions)));
+        let newer = newer.filter(|_| plan.is_none());
         self.base.commit(async move {
             let mut outcome = Ok(());
             for work in works {
                 outcome = outcome.and(work.await);
+            }
+            if outcome.is_ok()
+                && let Some((plan, versions)) = plan
+                && let Err(failure) = versions
+                    .answer_replacement(plan.earlier, plan.newer, plan.delete)
+                    .await
+            {
+                return Message::Answered(Err(failure));
             }
             Message::Started(outcome, newer)
         });

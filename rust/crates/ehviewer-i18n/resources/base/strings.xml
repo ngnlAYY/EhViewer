@@ -156,6 +156,24 @@
     <string name="replace_earlier_message">Delete the download of “%s” and its files after this newer version has finished downloading?</string>
     <string name="replace_earlier_confirm">Delete after download</string>
     <string name="replace_earlier_keep">Keep</string>
+    <string name="newer_version_unnamed">Newest version</string>
+    <string name="earlier_version_downloaded">An earlier version of this gallery is downloaded.</string>
+    <string name="update_available">Update available</string>
+    <string name="update_incremental">Incremental update</string>
+    <string name="update_full">Full download</string>
+    <string name="update_dialog_title">Update gallery</string>
+    <string name="update_checking">Checking which pages can be kept</string>
+    <string name="update_pages_shared">Pages of the newer version already downloaded: %1$d of %2$d. Still to download: %3$d.</string>
+    <string name="update_pages_kept">Pages that are already downloaded will be kept.</string>
+    <string name="update_pages_none_shared">The newer version shares no page with the download; every page will be downloaded (%d in total).</string>
+    <string name="update_pages_none_stored">The earlier download has no stored pages; every page will be downloaded (%d in total).</string>
+    <string name="update_pages_no_original">The pages the newer version shares are not stored as original images; every page will be downloaded (%d in total).</string>
+    <string name="update_gallery_unavailable">The newer version is not available.</string>
+    <string name="update_check_incomplete">Not every page could be compared.</string>
+    <string name="update_check_failed">Could not check the pages: %s</string>
+    <string name="update_delete_earlier">Delete the earlier version once this one has finished</string>
+    <string name="update_confirm_incremental">Update incrementally</string>
+    <string name="update_confirm_full">Download in full</string>
     <!-- Rating -->
     <string name="rating10">MASTERPIECE</string>
     <string name="rating9">AMAZING</string>

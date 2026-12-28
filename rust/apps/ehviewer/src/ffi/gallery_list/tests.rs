@@ -9,9 +9,11 @@ use super::super::tests::{FACTS, Notice, PATIENCE, signed_in, started, until};
 use super::super::{Destination, DrawerDestination, EntryActions, Phase, Shell, ShellSnapshot};
 use super::{GalleryAction, GalleryList, GalleryListSnapshot, ListBody, ListDialog, ListFab};
 use crate::ffi::launch;
-use crate::services::testing::{Reply, Server, routes};
+use crate::services::testing::{Reply, Server, TestHost, routes};
 use crate::services::{Desktop, Services};
+use ehviewer_effects::recorder::Recorder;
 use ehviewer_http::Route;
+use ehviewer_locks::Locked;
 use ehviewer_reader::picture::{Content, Format, Forward, Frame, Image, Playback, Residency};
 
 const LIST: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_list.html");
@@ -51,6 +53,30 @@ pub(in crate::ffi) fn rig_site(
     restored: Option<ehviewer_screens::navigator::SavedStack>,
     site: impl Fn(&str) -> Reply + Send + Sync + 'static,
 ) -> Rig {
+    rig_hosted(restored, site, |desktop| Services::start(&desktop).unwrap())
+}
+
+/// A shell as [`rig_site`] whose effects are recorded.
+pub(in crate::ffi) fn rig_recording(
+    restored: Option<ehviewer_screens::navigator::SavedStack>,
+    site: impl Fn(&str) -> Reply + Send + Sync + 'static,
+) -> (Rig, Arc<Recorder>) {
+    let recorder = std::sync::OnceLock::new();
+    let rig = rig_hosted(restored, site, |desktop| {
+        let mut host = TestHost::new(desktop);
+        host.record_effects = true;
+        let services = Services::start(&host).unwrap();
+        let _ = recorder.set(host.recorder.locked().clone().expect("recorded effects"));
+        services
+    });
+    (rig, recorder.into_inner().expect("started"))
+}
+
+fn rig_hosted(
+    restored: Option<ehviewer_screens::navigator::SavedStack>,
+    site: impl Fn(&str) -> Reply + Send + Sync + 'static,
+    start: impl FnOnce(Desktop) -> Services,
+) -> Rig {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let server = runtime.block_on(Server::start(move |request| site(&request.target)));
     let root = tempfile::tempdir().unwrap();
@@ -59,7 +85,7 @@ pub(in crate::ffi) fn rig_site(
         host: "ehgt.org".to_owned(),
         origin: server.origin(),
     });
-    let services = Services::start(&Desktop::new(root.path()).with_routes(routed)).unwrap();
+    let services = start(Desktop::new(root.path()).with_routes(routed));
     services.wait_for_background();
     signed_in(&services);
     let services = Arc::new(services);

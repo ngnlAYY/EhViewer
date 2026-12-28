@@ -316,7 +316,7 @@ impl FavoritesModel {
                 .iter()
                 .map(|row| row.gallery.gallery_id)
                 .collect();
-            self.versions.newer(&gids)
+            self.versions.newer(&gids).into_keys().collect()
         } else {
             HashSet::new()
         };

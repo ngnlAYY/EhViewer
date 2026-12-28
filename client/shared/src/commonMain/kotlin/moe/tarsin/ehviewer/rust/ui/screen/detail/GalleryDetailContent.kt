@@ -121,7 +121,7 @@ private fun LazyGridScope.loaded(
   screen: GalleryDetailScreenInterface,
   expanded: Boolean,
 ) {
-  if (page.newerVersions.isNotEmpty())
+  if (page.newerVersions.isNotEmpty() || page.update != null)
     full("newer") { NewerVersions(page, screen, Modifier.padding(top = Section)) }
   full("actions") {
     ActionRow(page, screen, Modifier.padding(top = if (expanded) Section else 12.dp))

@@ -5,22 +5,22 @@ use ehviewer_domain::entry_actions::NOT_FAVORITED;
 use ehviewer_download::sort_mode::{SortField, SortMode, SortOrder};
 use ehviewer_i18n::{Arg, Catalog, Str};
 use ehviewer_screens::downloads::{
-    Body, Button, Card, Dialog, DownloadsModel, Fab, FabAction, Group, Layout, Notice, Rejection,
-    Sheet, Status, Title, View,
+    Body, Button, Card, Dialog, DownloadsModel, Fab, FabAction, Group, Layout, Notice, Pill,
+    Rejection, Sheet, Status, Title, View,
 };
 use ehviewer_screens::env::FilterMode;
 
 use super::super::access::{narrow, text};
 use super::super::appearance::CategoryColor;
-use super::super::gallery_list::convert::{label_rows, layout};
+use super::super::gallery_list::convert::{actions_snapshot, label_rows, layout};
 use super::super::gallery_list::{ListLayout, thumbnail};
 use super::super::list_search::convert::{bar_snapshot, delete_search};
 use super::super::rows::Held;
-use super::super::version_check;
+use super::super::{update, version_check};
 use super::records::{
     DownloadsBody, DownloadsButton, DownloadsCard, DownloadsDialog, DownloadsFab,
-    DownloadsFabAction, DownloadsGroupKind, DownloadsGroupRow, DownloadsMenu, DownloadsProgress,
-    DownloadsSheet, DownloadsSnapshot,
+    DownloadsFabAction, DownloadsGroupKind, DownloadsGroupRow, DownloadsMenu, DownloadsPill,
+    DownloadsPillKind, DownloadsProgress, DownloadsSheet, DownloadsSnapshot,
 };
 
 fn with_text(catalog: Catalog, key: Str, argument: &str) -> String {
@@ -125,7 +125,20 @@ fn card(catalog: Catalog, card: &Card) -> DownloadsCard {
             Button::Done => DownloadsButton::Done,
         },
         checked: card.checked,
-        newer: version_check::mark(catalog, card.newer),
+        newer: version_check::mark(catalog, card.newer.is_some()),
+        update: card.newer.map(|pill| pill_snapshot(catalog, pill)),
+    }
+}
+
+fn pill_snapshot(catalog: Catalog, pill: Pill) -> DownloadsPill {
+    let (kind, key) = match pill {
+        Pill::Available => (DownloadsPillKind::Available, Str::UpdateAvailable),
+        Pill::Incremental => (DownloadsPillKind::Incremental, Str::UpdateIncremental),
+        Pill::Full => (DownloadsPillKind::Full, Str::UpdateFull),
+    };
+    DownloadsPill {
+        kind,
+        text: text(catalog, key),
     }
 }
 
@@ -362,5 +375,10 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog, held: Held) -> 
             .check
             .map(|progress| version_check::snapshot(catalog, progress)),
         notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),
+        update: view
+            .update
+            .as_ref()
+            .map(|shown| update::dialog(catalog, shown)),
+        actions: Some(actions_snapshot(catalog, &view.actions)),
     }
 }

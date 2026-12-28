@@ -42,12 +42,14 @@ import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.ErrorTip
 import moe.tarsin.ehviewer.rust.ui.component.gallery.ActionSheetDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.ExpandedWidth
+import moe.tarsin.ehviewer.rust.ui.component.gallery.UpdateDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.WideSide
 import moe.tarsin.ehviewer.rust.ui.component.gallery.windowSize
 import moe.tarsin.ehviewer.rust.ui.shown
 import uniffi.ehviewer.DetailBody
 import uniffi.ehviewer.DetailSnapshot
 import uniffi.ehviewer.EntryActionsInterface
+import uniffi.ehviewer.EntryUpdateInterface
 import uniffi.ehviewer.GalleryDetailScreenInterface
 
 const val DETAIL_FAILED_TAG = "detail-failed"
@@ -61,6 +63,7 @@ const val DETAIL_BUSY_TAG = "detail-busy"
 fun GalleryDetailScreen(
   view: EntryView<GalleryDetailScreenInterface, DetailSnapshot>,
   actions: EntryActionsInterface,
+  update: EntryUpdateInterface,
   labels: DialogLabels,
   onBack: () -> Unit,
 ) {
@@ -160,5 +163,8 @@ fun GalleryDetailScreen(
   }
   state.dialog?.let { GalleryDetailDialogs(it, screen, labels) }
   state.busy?.let { BusyDialog(it, DETAIL_BUSY_TAG) }
+  state.update?.let {
+    UpdateDialog(it, labels.dismiss, update::setDelete, update::confirm, update::dismiss)
+  }
   state.actions.sheet?.let { ActionSheetDialog(it, actions, labels) }
 }

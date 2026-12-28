@@ -5,6 +5,7 @@ use super::super::comments::CommentCard;
 use super::super::gallery_list::ActionsSnapshot;
 use super::super::images::{PreviewKey, ThumbnailKey};
 use super::super::rows::RowPatch;
+use super::super::update::UpdateDialogSnapshot;
 
 /// The labels of the toolbar's actions.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
@@ -158,6 +159,27 @@ pub struct DetailPage {
     pub patch: RowPatch,
     /// How the grid's load stands.
     pub previews_state: PreviewState,
+    /// The card that offers an update.
+    #[uniffi(default = None)]
+    pub update: Option<DetailUpdateCard>,
+}
+
+/// The card that offers to update a downloaded gallery. A tap on its button
+/// opens the update dialog; a tap elsewhere opens the newer versions, as the
+/// line of newer versions does.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct DetailUpdateCard {
+    /// Whether the card stands in place of the line of newer versions. When it
+    /// does not, the shown gallery is the update and the line, if any, stays.
+    pub replaces_line: bool,
+    /// The card's title.
+    pub title: String,
+    /// The verdict or that it checks; `None` when there is nothing to say.
+    pub verdict: Option<String>,
+    /// Whether the check runs.
+    pub checking: bool,
+    /// The button's text.
+    pub button: String,
 }
 
 /// What is known below the header.
@@ -382,4 +404,7 @@ pub struct DetailSnapshot {
     pub actions: ActionsSnapshot,
     /// The web page of the gallery, which the assistant sees.
     pub web_url: String,
+    /// The update dialog, answered through `EntryUpdate`.
+    #[uniffi(default = None)]
+    pub update: Option<UpdateDialogSnapshot>,
 }

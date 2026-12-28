@@ -1,12 +1,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use ehviewer_domain::gallery_versions::{VersionFact, VersionKey};
+use ehviewer_effects::request::Request;
+use ehviewer_engine::VersionSink;
+use ehviewer_i18n::Locale;
+use ehviewer_preferences::preferences::Value;
 use ehviewer_screens::navigator::{SavedEntry, SavedStack, Target};
 
 use super::super::Destination;
 use super::super::comments::CommentsScreen;
 use super::super::entry_actions::EntryActions;
-use super::super::gallery_list::tests::{Listener, Rig, page_ok, rig_site};
+use super::super::gallery_list::GalleryList;
+use super::super::gallery_list::tests::{Listener, Rig, page_ok, rig_recording, rig_site};
 use super::super::images::{ImageFailure, PreviewClip, PreviewKey};
 use super::super::tests::{PATIENCE, ready, until};
 use super::{
@@ -15,6 +21,7 @@ use super::{
 };
 use crate::services::testing::Reply;
 
+const LIST: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_list.html");
 const DETAIL: &str =
     include_str!("../../../../../crates/ehviewer-net/test_data/gallery_detail.html");
 
@@ -652,4 +659,153 @@ fn a_signed_in_account_is_offered_the_votes_each_tag_allows() {
         .into_iter()
         .any(|request| request.body_text().contains("Second Artist"));
     assert!(!unvoted);
+}
+
+const DICTIONARY: &str = r#"{"data":[{"namespace":"rows","data":{"artist":{"name":"Painter"}}},{"namespace":"artist","data":{"Alice & Bob":{"name":"Translated"}}}]}"#;
+
+#[test]
+fn a_loaded_dictionary_translates_the_tags_and_offers_to_copy_that() {
+    let (rig, recorder) = rig_recording(Some(stack()), |target| {
+        if target.starts_with("/g/") {
+            Reply::ok(DETAIL)
+        } else if target.ends_with("/sha") {
+            Reply::ok("one")
+        } else if target.ends_with("db.text.json") {
+            Reply::ok(DICTIONARY)
+        } else {
+            page_ok()
+        }
+    });
+    let entry = until(&rig.shell, &rig.notices, ready)
+        .stack
+        .last()
+        .unwrap()
+        .id;
+    let screen = GalleryDetailScreen::open(&rig.shell, entry);
+    loaded(&rig, &screen);
+    rig.services
+        .settings
+        .change(|preferences| {
+            preferences.set("show_tag_translations".to_owned(), Value::Boolean(true));
+        })
+        .unwrap();
+    let tags = &rig.services.tags;
+    tags.follow_locale(Locale::ZhCn);
+    tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(tags.refresh(&rig.services.engine));
+
+    let artists = |page: &super::DetailPage| page.tags[0].clone();
+    let snapshot = shown(&rig, &screen, |snapshot| {
+        matches!(
+            &snapshot.body,
+            DetailBody::Content { content } if matches!(
+                &content.state,
+                DetailState::Loaded { page } if artists(page).namespace == "Painter"
+            )
+        )
+    });
+    let group = artists(page_of(&snapshot));
+    assert_eq!(group.tags[0].text, "Translated");
+    assert_eq!(group.tags[0].value, "artist:Alice & Bob");
+    let menu = screen.tag_menu("artist:Alice & Bob");
+    assert!(
+        menu.iter()
+            .any(|row| row.action == TagAction::CopyTranslation && row.label == "Copy translation")
+    );
+    screen.pick_tag_action("artist:Alice & Bob", TagAction::CopyTranslation);
+    let copied = Request::CopyText {
+        text: "Translated".to_owned(),
+        sensitive: false,
+    };
+    while !recorder.requests().contains(&copied) {
+        rig.notices.recv_timeout(PATIENCE).unwrap();
+    }
+}
+
+#[test]
+fn more_than_two_comments_are_announced() {
+    let comment = r#"<div class="c1"><div class="c3">Posted on 02 August 2026, 13:45 by: <a>Bob</a></div><div class="c6" id="comment_ID">More</div></div>"#;
+    let added: String = ["124", "125"].map(|id| comment.replace("ID", id)).concat();
+    let page = DETAIL.replace(
+        r#"<a id="loadmore">Load older comments</a></div>"#,
+        &format!(r#"<a id="loadmore">Load older comments</a></div>{added}"#),
+    );
+    let (rig, screen) = rig(move || Reply::ok(page.clone()));
+    let snapshot = loaded(&rig, &screen);
+    let comments = page_of(&snapshot).comments.as_ref().unwrap();
+    assert_eq!(comments.comments.len(), 2);
+    assert_eq!(comments.footer, "More comments");
+}
+
+#[test]
+fn a_newer_version_the_page_does_not_list_is_named_without_a_title() {
+    let (rig, screen) = rig(|| Reply::ok(DETAIL));
+    loaded(&rig, &screen);
+    rig.services.versions.learned(&[VersionFact::Replaced {
+        gallery_id: 42,
+        newest: VersionKey {
+            gallery_id: 99,
+            token: "aa".to_owned(),
+        },
+    }]);
+    screen.refresh();
+    let snapshot = shown(&rig, &screen, |snapshot| {
+        matches!(
+            &snapshot.body,
+            DetailBody::Content { content } if matches!(
+                &content.state,
+                DetailState::Loaded { page } if page.newer_versions.len() == 2
+            )
+        )
+    });
+    assert_eq!(
+        page_of(&snapshot).newer_versions,
+        [
+            "New & Version, added 2026-08-03".to_owned(),
+            "Newest version".to_owned()
+        ]
+    );
+}
+
+#[test]
+fn a_listed_gallery_whose_page_fails_keeps_its_summary_beside_the_failure() {
+    let rig = rig_site(None, |target| {
+        if target.starts_with("/g/") {
+            Reply::status(500, "")
+        } else if target.starts_with("/?") || target == "/" {
+            Reply::ok(LIST.replace("ir irr", "ir"))
+        } else {
+            page_ok()
+        }
+    });
+    let entry = until(&rig.shell, &rig.notices, ready)
+        .stack
+        .last()
+        .unwrap()
+        .id;
+    let list = GalleryList::open(&rig.shell, entry);
+    while list
+        .snapshot(0)
+        .is_none_or(|snapshot| snapshot.items.is_empty())
+    {
+        rig.notices.recv_timeout(PATIENCE).unwrap();
+    }
+    list.open_item(0);
+    let stack = until(&rig.shell, &rig.notices, |shell| shell.stack.len() == 2);
+    let screen = GalleryDetailScreen::open(&rig.shell, stack.stack[1].id);
+    let snapshot = shown(&rig, &screen, |snapshot| {
+        matches!(
+            &snapshot.body,
+            DetailBody::Content { content } if matches!(content.state, DetailState::Failed { .. })
+        )
+    });
+    assert_ne!(snapshot.title, "");
+    let DetailBody::Content { content } = snapshot.body else {
+        unreachable!("matched above");
+    };
+    let DetailState::Failed { message } = content.state else {
+        unreachable!("matched above");
+    };
+    assert_ne!(message, "");
 }

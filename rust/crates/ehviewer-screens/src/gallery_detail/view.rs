@@ -7,12 +7,14 @@ use ehviewer_domain::contracts::{
     GalleryTagVote, GalleryVersionSummary, TorrentEntry,
 };
 use ehviewer_domain::download::DownloadState;
+use ehviewer_domain::gallery_versions::Reuse;
 use ehviewer_thumbnail::request::Request;
 
 use super::previews::LoadState;
 use super::{GalleryDetailModel, Shown};
 use crate::env::Failure;
 use crate::gallery_actions;
+use crate::gallery_update;
 use crate::navigator::{Command, Query, Target, query};
 
 /// A dialog the screen shows; the answers are the model's inputs.
@@ -179,12 +181,37 @@ pub struct Loaded {
     pub favorite: Favorite,
     /// The rating.
     pub rating: Rating,
-    /// The newer versions of the gallery.
+    /// The newer versions of the gallery. The last may be one the page does
+    /// not list, without title and time.
     pub newer_versions: Vec<GalleryVersionSummary>,
+    /// The update the screen offers.
+    pub update: Option<UpdateCard>,
     /// How many torrents the gallery has.
     pub torrents: i32,
     /// Whether previews are loading.
     pub previews_state: LoadState,
+}
+
+/// Which update the screen offers.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UpdateKind {
+    /// From the gallery's download to its newest version; the card stands in
+    /// place of the line of newer versions.
+    Downloaded,
+    /// To the shown gallery, which is not downloaded, from the download of an
+    /// earlier version.
+    Earlier,
+}
+
+/// The card that offers an update.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UpdateCard {
+    /// Which update it offers.
+    pub kind: UpdateKind,
+    /// The verdict, once judged; `None` also when it could not be.
+    pub reuse: Option<Reuse>,
+    /// Whether the judgement runs.
+    pub checking: bool,
 }
 
 /// What is known below the header.
@@ -238,6 +265,8 @@ pub struct View {
     pub busy: bool,
     /// The label question and the message of the gallery's download.
     pub actions: gallery_actions::View,
+    /// The update dialog.
+    pub update: Option<gallery_update::View>,
 }
 
 /// The gallery list of `mode`, narrowed to `category` and `keyword`.
@@ -358,7 +387,8 @@ impl GalleryDetailModel {
                 value: info.rating,
                 count: page.detail.rating_count,
             },
-            newer_versions: page.detail.newer_versions.clone(),
+            newer_versions: self.newer.clone(),
+            update: self.update_card(),
             torrents: page.detail.torrent_count,
             previews_state: self.previews.state().clone(),
         }

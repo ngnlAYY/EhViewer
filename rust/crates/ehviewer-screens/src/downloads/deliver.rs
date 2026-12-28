@@ -13,6 +13,7 @@ impl DownloadsModel {
         match message {
             Message::Ready => {
                 self.reload();
+                self.check_when_due();
                 true
             }
             Message::Event(mut feed, event) => {
@@ -76,6 +77,7 @@ impl DownloadsModel {
     /// be read again.
     fn replace(&mut self, item: Arc<DownloadItem>) -> Option<bool> {
         let gid = item.gid();
+        let pill = self.pill(gid);
         let stored = self
             .items
             .iter_mut()
@@ -96,7 +98,7 @@ impl DownloadsModel {
             self.lists.ex_hentai(),
             self.selected.contains(&gid),
             &self.reads,
-            &self.newer,
+            pill,
         );
         let changed = *card != drawn;
         if changed {

@@ -122,6 +122,7 @@ impl GalleryDetailModel {
         self.transfer.forget();
         self.shown = Shown::Detail(page);
         self.page_revision += 1;
+        self.refresh_update();
         // The visit is recorded by now. Committed: leaving the screen does
         // not stop it.
         let adopting = self.versions.adopt(self.gallery_id);

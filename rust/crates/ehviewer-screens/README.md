@@ -28,12 +28,20 @@ Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
   `gallery_comments`, `reader`: the list, library, detail, comment and reader
   screens. A comment post that succeeds leaves a draft changed after it was
   sent.
+- `gallery_update`: the update dialog of the downloads and the detail screen.
+  It reads the newer gallery, judges which pages can be kept and, confirmed,
+  starts the download through `gallery_actions`, which stores the answer about
+  the earlier download once the download has started. The downloads screen
+  also judges its marked cards while it is open and checks the downloads when
+  the last complete automatic check is a day old; the detail screen offers the
+  update on a card.
 - `search_bar`, `gallery_actions`, `account_button`: the parts several screens
   share.
 - `version_check`: the check for newer versions of the downloads, history and
   favorites screens. A screen runs one at a time, shows how far it came and can
   cancel it; leaving the screen stops it. Those screens mark the galleries
-  known to have a newer version (local favorites only, never cloud ones).
+  known to have a newer version (local favorites only, never cloud ones; the
+  downloads only while the newer version is not downloaded).
 
   A newer version takes over from an earlier one. `gallery_detail` records the
   link when a newer version is picked and, each time it shows its page, has the

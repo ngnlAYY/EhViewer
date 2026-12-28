@@ -193,6 +193,8 @@ impl Env for Services {
             store: self.versions.clone(),
             library: Arc::clone(self.downloads.library()),
             replacements: Arc::clone(&self.replacements),
+            judgements: Arc::clone(&self.judgements),
+            clock: Arc::clone(&self.clock),
             settings: self.settings.clone(),
             visits: self.visits.clone(),
             handle: Self::handle(self),

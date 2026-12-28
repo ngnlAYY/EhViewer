@@ -31,6 +31,7 @@ impl DownloadsModel {
         self.read_newer();
         self.rebuild_cards();
         self.rebuild_sheet();
+        self.close_stale_update();
     }
 
     pub(super) fn rebuild_sheet(&mut self) {
@@ -41,23 +42,6 @@ impl DownloadsModel {
         self.reads.clear();
         if self.options.show_progress && !self.shown.is_empty() {
             self.reads = self.details.read_pages(&self.shown);
-        }
-    }
-
-    /// Reads which of the shown downloads have a newer version.
-    pub(super) fn read_newer(&mut self) {
-        self.newer = self.versions.newer(&self.shown);
-    }
-
-    /// Reads the newer versions again and marks the cards whose mark flipped.
-    pub(super) fn refresh_marks(&mut self) {
-        self.read_newer();
-        for (index, card) in self.cards.iter_mut().enumerate() {
-            let newer = self.newer.contains(&card.gallery.gallery_id);
-            if card.newer != newer {
-                card.newer = newer;
-                self.changes.changed(index);
-            }
         }
     }
 
@@ -77,7 +61,7 @@ impl DownloadsModel {
                     ex_hentai,
                     selected.contains(&item.gid()),
                     &self.reads,
-                    &self.newer,
+                    self.pill(item.gid()),
                 )
             })
             .collect();

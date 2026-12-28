@@ -40,6 +40,7 @@ mod sign_in;
 mod site_page;
 mod startup;
 mod types;
+mod update;
 mod version_check;
 mod web_view_sign_in;
 
@@ -85,5 +86,6 @@ pub use types::{
     DrawerDestination, DrawerEntry, DrawerSnapshot, Phase, PlatformFacts, RootSnapshot, SavedEntry,
     SavedStack, ShellListener, ShellSnapshot, StackEntry, UrlPrompt,
 };
+pub use update::{EntryUpdate, UpdateDialogSnapshot};
 pub use version_check::VersionCheckSnapshot;
 pub use web_view_sign_in::{PageArea, WebViewSignInScreen, WebViewSignInSnapshot};

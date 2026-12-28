@@ -140,6 +140,24 @@
     <string name="replace_earlier_message">新版本下载完成后，删除“%s”的下载及其文件吗？</string>
     <string name="replace_earlier_confirm">下载完成后删除</string>
     <string name="replace_earlier_keep">保留</string>
+    <string name="newer_version_unnamed">最新版本</string>
+    <string name="earlier_version_downloaded">已下载此画廊的旧版本。</string>
+    <string name="update_available">有可用更新</string>
+    <string name="update_incremental">可增量更新</string>
+    <string name="update_full">需完整下载</string>
+    <string name="update_dialog_title">更新画廊</string>
+    <string name="update_checking">正在检查可保留的页面</string>
+    <string name="update_pages_shared">新版本的 %2$d 页中有 %1$d 页已下载，还需下载 %3$d 页。</string>
+    <string name="update_pages_kept">已下载的页面会保留。</string>
+    <string name="update_pages_none_shared">新版本与已下载内容没有相同的页面，将下载全部 %d 页。</string>
+    <string name="update_pages_none_stored">旧版本的下载中没有已保存的页面，将下载全部 %d 页。</string>
+    <string name="update_pages_no_original">新版本中相同的页面并未以原图保存，将下载全部 %d 页。</string>
+    <string name="update_gallery_unavailable">无法获取新版本。</string>
+    <string name="update_check_incomplete">无法比较所有页面。</string>
+    <string name="update_check_failed">检查页面失败：%s</string>
+    <string name="update_delete_earlier">新版本下载完成后删除旧版本</string>
+    <string name="update_confirm_incremental">增量更新</string>
+    <string name="update_confirm_full">完整下载</string>
     <!-- Rating -->
     <string name="rating10">根本把持不住</string>
     <string name="rating9">好极了</string>

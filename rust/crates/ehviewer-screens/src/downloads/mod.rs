@@ -22,9 +22,17 @@
 //!   `ehviewer_domain::label_rules` against the default group's name (see
 //!   [`DownloadsModel::set_reserved_label`]).
 //! - **Newer versions.** A card whose gallery is known to have a newer version
-//!   says so; the screen reads that with the list, when it resumes and on
-//!   every step of a check. [`DownloadsModel::check_versions`] checks the
-//!   downloads shown (`crate::version_check`).
+//!   that is not itself among the downloads says so; the screen reads that
+//!   with the list, when it resumes and on every step of a check.
+//!   [`DownloadsModel::check_versions`] checks the downloads shown
+//!   (`crate::version_check`). When the screen opens and the last complete
+//!   automatic check is a day old, every download is checked quietly; the
+//!   menu's check during it shows that one.
+//! - **Updates.** While the cards show as a list, the marked ones are judged
+//!   one after the other, which says whether the update keeps pages.
+//!   [`DownloadsModel::open_update`] opens the update dialog
+//!   (`crate::gallery_update`), whose download runs through the gallery action
+//!   sheet (`crate::gallery_actions`).
 //! - **Search.** The bar (`crate::search_bar`) offers the labels that
 //!   `label:` in the field asks for; a tapped label shows its group and a
 //!   submitted search filters the list as the keyword.
@@ -37,17 +45,20 @@ mod cards;
 mod deliver;
 mod labels;
 mod list;
+mod updates;
 mod view;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use ehviewer_domain::download::DownloadState;
+use ehviewer_domain::gallery_versions::VersionKey;
 use ehviewer_screen_rules::list_selection as selection;
+use tokio::runtime::Handle;
 
 pub use view::{
-    Body, Button, Card, Dialog, Fab, FabAction, Group, Layout, Notice, Rejection, Search, Sheet,
-    Status, Title, View,
+    Body, Button, Card, Dialog, Fab, FabAction, Group, Layout, Notice, Pill, Rejection, Search,
+    Sheet, Status, Title, View,
 };
 
 use crate::base::Base;
@@ -55,13 +66,15 @@ use crate::env::{
     CheckScope, Details, DownloadEvent, DownloadFeed, DownloadItem, DownloadOptions, Downloads,
     Failure, FilterMode, ListDisplay, Lists, Versions,
 };
-use crate::gallery_actions::feed_next;
-use crate::navigator::{Command, Context, Model, Saved};
+use crate::gallery_actions::{GalleryActions, feed_next};
+use crate::gallery_update::{self, GalleryUpdate};
+use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::Slot;
 use crate::search_bar::{Answered, BarHost, Searching};
-use crate::version_check::{Update, VersionCheck};
+use crate::version_check::{Outcome, Update, VersionCheck};
 use crate::view::RowChanges;
 use bar::Label;
+use updates::{Automatic, Judgements};
 
 /// The prefix that makes the search field ask for a label.
 pub const LABEL_PREFIX: &str = "label:";
@@ -109,6 +122,12 @@ pub struct DownloadsModel {
     lists: Arc<dyn Lists>,
     versions: Arc<dyn Versions>,
     check: VersionCheck,
+    /// How the running check shows, when it is the automatic one.
+    automatic: Option<Automatic>,
+    handle: Handle,
+    update: GalleryUpdate,
+    actions: GalleryActions,
+    judgements: Judgements,
     base: Base<Message>,
     slots: Slots,
     options: DownloadOptions,
@@ -119,8 +138,9 @@ pub struct DownloadsModel {
     items: Vec<DownloadItem>,
     shown: Vec<i64>,
     reads: HashMap<i64, i32>,
-    /// The shown downloads known to have a newer version.
-    newer: HashSet<i64>,
+    /// The newer version of each shown download that has one which is not
+    /// among the downloads.
+    newer: HashMap<i64, VersionKey>,
     cards: Vec<Card>,
     changes: RowChanges,
     sheet: Sheet,
@@ -158,6 +178,11 @@ impl DownloadsModel {
             lists: context.env.lists(),
             versions: context.env.versions(),
             check: VersionCheck::new(context),
+            automatic: None,
+            handle: context.env.handle(),
+            update: GalleryUpdate::new(context),
+            actions: GalleryActions::new(context),
+            judgements: Judgements::default(),
             base: Base::new(context),
             slots: Slots::default(),
             options,
@@ -168,7 +193,7 @@ impl DownloadsModel {
             items: Vec::new(),
             shown: Vec::new(),
             reads: HashMap::new(),
-            newer: HashSet::new(),
+            newer: HashMap::new(),
             cards: Vec::new(),
             changes: RowChanges::default(),
             sheet: Sheet::default(),
@@ -185,6 +210,8 @@ impl DownloadsModel {
         model.follow(feed);
         if model.downloads.initialized() {
             model.reload();
+            model.check_when_due();
+            model.pump_updates();
         } else {
             model.restoring = true;
             model.rebuild_sheet();
@@ -252,11 +279,7 @@ impl DownloadsModel {
         }
         View {
             title: self.title(),
-            layout: if self.options.grid {
-                Layout::Grid
-            } else {
-                Layout::List
-            },
+            layout: self.layout(),
             body,
             search_bar_resets: self.search_bar_resets,
             selecting,
@@ -267,8 +290,21 @@ impl DownloadsModel {
             },
             sheet: self.sheet.clone(),
             dialog: self.dialog.clone(),
-            check: self.check.progress(),
+            update: self.update.view(),
+            actions: self.actions.view(),
+            check: self
+                .check
+                .progress()
+                .filter(|_| self.automatic != Some(Automatic::Quiet)),
             notice: self.notice.clone(),
+        }
+    }
+
+    const fn layout(&self) -> Layout {
+        if self.options.grid {
+            Layout::Grid
+        } else {
+            Layout::List
         }
     }
 
@@ -322,6 +358,10 @@ impl DownloadsModel {
     /// Checks the downloads shown for newer versions, unless a check runs or
     /// the list is not read yet.
     pub fn check_versions(&mut self) {
+        if self.automatic == Some(Automatic::Quiet) {
+            self.automatic = Some(Automatic::Visible);
+            self.base.bump();
+        }
         if !self.restoring {
             let galleries = self
                 .cards
@@ -335,6 +375,7 @@ impl DownloadsModel {
     /// Stops the check for newer versions.
     pub fn cancel_version_check(&mut self) {
         self.check.cancel();
+        self.automatic = None;
         self.base.bump();
     }
 
@@ -387,16 +428,40 @@ impl Model for DownloadsModel {
         }
         if let Some(update) = self.check.pump() {
             self.refresh_marks();
-            // A fatal failure is said only here, so it stays until it is
-            // dismissed; the marks still show what the check found.
-            if let Update::Over(outcome) = update
-                && !matches!(self.notice, Some(Notice::Fatal(_)))
-            {
-                self.notice = Some(Notice::VersionCheck(outcome));
+            if let Update::Over(outcome) = update {
+                let automatic = self.automatic.take();
+                if automatic.is_some() && matches!(outcome, Outcome::Found { .. }) {
+                    self.versions.automatic_check_done();
+                }
+                // A fatal failure is said only here, so it stays until it is
+                // dismissed; the marks still show what the check found.
+                if automatic != Some(Automatic::Quiet)
+                    && !matches!(self.notice, Some(Notice::Fatal(_)))
+                {
+                    self.notice = Some(Notice::VersionCheck(outcome));
+                }
             }
             self.base.bump();
         }
-        self.base.take_commands()
+        self.pump_updates();
+        let mut commands = self.base.take_commands();
+        commands.extend(self.actions.pump());
+        commands
+    }
+
+    fn answered(&mut self, tag: Tag, answer: Answer) {
+        self.actions.answered(tag, &answer);
+    }
+
+    fn actions(&mut self) -> Option<&mut GalleryActions> {
+        Some(&mut self.actions)
+    }
+
+    fn gallery_update(&mut self) -> Option<gallery_update::Inputs<'_>> {
+        Some(gallery_update::Inputs {
+            dialog: &mut self.update,
+            actions: &mut self.actions,
+        })
     }
 
     fn search(&mut self) -> Option<&mut dyn Searching> {
@@ -426,5 +491,7 @@ impl Model for DownloadsModel {
 mod label_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod update_tests;
 #[cfg(test)]
 mod version_tests;

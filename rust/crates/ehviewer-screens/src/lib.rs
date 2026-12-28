@@ -15,6 +15,7 @@ pub mod gallery_actions;
 pub mod gallery_comments;
 pub mod gallery_detail;
 pub mod gallery_list;
+pub mod gallery_update;
 pub mod history;
 pub mod image_search;
 pub mod navigator;

@@ -7,7 +7,7 @@ use ehviewer_domain::gallery_rules::suitable_title;
 use ehviewer_i18n::{Arg, Catalog, Locale, Plural, Str};
 use ehviewer_screens::gallery_detail::{
     Body, CommentsFooter, CommentsPreview as Previewed, Content, Detail, GalleryDetailModel,
-    LoadState, Loaded,
+    LoadState, Loaded, UpdateCard, UpdateKind,
 };
 
 use std::sync::Arc;
@@ -18,10 +18,11 @@ use super::super::comments::Cards;
 use super::super::gallery_list::actions_snapshot;
 use super::super::images::{PreviewKey, ThumbnailKey};
 use super::super::rows::Held;
+use super::super::update;
 use super::dialogs::{dialog, info_rows, notice, rating_text};
 use super::records::{
     CommentsPreview, DetailBody, DetailContent, DetailLabels, DetailPage, DetailSnapshot,
-    DetailState, DetailTag, DetailTagGroup, InfoCard, PreviewCell, PreviewState,
+    DetailState, DetailTag, DetailTagGroup, DetailUpdateCard, InfoCard, PreviewCell, PreviewState,
 };
 use ehviewer_data::clock::Clock;
 
@@ -190,6 +191,10 @@ fn page(
             .newer_versions
             .iter()
             .map(|version| {
+                // The page does not list the newest version the host knows.
+                if version.title.is_empty() && version.posted.is_empty() {
+                    return text(catalog, Str::NewerVersionUnnamed);
+                }
                 catalog
                     .format(
                         Str::NewerVersionTitle,
@@ -198,6 +203,7 @@ fn page(
                     .unwrap_or_default()
             })
             .collect(),
+        update: loaded.update.map(|card| update_card(catalog, card)),
         newer_text: text(catalog, Str::NewerVersionAvailable),
         favorited,
         favorite_text: if favorited {
@@ -228,6 +234,24 @@ fn page(
                 message: failure.text(catalog),
             },
         },
+    }
+}
+
+pub(super) fn update_card(catalog: Catalog, card: UpdateCard) -> DetailUpdateCard {
+    let (replaces_line, title) = match card.kind {
+        UpdateKind::Downloaded => (true, Str::NewerVersionAvailable),
+        UpdateKind::Earlier => (false, Str::EarlierVersionDownloaded),
+    };
+    DetailUpdateCard {
+        replaces_line,
+        title: text(catalog, title),
+        verdict: if card.checking {
+            Some(text(catalog, Str::UpdateChecking))
+        } else {
+            card.reuse.map(|reuse| update::verdict(catalog, reuse))
+        },
+        checking: card.checking,
+        button: text(catalog, Str::DownloadUpdate),
     }
 }
 
@@ -340,5 +364,9 @@ pub(super) fn snapshot(
         notice: view.notice.as_ref().map(|shown| notice(catalog, shown)),
         actions: actions_snapshot(catalog, &view.actions),
         web_url: model.url().to_owned(),
+        update: view
+            .update
+            .as_ref()
+            .map(|shown| update::dialog(catalog, shown)),
     }
 }

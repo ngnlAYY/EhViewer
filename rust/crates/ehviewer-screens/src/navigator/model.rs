@@ -18,6 +18,7 @@ use crate::env::{Env, Failure};
 use crate::favorites::FavoritesSaved;
 use crate::gallery_actions::GalleryActions;
 use crate::gallery_list::ListSaved;
+use crate::gallery_update;
 use crate::search_bar::Searching;
 use crate::view::Changes;
 
@@ -127,6 +128,11 @@ pub trait Model: Any + Send {
     /// The long-press actions of the screen's galleries, on a screen that has
     /// them.
     fn actions(&mut self) -> Option<&mut GalleryActions> {
+        None
+    }
+
+    /// The update dialog, on a screen that has it.
+    fn gallery_update(&mut self) -> Option<gallery_update::Inputs<'_>> {
         None
     }
 

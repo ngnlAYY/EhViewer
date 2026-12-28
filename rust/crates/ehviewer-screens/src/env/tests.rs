@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use ehviewer_locks::Locked;
 
 use super::{CheckScope, CheckStep, Env, Failure, Inherited};
@@ -16,7 +14,7 @@ async fn the_scripted_versions_answer_as_a_test_describes_and_record_the_calls()
     };
     versions.inherited.locked().insert(2, inherited.clone());
     let port = Env::versions(&*host);
-    assert_eq!(port.newer(&[1, 2]), HashSet::from([2]));
+    assert_eq!(port.newer(&[1, 2]).into_keys().collect::<Vec<_>>(), [2]);
     assert_eq!(port.inherited(2), inherited);
     assert_eq!(port.inherited(3), Inherited::default());
 

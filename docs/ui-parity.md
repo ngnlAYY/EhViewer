@@ -609,14 +609,25 @@ which the original does not.
 A card of Downloads, History or the local favorites whose gallery is known to
 have a newer version carries an arrow in a circle in the primary color, which a
 screen reader names "A newer version is available": as a badge at the top start
-of a list card's thumbnail, before the button on a download card and as a badge
-at the bottom start of a grid card. Nothing of a card moves for it. The gallery
-lists and the cloud favorites show none. History and the local favorites of the
-original have the same cards without it.
+of a list card's thumbnail and as a badge at the bottom start of a grid card.
+On a download list card a small tonal pill with that arrow stands before the
+button instead: "Update available", then "Incremental update" or "Full
+download" once judged. A tap on it opens the update dialog, except while cards
+select. The pill is as high as a touch target, inside the row of the button,
+with its label in up to two lines; a card whose bottom row has no room for the
+whole label, as in a window of 360 dp or with a large font, carries it at the
+bottom of the cover, 4 dp from both sides at least and in up to three lines,
+and where the label does not fit there either, the arrow alone, which then says
+the label. A download whose newer version is downloaded too shows neither mark
+nor pill. Nothing of a card moves for any of them. The gallery lists and the
+cloud favorites show none. History and the local favorites of the original have
+the same cards without it.
 
 What is known comes from the metadata answers that fill the lists, from the
-detail pages that load and from a check the user asks for; the application asks
-the site nothing about versions unasked. The check is the last item of the
+detail pages that load, from a check the user asks for and from the Downloads
+screen's own check: when it opens 24 hours or more after the last complete one,
+it checks every download, without a strip or a notice. The menu's check during
+it shows that one. The check the user asks for is the last item of the
 Downloads menu (the downloads shown, after the label and the filter), a button
 of the history's bar (every gallery of the history, loaded or not) and an action
 button of the local favorites (every local favorite). It asks about 25 galleries
@@ -630,21 +641,63 @@ refuses to describe, such as for a wrong token, is not among the checked. What
 the check learned stays after a failure or a cancel.
 
 Picking a newer version on a detail page records that the one succeeds the
-other. The newer version's detail page then takes over the reading position of
-the nearest earlier version that has one, when it has none itself; page numbers
-are copied, held within the newer page count, although the versions may not
-number their pages alike. A download of that one gallery, when it is not listed
-yet, takes the label of the nearest earlier version's download, while that label
-exists, without asking, also with the label setting "ask every time", and leaves
-the setting alone. Once it has started, a question asks whether to delete that
-earlier download and its files after the newer one has finished, with "Keep"
-beside it; a tap outside or Back stores no answer. The earlier download is
-deleted only once the newer one has finished, also after a restart, and is kept
-when the newer one fails or leaves the list first; removing the earlier download
-withdraws the wish. Several galleries at once and a newer version already in
-Downloads take no label and ask nothing.
+other; the earlier versions of a gallery are the ones so followed and the ones
+known to be replaced by it. The newer version's detail page then takes over the
+reading position of the nearest earlier version that has one, when it has none
+itself; page numbers are copied, held within the newer page count, although the
+versions may not number their pages alike. A download of that one gallery, when
+it is not listed yet, takes the label of the nearest earlier version's
+download, while that label exists, without asking, also with the label setting
+"ask every time", and leaves the setting alone. Once it has started, a question
+asks whether to delete that earlier download and its files after the newer one
+has finished, with "Keep" beside it; a tap outside or Back stores no answer.
+The earlier download is deleted only once the newer one has finished, also
+after a restart, and is kept when the newer one fails or leaves the list first;
+removing the earlier download withdraws the wish. Several galleries at once and
+a newer version already in Downloads take no label and ask nothing.
+
+A download of a newer version does not fetch the pages that the downloads of
+its earlier versions already hold, also when their numbers moved: a page is
+copied when its page token is the same, from the page file or from the archive.
+With original images wanted, only a stored original is taken. The earlier
+downloads are only read, and a page that cannot be copied is fetched.
+
+While Downloads shows as a list, the marked downloads are judged one after the
+other: whether the newer version has a page the earlier downloads hold. A
+download that waits or runs is judged once it has stopped, also when a filter
+hides it while it runs, and a failure leaves "Update available". After a failure
+of the site or the connection no further card is judged while the screen is
+open. Leaving the screen stops it.
+
+A detail page shows a newer version the application knows of even when the page
+does not list it, as "Newest version" at the end of the versions. When the
+gallery is downloaded and its newest version is not, a card with the verdict and
+an "Update" button stands in place of the line of newer versions; a tap
+elsewhere on it opens the versions. The page of a gallery that is not
+downloaded while an earlier version is shows the card too, judged with the
+page's own preview tokens first. A verdict gives page counts only when every
+page was compared.
+
+The update dialog of both screens reads the newer version, taking a still newer
+one when there is one, and compares every page, which Cancel stops. It says how
+many pages are kept and how many downloaded, or why all are, and still offers
+the update when only the comparison failed. A box, "Delete the earlier version
+once this one has finished", starts as last answered. Confirming records that
+the newer version succeeds the earlier one and starts its download as the
+download button does; once it has started, the box's answer is stored, and no
+question follows. A download that does not start stores none.
+
+The pill and the card are tonal Material surfaces; both, the card's button and
+the dialog's box have a name and a role to a screen reader, and the line of
+newer versions is one button named by its text. The verdict of the card and of
+the dialog is a live region, which announces it when it arrives, and is a
+running progress while the check runs. The verdict of a pill is not announced.
+The Robolectric tests `UpdateScreensTest` hold these, with baselines in
+`screenshots/update` for both themes, both layout directions, narrow windows,
+large fonts and Japanese and Chinese labels.
 
 What is known is kept in a file of its own outside the database and its export:
+the box's last answer, the time of the last complete automatic check,
 at most 4096 replaced galleries, 512 stored wishes, and 512 links besides those
 a wish names. The oldest replaced gallery and the oldest link without a wish go
 first, and a wish that does not fit is refused. A mark that was dropped returns

@@ -237,7 +237,10 @@ impl HistoryModel {
     /// whose answer flipped.
     fn refresh_newer(&mut self) {
         let gids: Vec<i64> = self.rows.iter().map(|row| row.gallery.gallery_id).collect();
-        let before = std::mem::replace(&mut self.newer, self.versions.newer(&gids));
+        let before = std::mem::replace(
+            &mut self.newer,
+            self.versions.newer(&gids).into_keys().collect(),
+        );
         for (index, gallery_id) in gids.iter().enumerate() {
             if before.contains(gallery_id) != self.newer.contains(gallery_id) {
                 self.changes.changed(index);

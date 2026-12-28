@@ -7,6 +7,7 @@ use ehviewer_thumbnail::request::Request;
 use crate::env::{Failure, FilterMode, SortMode};
 use crate::search_bar::SearchBar;
 use crate::version_check::{Outcome, Progress};
+use crate::{gallery_actions, gallery_update};
 
 /// How the list lays its downloads out.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -103,8 +104,20 @@ pub struct Card {
     pub button: Button,
     /// Whether the download is selected.
     pub checked: bool,
-    /// Whether the gallery is known to have a newer version.
-    pub newer: bool,
+    /// What the card says of a newer version that is not among the downloads;
+    /// `None` without one.
+    pub newer: Option<Pill>,
+}
+
+/// What a card with a newer version says about updating.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Pill {
+    /// An update is available and not judged.
+    Available,
+    /// The update can keep pages.
+    Incremental,
+    /// Every page has to be downloaded.
+    Full,
 }
 
 /// An action of the action button.
@@ -284,6 +297,10 @@ pub struct View {
     pub sheet: Sheet,
     /// The dialog over the screen.
     pub dialog: Option<Dialog>,
+    /// The update dialog.
+    pub update: Option<gallery_update::View>,
+    /// The label question and the message of an update's download.
+    pub actions: gallery_actions::View,
     /// The running check for newer versions.
     pub check: Option<Progress>,
     /// The message being shown.

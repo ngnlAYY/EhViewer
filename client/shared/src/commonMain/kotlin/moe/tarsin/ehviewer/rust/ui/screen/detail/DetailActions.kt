@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -35,11 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.DetailRating
+import moe.tarsin.ehviewer.rust.ui.component.gallery.UpdateCard
 import moe.tarsin.ehviewer.rust.ui.component.transparentCardBorder
 import uniffi.ehviewer.DetailContent
 import uniffi.ehviewer.DetailPage
@@ -62,6 +67,8 @@ const val DETAIL_RATING_TAG = "detail-rating"
 fun newerVersionTag(index: Int): String = "detail-newer-$index"
 
 const val DETAIL_NEWER_TAG = "detail-newer"
+
+const val DETAIL_UPDATE_TAG = "detail-update"
 
 @Composable
 internal fun DetailButtons(
@@ -111,6 +118,10 @@ private fun DownloadButton(
   }
 }
 
+/**
+ * What a page says of newer versions: the line that lists them, or the card that offers the update,
+ * in place of the line or, on the page of the update itself, under it.
+ */
 @Composable
 internal fun NewerVersions(
   page: DetailPage,
@@ -118,13 +129,18 @@ internal fun NewerVersions(
   modifier: Modifier = Modifier,
 ) {
   var choosing by remember { mutableStateOf(false) }
-  Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-    OutlinedCard(
-      onClick = { choosing = true },
-      modifier = Modifier.fillMaxWidth().height(NewerCardHeight).testTag(DETAIL_NEWER_TAG),
-      border = transparentCardBorder(),
-    ) {}
-    Text(page.newerText)
+  val card = page.update
+  val listed = page.newerVersions.isNotEmpty()
+  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (listed && card?.replacesLine != true) NewerLine(page.newerText) { choosing = true }
+    if (card != null) {
+      UpdateCard(
+        card = card,
+        onClick = if (listed) ({ choosing = true }) else null,
+        onUpdate = screen::openUpdate,
+        modifier = Modifier.testTag(DETAIL_UPDATE_TAG),
+      )
+    }
   }
   if (choosing) {
     SelectItemDialog(
@@ -136,6 +152,29 @@ internal fun NewerVersions(
       },
       rowTag = ::newerVersionTag,
     )
+  }
+}
+
+@Composable
+private fun NewerLine(text: String, onClick: () -> Unit) {
+  // The line is as high as it is drawn; a press still reaches the minimum touch size around it.
+  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+    OutlinedCard(
+      onClick = onClick,
+      modifier =
+        Modifier.fillMaxWidth()
+          .heightIn(min = NewerCardHeight)
+          .testTag(DETAIL_NEWER_TAG)
+          .semantics { role = Role.Button },
+      border = transparentCardBorder(),
+    ) {
+      Box(
+        Modifier.fillMaxWidth().heightIn(min = NewerCardHeight),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(text)
+      }
+    }
   }
 }
 

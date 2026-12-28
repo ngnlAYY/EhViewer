@@ -40,6 +40,7 @@ import uniffi.ehviewer.DrawerSnapshot
 import uniffi.ehviewer.EntryAccountInterface
 import uniffi.ehviewer.EntryActionsInterface
 import uniffi.ehviewer.EntrySearchInterface
+import uniffi.ehviewer.EntryUpdateInterface
 import uniffi.ehviewer.FavoritesScreenInterface
 import uniffi.ehviewer.FavoritesSnapshot
 import uniffi.ehviewer.FilterPageInterface
@@ -263,7 +264,11 @@ internal class FakeSession(initial: ShellSnapshot) : ShellSession {
       ?: surfaces[entry]?.actions
       ?: favoriteSurfaces[entry]?.actions
       ?: historySurfaces[entry]?.actions
+      ?: downloadSurfaces[entry]?.actions
       ?: FakeEntryActions(entryCalls)
+
+  override fun entryUpdate(entry: ULong): EntryUpdateInterface =
+    details[entry]?.update ?: downloadSurfaces[entry]?.update ?: FakeEntryUpdate(entryCalls)
 
   override fun entrySearch(entry: ULong): EntrySearchInterface =
     searches[entry]?.bar

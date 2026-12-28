@@ -43,6 +43,7 @@ impl GalleryDetailModel {
         let Some(event) = event else { return false };
         self.base
             .spawn(&self.slots.download_events, feed_next(feed, downloaded));
+        self.downloads_moved(&event);
         let download: Drawn = match *event {
             DownloadEvent::Removed(item) if item.gid() == self.gallery_id => None,
             DownloadEvent::Started(item)

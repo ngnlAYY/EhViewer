@@ -1,10 +1,11 @@
 //! The records of the downloads screen's surface.
 
 use super::super::appearance::CategoryColor;
-use super::super::gallery_list::ListLayout;
+use super::super::gallery_list::{ActionsSnapshot, ListLayout};
 use super::super::images::ThumbnailKey;
 use super::super::list_search::BarSnapshot;
 use super::super::rows::RowPatch;
+use super::super::update::UpdateDialogSnapshot;
 use super::super::version_check::VersionCheckSnapshot;
 
 /// What the card's button does.
@@ -71,6 +72,30 @@ pub struct DownloadsCard {
     /// mark.
     #[uniffi(default = None)]
     pub newer: Option<String>,
+    /// The pill that replaces that mark on a list card and opens the update
+    /// dialog; it cannot be tapped while cards select.
+    #[uniffi(default = None)]
+    pub update: Option<DownloadsPill>,
+}
+
+/// What a card's pill says about the update.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
+pub enum DownloadsPillKind {
+    /// An update is available and not judged.
+    Available,
+    /// The update can keep pages.
+    Incremental,
+    /// Every page has to be downloaded.
+    Full,
+}
+
+/// The pill of a card whose gallery has a newer version.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct DownloadsPill {
+    /// What it says.
+    pub kind: DownloadsPillKind,
+    /// Its text.
+    pub text: String,
 }
 
 /// What fills the list's area.
@@ -300,4 +325,11 @@ pub struct DownloadsSnapshot {
     pub check: Option<VersionCheckSnapshot>,
     /// A short message to show and forget.
     pub notice: Option<String>,
+    /// The update dialog, answered through `EntryUpdate`.
+    #[uniffi(default = None)]
+    pub update: Option<UpdateDialogSnapshot>,
+    /// The label question and the message of an update's download, answered
+    /// through `EntryActions`.
+    #[uniffi(default = None)]
+    pub actions: Option<ActionsSnapshot>,
 }

@@ -2,7 +2,10 @@
 //! have a newer one, the check that asks the site, and what a newer gallery
 //! takes over from an earlier one.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap};
+
+use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_domain::gallery_versions::{Depth, Reuse, VersionKey};
 
 use super::{Borrowed, Failure, Work};
 
@@ -43,6 +46,25 @@ pub trait CheckFeed: Send {
     fn next(&mut self) -> Borrowed<'_, Option<Result<CheckStep, Failure>>>;
 }
 
+/// Why a judgement gave no verdict.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum JudgeError {
+    /// Something about the judged galleries; another judgement may succeed.
+    Gallery(Failure),
+    /// The site or the connection fails, so further judgements would too.
+    Site(Failure),
+}
+
+impl JudgeError {
+    /// The failure to show.
+    #[must_use]
+    pub fn into_failure(self) -> Failure {
+        match self {
+            Self::Gallery(failure) | Self::Site(failure) => failure,
+        }
+    }
+}
+
 /// What a newer version takes over from the nearest earlier version that is
 /// in the download list.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -56,8 +78,44 @@ pub struct Inherited {
 
 /// The versions' side of the host.
 pub trait Versions: Send + Sync {
-    /// Those of `galleries` that are known to have a newer version.
-    fn newer(&self, galleries: &[i64]) -> HashSet<i64>;
+    /// The newest version of each of `galleries` that is known to have a
+    /// newer one.
+    fn newer(&self, galleries: &[i64]) -> HashMap<i64, VersionKey>;
+
+    /// The listed downloads that are earlier versions of `gallery_id`,
+    /// nearest first. The first call of a process may read a file.
+    fn earlier_downloads(&self, gallery_id: i64) -> Vec<i64>;
+
+    /// The summary of `newer`, from its cached detail page, else from the
+    /// metadata API; of a still newer version when one is known by then.
+    fn newest_summary(&self, newer: VersionKey) -> Work<Result<GalleryItemSummary, Failure>>;
+
+    /// Judges whether the download of `newer` can take pages from the
+    /// downloads of its earlier versions: `pages` is its page count and
+    /// `known` its page tokens by page from zero, as far as the caller has
+    /// them. Dropping the work stops its requests. It is polled on the runtime
+    /// of [`Env::handle`](super::Env::handle).
+    fn judge(
+        &self,
+        newer: VersionKey,
+        pages: Option<usize>,
+        known: BTreeMap<i32, String>,
+        depth: Depth,
+    ) -> Work<Result<Reuse, JudgeError>>;
+
+    /// The last answer of the update dialog about deleting the earlier
+    /// version; no before the first.
+    fn delete_earlier_answer(&self) -> bool;
+
+    /// Remembers that answer.
+    fn set_delete_earlier_answer(&self, delete: bool);
+
+    /// Whether the last complete automatic check of the downloads is 24 hours
+    /// old or more, or none has completed.
+    fn automatic_check_due(&self) -> bool;
+
+    /// Records that an automatic check of the downloads completed now.
+    fn automatic_check_done(&self);
 
     /// A check of the galleries of `scope` on the selected site. It asks
     /// nothing until its first [`CheckFeed::next`].

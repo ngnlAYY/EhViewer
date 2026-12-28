@@ -17,7 +17,7 @@ fn marked(model: &DownloadsModel) -> Vec<i64> {
     model
         .cards()
         .iter()
-        .filter(|card| card.newer)
+        .filter(|card| card.newer.is_some())
         .map(|card| card.gallery.gallery_id)
         .collect()
 }

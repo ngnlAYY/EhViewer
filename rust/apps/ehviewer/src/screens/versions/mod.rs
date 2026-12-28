@@ -1,32 +1,46 @@
 //! The versions' side of the host over the services.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use ehviewer_data::Data;
+use ehviewer_data::clock::{Clock, format_posted};
 use ehviewer_data::settings::TypedRead;
 use ehviewer_data::versions::{CheckRun, Versions as Store};
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::download::DownloadState;
-use ehviewer_domain::gallery_versions::VersionKey;
+use ehviewer_domain::gallery_versions::{Depth, Reuse, VersionKey};
+use ehviewer_domain::session::Failure as SiteFailure;
 use ehviewer_domain::settings::catalog;
 use ehviewer_download::Library;
+use ehviewer_download::update::CompareError;
+use ehviewer_engine::Error as SiteError;
+use ehviewer_i18n::Str;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_screens::env::{
-    Borrowed, CheckFeed, CheckScope, CheckStep, Failure, Inherited, Versions, Work,
+    Borrowed, CheckFeed, CheckScope, CheckStep, Failure, Inherited, JudgeError, Versions, Work,
 };
+use ehviewer_spider::page_tokens::is_page_token;
 use ehviewer_storage::lists::DownloadLabel;
 use tokio::runtime::Handle;
 
 use super::blocking::{blocking, offload};
 use super::failure::{failure, logged};
 use super::settings_read;
-use crate::services::{Replacements, VisitLog};
+use crate::services::{Judgements, Replacements, VisitLog};
+
+mod newest;
+
+/// The age of the last complete automatic check at which another is due.
+const CHECK_EVERY_MILLIS: i64 = 24 * 60 * 60 * 1000;
 
 pub(super) struct Known {
     pub data: Arc<Data>,
     pub store: Store,
     pub library: Arc<Library>,
     pub replacements: Arc<Replacements>,
+    pub judgements: Arc<Judgements>,
+    pub clock: Arc<dyn Clock>,
     pub settings: SharedPreferences,
     pub visits: VisitLog,
     pub handle: Handle,
@@ -72,6 +86,20 @@ fn galleries(
     let mut seen = HashSet::new();
     galleries.retain(|gallery| !gallery.token.is_empty() && seen.insert(gallery.gallery_id));
     Ok(galleries)
+}
+
+/// The screens' form of `error`, which tells what only this judgement meets
+/// from what every further one would.
+fn judge_error(error: CompareError) -> JudgeError {
+    match error {
+        CompareError::Incomplete => JudgeError::Gallery(Failure::keyed(Str::UpdateCheckIncomplete)),
+        CompareError::Interrupted
+        | CompareError::Site(
+            SiteError::Failure(SiteFailure::GalleryUnavailable(_))
+            | SiteError::HttpStatus(404 | 410),
+        ) => JudgeError::Gallery(failure(error)),
+        CompareError::Site(_) => JudgeError::Site(failure(error)),
+    }
 }
 
 /// Whether `label` can be given to another download: the default group, or a
@@ -145,8 +173,60 @@ impl CheckFeed for Check {
 }
 
 impl Versions for Known {
-    fn newer(&self, galleries: &[i64]) -> HashSet<i64> {
-        self.store.newer(galleries).into_keys().collect()
+    fn newer(&self, galleries: &[i64]) -> HashMap<i64, VersionKey> {
+        self.store.newer(galleries)
+    }
+
+    fn earlier_downloads(&self, gallery_id: i64) -> Vec<i64> {
+        self.judgements.earlier_downloads(gallery_id)
+    }
+
+    fn newest_summary(&self, newer: VersionKey) -> Work<Result<GalleryItemSummary, Failure>> {
+        let data = Arc::clone(&self.data);
+        let store = self.store.clone();
+        let clock = Arc::clone(&self.clock);
+        Box::pin(async move {
+            let posted = |seconds| format_posted(clock.as_ref(), seconds);
+            newest::summary(&data, &store, &posted, newer).await
+        })
+    }
+
+    fn judge(
+        &self,
+        newer: VersionKey,
+        pages: Option<usize>,
+        mut known: BTreeMap<i32, String>,
+        depth: Depth,
+    ) -> Work<Result<Reuse, JudgeError>> {
+        // Previews that link by hash carry no page token.
+        known.retain(|_, token| is_page_token(token));
+        let judgements = Arc::clone(&self.judgements);
+        Box::pin(async move {
+            judgements
+                .judge(&newer, pages, &known, depth)
+                .await
+                .map_err(judge_error)
+        })
+    }
+
+    fn delete_earlier_answer(&self) -> bool {
+        self.store.delete_earlier_answer()
+    }
+
+    fn set_delete_earlier_answer(&self, delete: bool) {
+        self.store.set_delete_earlier_answer(delete);
+    }
+
+    fn automatic_check_due(&self) -> bool {
+        let now = self.clock.now_millis();
+        self.store.last_automatic_check().is_none_or(|last| {
+            // A clock that was set back says nothing about the age.
+            now < last || now - last >= CHECK_EVERY_MILLIS
+        })
+    }
+
+    fn automatic_check_done(&self) {
+        self.store.set_last_automatic_check(self.clock.now_millis());
     }
 
     fn check(&self, scope: CheckScope) -> Box<dyn CheckFeed> {
@@ -231,7 +311,7 @@ impl Versions for Known {
                 .await
                 .map_err(failure)
         });
-        Box::pin(async move { answer.await.unwrap_or_else(|error| Err(failure(error))) })
+        Box::pin(async move { answer.await.map_err(failure).and_then(|applied| applied) })
     }
 }
 

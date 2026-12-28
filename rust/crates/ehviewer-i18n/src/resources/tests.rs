@@ -4,18 +4,18 @@ use crate::template::{Placeholder, placeholders};
 use crate::{Arg, ArgKind, Catalog, FormatError, Locale, ParseError, Plural, Str};
 
 const STRINGS: [(Locale, usize); 12] = [
-    (Locale::Base, 566),
+    (Locale::Base, 584),
     (Locale::De, 283),
     (Locale::Es, 274),
     (Locale::Fr, 289),
-    (Locale::Ja, 546),
+    (Locale::Ja, 564),
     (Locale::Ko, 260),
     (Locale::NbNo, 177),
     (Locale::Th, 268),
     (Locale::Tr, 67),
-    (Locale::ZhCn, 549),
+    (Locale::ZhCn, 567),
     (Locale::ZhHk, 381),
-    (Locale::ZhTw, 533),
+    (Locale::ZhTw, 551),
 ];
 
 /// The locales without a `plurals.xml`.
@@ -49,7 +49,7 @@ fn every_locale_defines_its_strings_and_plurals() {
 
 #[test]
 fn keys_cover_the_base_resources() {
-    assert_eq!(Str::ALL.len(), 566);
+    assert_eq!(Str::ALL.len(), 584);
     assert_eq!(Plural::ALL.len(), 8);
     assert_eq!(Str::AppName.name(), "app_name");
     assert_eq!(Str::ErrorGetPtokenError.name(), "error_get_ptoken_error");

@@ -2,6 +2,7 @@ package moe.tarsin.ehviewer.rust.ui.screen.detail
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.tarsin.ehviewer.rust.ui.EntryView
+import moe.tarsin.ehviewer.rust.ui.FakeEntryUpdate
 import moe.tarsin.ehviewer.rust.ui.viewOf
 import uniffi.ehviewer.DetailSnapshot
 import uniffi.ehviewer.EntryActionsInterface
@@ -16,6 +17,8 @@ internal class FakeDetailScreen(initial: DetailSnapshot? = null) : GalleryDetail
   val calls = mutableListOf<String>()
   var menu: List<TagMenuRow> = emptyList()
   var prefetched = emptyList<PreviewKey>()
+
+  val update = FakeEntryUpdate(calls)
 
   val view: EntryView<GalleryDetailScreenInterface, DetailSnapshot> = viewOf(this, state)
 
@@ -105,6 +108,8 @@ internal class FakeDetailScreen(initial: DetailSnapshot? = null) : GalleryDetail
   override fun ratingChosen(stars: Float) = call("ratingChosen:$stars")
 
   override fun newerVersion(index: UInt) = call("newerVersion:$index")
+
+  override fun openUpdate() = call("openUpdate")
 
   override fun favorite() = call("favorite")
 

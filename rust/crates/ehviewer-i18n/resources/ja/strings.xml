@@ -143,6 +143,24 @@
     <string name="replace_earlier_message">この新しいバージョンのダウンロード完了後に、「%s」のダウンロードとそのファイルを削除しますか？</string>
     <string name="replace_earlier_confirm">ダウンロード完了後に削除</string>
     <string name="replace_earlier_keep">残す</string>
+    <string name="newer_version_unnamed">最新バージョン</string>
+    <string name="earlier_version_downloaded">このギャラリーの以前のバージョンがダウンロード済みです。</string>
+    <string name="update_available">更新あり</string>
+    <string name="update_incremental">差分更新可能</string>
+    <string name="update_full">全ページ取得</string>
+    <string name="update_dialog_title">ギャラリーを更新</string>
+    <string name="update_checking">残せるページを確認中</string>
+    <string name="update_pages_shared">新しいバージョンの %2$d ページ中 %1$d ページはダウンロード済みです。%3$d ページをダウンロードします。</string>
+    <string name="update_pages_kept">ダウンロード済みのページは引き継がれます。</string>
+    <string name="update_pages_none_shared">新しいバージョンにはダウンロード済みのものと同じページがありません。全 %d ページをダウンロードします。</string>
+    <string name="update_pages_none_stored">以前のダウンロードに保存されたページがありません。全 %d ページをダウンロードします。</string>
+    <string name="update_pages_no_original">新しいバージョンと共通するページはオリジナル画像として保存されていないため、全 %d ページをダウンロードします。</string>
+    <string name="update_gallery_unavailable">新しいバージョンを取得できません。</string>
+    <string name="update_check_incomplete">すべてのページを比較できませんでした。</string>
+    <string name="update_check_failed">ページを確認できませんでした：%s</string>
+    <string name="update_delete_earlier">ダウンロード完了後に以前のバージョンを削除</string>
+    <string name="update_confirm_incremental">差分更新</string>
+    <string name="update_confirm_full">全ページをダウンロード</string>
     <!-- Rating -->
     <string name="rating10">ものすごくいい</string>
     <string name="rating9">すごくいい</string>

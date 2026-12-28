@@ -1,6 +1,8 @@
 package moe.tarsin.ehviewer.rust.ui.screen.downloads
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.tarsin.ehviewer.rust.ui.FakeEntryUpdate
+import moe.tarsin.ehviewer.rust.ui.screen.list.FakeEntryActions
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeEntrySearch
 import moe.tarsin.ehviewer.rust.ui.screen.list.fakeKey
 import moe.tarsin.ehviewer.rust.ui.viewOf
@@ -106,6 +108,8 @@ class FakeDownloadsSurface(initial: DownloadsSnapshot? = fakeDownloadsSnapshot()
   val calls = mutableListOf<String>()
   val view = viewOf<DownloadsScreenInterface, DownloadsSnapshot>(this, state)
   val bar = FakeEntrySearch(calls, prefix = "search-")
+  val actions = FakeEntryActions(calls)
+  val update = FakeEntryUpdate(calls)
 
   override fun snapshot(held: ULong) = state.value
 
@@ -119,6 +123,10 @@ class FakeDownloadsSurface(initial: DownloadsSnapshot? = fakeDownloadsSnapshot()
 
   override fun openDetail(gid: Long) {
     calls += "detail:$gid"
+  }
+
+  override fun openUpdate(gid: Long) {
+    calls += "update:$gid"
   }
 
   override fun start(gid: Long) {

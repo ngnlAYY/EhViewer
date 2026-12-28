@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::{
@@ -84,6 +84,9 @@ pub(crate) struct ScriptedDetails {
     pub warmed: Mutex<Vec<Request>>,
     pub cleared: Mutex<Vec<i64>>,
     pub download: Mutex<Option<Download>>,
+    /// The galleries that are downloaded, when the answer depends on which
+    /// is asked about.
+    pub downloaded: Mutex<Option<HashSet<i64>>>,
     pub local_favorite: Mutex<bool>,
     pub links: Mutex<Vec<String>>,
     pub filters: Mutex<Vec<String>>,
@@ -125,6 +128,7 @@ impl Default for ScriptedDetails {
             warmed: Mutex::default(),
             cleared: Mutex::default(),
             download: Mutex::default(),
+            downloaded: Mutex::default(),
             local_favorite: Mutex::default(),
             links: Mutex::default(),
             filters: Mutex::default(),
@@ -260,8 +264,13 @@ impl Details for ScriptedDetails {
         Box::pin(async {})
     }
 
-    fn download(&self, _gallery_id: i64) -> Option<Download> {
-        self.download.locked().clone()
+    fn download(&self, gallery_id: i64) -> Option<Download> {
+        let listed = self
+            .downloaded
+            .locked()
+            .as_ref()
+            .is_none_or(|downloaded| downloaded.contains(&gallery_id));
+        self.download.locked().clone().filter(|_| listed)
     }
 
     fn export_archive(

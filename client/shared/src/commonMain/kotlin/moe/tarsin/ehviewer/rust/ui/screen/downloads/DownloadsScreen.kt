@@ -53,10 +53,12 @@ import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyColumn
 import moe.tarsin.ehviewer.rust.ui.component.FastScrollLazyVerticalStaggeredGrid
 import moe.tarsin.ehviewer.rust.ui.component.animatedBlur
 import moe.tarsin.ehviewer.rust.ui.component.delayedFabHidden
+import moe.tarsin.ehviewer.rust.ui.component.gallery.ActionSheetDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryCardData
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridItem
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GalleryGridThumbnail
 import moe.tarsin.ehviewer.rust.ui.component.gallery.GridInterval
+import moe.tarsin.ehviewer.rust.ui.component.gallery.UpdateDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.VersionCheckBar
 import moe.tarsin.ehviewer.rust.ui.component.gallery.cardListPadding
 import moe.tarsin.ehviewer.rust.ui.component.gallery.listItemHeight
@@ -75,7 +77,9 @@ import uniffi.ehviewer.DownloadsCard
 import uniffi.ehviewer.DownloadsFabAction
 import uniffi.ehviewer.DownloadsScreenInterface
 import uniffi.ehviewer.DownloadsSnapshot
+import uniffi.ehviewer.EntryActionsInterface
 import uniffi.ehviewer.EntrySearchInterface
+import uniffi.ehviewer.EntryUpdateInterface
 import uniffi.ehviewer.ThumbnailKey
 
 const val DOWNLOADS_LIST_TAG = "downloads-list"
@@ -119,6 +123,8 @@ private fun DownloadsCard.grid() =
 fun DownloadsScreen(
   view: EntryView<DownloadsScreenInterface, DownloadsSnapshot>,
   bar: EntrySearchInterface,
+  actions: EntryActionsInterface,
+  update: EntryUpdateInterface,
   labels: DialogLabels,
   onMenu: () -> Unit,
 ) {
@@ -163,21 +169,26 @@ fun DownloadsScreen(
           VersionCheckBar(it, labels.dismiss, { stripRoom = it }, downloads::cancelVersionCheck)
         }
       }
-      val actions = state.fab.actions
+      val fab = state.fab.actions
       FabLayout(
-        icons = remember(actions) { actions.map { it.icon() } },
+        icons = remember(fab) { fab.map { it.icon() } },
         expanded = state.fab.expanded,
         hidden = hideFab,
         onExpandedChange = downloads::setFabExpanded,
-        onClick = { downloads.fab(actions[it]) },
+        onClick = { downloads.fab(fab[it]) },
         modifier = Modifier.align(Alignment.BottomEnd).padding(navigation).snackbarPadding(),
         closesOnTapOutside = !state.selecting,
       )
     }
     GroupSheet(state.sheet, sheetOpen, { sheetOpen = false }, downloads)
     NoticeEffect(state.notice, downloads::dismissNotice)
+    NoticeEffect(state.actions?.notice, actions::dismissNotice)
   }
   state.dialog?.let { DownloadsDialogs(it, downloads, bar, labels) }
+  state.update?.let {
+    UpdateDialog(it, labels.dismiss, update::setDelete, update::confirm, update::dismiss)
+  }
+  state.actions?.sheet?.let { ActionSheetDialog(it, actions, labels) }
 }
 
 @Composable
@@ -283,6 +294,7 @@ private fun CardColumn(
           onClick = { downloads.tap(card.gid) },
           onLongClick = { downloads.longPress(card.gid) },
           onCover = { downloads.openDetail(card.gid) },
+          onUpdate = { downloads.openUpdate(card.gid) },
           onButton = {
             if (card.button == DownloadsButton.STOP) downloads.stop(card.gid)
             // Starting a finished download fetches the pages whose files are missing.

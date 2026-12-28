@@ -39,7 +39,7 @@ pub use lists::{ALL_CATEGORIES, Advanced, ListDisplay, Lists, LoadError, SearchO
 pub use readers::{Archive, Locked, Opened, Platform, Readers};
 pub use search::{QuickSearch, Searches};
 pub use transfers::{Torrents, Transfers};
-pub use versions::{CheckFeed, CheckScope, CheckStep, Inherited, Versions};
+pub use versions::{CheckFeed, CheckScope, CheckStep, Inherited, JudgeError, Versions};
 
 /// Receives the sign-in page's events, on the thread that reports them.
 pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;

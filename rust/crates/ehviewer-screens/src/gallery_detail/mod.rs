@@ -32,7 +32,13 @@
 //! - **Versions.** Picking a newer version records that the user went to it
 //!   from this gallery. Each time the page shows, the gallery takes the reading
 //!   position of an earlier version if it has none, which moves the read button
-//!   through the stored positions.
+//!   through the stored positions. The newest version the host knows joins the
+//!   page's newer versions when the page lists none as new.
+//! - **Updates.** A downloaded gallery whose newest version is not downloaded,
+//!   and a gallery that is not downloaded while an earlier version is, show a
+//!   card with the quick judgement of the update, from the page's own preview
+//!   tokens first. [`GalleryDetailModel::open_update`] opens the update dialog
+//!   (`crate::gallery_update`).
 //! - **Downloads.** The download button follows the events of the download
 //!   manager. It downloads the gallery or updates an outdated download; for any
 //!   other downloaded gallery it asks to remove the download. Both happen as in
@@ -52,26 +58,29 @@
 mod actions;
 mod body;
 mod deliver;
+mod inputs;
 mod previews;
 mod restore;
 mod run;
 mod tags;
 mod transfers;
+mod updates;
 mod view;
 
 use std::sync::Arc;
 
 use ehviewer_domain::contracts::{
-    ArchiveListPage, GalleryDetailPage, GalleryItemSummary, GalleryRating,
+    ArchiveListPage, GalleryDetailPage, GalleryItemSummary, GalleryRating, GalleryVersionSummary,
 };
 use ehviewer_effects::port;
 use ehviewer_effects::request::Request as Platform;
-use ehviewer_screen_rules::gallery_detail::{self as steps, Action, Viewer};
+use ehviewer_screen_rules::gallery_detail::{self as steps, Action};
+use tokio::runtime::Handle;
 
 pub use previews::{Item, LoadState};
 pub use view::{
     ArchiveLabel, ArchiveRow, Body, CommentsFooter, CommentsPreview, Content, CostLabel, Detail,
-    Dialog, Favorite, Loaded, Notice, Rating, View,
+    Dialog, Favorite, Loaded, Notice, Rating, UpdateCard, UpdateKind, View,
 };
 pub(crate) use view::{list, open_reader};
 
@@ -81,12 +90,14 @@ use crate::env::{
     Torrents, Versions,
 };
 use crate::gallery_actions::{GalleryActions, feed_next};
+use crate::gallery_update::{self, GalleryUpdate};
 use crate::navigator::{Answer, Command, Context, Model, Saved, Tag};
 use crate::scope::Slot;
 use deliver::read_next;
 use previews::{Landed, Previews};
 use run::take_cached_comments;
 use transfers::Transfer;
+use updates::Updating;
 
 enum Message {
     Fetched(Result<Arc<GalleryDetailPage>, Failure>),
@@ -166,6 +177,13 @@ pub struct GalleryDetailModel {
     transfer: Transfer,
     exporting: bool,
     actions: GalleryActions,
+    handle: Handle,
+    update: GalleryUpdate,
+    /// The newer versions shown: those the page lists, and the newest the
+    /// host knows when the page lags behind.
+    newer: Vec<GalleryVersionSummary>,
+    /// The update the card offers.
+    offer: Option<Updating>,
     /// The gallery's download as the manager's events last told it.
     download: Drawn,
     /// The page the reader stopped at.
@@ -225,6 +243,10 @@ impl GalleryDetailModel {
             transfer: Transfer::new(context.env.transfers()),
             exporting: false,
             actions: GalleryActions::new(context),
+            handle: context.env.handle(),
+            update: GalleryUpdate::new(context),
+            newer: Vec::new(),
+            offer: None,
             download,
             read_page,
             page_revision: 1,
@@ -264,6 +286,7 @@ impl GalleryDetailModel {
             notice: self.notice.clone(),
             busy: self.transfer.loading_list() || self.exporting,
             actions: self.actions.view(),
+            update: self.update.view(),
         }
     }
 
@@ -273,105 +296,6 @@ impl GalleryDetailModel {
     #[must_use]
     pub const fn page_revision(&self) -> u64 {
         self.page_revision
-    }
-
-    /// The share button.
-    pub fn share(&mut self) {
-        self.act(Action::SharePicked);
-    }
-
-    /// The add tag button.
-    pub fn add_tag(&mut self) {
-        let viewer = match &self.shown {
-            Shown::Detail(page) => Viewer::Loaded {
-                guest: page.detail.api_uid < 0,
-            },
-            _ => Viewer::Pending,
-        };
-        self.act(Action::AddTagPicked(viewer));
-    }
-
-    /// The tags the add tag dialog gave; none votes nothing.
-    pub fn tags_chosen(&mut self, tags: &[String]) {
-        if self.dialog == Some(Dialog::AddTags) {
-            self.dialog = None;
-            self.voting = tags.join(",");
-            self.act(Action::TagsChosen {
-                empty: tags.is_empty(),
-            });
-        }
-    }
-
-    /// Votes `tag` of the loaded page: `1` up, `-1` down, `0` withdraws.
-    pub fn vote_tag(&mut self, tag: &str, vote: i32) {
-        if let Shown::Detail(page) = &self.shown {
-            self.start_vote(Arc::clone(page), tag.to_owned(), vote);
-            self.base.bump();
-        }
-    }
-
-    /// The refresh button.
-    pub fn refresh(&mut self) {
-        self.act(Action::RefreshPicked);
-    }
-
-    /// The clear image cache button.
-    pub fn clear_cache(&mut self) {
-        self.act(Action::ClearCachePicked {
-            loaded: matches!(self.shown, Shown::Detail(_)),
-        });
-    }
-
-    /// The open with other app button.
-    pub fn open_browser(&mut self) {
-        self.act(Action::BrowserPicked);
-    }
-
-    /// The export as archive button.
-    pub fn export(&mut self) {
-        let finished = self
-            .details
-            .download(self.gallery_id)
-            .is_some_and(|download| {
-                download.state == ehviewer_domain::download::DownloadState::Finished
-            });
-        self.act(Action::ExportPicked { finished });
-    }
-
-    /// The error was tapped.
-    pub fn retry(&mut self) {
-        self.act(Action::RetryTapped);
-    }
-
-    /// The confirm button of the shown dialog.
-    pub fn confirm(&mut self) {
-        match self.dialog.take() {
-            Some(Dialog::ConfirmClearCache) => self.act(Action::ClearConfirmed),
-            Some(Dialog::FilterUploader { .. }) => self.filter_confirmed(),
-            Some(Dialog::FilterTag { tag }) => self.filter_tag_confirmed(&tag),
-            Some(dialog) => self.dialog = Some(dialog),
-            None => {}
-        }
-    }
-
-    /// The offer to read from the linked page was answered.
-    pub fn read_from_answered(&mut self, read: bool) {
-        if matches!(self.dialog, Some(Dialog::ReadFrom { .. })) {
-            self.dialog = None;
-            self.act(Action::ReadFromAnswered { read });
-        }
-    }
-
-    /// The shown dialog was dismissed.
-    pub fn dismiss_dialog(&mut self) {
-        self.dialog = None;
-        self.base.bump();
-    }
-
-    /// The message was read.
-    pub fn dismiss_notice(&mut self) {
-        self.notice = None;
-        self.base.bump();
     }
 
     /// The load failure to show: a failure without a text shows nothing.
@@ -439,6 +363,7 @@ impl Model for GalleryDetailModel {
                 self.base.bump();
             }
         }
+        self.pump_updates();
         let mut commands = self.base.take_commands();
         commands.extend(self.actions.pump());
         if let Some(note) = self.actions.take_fetched_note()
@@ -473,11 +398,20 @@ impl Model for GalleryDetailModel {
         Some(&mut self.actions)
     }
 
+    fn gallery_update(&mut self) -> Option<gallery_update::Inputs<'_>> {
+        Some(gallery_update::Inputs {
+            dialog: &mut self.update,
+            actions: &mut self.actions,
+        })
+    }
+
     fn on_resume(&mut self) {
         self.read_page = self.details.read_page(self.gallery_id);
         if let Shown::Detail(page) = &mut self.shown {
             take_cached_comments(self.details.as_ref(), page);
         }
+        // Versions may have been learned, and downloads changed, above.
+        self.refresh_update();
         // The display settings may have changed on the screen above.
         self.page_revision += 1;
         self.base.bump();
@@ -496,5 +430,7 @@ mod tag_tests;
 mod tests;
 #[cfg(test)]
 mod transfer_tests;
+#[cfg(test)]
+mod update_tests;
 #[cfg(test)]
 mod version_tests;
