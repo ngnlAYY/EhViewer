@@ -222,7 +222,8 @@ fn an_animated_webp_keeps_its_frames_and_durations() {
         .iter()
         .map(|frame| u64::try_from(frame.duration.as_millis()).unwrap())
         .collect();
-    assert_eq!(durations, [13, 37, 0, 29, 7, 19]);
+    // The third frame has no duration in the file.
+    assert_eq!(durations, [13, 37, 100, 29, 7, 19]);
     assert!(content.is_animated());
 }
 

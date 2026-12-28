@@ -12,7 +12,8 @@ use super::sampling::buffer;
 use crate::picture::{Content, Format, Forward, Frame, Playback, Residency};
 
 /// The delay a GIF frame shows for when the file says 10 ms or less, as
-/// browsers and the platform's image decoders do.
+/// browsers and the platform's image decoders do. A WebP frame of no duration
+/// shows for it too.
 const SHORT_DELAY_REPLACEMENT: Duration = Duration::from_millis(100);
 
 /// Whether `source` is a WebP file whose extended header sets the animation
@@ -98,7 +99,10 @@ pub(super) fn webp(source: Vec<u8>, keep: usize, limit: usize) -> Result<Animate
     }
     let durations = prepared
         .durations()
-        .map(|millis| Duration::from_millis(u64::from(millis)))
+        .map(|millis| match millis {
+            0 => SHORT_DELAY_REPLACEMENT,
+            _ => Duration::from_millis(u64::from(millis)),
+        })
         .collect();
     let indexed = Indexed {
         width: info.width,

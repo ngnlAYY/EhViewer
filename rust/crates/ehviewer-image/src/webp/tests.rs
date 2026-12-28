@@ -86,7 +86,7 @@ fn riff(chunks: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn static_metadata_in_place_rgb_expansion_and_zero_timestamp() {
+fn static_metadata_in_place_rgb_expansion_and_zero_duration() {
     for bytes in [
         include_bytes!("../../../../test_data/reader/animated.webp").as_slice(),
         include_bytes!("test_data/lossy-alpha.webp").as_slice(),
@@ -111,7 +111,7 @@ fn static_metadata_in_place_rgb_expansion_and_zero_timestamp() {
         let mut decoder = open(static_image).unwrap();
         assert_eq!(decoder.info.frame_count, 1);
         assert_eq!(decoder.info.loop_count, 1);
-        assert!(decoder.next_frame(|_, _, _| Ok(())).is_err());
+        assert_eq!(decoder.next_frame(|_, _, time| Ok(time)).unwrap(), 0);
         let raw = riff(&animation.data[frame.payload.clone()]);
         assert!(open(raw).is_ok());
     }

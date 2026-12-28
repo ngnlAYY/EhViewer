@@ -58,6 +58,21 @@ fn a_webp_over_the_keep_budget_plays_the_same_frames_from_a_playback() {
 }
 
 #[test]
+fn a_webp_frame_of_no_duration_shows_for_the_short_delay_replacement() {
+    let mut source = WEBP.to_vec();
+    let first = source.windows(4).position(|tag| tag == b"ANMF").unwrap();
+    // The duration follows the chunk header and the frame's position and size.
+    source[first + 8 + 12..first + 8 + 15].fill(0);
+    let kept = webp(source, 1 << 20, 1 << 20).unwrap();
+    assert_eq!(kept.frames.len(), 6);
+    assert_eq!(kept.frames[0].duration, SHORT_DELAY_REPLACEMENT);
+    assert_eq!(
+        kept.frames[1].duration,
+        webp(WEBP.to_vec(), 1 << 20, 1 << 20).unwrap().frames[1].duration
+    );
+}
+
+#[test]
 fn frames_within_the_limit_are_kept_when_a_playback_would_not_fit() {
     // The playback holds the file and three canvases of 256 bytes.
     let moving = gif(GIF.to_vec(), 0, 768).unwrap();

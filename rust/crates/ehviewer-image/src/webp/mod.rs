@@ -208,7 +208,6 @@ impl AnimationDecoder {
             .checked_add(i32::try_from(frame.duration)?)
             .context("WebP timestamp exceeds the i32 range")?;
         self.next += 1;
-        ensure!(self.timestamp > 0, "WebP frame timestamp must be positive");
         consume(&self.canvas, self.info, self.timestamp)
     }
 }

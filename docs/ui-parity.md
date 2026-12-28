@@ -430,8 +430,9 @@ setting; the continuous modes scroll with it as lists do.
 
 An animated GIF or WebP page plays as the original's animated drawables do:
 each frame for its own time, as many times as the file says and then resting
-on its last frame, or forever when the file loops. Not compared: the playback
-on a device.
+on its last frame, or forever when the file loops. A WebP frame of no duration
+shows for 100 ms, as a GIF frame of 10 ms or less does. Not compared: the
+playback on a device.
 
 The pages of a local archive are ordered by natural order over the name bytes
 the archive stores, so the folders of names that are not UTF-8 stay apart. The

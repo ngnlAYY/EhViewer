@@ -55,7 +55,8 @@ API serves a gallery fetched by the spider and an archive on disk.
   frame and a `Playback`, which decodes each frame as it is asked for, within
   `MAX_ANIMATION_BYTES`. A damaged later frame ends a kept animation before
   it and stops a playback.
-- A GIF delay of 10 ms or less shows for 100 ms.
+- A GIF delay of 10 ms or less shows for 100 ms, as does a WebP frame of no
+  duration.
 - `DecodeOptions::first_frame_only` reads an animation as the still image of
   its first frame.
 
