@@ -108,7 +108,7 @@ impl Queen {
             // A change of the mode or the directory since the look asks for
             // another one.
             let recorded =
-                self.update_page_state_if(index, state, error, || self.den.epoch() == epoch);
+                self.update_page_state_if(index, state, error, |_| self.den.epoch() == epoch);
             if recorded {
                 return Settled::Done;
             }

@@ -9,7 +9,7 @@ API serves a gallery fetched by the spider and an archive on disk.
   original-image requests and the preload window, built on the schedule
   planner of `ehviewer-domain`, and the order of the decodes: the pages a
   viewer holds first, then the stored pages ahead of the reader and half as
-  many behind.
+  many behind. The loader tells its `PageSource` which page is on screen.
 - `page`: `Page` and `PageStatus` (wait, loading with progress, ready,
   failed with a `PageError`), observable through a watch channel.
 - `memory`: `MemoryPolicy` and the size-weighted cache of decoded images,
@@ -39,7 +39,8 @@ API serves a gallery fetched by the spider and an archive on disk.
   changes the border crop of the next decodes; `PageLoader::set_crop_border`
   sets it and decodes every page again.
 - `eh`: `EhPageLoader` over the spider `Queen`, taken from the `Registry` in
-  reader mode; an open that its caller drops gives the reference back.
+  reader mode, which tells the queen the page on screen so that it is fetched
+  first; an open that its caller drops gives the reference back.
 - `archive`: `ArchivePageLoader` over ZIP, 7z, RAR and TAR archives, plain or
   gzip or xz compressed, read through `ehviewer_archive::image_archive`; a
   missing password is the typed `Opening::PasswordRequired` state.

@@ -37,6 +37,11 @@ impl Cancel {
         });
     }
 
+    /// Whether both are handles of one job's cancellation.
+    pub(crate) fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.signal, &other.signal)
+    }
+
     pub(crate) fn reason(&self) -> Option<Reason> {
         *self.signal.borrow()
     }

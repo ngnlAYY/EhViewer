@@ -6,7 +6,9 @@ use std::sync::Arc;
 use tokio::sync::watch;
 
 use super::cancel::{Cancel, Reason};
-use super::{Core, Fetching, Queen, fetch};
+use super::reuse::Settled;
+use super::workers::{Place, Worker};
+use super::{Core, Fetching, Queen, blocking, fetch};
 use crate::error::{Error, PageError};
 use crate::event::{Event, PageState};
 use ehviewer_locks::Locked;
@@ -54,6 +56,17 @@ impl Drop for Finish {
 }
 
 impl Queen {
+    /// Tells which page a reader that preloads `window` pages has on screen:
+    /// while that reader holds its reference, a worker that frees takes this
+    /// page's job first, then those of the pages around it. Ignored without a
+    /// reading reference.
+    pub fn show(&self, index: usize, window: usize) {
+        let core = self.core.locked();
+        if core.read_refs > 0 {
+            self.workers.show(index, window);
+        }
+    }
+
     /// Requests page `index`. A stored page is announced as ready; otherwise
     /// the page is fetched and announced when it is stored. A failed page is
     /// fetched again. `force` fetches a stored or failed page again, replacing
@@ -150,31 +163,83 @@ impl Queen {
             original,
             skip_hath,
         };
+        // Joined here, so that jobs queue in the order they are launched.
+        let place = self.workers.join(index, force);
         self.runtime.spawn(async move {
             let _finish = Finish(done);
-            queen.run_job(index, request, &cancel).await;
+            queen.run_job(index, request, &cancel, place).await;
         });
     }
 
-    async fn run_job(&self, index: usize, request: Request, cancel: &Cancel) {
+    async fn run_job(&self, index: usize, request: Request, cancel: &Cancel, place: Place) {
         let outcome = async {
-            let _permit = cancel
-                .run(self.semaphore.acquire())
-                .await?
-                .expect("the worker semaphore is never closed");
+            let worker = self.worker_unless_stored(index, request.force, cancel, place);
+            let Some(_worker) = worker.await? else {
+                return Ok(());
+            };
             fetch::run(self, index, request, cancel).await
         }
         .await;
-        if let Err(reason) = outcome {
-            let reading = self.core.locked().read_refs > 0;
-            if reading && reason != Reason::ForceRetry {
-                self.update_page_state(
-                    index,
-                    PageState::Failed,
-                    Some(PageError::plain("Cancelled".to_owned())),
-                );
+        if let Err(reason) = outcome
+            && reason != Reason::ForceRetry
+        {
+            // A job that another has followed leaves the page to that one.
+            self.update_page_state_if(
+                index,
+                PageState::Failed,
+                Some(PageError::plain("Cancelled".to_owned())),
+                |core| {
+                    let job = core.jobs.get(&index);
+                    core.read_refs > 0 && job.is_some_and(|job| job.cancel.is(cancel))
+                },
+            );
+        }
+    }
+
+    /// Waits for the job's worker. A job that is not forced looks meanwhile
+    /// whether its page is stored; if it is, the page is settled without a
+    /// worker and there is none to wait for.
+    async fn worker_unless_stored(
+        &self,
+        index: usize,
+        force: bool,
+        cancel: &Cancel,
+        mut place: Place,
+    ) -> Result<Option<Worker>, Reason> {
+        let mut look = !force;
+        loop {
+            let forgotten = self.den.forgotten();
+            tokio::select! {
+                biased;
+                reason = cancel.cancelled() => return Err(reason),
+                worker = place.worker() => return worker.map(Some).ok_or(Reason::Dropped),
+                () = self.found_stored(index), if look => {}
+            }
+            look = false;
+            // A page whose directory went in between waits on for its worker.
+            if matches!(self.settle_finished(index, forgotten).await, Settled::Done) {
+                return Ok(None);
             }
         }
+    }
+
+    /// Returns when page `index` is stored, and never when it is not or cannot
+    /// be looked up.
+    async fn found_stored(&self, index: usize) {
+        if let Ok(permit) = Arc::clone(&self.checks).acquire_owned().await {
+            let den = Arc::clone(&self.den);
+            let found = blocking(move || {
+                // Held by the look itself, which outlives a job that stops
+                // waiting for it.
+                let _permit = permit;
+                den.find_stored(index)
+            })
+            .await;
+            if matches!(found, Ok(Ok(true))) {
+                return;
+            }
+        }
+        std::future::pending::<()>().await;
     }
 
     pub(super) fn update_jobs(

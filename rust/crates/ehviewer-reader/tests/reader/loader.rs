@@ -23,6 +23,7 @@ use crate::fixtures::{Answer, Scripted, content};
 struct Log {
     fetched: Vec<(usize, bool, bool)>,
     prefetched: Vec<(Vec<usize>, RangeInclusive<usize>)>,
+    shown: Vec<usize>,
 }
 
 pub struct Fake {
@@ -129,6 +130,10 @@ impl PageSource for Source {
             .push((pages.to_vec(), alive.clone()));
     }
 
+    fn show(&self, index: usize) {
+        self.0.log.lock().unwrap().shown.push(index);
+    }
+
     fn save(&self, index: usize, out: &mut dyn io::Write) -> bool {
         out.write_all(&[u8::try_from(index).unwrap()]).is_ok()
     }
@@ -226,6 +231,20 @@ async fn a_request_fetches_decodes_and_publishes_the_page() {
     assert_eq!(fake.fetched(), [(0, false, false)]);
     let log = fake.log.lock().unwrap();
     assert_eq!(log.prefetched, [(vec![1, 2], 0..=7)]);
+}
+
+#[tokio::test]
+async fn the_source_hears_which_page_is_on_screen() {
+    let fake = Fake::new(20);
+    let loader = loader(&fake);
+    // Until the viewer says which page it shows, the requested one is it.
+    loader.request(3).unwrap();
+    loader.request(4).unwrap();
+    loader.set_start_page(9);
+    // A page composed beside the shown one.
+    loader.request(10).unwrap();
+    loader.set_start_page(100);
+    assert_eq!(fake.log.lock().unwrap().shown, [3, 4, 9, 19]);
 }
 
 #[tokio::test]

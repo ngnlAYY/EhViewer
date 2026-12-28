@@ -146,9 +146,16 @@ impl Den {
     pub(crate) fn contains(&self, index: usize) -> io::Result<bool> {
         let mode = self.state.locked().mode;
         match mode {
-            Mode::Read => Ok(self.cache.contains(&self.key(index)) || self.in_directory(index)?),
+            Mode::Read => self.find_stored(index),
             Mode::Download => Ok(self.in_directory(index)? || self.copy_from_cache(index)),
         }
+    }
+
+    /// [`Den::contains`] by looking only: in download mode a page that is just
+    /// cached is not stored, and nothing is copied.
+    pub(crate) fn find_stored(&self, index: usize) -> io::Result<bool> {
+        let cached = self.state.locked().mode == Mode::Read && self.cached(index);
+        Ok(cached || self.in_directory(index)?)
     }
 
     fn in_directory(&self, index: usize) -> io::Result<bool> {

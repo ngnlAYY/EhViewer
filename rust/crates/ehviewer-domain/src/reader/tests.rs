@@ -1,7 +1,7 @@
 use super::{
-    MAX_READER_PAGE_COUNT, MAX_READER_PREFETCH_PAGE_COUNT, ReaderPageState, ReaderScheduleAction,
-    ReaderScheduleCommand, ReaderScheduleError, ReaderSchedulePlan, ReaderScheduleSnapshot,
-    plan_reader_schedule,
+    MAX_READER_PAGE_COUNT, MAX_READER_PREFETCH_PAGE_COUNT, PageNeed, ReaderPageState,
+    ReaderScheduleAction, ReaderScheduleCommand, ReaderScheduleError, ReaderSchedulePlan,
+    ReaderScheduleSnapshot, plan_reader_schedule,
 };
 
 struct Pages {
@@ -18,6 +18,24 @@ fn planned(
         previous_index: pages.previous_index,
     };
     plan_reader_schedule(&snapshot, command, |index| pages.page_states[index])
+}
+
+#[test]
+fn a_page_behind_the_reader_is_needed_as_late_as_one_twice_as_far_ahead() {
+    let need = |index, forward| PageNeed::between(index, 10, forward);
+    let soonest_first = [
+        need(10, true),
+        need(11, true),
+        need(12, true),
+        need(9, true),
+        need(13, true),
+    ];
+    assert!(soonest_first.is_sorted_by(|sooner, later| sooner < later));
+    assert_eq!(need(9, false), need(11, true));
+    assert_eq!(need(12, false), need(8, true));
+    assert_eq!(need(10, false), PageNeed::new(0, false));
+    assert!(need(14, true).within(4) && need(8, true).within(4));
+    assert!(!need(15, true).within(4) && !need(7, true).within(4));
 }
 
 #[test]

@@ -51,9 +51,23 @@ gallery have stored instead of fetching them. Depends on `ehviewer-domain`, `ehv
   other stored tokens stay. When that read fails, the declared count stands with
   the stored tokens and is written back, and a page without a token is looked up
   when it is requested. Stored page files are kept.
-- Pages run on at most `Config::threads` workers; a request waits for a worker
-  in the order it was made. Token resolution and the pause of
-  `Config::delay` between site requests are serialised in that order.
+- Pages run on at most `Config::threads` workers, and every page job queues for
+  one as it starts. A free worker goes to a forced request first; then, while a
+  reading reference is held and `Queen::show` names the page on screen, to that
+  page and the pages around it, soonest needed first (`PageNeed` of
+  `ehviewer-domain`: a page behind the direction of reading counts twice as
+  far), as far as the preload window reaches; then to the other jobs in the
+  order they started. So a download keeps its order without a reader and
+  fetches a reader's pages first. No running transfer is cancelled for another
+  page and no worker is kept free.
+- A job that is not forced also looks, while it waits, whether its page is
+  stored, on at most four looks at once. A stored page is finished without a
+  worker. A page a download has only in the read cache is not stored yet: its
+  job copies it with a worker.
+- Token resolution and the pause of `Config::delay` between site requests are
+  serialised among the jobs that have a worker.
+- A job that leaves the preload window fails its page as cancelled, unless a
+  newer job of the page has taken its place.
 - A request fetches a failed page again, and a stored page when it forces.
   This holds in download mode too, where any other request waits for the job
   the page has: a gallery ends when every page is stored or failed, so a page

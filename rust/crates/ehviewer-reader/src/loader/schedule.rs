@@ -42,16 +42,21 @@ impl PageLoader {
     /// [`ReaderScheduleError`] when `index` is outside the pages.
     pub fn request(&self, index: usize) -> Result<(), ReaderScheduleError> {
         let _schedule = self.inner.schedule.locked();
+        // Until the viewer says which page it shows, the requested one is it.
+        let shows = index < self.size() && !self.inner.anchored.load(Ordering::SeqCst);
         let cached = {
             let mut desk = self.inner.desk.locked();
             if index < self.size() {
                 desk.hold(index);
-                if !self.inner.anchored.load(Ordering::SeqCst) {
-                    desk.show(index);
-                }
+            }
+            if shows {
+                desk.show(index);
             }
             desk.cached(index).and_then(|image| image.pin())
         };
+        if shows {
+            self.inner.source.show(index);
+        }
         // An image the cache evicted lives on while a viewer holds it.
         let cached = cached.or_else(|| match self.inner.pages.get(index)?.status() {
             PageStatus::Ready(image) => image.pin(),

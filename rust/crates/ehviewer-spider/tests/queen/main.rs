@@ -4,6 +4,7 @@ mod download;
 mod failures;
 mod fetch;
 mod live;
+mod need;
 mod page_tokens;
 mod prepare;
 mod queue;

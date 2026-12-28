@@ -6,8 +6,8 @@
 //! nearest the shown one first, and its image stays cached while it is held,
 //! whatever the cache's capacity. Any other page is needed as late as it is
 //! far from the pages held around the shown one. A page behind the direction
-//! of reading counts as [`BEHIND_WEIGHT`] times as far, among the held pages
-//! too: the reader is moving away from it. The window, the pages ahead of
+//! of reading counts as further than one ahead, as [`PageNeed`] weighs it,
+//! among the held pages too. The window, the pages ahead of
 //! the held ones and half as many behind, is decoded before a viewer asks,
 //! soonest needed first: a page of it is decoded once its bytes are stored
 //! and the cache has room for its image beside the images needed sooner. An
@@ -17,24 +17,12 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use ehviewer_domain::reader::ReaderPageState;
+use ehviewer_domain::reader::{PageNeed, ReaderPageState};
 
 use super::PageSource;
 use crate::memory::{MemoryPolicy, PageCache, Removal};
 use crate::page::Page;
 use crate::picture::Image;
-
-/// How many times as far a page behind the direction of reading counts as a
-/// page ahead.
-const BEHIND_WEIGHT: usize = 2;
-
-/// How soon the reader needs a page no viewer holds; less is sooner, and of
-/// two pages needed alike the one ahead.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-struct Need {
-    distance: usize,
-    behind: bool,
-}
 
 /// Where the reader is: the shown page, the direction of reading and the
 /// pages held without a gap around the shown one.
@@ -65,7 +53,7 @@ impl<'a> View<'a> {
     }
 
     /// The need of `index`; `None` for a page a viewer holds.
-    fn need(&self, index: usize) -> Option<Need> {
+    fn need(&self, index: usize) -> Option<PageNeed> {
         if self.held.contains(&index) {
             return None;
         }
@@ -76,13 +64,7 @@ impl<'a> View<'a> {
         } else {
             (0, self.forward)
         };
-        let behind = after != self.forward;
-        let distance = if behind {
-            distance.saturating_mul(BEHIND_WEIGHT)
-        } else {
-            distance
-        };
-        Some(Need { distance, behind })
+        Some(PageNeed::new(distance, after != self.forward))
     }
 
     /// The page `distance` pages past the held ones, ahead or behind.
@@ -257,12 +239,7 @@ impl Desk {
             .iter()
             .copied()
             .filter(|index| waits(*index))
-            .min_by_key(|index| {
-                let behind = (*index > self.shown) != self.forward;
-                let distance = index.abs_diff(self.shown);
-                let weight = if behind { BEHIND_WEIGHT } else { 1 };
-                (distance.saturating_mul(weight), behind)
-            });
+            .min_by_key(|index| PageNeed::between(*index, self.shown, self.forward));
         if let Some(index) = held {
             return Some((index, self.estimate(&pages[index], policy)));
         }

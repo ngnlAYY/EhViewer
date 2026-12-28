@@ -299,6 +299,39 @@ async fn download_progress_shows_while_a_page_arrives_and_a_stalled_page_fails()
 }
 
 #[tokio::test]
+async fn the_page_on_screen_is_fetched_before_the_pages_preloaded_ahead_of_it() {
+    let gate = Arc::new(Notify::new());
+    let server_gate = Arc::clone(&gate);
+    let rig = rig(
+        site(20, move |index| {
+            let reply = Reply::ok(bytes("page.png"));
+            if index == 0 {
+                reply.gated(Arc::clone(&server_gate))
+            } else {
+                reply
+            }
+        }),
+        1,
+    )
+    .await;
+    let loader = open(&rig, 20, 2).await;
+    loader.request(0).unwrap();
+    rig.server.wait_under("/img/0.jpg", 1).await;
+    loader.set_start_page(2);
+    gate.notify_one();
+    for index in [0, 2, 1] {
+        until(&loader, index, is_ready).await;
+    }
+    rig.server.wait_under("/img/1.jpg", 1).await;
+    let images: Vec<String> = (rig.server_paths)()
+        .into_iter()
+        .filter(|path| path.starts_with("/img/"))
+        .collect();
+    assert_eq!(images, ["/img/0.jpg", "/img/2.jpg", "/img/1.jpg"]);
+    loader.close();
+}
+
+#[tokio::test]
 async fn jumping_ahead_cancels_the_queued_preloads_behind() {
     let gate = Arc::new(Notify::new());
     let server_gate = Arc::clone(&gate);

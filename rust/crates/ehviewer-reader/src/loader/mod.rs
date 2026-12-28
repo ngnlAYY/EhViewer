@@ -75,6 +75,10 @@ pub trait PageSource: Send + Sync + 'static {
     /// available or the copy fails.
     fn save(&self, index: usize, out: &mut dyn io::Write) -> bool;
 
+    /// Page `index` is the one on screen: what the source still stores for the
+    /// reader is needed by its distance from it.
+    fn show(&self, _index: usize) {}
+
     /// Called once with the finished loader, before any request.
     fn attach(&self, _loader: &PageLoader) {}
 
@@ -275,6 +279,7 @@ impl PageLoader {
         self.inner.start_page.store(index, Ordering::SeqCst);
         self.inner.anchored.store(true, Ordering::SeqCst);
         self.inner.desk.locked().show(index);
+        self.inner.source.show(index);
         self.inner.dispatch();
     }
 

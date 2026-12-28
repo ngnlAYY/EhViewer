@@ -1,18 +1,22 @@
 use std::collections::BTreeMap;
 use std::io;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_engine::Engine;
-use ehviewer_http::{Config as HttpConfig, MemoryJar};
+use ehviewer_http::{Config as HttpConfig, MemoryJar, Route};
 use ehviewer_net::cache_keys::image_key;
 use ehviewer_net::gallery::GallerySite;
+use ehviewer_testing::closed_origin;
+use ehviewer_testing::site::HOSTS;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::cancel::Cancel;
 use super::cancel::Reason;
 use super::reuse::Settled;
-use super::{Fetching, Queen};
+use super::{Fetching, Queen, STORED_CHECKS};
 use crate::config::{Config, Services};
 use crate::event::{Mode, PageState};
 use crate::gallery::Gallery;
@@ -83,30 +87,53 @@ async fn three_pages(temp: &std::path::Path) -> Arc<Queen> {
     three_pages_over(temp, Arc::new(MemoryCache::default())).await
 }
 
+/// A ready queen of three pages over `image_cache` and the downloads below
+/// `temp`.
 async fn three_pages_over(temp: &std::path::Path, image_cache: Arc<dyn BlobCache>) -> Arc<Queen> {
+    queen_over(temp, 3, image_cache, Config::new(GallerySite::Public)).await
+}
+
+/// A ready queen of `pages` pages over `image_cache` and the downloads below
+/// `temp`.
+async fn queen_over(
+    temp: &std::path::Path,
+    pages: i32,
+    image_cache: Arc<dyn BlobCache>,
+    config: Config,
+) -> Arc<Queen> {
     let info_cache = Arc::new(MemoryCache::default());
-    let gallery = Gallery {
+    let mut gallery = Gallery {
         summary: summary(1, "Title"),
         tag_groups: None,
     };
+    gallery.summary.page_count = pages;
     info::write_cache(
         info_cache.as_ref(),
         &SpiderInfo {
             gid: 1,
             token: gallery.summary.token.clone(),
-            pages: 3,
+            pages,
             p_token_map: BTreeMap::new(),
             preview_per_page: -1,
         },
     );
-    let http = HttpConfig::new("141.0.7390.122");
+    let mut http = HttpConfig::new("141.0.7390.122");
+    // Nothing a job asks of the site leaves the machine.
+    let origin = closed_origin();
+    http.routes = HOSTS
+        .iter()
+        .map(|host| Route {
+            host: (*host).to_owned(),
+            origin: origin.clone(),
+        })
+        .collect();
     let services = Services {
         engine: Engine::new(http, Arc::new(MemoryJar::new())).unwrap(),
         downloads: Arc::new(HostDownloads::new(temp)),
         image_cache,
         info_cache,
     };
-    let queen = Queen::new(services, Config::new(GallerySite::Public).fixed(), gallery);
+    let queen = Queen::new(services, config.fixed(), gallery);
     queen.await_ready().await.unwrap();
     queen
 }
@@ -217,6 +244,112 @@ async fn a_failed_page_being_read_gets_a_new_job_while_its_old_one_winds_down() 
     let core = queen.core.locked();
     assert!(!core.jobs[&0].finished().same_channel(&winding));
     assert_eq!((core.states[0], core.downloaded), (PageState::None, 0));
+}
+
+// The next preload can ask for a page again before the job that the last one
+// cancelled has run.
+#[tokio::test]
+async fn a_dropped_job_leaves_the_page_to_the_job_that_follows_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let queen = three_pages(temp.path()).await;
+    queen.acquire(Mode::Read).unwrap();
+    // Holds the new job before it asks the site for anything.
+    let _order = queen.p_token_lock.lock().await;
+    let mut events = queen.subscribe();
+    queen.preload(&[0], &(0..=0)).unwrap();
+    let dropped = queen.core.locked().jobs[&0].finished();
+    queen.preload(&[], &(1..=2)).unwrap();
+    queen.preload(&[0], &(0..=0)).unwrap();
+    super::job::wait(dropped).await;
+    assert_eq!(queen.page_state(0), PageState::None);
+    assert!(events.try_recv().is_err());
+}
+
+/// A read cache that reports every look for a page and waits for the test to
+/// answer it.
+struct AskedCache {
+    asked: UnboundedSender<()>,
+    answer: Mutex<Receiver<bool>>,
+}
+
+impl BlobCache for AskedCache {
+    fn contains(&self, _key: &str) -> bool {
+        let _ = self.asked.send(());
+        // Without the sender nothing is held, so a failing test does not hang.
+        self.answer.locked().recv().unwrap_or(false)
+    }
+
+    fn read(&self, _key: &str) -> io::Result<Option<Blob>> {
+        Ok(None)
+    }
+
+    fn write(&self, _key: &str, _tag: &str, _data: &[u8]) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn update(
+        &self,
+        _key: &str,
+        _tag: &str,
+        _change: &mut dyn FnMut(Option<Blob>) -> Vec<u8>,
+    ) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn remove(&self, _key: &str) -> bool {
+        false
+    }
+}
+
+/// A ready queen of eight pages with one worker over a cache the test answers
+/// for, with what is asked of it and where the answers go.
+async fn asked_queen(temp: &std::path::Path) -> (Arc<Queen>, UnboundedReceiver<()>, Sender<bool>) {
+    let (asked, looking) = unbounded_channel();
+    let (answers, answer) = channel();
+    let cache = Arc::new(AskedCache {
+        asked,
+        answer: Mutex::new(answer),
+    });
+    let mut config = Config::new(GallerySite::Public);
+    config.threads = 1;
+    (queen_over(temp, 8, cache, config).await, looking, answers)
+}
+
+#[tokio::test]
+async fn a_page_whose_directory_went_during_the_look_waits_on_for_its_worker() {
+    let temp = tempfile::tempdir().unwrap();
+    let (queen, mut looking, answers) = asked_queen(temp.path()).await;
+    let worker = queen.workers.join(0, false).worker().await.unwrap();
+    queen.preload(&[0], &(0..=7)).unwrap();
+    let job = queen.core.locked().jobs[&0].finished();
+    looking.recv().await.unwrap();
+    queen.let_go_of_directory();
+    // The look finds the page, which is gone when it is settled.
+    answers.send(true).unwrap();
+    looking.recv().await.unwrap();
+    answers.send(false).unwrap();
+    // The job asks again once it has its worker.
+    answers.send(true).unwrap();
+    drop(worker);
+    super::job::wait(job).await;
+    assert_eq!(queen.page_state(0), PageState::Finished);
+}
+
+#[tokio::test]
+async fn at_most_four_waiting_jobs_look_for_their_pages_at_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let (queen, mut looking, answers) = asked_queen(temp.path()).await;
+    // No worker is ever free, so every job only waits and looks.
+    let _worker = queen.workers.join(0, false).worker().await.unwrap();
+    queen.preload(&[0, 1, 2, 3, 4, 5, 6, 7], &(0..=7)).unwrap();
+    for _ in 0..STORED_CHECKS {
+        looking.recv().await.unwrap();
+    }
+    assert_eq!(queen.checks.available_permits(), 0);
+    drop(answers);
+    for _ in STORED_CHECKS..8 {
+        looking.recv().await.unwrap();
+    }
 }
 
 #[tokio::test]

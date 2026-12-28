@@ -7,6 +7,7 @@ mod job;
 mod lifecycle;
 mod reuse;
 mod tokens;
+mod workers;
 
 use std::collections::HashMap;
 use std::io;
@@ -25,6 +26,7 @@ use tokio::time::Instant;
 use ehviewer_net::gallery::GallerySite;
 
 use job::Job;
+use workers::Workers;
 
 use crate::config::{Config, Services, Source};
 use crate::den::{Den, PageImage};
@@ -32,6 +34,9 @@ use crate::error::{Error, PageError};
 use crate::event::{Event, Mode, PageState};
 use crate::gallery::Gallery;
 use ehviewer_locks::Locked;
+
+/// How many waiting jobs look at once whether their page is stored.
+const STORED_CHECKS: usize = 4;
 
 /// Why the page count could not be resolved.
 #[derive(Clone, Debug)]
@@ -93,8 +98,10 @@ pub struct Queen {
     info: Mutex<Option<SpiderInfo>>,
     listeners: Mutex<Vec<UnboundedSender<Event>>>,
     ready: OnceCell<Result<usize, Unprepared>>,
-    semaphore: Semaphore,
-    /// Serialises the token and cache checks of page jobs, in request order.
+    workers: Workers,
+    /// Bounds the looks for stored pages of the jobs that wait for a worker.
+    checks: Arc<Semaphore>,
+    /// Serialises the token and cache checks of page jobs that have a worker.
     p_token_lock: tokio::sync::Mutex<()>,
     /// The show key the pages share, and the lock of the reads that set it.
     show_key: tokio::sync::Mutex<Option<String>>,
@@ -123,7 +130,8 @@ impl Queen {
             Arc::clone(&services.image_cache),
         ));
         let queen = Arc::new(Self {
-            semaphore: Semaphore::new(config.threads.max(1)),
+            workers: Workers::new(config.threads.max(1)),
+            checks: Arc::new(Semaphore::new(STORED_CHECKS)),
             services,
             config,
             source,
@@ -265,7 +273,7 @@ impl Queen {
         state: PageState,
         error: Option<PageError>,
     ) {
-        self.update_page_state_if(index, state, error, || true);
+        self.update_page_state_if(index, state, error, |_| true);
     }
 
     /// [`Queen::update_page_state`] when `holds` is true under the lock of the
@@ -275,12 +283,12 @@ impl Queen {
         index: usize,
         state: PageState,
         error: Option<PageError>,
-        holds: impl FnOnce() -> bool,
+        holds: impl FnOnce(&Core) -> bool,
     ) -> bool {
         let mut events = Vec::new();
         {
             let mut core = self.core.locked();
-            if !holds() {
+            if !holds(&core) {
                 return false;
             }
             let plan = Self::record_state(&mut core, index, state);
@@ -395,6 +403,9 @@ impl Queen {
             Mode::Download => &mut core.download_refs,
         };
         *refs = refs.checked_sub(1).ok_or(Error::NotHeld)?;
+        if core.read_refs == 0 {
+            self.workers.forget_reader();
+        }
         Ok(core.read_refs == 0 && core.download_refs == 0)
     }
 

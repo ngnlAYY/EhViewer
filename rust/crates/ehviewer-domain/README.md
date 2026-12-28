@@ -16,7 +16,8 @@ other crates depend on this one, never the reverse.
   `spider_info` (the download metadata file), `download_files` (page file
   names, URL hash, archive page selection), `thumbnail_flow`,
   `transfer_speed`.
-- Reader: `reader` (page scheduling and image fetch), `reader_policy`,
+- Reader: `reader` (page scheduling, how soon a page is needed, image fetch),
+  `reader_policy`,
   `reader_navigation` (start page, reading mode, taps, keys), `preview_tokens`.
 - Entries: `entry_actions` (download partition and default label, favourite
   entry and menu rows), `favorite_batch` (delete and move across stores).

@@ -443,6 +443,12 @@ the fetch can spend image quota. The original's `SpiderQueen.request` starts no
 fetch in download mode: it only resets the page, which stays waiting, and the
 gallery does not finish while a page is reset.
 
+A free download worker goes to a retry the user asked for, then to the page on
+screen and the pages around it in the direction of reading, as far as the
+preload setting reaches, then to the other pages in the order they were queued,
+also while the gallery downloads. A transfer that runs is not cancelled for
+another page. A stored page is shown without waiting for a worker.
+
 A page stored in a download directory replaces the page's file of another
 extension, which a reload of the original can bring. A file that cannot be
 deleted stays until a later store of the page removes it, and of the two the

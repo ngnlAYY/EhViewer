@@ -15,6 +15,48 @@ pub const MAX_READER_PAGE_COUNT: usize = 100_000;
 /// Maximum prefetch distance, which keeps the page arithmetic within `i32`.
 pub const MAX_READER_PREFETCH_PAGE_COUNT: u32 = 1_024;
 
+/// How many times as far a page behind the direction of reading counts as a
+/// page ahead.
+const BEHIND_WEIGHT: usize = 2;
+
+/// How soon a reader needs a page: less is sooner, and of two pages needed
+/// alike the one ahead. A page behind the direction of reading counts as twice
+/// as far as a page ahead: the reader is moving away from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PageNeed {
+    distance: usize,
+    behind: bool,
+}
+
+impl PageNeed {
+    /// The need of a page `pages` pages away, `behind` the direction of
+    /// reading or ahead in it.
+    #[must_use]
+    pub const fn new(pages: usize, behind: bool) -> Self {
+        let distance = if behind {
+            pages.saturating_mul(BEHIND_WEIGHT)
+        } else {
+            pages
+        };
+        Self { distance, behind }
+    }
+
+    /// The need of page `index` for a reader on page `shown` that reads
+    /// `forward` or backward.
+    #[must_use]
+    pub const fn between(index: usize, shown: usize, forward: bool) -> Self {
+        let behind = index != shown && (index > shown) != forward;
+        Self::new(index.abs_diff(shown), behind)
+    }
+
+    /// Whether the page lies in a window of `ahead` pages ahead of the reader
+    /// and half as many behind.
+    #[must_use]
+    pub const fn within(self, ahead: usize) -> bool {
+        self.distance <= ahead
+    }
+}
+
 /// Status of one reader page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderPageState {

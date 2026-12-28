@@ -4,7 +4,8 @@
 //! The loader holds a read reference of the gallery's queen from the
 //! [`Registry`] until it closes. The queen's events drive the pages: download
 //! progress sets the loading state, a stored page is decoded when the reader
-//! needs it and a failed page fails.
+//! needs it and a failed page fails. The queen hears which page is on screen,
+//! so it fetches that page and the ones around it first.
 
 use std::io;
 use std::ops::RangeInclusive;
@@ -72,6 +73,8 @@ pub struct EhPageLoader {
     registry: Arc<Registry>,
     queen: Arc<Queen>,
     title: String,
+    /// How many pages ahead of the shown one the loader preloads.
+    window: usize,
     handle: Handle,
     pump: Mutex<Option<JoinHandle<()>>>,
 }
@@ -101,6 +104,7 @@ impl EhPageLoader {
             registry: Arc::clone(&registry),
             queen: Arc::clone(&queen),
             title,
+            window: usize::try_from(config.prefetch_pages).unwrap_or(usize::MAX),
             handle: Handle::current(),
             pump: Mutex::new(None),
         };
@@ -154,6 +158,10 @@ impl PageSource for EhPageLoader {
 
     fn save(&self, index: usize, out: &mut dyn io::Write) -> bool {
         self.queen.save(index, out)
+    }
+
+    fn show(&self, index: usize) {
+        self.queen.show(index, self.window);
     }
 
     fn attach(&self, loader: &PageLoader) {
