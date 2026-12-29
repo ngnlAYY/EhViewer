@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
@@ -56,6 +57,15 @@ internal const val WEBTOON_MAX_ZOOM = 3f
 
 /** How far a tap or key scrolls a continuous reader, as a fraction of its height. */
 internal const val SCROLL_FRACTION = 0.75f
+
+private const val CACHE_WINDOW_FRACTION = 1f
+
+/**
+ * The pages a continuous reader composes past its screen: up to one screen ahead of a scroll, and
+ * as far behind it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+val ColumnCacheWindow = LazyLayoutCacheWindow(CACHE_WINDOW_FRACTION, CACHE_WINDOW_FRACTION)
 
 private const val DOUBLE_TAP_ZOOM = 2f
 

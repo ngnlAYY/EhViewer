@@ -295,8 +295,6 @@ class UpdateScreensTest {
     }
     assertShortPills()
     composeRule.onNodeWithText("Full download").assertIsDisplayed()
-    composeRule.onNodeWithTag(downloadPillTag(2)).performClick()
-    assertEquals("update:2", surface.calls.last())
     composeRule.capture("update", "downloads_360")
     surface.state.value =
       cards(
@@ -307,6 +305,9 @@ class UpdateScreensTest {
     composeRule.waitForIdle()
     assertShortPills()
     composeRule.capture("update", "downloads_360_ja")
+    // After the pictures, which would otherwise hold what is left of the ripple of the tap.
+    composeRule.onNodeWithTag(downloadPillTag(2)).performClick()
+    assertEquals("update:2", surface.calls.last())
   }
 
   /**

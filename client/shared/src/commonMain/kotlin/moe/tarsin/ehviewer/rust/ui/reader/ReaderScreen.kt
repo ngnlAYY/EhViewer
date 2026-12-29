@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -196,7 +195,7 @@ private fun ReadingContent(
   val pagerState = rememberPagerState(start) { count }
   val listState =
     rememberLazyListState(
-      LazyLayoutCacheWindow(SCROLL_FRACTION, SCROLL_FRACTION),
+      ColumnCacheWindow,
       start,
     )
   val webZoom = remember { ZoomState(WEBTOON_MAX_ZOOM) }

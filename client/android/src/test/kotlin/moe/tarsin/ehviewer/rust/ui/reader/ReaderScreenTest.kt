@@ -3,6 +3,7 @@ package moe.tarsin.ehviewer.rust.ui.reader
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import androidx.test.espresso.Espresso
 import kotlin.test.assertEquals
@@ -65,6 +67,7 @@ import uniffi.ehviewer.ReaderSettingsPage
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [SCREENSHOT_SDK], qualifiers = COMPACT)
+@OptIn(ExperimentalFoundationApi::class)
 class ReaderScreenTest {
   private val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -629,16 +632,49 @@ class ReaderScreenTest {
     until { session.fractions.isNotEmpty() }
   }
 
+  // Compose composes nothing ahead of a scroll under Robolectric, so these hold what the window
+  // keeps of the pages a scroll has shown, and the window's own distances.
   @Test
-  fun theWebtoonCacheWindowDecodesBelowTheViewport() {
-    val pages = List(20) { readyPage(it, 300, 100) }
+  fun theCacheWindowReachesOneScreenAheadAndBehind() {
+    with(Density(1f)) {
+      assertEquals(1000, ColumnCacheWindow.run { calculateAheadWindow(1000) })
+      assertEquals(1000, ColumnCacheWindow.run { calculateBehindWindow(1000) })
+    }
+  }
+
+  @Test
+  fun aPageStartingAViewportBelowTheScreenStaysComposed() {
+    // The third page starts seven eighths of a screen below the first screen.
+    val session = column(1f, 0.875f, 0.5f, 0.5f, 0.5f)
+    session.scroll(down = true, times = 2)
+    session.has("visible 2")
+    session.scroll(down = false, times = 2)
+    // A page further down than the window reaches is given up, and the third one is not.
+    session.has("released 3")
+    assertFalse("released 2" in session.calls)
+  }
+
+  /** A column of ready pages of the given [heights], in heights of the screen. */
+  private fun column(vararg heights: Float): FakeReader {
+    // The size of the screen of COMPACT in pixels.
+    val pages = heights.mapIndexed { index, height ->
+      readyPage(index, 822, (height * 1782).toInt())
+    }
     val session = FakeReader(readerSnapshot(reading(pages, mode = ReaderMode.WEBTOON)))
     for (index in pages.indices) {
-      session.images[index] = solidImage(0xFF336699u + index.toUInt(), 300, 100)
+      session.images[index] = solidImage(0xFF336699u, 8, 8)
     }
     show(session)
-    session.has("image 6")
+    session.has("visible 0")
+    return session
   }
+
+  /** Taps of [down] that each scroll three quarters of the screen. */
+  private fun FakeReader.scroll(down: Boolean, times: Int) =
+    repeat(times) {
+      move(ReaderMove.Scroll(down))
+      composeRule.waitForIdle()
+    }
 
   @Test
   fun theVerticalPagerTurnsWithAVerticalDrag() {
