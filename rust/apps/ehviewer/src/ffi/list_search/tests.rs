@@ -475,8 +475,26 @@ fn a_signed_in_tap_shows_the_limits_and_resets_them() {
     assert_eq!(reset.unwrap().text, "Spend 12345 GP to reset");
     account.reset_limits();
     account.dismiss_notice();
+    // The limits are read again once the site has taken the payment.
+    let methods = || {
+        let requests = rig.server.under("/home.php");
+        requests
+            .into_iter()
+            .map(|request| request.method)
+            .collect::<Vec<_>>()
+    };
     shown(&rig, &search, |snapshot| {
-        snapshot.account.notice.is_some() || rig.server.targets().len() > 3
+        let refreshed = matches!(
+            snapshot.account.dialog,
+            Some(AccountDialog::Limits {
+                body: LimitsBody::Loaded {
+                    refreshing: false,
+                    ..
+                },
+                ..
+            })
+        );
+        refreshed && methods() == ["GET", "POST", "GET"]
     });
     account.dismiss_dialog();
     assert!(search.snapshot().unwrap().account.dialog.is_none());

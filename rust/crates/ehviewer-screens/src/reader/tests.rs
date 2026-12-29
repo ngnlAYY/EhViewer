@@ -847,6 +847,29 @@ async fn inputs_before_the_pages_open_do_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn settings_changed_before_the_pages_open_are_stored_and_used_by_them() {
+    let host = Host::new();
+    let (loader, pages) = loader(3, Some(5), 0);
+    let answer = host.readers.galleries.expect();
+    let mut model = ReaderModel::new(&context(&host), &target(0), None);
+    let changes = [
+        Setting::Flag(Flag::CropBorders, true),
+        Setting::Choice(Choice::ReadingMode, 4),
+    ];
+    for change in changes {
+        model.set(change);
+    }
+    assert_eq!(lock_pages(&host.readers.stored), changes);
+    assert_eq!(lock_pages(&pages.cropped), [] as [bool; 0]);
+    assert!(matches!(model.view().body, Body::Opening));
+
+    assert!(answer.send(opened(loader, gallery(5))).is_ok());
+    settle().await;
+    model.pump();
+    assert_eq!(body(&model).mode, Mode::Webtoon);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_tap_names_the_side_it_pans_toward() {
     let host = Host::new();
     let (model, _loader) = reading(&host, 10, 4).await;
