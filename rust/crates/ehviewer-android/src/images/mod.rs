@@ -15,7 +15,7 @@ use std::fmt;
 use ehviewer_reader::decode::{
     Error, PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest,
 };
-use ehviewer_reader::picture::Alpha;
+use ehviewer_reader::picture::{Alpha, Size};
 
 /// Decoded bitmap pixels.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,6 +24,8 @@ pub struct Bitmap {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
+    /// The size of the image in the file, before it was shrunk.
+    pub source: Size,
     /// Four bytes (red, green, blue, alpha) per pixel, colors multiplied by
     /// alpha, in row-major order.
     pub rgba: Vec<u8>,
@@ -80,10 +82,12 @@ impl<D: BitmapDecoder> PlatformDecoder for PlatformImages<D> {
             Ok(Bitmap {
                 width,
                 height,
+                source,
                 rgba,
             }) => Ok(PlatformImage {
                 width,
                 height,
+                source,
                 rgba,
                 alpha: Alpha::Premultiplied,
             }),

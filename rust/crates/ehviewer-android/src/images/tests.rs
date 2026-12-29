@@ -3,7 +3,7 @@ use ehviewer_reader::decode::{
     DecodeOptions, Error, PlatformDecoder, PlatformFormat, PlatformRequest, Rendition,
     StandardDecoder,
 };
-use ehviewer_reader::picture::{Alpha, Format};
+use ehviewer_reader::picture::{Alpha, Format, Size};
 use std::sync::{Arc, Mutex};
 
 use super::{Bitmap, BitmapDecoder, Failure, PlatformImages};
@@ -40,6 +40,10 @@ fn bitmap() -> Bitmap {
     Bitmap {
         width: 1,
         height: 2,
+        source: Size {
+            width: 4,
+            height: 8,
+        },
         rgba: vec![1, 2, 3, 4, 5, 6, 7, 8],
     }
 }
@@ -81,6 +85,13 @@ fn the_bitmap_is_premultiplied_and_asked_for_the_target_edge() {
     let (images, requests) = device(31, Ok(bitmap()));
     let image = images.decode(&request(PlatformFormat::Avif)).unwrap();
     assert_eq!((image.width, image.height), (1, 2));
+    assert_eq!(
+        image.source,
+        Size {
+            width: 4,
+            height: 8
+        }
+    );
     assert_eq!(image.rgba, [1, 2, 3, 4, 5, 6, 7, 8]);
     assert_eq!(image.alpha, Alpha::Premultiplied);
     assert_eq!(*requests.lock().unwrap(), [(b"image".to_vec(), 1440)]);

@@ -194,6 +194,7 @@ pub(super) fn finish(
             mut height,
         },
     } = raster;
+    let source = Size { width, height };
     let alpha = if alpha == Alpha::Straight && is_opaque(&rgba) {
         Alpha::Opaque
     } else {
@@ -237,6 +238,7 @@ pub(super) fn finish(
         width,
         height,
         layout,
+        source,
         format,
         residency,
         frames: vec![Frame {

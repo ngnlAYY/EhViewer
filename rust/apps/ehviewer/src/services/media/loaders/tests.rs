@@ -66,7 +66,7 @@ fn loaders(directory: &std::path::Path) -> Loaders {
         registry(directory),
         startup(directory),
         DEVICE,
-        (256 << 20, 4 << 30),
+        (256 << 20, 4 << 30, false),
         None,
     )
 }
@@ -129,6 +129,10 @@ fn content() -> Content {
             width: 1,
             height: 1,
         },
+        source: Size {
+            width: 1,
+            height: 1,
+        },
         format: Format::Png,
         residency: Residency::Software,
         frames: vec![Frame {
@@ -148,7 +152,7 @@ fn a_changed_preload_count_applies_to_the_next_loader() {
         registry(directory.path()),
         settings.clone(),
         DEVICE,
-        (256 << 20, 4 << 30),
+        (256 << 20, 4 << 30, false),
         None,
     );
     assert_eq!(loaders.config().prefetch_pages, 7);
@@ -166,7 +170,7 @@ fn unreadable_settings_give_the_default_preload_count() {
         registry(directory.path()),
         settings.clone(),
         DEVICE,
-        (256 << 20, 4 << 30),
+        (256 << 20, 4 << 30, false),
         None,
     );
     settings
@@ -178,13 +182,29 @@ fn unreadable_settings_give_the_default_preload_count() {
 }
 
 #[test]
+fn a_low_ram_device_gets_no_memory_for_a_third_decode() {
+    let directory = tempfile::tempdir().unwrap();
+    let memory = |low_ram| {
+        let loaders = Loaders::new(
+            registry(directory.path()),
+            startup(directory.path()),
+            DEVICE,
+            (256 << 20, 4 << 30, low_ram),
+            None,
+        );
+        loaders.config().memory.third_decode_memory
+    };
+    assert_eq!((memory(false), memory(true)), (Some(512 << 20), None));
+}
+
+#[test]
 fn an_unknown_memory_size_still_gives_a_cache() {
     let directory = tempfile::tempdir().unwrap();
     let loaders = Loaders::new(
         registry(directory.path()),
         startup(directory.path()),
         DEVICE,
-        (0, 0),
+        (0, 0, false),
         None,
     );
     assert_eq!(loaders.config().memory.cache_size, 1);
@@ -271,6 +291,10 @@ impl PlatformDecoder for RedPixel {
         Ok(PlatformImage {
             width: 1,
             height: 1,
+            source: Size {
+                width: 1,
+                height: 1,
+            },
             rgba: vec![255, 0, 0, 255],
             alpha: Alpha::Premultiplied,
         })
@@ -299,7 +323,7 @@ fn a_platform_decoder_reads_the_formats_the_reader_does_not() {
         registry(directory.path()),
         startup(directory.path()),
         DEVICE,
-        (256 << 20, 4 << 30),
+        (256 << 20, 4 << 30, false),
         Some(Arc::new(RedPixel)),
     );
     assert!(

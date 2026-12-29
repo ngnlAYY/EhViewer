@@ -39,22 +39,23 @@ impl Loaders {
     /// Loaders over `registry` for `device`: each loader's decoder follows the
     /// device and the hardware threshold and border settings of `settings`,
     /// and hands the formats only the platform reads to `platform` when the
-    /// device has a decoder; the image cache follows the memory of the heap
-    /// and of the device (non-positive when unknown). A setting that cannot be
+    /// device has a decoder; the image cache and the decodes at once follow
+    /// `memory`: the bytes of the heap and of the device (non-positive when
+    /// unknown) and whether it is a low-RAM device. A setting that cannot be
     /// read gives its default.
     #[must_use]
     pub fn new(
         registry: Arc<Registry>,
         settings: SharedPreferences,
         device: Device,
-        memory: (i64, i64),
+        memory: (i64, i64, bool),
         platform: Option<Arc<dyn PlatformDecoder>>,
     ) -> Self {
         Self {
             registry,
             settings,
             device,
-            memory: MemoryPolicy::plan(memory.0, memory.1),
+            memory: MemoryPolicy::plan(memory.0, memory.1, memory.2),
             platform,
             renderer: Arc::default(),
             spool_directory: None,

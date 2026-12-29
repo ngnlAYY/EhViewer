@@ -81,6 +81,7 @@ impl Inner {
 
     fn decode(&self, index: usize) -> Result<Arc<Image>, LoadError> {
         let content = self.read(index)?;
+        self.desk.locked().measured(content.source);
         Ok(match &self.renderer {
             Some(renderer) => Image::uploaded(content, renderer),
             None => Image::new(content),
@@ -114,6 +115,9 @@ impl Inner {
     fn finish(self: &Arc<Self>, index: usize, outcome: Result<Arc<Image>, LoadError>) {
         {
             let mut desk = self.desk.locked();
+            if matches!(&outcome, Err(error) if error.is_out_of_memory()) {
+                desk.ran_out_of_memory();
+            }
             if desk.finish(index) && !self.closed.load(Ordering::SeqCst) {
                 let page = &self.pages[index];
                 match outcome {

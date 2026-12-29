@@ -147,6 +147,7 @@ fn policy(cache_size: usize) -> MemoryPolicy {
     MemoryPolicy {
         cache_size,
         decode_concurrency: 2,
+        third_decode_memory: None,
         decode_attempts: 2,
     }
 }
@@ -999,6 +1000,7 @@ async fn held_pages_are_decoded_nearest_first_one_behind_as_if_twice_as_far_and_
     let memory = MemoryPolicy {
         cache_size: 1000,
         decode_concurrency: 1,
+        third_decode_memory: None,
         decode_attempts: 1,
     };
     let loader = loader_at(&fake, order.clone(), memory);

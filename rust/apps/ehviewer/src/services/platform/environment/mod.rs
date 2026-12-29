@@ -61,6 +61,13 @@ impl Environment {
     pub fn country(&self) -> &str {
         self.database.locale.split('_').nth(1).unwrap_or_default()
     }
+
+    /// What the reader's memory limits follow: the heap limit, the RAM and
+    /// whether the device is a low-RAM device.
+    #[must_use]
+    pub const fn memory(&self) -> (i64, i64, bool) {
+        (self.app_max_memory, self.total_memory, self.low_ram)
+    }
 }
 
 #[cfg(test)]

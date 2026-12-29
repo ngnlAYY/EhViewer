@@ -92,6 +92,7 @@ fn picture(size: Size) -> Content {
         width: size.width,
         height: size.height,
         layout: FULL,
+        source: FULL,
         format: Format::Png,
         residency: Residency::Software,
         frames: vec![Frame {
@@ -167,6 +168,7 @@ async fn rig_with(plain: bool) -> (Rig, u64) {
     let memory = MemoryPolicy {
         cache_size: 1 << 20,
         decode_concurrency: 1,
+        third_decode_memory: None,
         decode_attempts: 2,
     };
     let mut config = Config::new(memory, pictures.clone());

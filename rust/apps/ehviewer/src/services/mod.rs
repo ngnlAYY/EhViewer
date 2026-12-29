@@ -336,7 +336,7 @@ impl Services {
             Arc::clone(&registry),
             settings.clone(),
             environment.device,
-            (environment.app_max_memory, environment.total_memory),
+            environment.memory(),
             host.platform_decoder(),
         )
         .spooling_into(environment.cache.clone());

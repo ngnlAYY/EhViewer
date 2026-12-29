@@ -1,5 +1,9 @@
-//! How many decoded pages are kept, by what measure, and how a decode that
-//! runs out of memory is retried.
+//! How many decoded pages are kept, by what measure, how many pages decode at
+//! once, and how a decode that runs out of memory is retried.
+//!
+//! [`MemoryPolicy::decode_concurrency`] decodes always may run. One more may
+//! while [`MemoryPolicy::third_decode_memory`] holds three decodes of the
+//! largest page source the loader has decoded.
 
 mod cache;
 
@@ -11,23 +15,29 @@ use ehviewer_domain::reader_policy::{image_entry_size, memory_budget};
 pub struct MemoryPolicy {
     /// The bytes of decoded pages the cache keeps.
     pub cache_size: usize,
-    /// The decodes that run at once.
+    /// The decodes that always may run at once.
     pub decode_concurrency: usize,
+    /// The bytes the decodes may take while one more than those runs; `None`
+    /// when no further one may.
+    pub third_decode_memory: Option<u64>,
     /// The decode attempts per page, the first included.
     pub decode_attempts: usize,
 }
 
 impl MemoryPolicy {
     /// The policy of a device with `app_max_memory` bytes of heap and
-    /// `total_memory` bytes of RAM (non-positive when unknown): a quarter of
-    /// the heap, at most an eighth of the RAM and at most 128 MiB.
+    /// `total_memory` bytes of RAM (non-positive when unknown): the cache takes
+    /// a quarter of the heap, at most an eighth of the RAM and at most 128 MiB,
+    /// and a third decode may take the decodes to an eighth of the RAM, unless
+    /// `low_ram` or the RAM is unknown.
     #[must_use]
-    pub fn plan(app_max_memory: i64, total_memory: i64) -> Self {
-        let budget = memory_budget(app_max_memory, total_memory);
+    pub fn plan(app_max_memory: i64, total_memory: i64, low_ram: bool) -> Self {
+        let budget = memory_budget(app_max_memory, total_memory, low_ram);
         let positive = |value: i32| usize::try_from(value).unwrap_or(1).max(1);
         Self {
             cache_size: positive(budget.cache_size),
             decode_concurrency: positive(budget.decode_concurrency),
+            third_decode_memory: budget.third_decode_memory,
             decode_attempts: positive(budget.decode_attempts),
         }
     }

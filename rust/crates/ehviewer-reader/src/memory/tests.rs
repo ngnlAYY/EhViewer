@@ -4,23 +4,33 @@ use super::*;
 
 #[test]
 fn the_plan_follows_the_heap_and_the_ram() {
-    let heap_bound = MemoryPolicy::plan(256 << 20, 0);
+    let heap_bound = MemoryPolicy::plan(256 << 20, 0, false);
     assert_eq!(heap_bound.cache_size, 64 << 20);
     assert_eq!(heap_bound.decode_concurrency, 2);
     assert_eq!(heap_bound.decode_attempts, 2);
-    assert_eq!(MemoryPolicy::plan(1 << 30, 4 << 30).cache_size, 128 << 20);
-    assert_eq!(MemoryPolicy::plan(1 << 30, 800 << 20).cache_size, 100 << 20);
+    assert_eq!(heap_bound.third_decode_memory, None);
+    let large = |low_ram| MemoryPolicy::plan(1 << 29, 8 << 30, low_ram).third_decode_memory;
+    assert_eq!((large(false), large(true)), (Some(1 << 30), None));
+    assert_eq!(
+        MemoryPolicy::plan(1 << 30, 4 << 30, false).cache_size,
+        128 << 20
+    );
+    assert_eq!(
+        MemoryPolicy::plan(1 << 30, 800 << 20, false).cache_size,
+        100 << 20
+    );
 }
 
 #[test]
 fn an_entry_counts_between_one_byte_and_the_cache_size() {
-    let policy = MemoryPolicy::plan(256 << 20, 0);
+    let policy = MemoryPolicy::plan(256 << 20, 0, false);
     assert_eq!(policy.entry_size(0), 1);
     assert_eq!(policy.entry_size(1000), 1000);
     assert_eq!(policy.entry_size(u64::MAX), policy.cache_size);
     let broken = MemoryPolicy {
         cache_size: 0,
         decode_concurrency: 1,
+        third_decode_memory: None,
         decode_attempts: 1,
     };
     assert_eq!(broken.entry_size(5), 0);

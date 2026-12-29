@@ -33,13 +33,15 @@ pub(super) struct Animated {
 
 impl Animated {
     pub(super) fn content(self, format: Format) -> Content {
+        let size = Size {
+            width: self.width,
+            height: self.height,
+        };
         Content {
             width: self.width,
             height: self.height,
-            layout: Size {
-                width: self.width,
-                height: self.height,
-            },
+            layout: size,
+            source: size,
             format,
             residency: Residency::Software,
             frames: self.frames,

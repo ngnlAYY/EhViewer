@@ -13,16 +13,25 @@
 //! and the cache has room for its image beside the images needed sooner. An
 //! image leaves the cache while the cache holds more than its capacity, the
 //! one needed last first.
+//!
+//! [`MemoryPolicy::decode_concurrency`] decodes always may run. A third one
+//! starts when the policy's memory for it holds three decodes of the largest
+//! page source decoded so far, so none does before a first decode has ended,
+//! and no longer once a decode has run out of memory. However many may run, one
+//! of a page nobody holds starts only while fewer than [`UNHELD_DECODES`] such
+//! decodes run, so decodes started for pages ahead never fill the third slot.
+//! A decode runs to its end also when its page is let go.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use ehviewer_domain::reader::{PageNeed, ReaderPageState};
+use ehviewer_domain::reader_policy::{UNHELD_DECODES, three_decodes_fit};
 
 use super::PageSource;
 use crate::memory::{MemoryPolicy, PageCache, Removal};
 use crate::page::Page;
-use crate::picture::Image;
+use crate::picture::{Image, Size};
 
 /// Where the reader is: the shown page, the direction of reading and the
 /// pages held without a gap around the shown one.
@@ -106,6 +115,10 @@ pub(super) struct Desk {
     shown: usize,
     forward: bool,
     window: usize,
+    /// The pixels of the largest page source decoded so far.
+    largest: Option<u64>,
+    /// Whether a decode has run out of memory.
+    exhausted: bool,
 }
 
 impl Desk {
@@ -120,7 +133,31 @@ impl Desk {
             shown,
             forward: true,
             window,
+            largest: None,
+            exhausted: false,
         }
+    }
+
+    /// A decoded page had a source of `size`.
+    pub(super) fn measured(&mut self, size: Size) {
+        let pixels = u64::from(size.width) * u64::from(size.height);
+        self.largest = self.largest.max(Some(pixels));
+    }
+
+    /// Every attempt of a decode ran out of memory: no third decode starts any
+    /// more.
+    pub(super) fn ran_out_of_memory(&mut self) {
+        self.exhausted = true;
+    }
+
+    /// The decodes that may run now.
+    fn slots(&self, policy: &MemoryPolicy) -> usize {
+        let third = !self.exhausted
+            && policy
+                .third_decode_memory
+                .zip(self.largest)
+                .is_some_and(|(memory, pixels)| three_decodes_fit(pixels, memory));
+        policy.decode_concurrency + usize::from(third)
     }
 
     pub(super) fn cached(&self, index: usize) -> Option<Arc<Image>> {
@@ -227,7 +264,7 @@ impl Desk {
         source: &dyn PageSource,
         policy: &MemoryPolicy,
     ) -> Option<(usize, usize)> {
-        if self.running.len() >= policy.decode_concurrency {
+        if self.running.len() >= self.slots(policy) {
             return None;
         }
         let waits = |index: usize| {
@@ -247,6 +284,14 @@ impl Desk {
             .min_by_key(|index| PageNeed::between(*index, self.shown, self.forward));
         if let Some(index) = held {
             return Some((index, self.estimate(&pages[index], policy)));
+        }
+        let unheld = self
+            .running
+            .keys()
+            .filter(|index| !self.held.contains(index))
+            .count();
+        if unheld >= UNHELD_DECODES {
+            return None;
         }
         let view = View::new(&self.held, self.shown, self.forward);
         view.window(self.window, pages.len())
@@ -300,3 +345,6 @@ impl Desk {
         removals
     }
 }
+
+#[cfg(test)]
+mod tests;

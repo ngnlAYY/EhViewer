@@ -9,7 +9,12 @@ API serves a gallery fetched by the spider and an archive on disk.
   original-image requests and the preload window, built on the schedule
   planner of `ehviewer-domain`, and the order of the decodes: the pages a
   viewer holds first, then the stored pages ahead of the reader and half as
-  many behind. The loader tells its `PageSource` which page is on screen.
+  many behind. Two decodes always may run. A third one may while three decodes
+  of the largest page source decoded so far fit `MemoryPolicy`'s memory for
+  them, and none has run out of memory. A decode of a page nobody holds starts
+  only while fewer than two such decodes run, and a held page starts ahead of
+  the pages the reader is only near.
+  The loader tells its `PageSource` which page is on screen.
   `PageLoader::sharper` decodes the full rendition of a held page that shows
   fewer pixels, for a zoomed viewer: outside the cache and the decode slots,
   one call at a time, the newest ending the older ones, as
@@ -20,7 +25,9 @@ API serves a gallery fetched by the spider and an archive on disk.
 - `memory`: `MemoryPolicy` and the size-weighted cache of decoded images,
   which keeps the pages a viewer holds and the pages the reader needs
   soonest; decoding that runs out of memory frees idle entries and tries
-  again.
+  again. `MemoryPolicy` also holds the memory three decodes may take at ten
+  bytes a source pixel: an eighth of the RAM, and none on a low-RAM device or
+  one of unknown RAM.
 - `picture`: `Image`, the decoded value with its user count, `Content`
   (RGBA frames, durations, play count, format, alpha, residency), `Playback`
   and
@@ -30,7 +37,9 @@ API serves a gallery fetched by the spider and an archive on disk.
 - `decode`: `Decoder`, `StandardDecoder` and `DecodeOptions`; dimension and
   byte limits, the turn a JPEG's or WebP's Exif orientation asks for,
   power-of-two down-sampling, border crop, and the hardware or
-  software residency decision as data. A still page has two renditions.
+  software residency decision as data, and `Content::source`, the size of the
+  image in the file before it is shrunk and cropped. A still page has two
+  renditions.
   `Rendition::Full` is the image of those steps. `Rendition::Reading`, which
   the loader caches, is the full one resampled with Catmull-Rom to the short
   side the viewer draws at rest (at least the target box) when the full one is
@@ -49,8 +58,8 @@ API serves a gallery fetched by the spider and an archive on disk.
   weights. `PlatformFormat` names the formats only the platform decoder reads
   (HEIC and HEIF from API 28, AVIF from API 31). `PlatformDecoder` is the
   host's decoder for them: it gets a `PlatformRequest` (format, bytes,
-  `DecodeOptions::target_edge`) and returns a `PlatformImage` (pixels and
-  their alpha convention), which the reader checks against the limits and
+  `DecodeOptions::target_edge`) and returns a `PlatformImage` (pixels, their
+  alpha convention and the size in the file), which the reader checks against the limits and
   shrinks, crops and places like any still image.
   `StandardDecoder::with_platform` sets it. `Decoder::set_crop_border`
   changes the border crop of the next decodes; `PageLoader::set_crop_border`

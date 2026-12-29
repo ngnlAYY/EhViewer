@@ -106,6 +106,10 @@ impl Decoder for Pixel {
                 width: 1,
                 height: 1,
             },
+            source: Size {
+                width: 1,
+                height: 1,
+            },
             format: Format::Png,
             residency: Residency::Software,
             frames: vec![Frame {
@@ -126,7 +130,7 @@ pub(crate) fn loader(
 ) -> (PageLoader, Arc<Pages>) {
     let pages = Arc::new(Pages::default());
     let mut config = Config::new(
-        MemoryPolicy::plan(1 << 28, 0),
+        MemoryPolicy::plan(1 << 28, 0, false),
         Arc::new(Pixel(Arc::clone(&pages))),
     );
     config.gallery_id = gallery_id;

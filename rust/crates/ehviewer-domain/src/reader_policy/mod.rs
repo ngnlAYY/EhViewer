@@ -42,8 +42,11 @@ pub enum PageCompletion {
 pub struct MemoryBudget {
     /// Maximum cache bytes.
     pub cache_size: i32,
-    /// Concurrent decoders.
+    /// The decodes that always may run at once.
     pub decode_concurrency: i32,
+    /// The memory the decodes may take while one more than those runs;
+    /// `None` when no further one may.
+    pub third_decode_memory: Option<u64>,
     /// Total decode attempts, including the first.
     pub decode_attempts: i32,
 }
@@ -80,8 +83,26 @@ pub fn image_entry_size(allocation_size: i64, cache_size: i32) -> Result<i32, In
     )
 }
 
+/// A decode of a page no viewer holds starts only while fewer than this many
+/// such decodes run, however many decodes may run.
+pub const UNHELD_DECODES: usize = 2;
+
+/// The decodes that run when the third one does.
+const THREE_DECODES: u64 = 3;
+
+/// The memory one decode takes at its peak, in bytes a pixel of its source.
+const DECODE_BYTES_PER_PIXEL: u64 = 10;
+
+/// Whether three decodes of sources of `pixels` pixels fit `memory` bytes.
+#[must_use]
+pub const fn three_decodes_fit(pixels: u64, memory: u64) -> bool {
+    pixels.saturating_mul(DECODE_BYTES_PER_PIXEL * THREE_DECODES) <= memory
+}
+
 /// The budgets: the cache takes a quarter of the heap, at most an eighth of the
-/// device RAM and at most 128 MiB.
+/// device RAM and at most 128 MiB. Decodes may take an eighth of the RAM with
+/// a third one running, unless the device is a low-RAM one or its RAM is
+/// unknown.
 ///
 /// `app_max_memory` is the heap limit in bytes; `total_memory` is the device
 /// RAM, or non-positive when unknown.
@@ -90,7 +111,7 @@ pub fn image_entry_size(allocation_size: i64, cache_size: i32) -> Result<i32, In
     clippy::missing_panics_doc,
     reason = "clamping guarantees the signed cache conversion"
 )]
-pub fn memory_budget(app_max_memory: i64, total_memory: i64) -> MemoryBudget {
+pub fn memory_budget(app_max_memory: i64, total_memory: i64, low_ram: bool) -> MemoryBudget {
     let heap = (app_max_memory / 4).max(1);
     let device = if total_memory > 0 {
         total_memory / 8
@@ -101,6 +122,9 @@ pub fn memory_budget(app_max_memory: i64, total_memory: i64) -> MemoryBudget {
         cache_size: i32::try_from(heap.min(device).clamp(1, 128 * 1024 * 1024))
             .expect("bounded cache"),
         decode_concurrency: 2,
+        third_decode_memory: u64::try_from(total_memory / 8)
+            .ok()
+            .filter(|_| !low_ram && total_memory > 0),
         decode_attempts: 2,
     }
 }

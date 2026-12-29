@@ -8,7 +8,7 @@ use ehviewer_reader::decode::{
     DecodeOptions, Decoder, Device, Error, PlatformDecoder, PlatformFormat, PlatformImage,
     PlatformRequest, Rendition, StandardDecoder, decode_with,
 };
-use ehviewer_reader::picture::{Alpha, Format, Residency};
+use ehviewer_reader::picture::{Alpha, Format, Residency, Size};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::{DynamicImage, ExtendedColorType, ImageEncoder as _, ImageFormat};
@@ -199,6 +199,14 @@ fn a_large_opaque_still_is_shrunk_to_the_mean_of_each_block() {
     small.target_edge = 16;
     let content = decode(file, &small).unwrap();
     assert_eq!((content.width, content.height), (32, 24));
+    // The size of the file, not of what is left of it.
+    assert_eq!(
+        content.source,
+        Size {
+            width: 64,
+            height: 48
+        }
+    );
     for (x, y) in [(0, 0), (31, 23), (7, 19)] {
         for channel in 0..4 {
             let sum: u32 = [(0, 0), (1, 0), (0, 1), (1, 1)]
@@ -342,6 +350,11 @@ fn a_uniform_border_is_cropped_and_cropped_images_need_the_hardware_crop() {
     crop.crop_border = true;
     let content = decode(bytes("bordered.png"), &crop).unwrap();
     assert_eq!((content.width, content.height), (36, 26));
+    assert!(content.source.width > 36 && content.source.height > 26);
+    assert_eq!(
+        content.source.width,
+        decode(bytes("bordered.png"), &options()).unwrap().width
+    );
     assert_ne!(pixel(&content, 0, 0)[..3], [0, 0, 0]);
     assert_eq!(content.residency, Residency::Hardware);
     crop.hardware_crop_supported = false;
@@ -527,6 +540,10 @@ impl PlatformDecoder for Platform {
         Ok(PlatformImage {
             width: 2,
             height: 1,
+            source: Size {
+                width: 2,
+                height: 1,
+            },
             rgba: vec![10, 20, 30, 128, 1, 2, 3, 255],
             alpha: Alpha::Premultiplied,
         })

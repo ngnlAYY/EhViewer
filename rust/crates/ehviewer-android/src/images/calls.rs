@@ -3,6 +3,8 @@
 use jni::objects::{JByteArray, JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
+use ehviewer_reader::picture::Size;
+
 use super::{Bitmap, BitmapDecoder, Failure};
 use crate::framework::after;
 use crate::runtime::{Error, Runtime};
@@ -48,8 +50,8 @@ fn decode(
     source: &[u8],
     target_edge: u32,
 ) -> Result<Bitmap, Error> {
-    let bitmap = decode_bitmap(env, runtime, source, target_edge)?;
-    let pixels = argb_pixels(env, &bitmap);
+    let (bitmap, size) = decode_bitmap(env, runtime, source, target_edge)?;
+    let pixels = argb_pixels(env, &bitmap, size);
     after(env, pixels, |env| recycle(env, &bitmap))
 }
 
@@ -60,13 +62,14 @@ fn recycle(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<(), Error> {
 
 /// `ImageDecoder.decodeBitmap` of `source`; `ImageTarget` asks for the
 /// software allocator, an immutable premultiplied sRGB bitmap and the sample
-/// size of `target_edge`.
+/// size of `target_edge`. Returns the bitmap and the size of the image in
+/// `source`, which `ImageTarget` notes.
 fn decode_bitmap<'local>(
     env: &mut Env<'local>,
     runtime: &Runtime,
     source: &[u8],
     target_edge: u32,
-) -> Result<JObject<'local>, Error> {
+) -> Result<(JObject<'local>, Size), Error> {
     let bytes = env.byte_array_from_slice(source)?;
     let buffer = wrap(env, &bytes)?;
     let image_source = env
@@ -80,17 +83,28 @@ fn decode_bitmap<'local>(
     let class = runtime.load_class(env, TARGET)?;
     let edge = i32::try_from(target_edge).unwrap_or(i32::MAX);
     let listener = env.new_object(&class, jni_sig!((edge: jint) -> void), &[JValue::Int(edge)])?;
-    Ok(env
+    let bitmap = env
         .call_static_method(
             jni_str!("android/graphics/ImageDecoder"),
             jni_str!("decodeBitmap"),
             jni_sig!((source: android.graphics.ImageDecoder::Source, on_header_decoded_listener: android.graphics.ImageDecoder::OnHeaderDecodedListener) -> android.graphics.Bitmap),
             &[JValue::Object(&image_source), JValue::Object(&listener)],
         )?
-        .l()?)
+        .l()?;
+    let width = env
+        .get_field(&listener, jni_str!("width"), jni_sig!(jint))?
+        .i()?;
+    let height = env
+        .get_field(&listener, jni_str!("height"), jni_sig!(jint))?
+        .i()?;
+    let size = Size {
+        width: u32::try_from(width).unwrap_or(0),
+        height: u32::try_from(height).unwrap_or(0),
+    };
+    Ok((bitmap, size))
 }
 
-fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error> {
+fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>, source: Size) -> Result<Bitmap, Error> {
     let config = env
         .call_method(
             bitmap,
@@ -104,7 +118,7 @@ fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
         .l()?;
     let name = env.cast_local::<JString<'_>>(name)?.try_to_string(env)?;
     if name == "ARGB_8888" {
-        return copy_pixels(env, bitmap);
+        return copy_pixels(env, bitmap, source);
     }
     let argb = env.new_string("ARGB_8888")?;
     let target = env
@@ -123,11 +137,11 @@ fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
             &[JValue::Object(&target), JValue::Bool(false)],
         )?
         .l()?;
-    let pixels = copy_pixels(env, &converted);
+    let pixels = copy_pixels(env, &converted, source);
     after(env, pixels, |env| recycle(env, &converted))
 }
 
-fn copy_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error> {
+fn copy_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>, source: Size) -> Result<Bitmap, Error> {
     let width = env
         .call_method(bitmap, jni_str!("getWidth"), jni_sig!(() -> jint), &[])?
         .i()?;
@@ -150,6 +164,7 @@ fn copy_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>) -> Result<Bitmap, Error>
     Ok(Bitmap {
         width,
         height,
+        source,
         rgba: env.convert_byte_array(&array)?,
     })
 }

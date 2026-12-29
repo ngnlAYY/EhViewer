@@ -7,8 +7,11 @@
 //! plans the preload window with
 //! [`plan_reader_schedule`](ehviewer_domain::reader::plan_reader_schedule).
 //! A page whose bytes are stored is decoded when the reader needs it: held
-//! pages first, then the window around them, while the cache has room. At most
-//! [`MemoryPolicy::decode_concurrency`] decodes run at a time, one per page.
+//! pages first, then the window around them, while the cache has room. One
+//! decode runs per page, [`MemoryPolicy::decode_concurrency`] of them at a
+//! time, and a third one when the sources of the pages are small enough for
+//! [`MemoryPolicy::third_decode_memory`]; one of a page nobody holds starts
+//! only while fewer than two such decodes run.
 //! The cache keeps the images of the held pages, and of the others those the
 //! reader needs soonest, up to [`MemoryPolicy::cache_size`] bytes. The pixels
 //! of a still page go to the [`Renderer`] of [`Config::renderer`] as its

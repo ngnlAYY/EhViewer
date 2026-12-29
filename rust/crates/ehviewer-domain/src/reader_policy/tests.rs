@@ -13,10 +13,11 @@ fn budgets_and_image_accounting_bound_memory() {
         (-1, -1, 1),
     ] {
         assert_eq!(
-            memory_budget(heap, ram),
+            memory_budget(heap, ram, false),
             MemoryBudget {
                 cache_size: expected,
                 decode_concurrency: 2,
+                third_decode_memory: u64::try_from(ram / 8).ok().filter(|_| ram > 0),
                 decode_attempts: 2
             }
         );
@@ -25,6 +26,20 @@ fn budgets_and_image_accounting_bound_memory() {
     assert_eq!(image_entry_size(i64::MIN, 64).unwrap(), 1);
     assert_eq!(image_entry_size(42, 64).unwrap(), 42);
     assert!(image_entry_size(0, 0).is_err());
+}
+
+#[test]
+fn a_third_decode_needs_known_ram_and_no_low_ram_device() {
+    let memory = |ram, low_ram| memory_budget(256 << 20, ram, low_ram).third_decode_memory;
+    assert_eq!(memory(8 << 30, false), Some(1 << 30));
+    assert_eq!(memory(8 << 30, true), None);
+    assert_eq!(memory(0, false), None);
+    assert_eq!(memory(-1, false), None);
+    // Ten bytes a source pixel for each of the three.
+    assert!(three_decodes_fit(10_000, 300_000));
+    assert!(!three_decodes_fit(10_000, 299_999));
+    assert!(!three_decodes_fit(u64::MAX, u64::MAX - 1));
+    assert_eq!(UNHELD_DECODES, 2);
 }
 
 #[test]

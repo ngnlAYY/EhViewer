@@ -553,6 +553,10 @@ fn picture(frames: Vec<Vec<u8>>) -> Arc<Image> {
             width: 1,
             height: 1,
         },
+        source: Size {
+            width: 1,
+            height: 1,
+        },
         format: Format::Png,
         residency: Residency::Hardware,
         frames: frames
@@ -615,6 +619,10 @@ fn an_animation_lends_the_frames_its_playback_draws() {
         width: 1,
         height: 1,
         layout: Size {
+            width: 1,
+            height: 1,
+        },
+        source: Size {
             width: 1,
             height: 1,
         },

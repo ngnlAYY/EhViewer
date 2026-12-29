@@ -172,6 +172,10 @@ mod tests {
                 width: 1,
                 height: 1,
             },
+            source: Size {
+                width: 1,
+                height: 1,
+            },
             format: Format::Png,
             residency: Residency::Software,
             frames: Vec::new(),

@@ -126,6 +126,7 @@ mod tests {
             width,
             height,
             layout: Size { width, height },
+            source: Size { width, height },
             format: Format::Png,
             residency: Residency::Hardware,
             frames: (0..frames)

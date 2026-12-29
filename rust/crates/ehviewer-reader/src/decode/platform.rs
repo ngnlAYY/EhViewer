@@ -3,7 +3,7 @@
 use std::fmt;
 
 use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, View, still};
-use crate::picture::{Alpha, Content, Format};
+use crate::picture::{Alpha, Content, Format, Size};
 
 /// An image format the Rust decoder does not read and Android decodes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -87,6 +87,9 @@ pub struct PlatformImage {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
+    /// The size of the image in the file, turned upright, before the
+    /// platform shrank it.
+    pub source: Size,
     /// Four bytes (red, green, blue, alpha) per pixel in row-major order.
     pub rgba: Vec<u8>,
     /// The alpha convention of `rgba`.
@@ -117,6 +120,7 @@ pub(super) fn decode(
     let PlatformImage {
         width,
         height,
+        source: full,
         rgba,
         alpha,
     } = platform.decode(&PlatformRequest {
@@ -137,7 +141,11 @@ pub(super) fn decode(
         )));
     }
     let raster = still::Raster::rgba(rgba, width, height);
-    still::finish(format.into(), alpha, raster, options, reading)
+    let content = still::finish(format.into(), alpha, raster, options, reading)?;
+    Ok(Content {
+        source: full,
+        ..content
+    })
 }
 
 impl fmt::Display for PlatformFormat {
@@ -152,7 +160,7 @@ impl fmt::Display for PlatformFormat {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::picture::Residency;
+    use crate::picture::{Residency, Size};
 
     fn file(major: &str, compatible: &[&str]) -> Vec<u8> {
         let size = 16 + 4 * compatible.len();
@@ -234,6 +242,10 @@ mod tests {
         PlatformImage {
             width,
             height,
+            source: Size {
+                width: width.saturating_mul(2),
+                height: height.saturating_mul(2),
+            },
             rgba: vec![7; bytes],
             alpha: Alpha::Premultiplied,
         }
@@ -265,6 +277,14 @@ mod tests {
             (2, 3, Format::Avif)
         );
         assert_eq!(content.residency, Residency::Hardware);
+        // The size in the file, not that of the pixels the platform shrank.
+        assert_eq!(
+            content.source,
+            Size {
+                width: 4,
+                height: 6
+            }
+        );
         assert_eq!(content.frames[0].rgba, vec![7; 24]);
         assert_eq!(Format::from(PlatformFormat::Heic), Format::Heic);
     }
@@ -274,6 +294,10 @@ mod tests {
         let straight = PlatformImage {
             width: 1,
             height: 1,
+            source: Size {
+                width: 1,
+                height: 1,
+            },
             rgba: vec![200, 100, 50, 128],
             alpha: Alpha::Straight,
         };

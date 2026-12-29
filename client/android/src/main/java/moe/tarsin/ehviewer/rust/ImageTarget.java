@@ -8,11 +8,14 @@ import android.util.Size;
 
 /**
  * Sets the options of one {@code ImageDecoder.decodeBitmap} that Rust starts, which has no setter
- * outside this listener. Rust starts it only for formats the platform decodes from API 28.
+ * outside this listener, and notes the size of the image, which Rust reads afterwards. Rust starts it
+ * only for formats the platform decodes from API 28.
  */
 @TargetApi(Build.VERSION_CODES.P)
 final class ImageTarget implements ImageDecoder.OnHeaderDecodedListener {
     private final int edge;
+    int width;
+    int height;
 
     ImageTarget(int edge) {
         this.edge = edge;
@@ -25,6 +28,8 @@ final class ImageTarget implements ImageDecoder.OnHeaderDecodedListener {
         decoder.setUnpremultipliedRequired(false);
         decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
         Size size = info.getSize();
+        width = size.getWidth();
+        height = size.getHeight();
         decoder.setTargetSampleSize(Math.min(sample(size.getWidth()), sample(size.getHeight())));
     }
 

@@ -264,6 +264,7 @@ fn the_reading_rendition_of_a_cropped_page_shows_the_cropped_region() {
     // 175 x 225 shrunk by eight, less margins of 12 or 13 pixels.
     assert_eq!(reading.layout, size_of(&full));
     assert_eq!(reading.width, 100);
+    assert_eq!(reading.source, size(1400, 1800));
     for content in [full, reading] {
         let (width, height) = (content.width as usize, content.height as usize);
         for (x, y, red, green) in [
@@ -337,6 +338,7 @@ impl PlatformDecoder for Large {
         Ok(PlatformImage {
             width: 150,
             height: 200,
+            source: size(300, 400),
             rgba: vec![128; 150 * 200 * 4],
             alpha: Alpha::Premultiplied,
         })

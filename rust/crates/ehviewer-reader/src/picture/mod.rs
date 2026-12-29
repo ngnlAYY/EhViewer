@@ -82,6 +82,9 @@ pub struct Content {
     /// The size a viewer lays the image out at: the pixel size, or the larger
     /// size of the full rendition for a reading one.
     pub layout: Size,
+    /// The size of the image in the file, turned upright: before it is shrunk
+    /// and before its border is cropped.
+    pub source: Size,
     /// The format the image came from.
     pub format: Format,
     /// Where the pixels should live.
