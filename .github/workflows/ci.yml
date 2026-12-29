@@ -45,8 +45,10 @@ jobs:
       - name: Install Android NDK
         run: |
           ndk=$(sed -n 's/^ndk = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "ndk;$ndk"
+          # The runner image keeps the tools out of PATH.
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" "ndk;$ndk"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
 
       - name: Rust Cache
@@ -156,8 +158,10 @@ jobs:
           platform="platforms;android-$(version compile-sdk)"
           tools="build-tools;$(version build-tools)"
           ndk="ndk;$(version ndk)"
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "$platform" "$tools" "$ndk" || sdkmanager "$platform.0" "$tools" "$ndk"
+          # The runner image keeps the tools out of PATH.
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" "$platform" "$tools" "$ndk" || "$sdkmanager" "$platform.0" "$tools" "$ndk"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$(version ndk)" >> "$GITHUB_ENV"
 
       - name: Install Rust Toolchain
