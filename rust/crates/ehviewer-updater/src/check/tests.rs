@@ -234,6 +234,16 @@ async fn the_installed_commit_is_not_offered() {
 }
 
 #[tokio::test]
+async fn an_installed_commit_longer_than_seven_characters_is_compared_by_seven() {
+    let mut installed = installed();
+    installed.commit_sha = "abc1234ff".into();
+    let (settings, _directory) = settings(&installed, true, 0, 7);
+    let fake = ci_fake("abc1234ffff");
+    let result = run(&fake, &settings, &installed, NOW, false).await;
+    assert!(result.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn an_unreadable_comparison_leaves_the_title_of_the_run() {
     for comparison in [None, Some("not json".to_owned())] {
         let fake = Fake {

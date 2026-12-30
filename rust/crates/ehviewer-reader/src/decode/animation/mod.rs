@@ -7,8 +7,8 @@ use std::time::Duration;
 use ehviewer_image::gif::{self, Animation as GifAnimation};
 use ehviewer_image::webp::{self, AnimationDecoder as WebpAnimation, frame_length};
 
-use super::Error;
 use super::sampling::buffer;
+use super::{Error, MAX_DIMENSION};
 use crate::picture::{Content, Format, Forward, Frame, Playback, Residency, Size};
 
 /// The delay a GIF frame shows for when the file says 10 ms or less, as
@@ -58,6 +58,30 @@ struct Indexed<D> {
     decoder_bytes: u64,
     decoder: D,
     plays: Option<u32>,
+    plan: Plan,
+}
+
+/// How the frames of an animation are held.
+#[derive(Clone, Copy)]
+enum Plan {
+    /// All of them are kept.
+    Keep,
+    /// The first is kept and a playback decodes them as they are shown.
+    Play,
+}
+
+/// The plan for `frames` frames of `canvas` bytes each, decided before the
+/// decoder allocates its buffers; `None` when neither fits.
+fn plan(canvas: u64, frames: usize, decoder_bytes: u64, keep: u64, limit: u64) -> Option<Plan> {
+    let total = canvas.saturating_mul(frames as u64);
+    // The first frame is kept beside the decoder.
+    let held = decoder_bytes.saturating_add(canvas);
+    let playable = frames > 1 && held <= limit;
+    if total <= keep || !playable && total <= limit {
+        Some(Plan::Keep)
+    } else {
+        playable.then_some(Plan::Play)
+    }
 }
 
 /// The frames of a GIF with their delays and its play count. All frames are
@@ -72,7 +96,7 @@ pub(super) fn gif(source: Vec<u8>, keep: usize, limit: usize) -> Result<Animated
     if index.canvas_bytes() > limit {
         return Err(Error::TooLarge { width, height });
     }
-    let durations = index
+    let durations: Vec<Duration> = index
         .delays()
         .into_iter()
         .map(|hundredths| match hundredths {
@@ -80,21 +104,33 @@ pub(super) fn gif(source: Vec<u8>, keep: usize, limit: usize) -> Result<Animated
             _ => Duration::from_millis(u64::from(hundredths) * 10),
         })
         .collect();
+    let decoder_bytes = index.decoder_bytes(limit);
+    let canvas = index.canvas_bytes();
+    let Some(plan) = plan(canvas, durations.len(), decoder_bytes, keep as u64, limit) else {
+        return Err(Error::TooLarge { width, height });
+    };
     let indexed = Indexed {
         width,
         height,
         durations,
-        decoder_bytes: index.decoder_bytes(limit),
+        decoder_bytes,
         decoder: index.into_decoder(limit)?,
         plays,
+        plan,
     };
-    collect(indexed, keep as u64, limit)
+    collect(indexed)
 }
 
 /// The first frame of an animated WebP as premultiplied RGBA with its size.
 pub(super) fn webp_first(source: Vec<u8>) -> Result<(Vec<u8>, Size), Error> {
     let prepared = WebpAnimation::prepare(source)?;
     let info = prepared.info();
+    if info.width > MAX_DIMENSION || info.height > MAX_DIMENSION {
+        return Err(Error::TooLarge {
+            width: info.width,
+            height: info.height,
+        });
+    }
     let mut decoder = prepared.into_decoder()?;
     decoder.advance()?;
     let size = Size {
@@ -110,35 +146,38 @@ pub(super) fn webp(source: Vec<u8>, keep: usize, limit: usize) -> Result<Animate
     let prepared = WebpAnimation::prepare(source)?;
     let info = prepared.info();
     let limit = limit as u64;
-    if frame_length(info.width, info.height)? as u64 > limit {
-        return Err(Error::TooLarge {
-            width: info.width,
-            height: info.height,
-        });
+    let too_large = Error::TooLarge {
+        width: info.width,
+        height: info.height,
+    };
+    let canvas = frame_length(info.width, info.height)? as u64;
+    if info.width > MAX_DIMENSION || info.height > MAX_DIMENSION || canvas > limit {
+        return Err(too_large);
     }
-    let durations = prepared
+    let durations: Vec<Duration> = prepared
         .durations()
         .map(|millis| match millis {
             0 => SHORT_DELAY_REPLACEMENT,
             _ => Duration::from_millis(u64::from(millis)),
         })
         .collect();
+    let decoder_bytes = prepared.decoder_bytes();
+    let Some(plan) = plan(canvas, durations.len(), decoder_bytes, keep as u64, limit) else {
+        return Err(too_large);
+    };
     let indexed = Indexed {
         width: info.width,
         height: info.height,
         durations,
-        decoder_bytes: prepared.decoder_bytes(),
+        decoder_bytes,
         decoder: prepared.into_decoder()?,
         plays: (info.loop_count != 0).then_some(info.loop_count),
+        plan,
     };
-    collect(indexed, keep as u64, limit)
+    collect(indexed)
 }
 
-fn collect<D: Forward + 'static>(
-    indexed: Indexed<D>,
-    keep: u64,
-    limit: u64,
-) -> Result<Animated, Error> {
+fn collect<D: Forward + 'static>(indexed: Indexed<D>) -> Result<Animated, Error> {
     let Indexed {
         width,
         height,
@@ -146,35 +185,32 @@ fn collect<D: Forward + 'static>(
         decoder_bytes,
         mut decoder,
         plays,
+        plan,
     } = indexed;
-    let canvas = u64::from(width) * u64::from(height) * 4;
-    let total = canvas.saturating_mul(durations.len() as u64);
-    // The first frame is kept beside the decoder.
-    let held = decoder_bytes.saturating_add(canvas);
-    let playable = durations.len() > 1 && held <= limit;
     let mut frames = Vec::new();
     let mut playback = None;
-    if total <= keep || !playable && total <= limit {
-        for duration in durations {
-            match decoder.advance() {
-                Ok(()) => frames.push(copy(decoder.canvas(), duration)?),
-                Err(error) if frames.is_empty() => return Err(error),
-                Err(error) => {
-                    log::warn!("animation cut at a damaged frame: {error}");
-                    break;
+    match plan {
+        Plan::Keep => {
+            for duration in durations {
+                match decoder.advance() {
+                    Ok(()) => frames.push(copy(decoder.canvas(), duration)?),
+                    Err(error) if frames.is_empty() => return Err(error),
+                    Err(error) => {
+                        log::warn!("animation cut at a damaged frame: {error}");
+                        break;
+                    }
                 }
             }
         }
-    } else if playable {
-        decoder.advance()?;
-        frames.push(copy(decoder.canvas(), durations[0])?);
-        playback = Some(Arc::new(Playback::new(
-            durations,
-            decoder_bytes,
-            Box::new(decoder),
-        )));
-    } else {
-        return Err(Error::TooLarge { width, height });
+        Plan::Play => {
+            decoder.advance()?;
+            frames.push(copy(decoder.canvas(), durations[0])?);
+            playback = Some(Arc::new(Playback::new(
+                durations,
+                decoder_bytes,
+                Box::new(decoder),
+            )));
+        }
     }
     Ok(Animated {
         frames,
@@ -222,7 +258,9 @@ impl Forward for webp::AnimationDecoder {
 /// The play count of a GIF: one without a NETSCAPE loop extension, forever for
 /// a zero repeat count, and the repeat count plus the first play otherwise.
 fn gif_plays(source: &[u8]) -> Option<u32> {
-    const MARK: &[u8] = b"NETSCAPE2.0";
+    // With the introducer of an application extension, so that the name in a
+    // comment is not taken for the extension.
+    const MARK: &[u8] = b"\x21\xff\x0bNETSCAPE2.0";
     let tail = source
         .windows(MARK.len())
         .position(|window| window == MARK)

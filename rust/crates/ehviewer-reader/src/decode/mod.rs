@@ -47,7 +47,8 @@ use still::Raster;
 /// The largest width or height of an image, in pixels.
 pub const MAX_DIMENSION: u32 = 65_535;
 
-/// The most bytes of RGBA pixels one still image may declare.
+/// The most bytes of pixels one still image may declare, counted as RGBA or,
+/// when that is more, as its format decodes them.
 pub const MAX_DECODE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// The most bytes the frames of one animation and what decodes them may

@@ -5,9 +5,9 @@
 //! release and compares its tag with the installed version name. The CI
 //! channel reads the repository's default branch, its latest successful
 //! workflow run and the run's artifacts, and compares the first seven
-//! characters of the run's commit with the installed commit; the changelog is
-//! the commit lines since the installed build, or the run's title when they
-//! cannot be read.
+//! characters of the run's commit with those of the installed commit; the
+//! changelog is the commit lines since the installed build, or the run's title
+//! when they cannot be read.
 
 use ehviewer_domain::update_policy::{self, Build, Comparison, Instant};
 use ehviewer_net::updater::{self, Commit};
@@ -61,8 +61,10 @@ async fn ci_build(
     let branch = updater::parse_repo(&responses.repository().await?)?;
     let runs = updater::parse_workflow_runs(&responses.workflow(&branch).await?)?;
     let run = &runs[update_policy::select_workflow(runs.len())?];
-    if update_policy::compare_workflow(&installed.commit_sha, &run.head_sha) == Comparison::NoUpdate
-    {
+    // An abbreviated commit is longer than seven characters where seven are
+    // ambiguous.
+    let current = short_sha(&installed.commit_sha);
+    if update_policy::compare_workflow(&current, &run.head_sha) == Comparison::NoUpdate {
         return Ok(None);
     }
     let version = short_sha(&run.head_sha);

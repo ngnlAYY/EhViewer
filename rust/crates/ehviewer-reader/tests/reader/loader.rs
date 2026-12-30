@@ -220,6 +220,16 @@ pub fn ready_image(status: &PageStatus) -> Arc<ehviewer_reader::picture::Image> 
 }
 
 #[tokio::test]
+async fn a_preload_setting_over_the_limit_of_the_planner_still_requests_pages() {
+    let fake = Fake::stored(3);
+    let mut config = Config::new(policy(1000), Arc::new(Scripted::new(10, Vec::new())));
+    config.prefetch_pages = u32::MAX;
+    let loader = PageLoader::new(Source(Arc::clone(&fake)), config).unwrap();
+    loader.request(0).unwrap();
+    until(&loader, 0, is_ready).await;
+}
+
+#[tokio::test]
 async fn a_request_fetches_decodes_and_publishes_the_page() {
     let fake = Fake::new(10);
     let loader = loader(&fake);

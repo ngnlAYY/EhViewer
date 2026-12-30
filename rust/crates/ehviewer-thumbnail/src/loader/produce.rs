@@ -28,7 +28,7 @@ pub(super) type Loaded = Option<Arc<Image>>;
 
 impl Shared {
     /// Loads `request` from `source`. A request that only warms the disk cache
-    /// ends at once when the disk cache holds its entry.
+    /// ends at once when the disk cache holds its entry, and reads no file.
     pub(super) async fn produce(&self, request: &Request, source: Source) -> Result<Loaded, Error> {
         match source {
             Source::Remote => {
@@ -41,6 +41,7 @@ impl Shared {
                 let data = self.remote(request).await?;
                 self.finish(request, data).await
             }
+            Source::File { .. } if request.decode == Decode::Discard => Ok(None),
             Source::File { directory, name } => {
                 let data = blocking(move || directory.read_file(&name))
                     .await?

@@ -37,8 +37,8 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
 use desk::Desk;
-use ehviewer_domain::reader::MAX_READER_PAGE_COUNT;
 pub use ehviewer_domain::reader::ReaderScheduleError;
+use ehviewer_domain::reader::{MAX_READER_PAGE_COUNT, MAX_READER_PREFETCH_PAGE_COUNT};
 use sharper::Sharper;
 use thiserror::Error;
 use timing::Waits;
@@ -106,7 +106,7 @@ pub struct Config {
     /// The page the reader opens on; clamped into the pages.
     pub start_page: usize,
     /// How many pages ahead of the current one the loader preloads and
-    /// decodes.
+    /// decodes, at most [`MAX_READER_PREFETCH_PAGE_COUNT`].
     pub prefetch_pages: u32,
     /// The cache and decoder limits.
     pub memory: MemoryPolicy,
@@ -213,7 +213,9 @@ impl PageLoader {
             return Err(Error::TooManyPages(count));
         }
         let start_page = config.start_page.min(count - 1);
-        let window = usize::try_from(config.prefetch_pages).unwrap_or(usize::MAX);
+        // A stored setting can hold more than the planner accepts.
+        let prefetch_pages = config.prefetch_pages.min(MAX_READER_PREFETCH_PAGE_COUNT);
+        let window = usize::try_from(prefetch_pages).unwrap_or(usize::MAX);
         let changes = Arc::new(Ledger::new());
         let inner = Arc::new(Inner {
             title: source.title(),
@@ -226,7 +228,7 @@ impl PageLoader {
             start_page: AtomicUsize::new(start_page),
             anchored: AtomicBool::new(false),
             gallery_id: config.gallery_id,
-            prefetch_pages: config.prefetch_pages,
+            prefetch_pages,
             policy: config.memory,
             decoder: config.decoder,
             renderer: config.renderer,

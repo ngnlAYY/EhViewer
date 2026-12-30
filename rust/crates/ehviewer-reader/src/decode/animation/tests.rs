@@ -146,9 +146,36 @@ fn a_damaged_later_frame_ends_the_kept_frames_and_stops_a_playback() {
 #[test]
 fn the_play_count_reads_the_loop_extension() {
     assert_eq!(gif_plays(b"x"), Some(1));
-    assert_eq!(gif_plays(b"NETSCAPE2.0\x03\x01"), Some(1));
-    assert_eq!(gif_plays(b"NETSCAPE2.0\x03\x01\x00\x00\x00"), None);
-    assert_eq!(gif_plays(b"NETSCAPE2.0\x03\x01\x04\x00\x00"), Some(5));
+    assert_eq!(gif_plays(b"\x21\xff\x0bNETSCAPE2.0\x03\x01"), Some(1));
+    assert_eq!(
+        gif_plays(b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"),
+        None
+    );
+    assert_eq!(
+        gif_plays(b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x04\x00\x00"),
+        Some(5)
+    );
+    let commented = b"\x21\xfe\x0bNETSCAPE2.0\0\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0";
+    assert_eq!(gif_plays(commented), None);
+}
+
+#[test]
+fn an_animated_webp_with_a_side_over_the_limit_is_too_large() {
+    let mut source = WEBP.to_vec();
+    // The canvas width less one, in the extended header.
+    source[24..27].copy_from_slice(&69_999_u32.to_le_bytes()[..3]);
+    for result in [
+        webp(source.clone(), 1 << 24, 1 << 24).map(drop),
+        webp_first(source).map(drop),
+    ] {
+        assert!(matches!(
+            result,
+            Err(Error::TooLarge {
+                width: 70_000,
+                height: 4
+            })
+        ));
+    }
 }
 
 #[test]

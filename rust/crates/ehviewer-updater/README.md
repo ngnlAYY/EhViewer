@@ -39,9 +39,9 @@ is an `Installed`, both supplied by the host. Depends on `ehviewer-domain`
   name. The CI channel reads the repository, the latest successful push run of
   `ci.yml` on its default branch and the run's artifacts, picks the artifact
   the same way in name order, and offers the run when the first seven
-  characters of its commit differ from the installed commit; the changelog is
-  the first line of every commit message since the installed commit and its
-  author, or the run's title when the comparison fails.
+  characters of its commit differ from those of the installed commit; the
+  changelog is the first line of every commit message since the installed
+  commit and its author, or the run's title when the comparison fails.
 - JSON responses are at most 2 MiB and read within the client's request
   timeout; a failing status is an error. A package is at most 512 MiB; an
   empty body, a response head later than 10 s and a transfer below the speed

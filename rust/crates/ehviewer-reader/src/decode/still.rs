@@ -78,8 +78,13 @@ pub(super) fn decode(
     reader.no_limits();
     let mut decoder = reader.into_decoder()?;
     let (width, height) = decoder.dimensions();
-    let bytes = u64::from(width) * u64::from(height) * 4;
-    if width > MAX_DIMENSION || height > MAX_DIMENSION || bytes > MAX_DECODE_BYTES {
+    // The sides are bounded first: the byte count of two `u32` sides can
+    // overflow. A format of 16 bits a channel takes more than four bytes a
+    // pixel.
+    if width > MAX_DIMENSION
+        || height > MAX_DIMENSION
+        || (u64::from(width) * u64::from(height) * 4).max(decoder.total_bytes()) > MAX_DECODE_BYTES
+    {
         return Err(Error::TooLarge { width, height });
     }
     let mut limits = Limits::default();

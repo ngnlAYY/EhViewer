@@ -28,7 +28,8 @@ type (`ehviewer-reader`).
   leaves no entry, the requests that waited fetch at the same time. Dropping
   the future of a load cancels it.
 - A request that only warms the disk cache ends without reading the entry the
-  disk cache already holds.
+  disk cache already holds, and without reading a thumbnail file or first page
+  that serves it from the download directory.
 - The disk cache stores a response under the SHA-1 of the disk key, tagged
   with its status: 2xx responses store their body, and 300, 301, 404, 405,
   410, 414 and 501 store the failure. Other statuses, empty bodies and failed

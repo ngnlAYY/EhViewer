@@ -1,5 +1,8 @@
 //! Why an image cannot be decoded.
 
+use std::collections::TryReserveError;
+
+use ehviewer_image::webp::CodecError;
 use thiserror::Error;
 
 use super::PlatformFormat;
@@ -31,7 +34,13 @@ pub enum Error {
 
 impl From<anyhow::Error> for Error {
     fn from(error: anyhow::Error) -> Self {
-        Self::Corrupt(format!("{error:#}"))
+        let out_of_memory = error.downcast_ref::<TryReserveError>().is_some()
+            || error.downcast_ref::<CodecError>() == Some(&CodecError::OutOfMemory);
+        if out_of_memory {
+            Self::OutOfMemory
+        } else {
+            Self::Corrupt(format!("{error:#}"))
+        }
     }
 }
 
@@ -83,5 +92,10 @@ mod tests {
     fn only_allocation_failures_are_memory_failures() {
         assert!(Error::OutOfMemory.is_out_of_memory());
         assert!(!Error::Unsupported.is_out_of_memory());
+        let reserve = Vec::<u8>::new().try_reserve_exact(usize::MAX).unwrap_err();
+        let reserve = anyhow::Error::from(reserve).context("buffer");
+        assert!(Error::from(reserve).is_out_of_memory());
+        let codec = anyhow::Error::from(CodecError::OutOfMemory).context("frame");
+        assert!(Error::from(codec).is_out_of_memory());
     }
 }

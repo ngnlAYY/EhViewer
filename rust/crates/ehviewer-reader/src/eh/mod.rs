@@ -2,13 +2,14 @@
 //! [`Queen`] in reader mode.
 //!
 //! The loader holds a read reference of the gallery's queen from the
-//! [`Registry`] until it closes. The queen's events drive the pages: download
-//! progress sets the loading state, a stored page is decoded when the reader
-//! needs it and a failed page fails. The queen hears which page is on screen,
-//! so it fetches that page and the ones around it first.
+//! [`Registry`] until it closes or drops. The queen's events drive the pages:
+//! download progress sets the loading state, a stored page is decoded when the
+//! reader needs it and a failed page fails. The queen hears which page is on
+//! screen, so it fetches that page and the ones around it first.
 
 use std::io;
 use std::ops::RangeInclusive;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::gallery_rules::suitable_title;
@@ -32,43 +33,8 @@ pub enum OpenError {
     Loader(#[from] loader::Error),
 }
 
-/// A read reference of a queen that is given back when the guard drops armed.
-struct Held {
-    registry: Arc<Registry>,
-    queen: Arc<Queen>,
-    handle: Handle,
-    armed: bool,
-}
-
-impl Held {
-    fn new(registry: Arc<Registry>, queen: Arc<Queen>) -> Self {
-        Self {
-            registry,
-            queen,
-            handle: Handle::current(),
-            armed: true,
-        }
-    }
-
-    fn disarm(&mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for Held {
-    fn drop(&mut self) {
-        if !self.armed {
-            return;
-        }
-        let (registry, queen) = (Arc::clone(&self.registry), Arc::clone(&self.queen));
-        drop(self.handle.spawn(async move {
-            // A reference that is not held has nothing to give back.
-            let _released = registry.release(&queen, Mode::Read, false).await;
-        }));
-    }
-}
-
-/// The page source of a gallery.
+/// The page source of a gallery. It holds a read reference of the gallery's
+/// queen until it closes or drops.
 pub struct EhPageLoader {
     registry: Arc<Registry>,
     queen: Arc<Queen>,
@@ -77,12 +43,14 @@ pub struct EhPageLoader {
     window: usize,
     handle: Handle,
     pump: Mutex<Option<JoinHandle<()>>>,
+    /// Whether the read reference was given back.
+    released: AtomicBool,
 }
 
 impl EhPageLoader {
     /// Takes a read reference of the gallery's queen, waits for its page count
     /// and builds the loader. The reference is released when the loader
-    /// closes.
+    /// closes or drops.
     ///
     /// # Errors
     /// [`OpenError`] when the queen cannot be obtained or has no pages.
@@ -100,26 +68,46 @@ impl EhPageLoader {
         .to_owned();
         config.gallery_id = Some(gallery.summary.gallery_id);
         let queen = registry.obtain(gallery, Mode::Read)?;
+        // The source gives the reference back when it drops, also with this
+        // future when the caller stops waiting.
         let source = Self {
-            registry: Arc::clone(&registry),
-            queen: Arc::clone(&queen),
+            registry,
+            queen,
             title,
             window: usize::try_from(config.prefetch_pages).unwrap_or(usize::MAX),
             handle: Handle::current(),
             pump: Mutex::new(None),
+            released: AtomicBool::new(false),
         };
-        // A caller that stops waiting drops this future; the guard gives the
-        // reference back then, since no loader will close.
-        let mut held = Held::new(Arc::clone(&registry), Arc::clone(&queen));
-        let opened = match queen.await_ready().await {
-            Ok(_) => PageLoader::new(source, config).map_err(OpenError::from),
-            Err(error) => Err(OpenError::from(error)),
-        };
-        held.disarm();
-        if opened.is_err() {
-            registry.release(&queen, Mode::Read, false).await?;
+        if let Err(error) = source.queen.await_ready().await {
+            if let Some(release) = source.release() {
+                // The task has no result, and logs its own failure.
+                let _ended = release.await;
+            }
+            return Err(error.into());
         }
-        opened
+        PageLoader::new(source, config).map_err(OpenError::from)
+    }
+
+    /// Gives the read reference back in a task of its own, so a caller that
+    /// stops waiting does not cut the queen's stop short; `None` when it was
+    /// given back before.
+    fn release(&self) -> Option<JoinHandle<()>> {
+        if self.released.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        let (registry, queen) = (Arc::clone(&self.registry), Arc::clone(&self.queen));
+        Some(self.handle.spawn(async move {
+            if let Err(error) = registry.release(&queen, Mode::Read, false).await {
+                log::warn!("gallery reference not released: {error}");
+            }
+        }))
+    }
+}
+
+impl Drop for EhPageLoader {
+    fn drop(&mut self) {
+        drop(self.release());
     }
 }
 
@@ -205,11 +193,6 @@ impl PageSource for EhPageLoader {
         if let Some(pump) = self.pump.locked().take() {
             pump.abort();
         }
-        let (registry, queen) = (Arc::clone(&self.registry), Arc::clone(&self.queen));
-        self.handle.spawn(async move {
-            if let Err(error) = registry.release(&queen, Mode::Read, false).await {
-                log::warn!("gallery reference not released: {error}");
-            }
-        });
+        drop(self.release());
     }
 }

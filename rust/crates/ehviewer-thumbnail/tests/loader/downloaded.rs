@@ -1,5 +1,6 @@
 //! The thumbnail of a downloaded gallery.
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::sync::atomic::Ordering;
 
 use ehviewer_testing::Reply;
@@ -157,6 +158,18 @@ async fn a_local_cover_reads_the_first_page_without_a_thumbnail_file() {
     let loaded = rig.thumbnails.load(&request).await.unwrap();
     assert!(loaded.is_some());
     assert_eq!(rig.server.hits("/local-7.jpg"), 0);
+}
+
+#[tokio::test]
+async fn warming_a_local_cover_does_not_read_it() {
+    let rig = Rig::new(serving()).await;
+    let cover = rig.download_directory("7-Title").join("thumb.png");
+    std::fs::write(&cover, fixture("page.png")).unwrap();
+    // A read would fail and send the request to the network.
+    std::fs::set_permissions(&cover, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let request = request(download(Some(KEY))).just_download();
+    assert!(rig.thumbnails.load(&request).await.unwrap().is_none());
+    assert_eq!(rig.server.hits("/ab/cd/page.png"), 0);
 }
 
 #[tokio::test]

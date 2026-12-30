@@ -72,7 +72,8 @@ API serves a gallery fetched by the spider and an archive on disk.
   sets it and decodes every page again.
 - `eh`: `EhPageLoader` over the spider `Queen`, taken from the `Registry` in
   reader mode, which tells the queen the page on screen so that it is fetched
-  first; an open that its caller drops gives the reference back.
+  first; an open that its caller drops, and a loader that closes or drops,
+  gives the reference back.
 - `archive`: `ArchivePageLoader` over ZIP, 7z, RAR and TAR archives, plain or
   gzip or xz compressed, read through `ehviewer_archive::image_archive`; a
   missing password is the typed `Opening::PasswordRequired` state.

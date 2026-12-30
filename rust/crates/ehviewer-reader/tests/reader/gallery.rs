@@ -15,7 +15,8 @@ use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
 use ehviewer_spider::storage::{DiskCache, HostDownloads};
 use ehviewer_spider::{Gallery, Mode, Registry, Services, Timing};
-use ehviewer_testing::{Recorded, Reply, Server};
+use ehviewer_testing::site::page_markup;
+use ehviewer_testing::{Chunk, Recorded, Reply, Server};
 use tempfile::TempDir;
 use tokio::sync::Notify;
 
@@ -299,6 +300,52 @@ async fn download_progress_shows_while_a_page_arrives_and_a_stalled_page_fails()
 }
 
 #[tokio::test]
+async fn a_page_sent_without_its_length_is_shown() {
+    let rig = rig(
+        site(3, |_| {
+            let image = bytes("page.png");
+            let (first, rest) = image.split_at(image.len() / 2);
+            Reply::chunked(vec![Chunk::new(first), Chunk::new(rest)])
+        }),
+        3,
+    )
+    .await;
+    let loader = open(&rig, 3, 0).await;
+    loader.request(0).unwrap();
+    assert_eq!(size(&until(&loader, 0, is_ready).await), (32, 48));
+    loader.close();
+}
+
+#[tokio::test]
+async fn a_page_beyond_the_quota_fails_with_its_reason_and_loads_once_there_is_some() {
+    let exhausted = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let flag = Arc::clone(&exhausted);
+    let pages = site(3, |_| Reply::ok(bytes("page.png")));
+    let rig = rig(
+        move |request| {
+            if request.path().starts_with("/s/") && flag.load(std::sync::atomic::Ordering::SeqCst) {
+                Reply::ok(page_markup(0, "https://ehgt.org/g/509.gif"))
+            } else {
+                pages(request)
+            }
+        },
+        3,
+    )
+    .await;
+    let loader = open(&rig, 3, 0).await;
+    loader.request(0).unwrap();
+    let failed = until(&loader, 0, |status| matches!(status, PageStatus::Failed(_))).await;
+    assert!(
+        matches!(failed, PageStatus::Failed(Some(ref error)) if error.text() == "Image quota exhausted"),
+        "{failed:?}"
+    );
+    exhausted.store(false, std::sync::atomic::Ordering::SeqCst);
+    loader.retry_page(0, false).unwrap();
+    assert_eq!(size(&until(&loader, 0, is_ready).await), (32, 48));
+    loader.close();
+}
+
+#[tokio::test]
 async fn the_page_on_screen_is_fetched_before_the_pages_preloaded_ahead_of_it() {
     let gate = Arc::new(Notify::new());
     let server_gate = Arc::clone(&gate);
@@ -469,8 +516,9 @@ async fn dropping_a_gallery_loader_or_closing_it_twice_stops_its_pump_cleanly() 
     })
     .await
     .expect("page ready");
+    // The dropped loader has given its reference back, so this one is the last.
     assert!(
-        !rig.registry
+        rig.registry
             .release(&held, Mode::Read, false)
             .await
             .unwrap()

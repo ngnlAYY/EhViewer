@@ -445,6 +445,42 @@ fn declared_sizes_over_the_limits_fail_before_any_buffer_exists() {
     assert!(!error.is_out_of_memory());
 }
 
+/// A PNG that states its size and pixel format and holds no pixels.
+fn png_header(width: u32, height: u32, depth: u8, color: u8) -> Vec<u8> {
+    let mut file = b"\x89PNG\r\n\x1a\n".to_vec();
+    let header = [
+        &width.to_be_bytes()[..],
+        &height.to_be_bytes(),
+        &[depth, color, 0, 0, 0],
+    ]
+    .concat();
+    for (name, data) in [(b"IHDR", header.as_slice()), (b"IDAT", &[0x78, 0x9c])] {
+        file.extend(u32::try_from(data.len()).unwrap().to_be_bytes());
+        let start = file.len();
+        file.extend(name);
+        file.extend(data);
+        let mut crc = flate2::Crc::new();
+        crc.update(&file[start..]);
+        file.extend(crc.sum().to_be_bytes());
+    }
+    file
+}
+
+#[test]
+fn a_png_over_the_byte_limit_or_of_huge_sides_is_too_large() {
+    // Sixteen bits a channel, and sides whose byte count overflows.
+    for (side, depth, color) in [(10_000, 16, 6), (1 << 31, 8, 0)] {
+        let error = decode(png_header(side, side, depth, color), &options()).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                Error::TooLarge { width, height } if width == side && height == side
+            ),
+            "{error}"
+        );
+    }
+}
+
 #[test]
 fn unknown_and_damaged_bytes_fail_with_a_message() {
     let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf".to_vec();
