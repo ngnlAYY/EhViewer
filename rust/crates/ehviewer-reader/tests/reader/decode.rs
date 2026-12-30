@@ -134,7 +134,11 @@ fn a_gray_jpeg_and_one_stored_as_rgb_decode_to_the_pixels_of_the_codec_library()
     let [red, green, blue, alpha] = pixel(&content, 3, 5);
     assert_eq!((red, green, alpha), (blue, blue, 255));
 
+    // A JFIF header would state YCbCr, whatever the components are called.
     let mut rgb = jpeg(16, 16, ExtendedColorType::Rgb8);
+    let header = segment(&rgb, 0xE0);
+    let end = header + 2 + usize::from(u16::from_be_bytes([rgb[header + 2], rgb[header + 3]]));
+    rgb.drain(header..end);
     let (frame, scan) = (segment(&rgb, 0xC0), segment(&rgb, 0xDA));
     for (component, name) in b"RGB".iter().enumerate() {
         rgb[frame + 10 + component * 3] = *name;
@@ -167,6 +171,17 @@ fn a_jpeg_over_the_limits_or_cut_short_fails() {
     let cut = jpeg(16, 16, ExtendedColorType::Rgb8)[..40].to_vec();
     let error = decode(cut, &options()).unwrap_err();
     assert!(matches!(error, Error::Corrupt(_)), "{error}");
+}
+
+#[test]
+fn the_part_a_cut_jpeg_lacks_is_gray_and_opaque() {
+    let mut cut = jpeg(48, 160, ExtendedColorType::Rgb8);
+    cut.truncate(cut.len() / 2);
+    let content = decode(cut, &options()).unwrap();
+    assert_eq!((content.width, content.height), (48, 160));
+    assert_eq!(pixel(&content, 47, 159), [128, 128, 128, 255]);
+    let alphas = content.frames[0].rgba.chunks(4).map(|pixel| pixel[3]);
+    assert!(alphas.into_iter().all(|alpha| alpha == 255));
 }
 
 #[test]

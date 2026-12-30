@@ -1,207 +1,114 @@
-//! Catmull-Rom downscaling of a decoded page: a horizontal pass into a ring of
-//! rows with six fraction bits, then a vertical pass over the ring. Large
-//! sources are resampled in two bands on two threads.
+//! Catmull-Rom downscaling of a decoded page. Large sources are resampled in two
+//! bands on two threads.
 
+use std::ops::Range;
 use std::thread;
 
+use fast_image_resize::images::{TypedImage, TypedImageRef};
+use fast_image_resize::pixels::{U8x3, U8x4};
+use fast_image_resize::{
+    FilterType, ImageBufferError, PixelTrait, ResizeAlg, ResizeError, ResizeOptions, Resizer,
+};
+
 use super::Error;
-use super::sampling::{Channels, allocate};
+use super::sampling::{Channels, buffer};
+use super::still::opaque;
 use crate::picture::Size;
 
-/// The fraction bits of a filter weight.
-const WEIGHT_BITS: u32 = 14;
-/// The weight of a whole pixel.
-const ONE: i32 = 1 << WEIGHT_BITS;
-/// The fraction bits of a sample between the passes.
-const ROW_BITS: u32 = 6;
-/// The half width of the Catmull-Rom kernel.
-const SUPPORT: f64 = 2.0;
 /// From this many source pixels on, the image is resampled in two bands.
 const BANDED_PIXELS: u64 = 4_000_000;
 
-/// The source pixels one output pixel is made from along an axis.
-struct Span {
-    first: usize,
-    weights: Vec<i16>,
-}
-
-/// The Catmull-Rom kernel, `a = -0.5`.
-fn kernel(distance: f64) -> f64 {
-    let x = distance.abs();
-    if x < 1.0 {
-        (1.5 * x - 2.5) * x * x + 1.0
-    } else if x < SUPPORT {
-        ((-0.5 * x + 2.5) * x - 4.0) * x + 2.0
-    } else {
-        0.0
+impl From<ImageBufferError> for Error {
+    fn from(error: ImageBufferError) -> Self {
+        Self::Corrupt(error.to_string())
     }
 }
 
-/// The spans that map `input` pixels to `output` pixels: the kernel stretched by
-/// the ratio, clipped at the edges and renormalised, so the weights of every
-/// span sum to [`ONE`].
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "sides are at most 65535 and weights at most ONE"
-)]
-fn spans(input: u32, output: u32) -> Vec<Span> {
-    let ratio = f64::from(input) / f64::from(output);
-    let stretch = ratio.max(1.0);
-    let reach = SUPPORT * stretch;
-    (0..output)
-        .map(|index| {
-            let center = (f64::from(index) + 0.5) * ratio;
-            let first = (center - reach).floor().max(0.0) as usize;
-            let end = ((center + reach).ceil() as usize).min(input as usize);
-            let raw: Vec<f64> = (first..end)
-                .map(|source| kernel((source as f64 + 0.5 - center) / stretch))
-                .collect();
-            let sum: f64 = raw.iter().sum();
-            let mut weights: Vec<i16> = raw
-                .iter()
-                .map(|weight| (weight / sum * f64::from(ONE)).round() as i16)
-                .collect();
-            let rest = ONE - weights.iter().map(|&weight| i32::from(weight)).sum::<i32>();
-            if let Some(largest) = weights.iter_mut().max() {
-                *largest += rest as i16;
-            }
-            Span { first, weights }
-        })
-        .collect()
-}
-
-/// Filters one source row of `IN` bytes a pixel into `out`, four samples a
-/// pixel of which the first `C` come from the source; a fourth that does not is
-/// opaque.
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "a filtered byte with six fraction bits stays well inside 16 bits"
-)]
-fn horizontal<const IN: usize, const C: usize>(row: &[u8], spans: &[Span], out: &mut [i16]) {
-    let pixels = row.as_chunks::<IN>().0;
-    for (filtered, span) in out.as_chunks_mut::<4>().0.iter_mut().zip(spans) {
-        let mut sums = [1_i32 << (WEIGHT_BITS - ROW_BITS - 1); C];
-        for (pixel, &weight) in pixels[span.first..][..span.weights.len()]
-            .iter()
-            .zip(&span.weights)
-        {
-            for (sum, &value) in sums.iter_mut().zip(pixel) {
-                *sum += i32::from(value) * i32::from(weight);
-            }
-        }
-        *filtered = [255 << ROW_BITS; 4];
-        for (sample, sum) in filtered.iter_mut().zip(sums) {
-            *sample = (sum >> (WEIGHT_BITS - ROW_BITS)) as i16;
-        }
+impl From<ResizeError> for Error {
+    fn from(error: ResizeError) -> Self {
+        Self::Corrupt(error.to_string())
     }
-}
-
-/// Writes the output rows of `vertical` to `out` as RGBA. With four filtered
-/// channels the colors are premultiplied, and are kept at or below their alpha.
-fn band<const IN: usize, const C: usize>(
-    source: &[u8],
-    source_width: usize,
-    across: &[Span],
-    down: &[Span],
-    out: &mut [u8],
-) {
-    let stride = across.len() * 4;
-    let taps = down
-        .iter()
-        .map(|span| span.weights.len())
-        .max()
-        .unwrap_or(0);
-    let mut ring = vec![0_i16; stride * taps];
-    let mut sums = vec![0_i32; stride];
-    let mut next = 0;
-    for (line, span) in out.chunks_exact_mut(stride).zip(down) {
-        next = next.max(span.first);
-        while next < span.first + span.weights.len() {
-            let row = &source[next * source_width * IN..][..source_width * IN];
-            let filtered = &mut ring[(next % taps) * stride..][..stride];
-            horizontal::<IN, C>(row, across, filtered);
-            next += 1;
-        }
-        sums.fill(1 << (WEIGHT_BITS + ROW_BITS - 1));
-        for (row, &weight) in (span.first..).zip(&span.weights) {
-            let filtered = &ring[(row % taps) * stride..][..stride];
-            for (sum, &sample) in sums.iter_mut().zip(filtered) {
-                *sum += i32::from(sample) * i32::from(weight);
-            }
-        }
-        for (byte, &sum) in line.iter_mut().zip(&sums) {
-            *byte = (sum >> (WEIGHT_BITS + ROW_BITS))
-                .clamp(0, 255)
-                .to_le_bytes()[0];
-        }
-        if C == 4 {
-            for pixel in line.as_chunks_mut::<4>().0 {
-                let alpha = pixel[3];
-                for color in &mut pixel[..3] {
-                    *color = (*color).min(alpha);
-                }
-            }
-        }
-    }
-}
-
-/// Resamples `source` of the size `from` to `to`, in two bands when `banded`.
-/// The bytes are the same either way.
-fn filter<const IN: usize, const C: usize>(
-    source: &[u8],
-    from: Size,
-    to: Size,
-    banded: bool,
-) -> Result<Vec<u8>, Error> {
-    let across = spans(from.width, to.width);
-    let down = spans(from.height, to.height);
-    let mut out = allocate(to.width, to.height)?;
-    let stride = to.width as usize * 4;
-    out.resize(stride * to.height as usize, 0);
-    let run = |rows: &[Span], out: &mut [u8]| {
-        band::<IN, C>(source, from.width as usize, &across, rows, out);
-    };
-    if !banded {
-        run(&down, &mut out);
-        return Ok(out);
-    }
-    let middle = down.len().div_ceil(2);
-    let (upper, lower) = down.split_at(middle);
-    let (top, bottom) = out.split_at_mut(middle * stride);
-    let spawned = thread::scope(|scope| {
-        let spawned = thread::Builder::new()
-            .spawn_scoped(scope, || run(lower, bottom))
-            .is_ok();
-        run(upper, top);
-        spawned
-    });
-    if !spawned {
-        run(lower, bottom);
-    }
-    Ok(out)
 }
 
 /// The `from` sized pixels of `source` resampled to the size `to`, as RGBA.
-/// `opaque` says that no pixel lets anything through; otherwise the colors are
-/// premultiplied.
+/// `all_opaque` says that no pixel lets anything through; otherwise the colors
+/// are premultiplied, and are kept at or below their alpha.
 ///
 /// # Errors
-/// [`Error::OutOfMemory`] when the result cannot be allocated.
+/// [`Error::OutOfMemory`] when the result cannot be allocated and
+/// [`Error::Corrupt`] when `source` does not have the size `from`.
 pub(super) fn resample(
     source: &[u8],
     channels: Channels,
     from: Size,
     to: Size,
-    opaque: bool,
+    all_opaque: bool,
 ) -> Result<Vec<u8>, Error> {
     let banded = u64::from(from.width) * u64::from(from.height) >= BANDED_PIXELS;
-    match channels {
-        Channels::Rgb => filter::<3, 3>(source, from, to, banded),
-        Channels::Rgba if opaque => filter::<4, 3>(source, from, to, banded),
-        Channels::Rgba => filter::<4, 4>(source, from, to, banded),
+    if channels == Channels::Rgb {
+        return opaque::<3>(&filter::<U8x3>(source, from, to, banded)?);
     }
+    let mut rgba = filter::<U8x4>(source, from, to, banded)?;
+    if !all_opaque {
+        // The negative lobes of the kernel can lift a color above its alpha.
+        for pixel in rgba.as_chunks_mut::<4>().0 {
+            let [red, green, blue, alpha] = *pixel;
+            *pixel = [red.min(alpha), green.min(alpha), blue.min(alpha), alpha];
+        }
+    }
+    Ok(rgba)
+}
+
+/// Resamples the `P` pixels of `source` to those of `to`, every channel by
+/// itself, in two bands when `banded`.
+fn filter<P: PixelTrait + Sync>(
+    source: &[u8],
+    from: Size,
+    to: Size,
+    banded: bool,
+) -> Result<Vec<u8>, Error> {
+    // Naming the pixel type leaves the library's code for all others out.
+    let source = TypedImageRef::<P>::from_buffer(from.width, from.height, source)?;
+    let stride = to.width as usize * size_of::<P>();
+    let bytes = stride * to.height as usize;
+    let mut out = buffer(bytes as u64)?;
+    out.resize(bytes, 0);
+    // The source row where an output row starts. The last edge is the height
+    // itself: a product that rounds above it would leave the source.
+    let edge = |row: u32| {
+        if row == to.height {
+            f64::from(from.height)
+        } else {
+            f64::from(row) * f64::from(from.height) / f64::from(to.height)
+        }
+    };
+    let run = |rows: Range<u32>, out: &mut [u8]| -> Result<(), Error> {
+        let mut band = TypedImage::<P>::from_buffer(to.width, rows.end - rows.start, out)?;
+        let top = edge(rows.start);
+        let options = ResizeOptions::new()
+            .resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom))
+            .crop(0.0, top, f64::from(from.width), edge(rows.end) - top)
+            .use_alpha(false);
+        Ok(Resizer::new().resize_typed(&source, &mut band, &options)?)
+    };
+    if !banded || to.height < 2 {
+        run(0..to.height, &mut out)?;
+        return Ok(out);
+    }
+    let middle = to.height.div_ceil(2);
+    let (top, bottom) = out.split_at_mut(middle as usize * stride);
+    let (upper, lower) = thread::scope(|scope| {
+        let lower = thread::Builder::new().spawn_scoped(scope, || run(middle..to.height, bottom));
+        let upper = run(0..middle, top);
+        (upper, lower.ok().and_then(|band| band.join().ok()))
+    });
+    upper?;
+    match lower {
+        Some(lower) => lower?,
+        // No thread was left for it.
+        None => run(middle..to.height, bottom)?,
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -222,19 +129,6 @@ mod tests {
         })
         .take(bytes)
         .collect()
-    }
-
-    #[test]
-    fn the_weights_of_every_span_sum_to_one() {
-        for (input, output) in [(2800, 1440), (4000, 2743), (7, 3), (65_535, 1441), (5, 1)] {
-            let spans = spans(input, output);
-            assert_eq!(spans.len(), output as usize);
-            for span in spans {
-                let sum: i32 = span.weights.iter().map(|&weight| i32::from(weight)).sum();
-                assert_eq!(sum, ONE, "{input} to {output}");
-                assert!(span.first + span.weights.len() <= input as usize);
-            }
-        }
     }
 
     #[test]
@@ -276,15 +170,38 @@ mod tests {
     }
 
     #[test]
-    fn two_bands_give_the_bytes_of_one() {
+    fn two_bands_give_the_pixels_of_one() {
+        let from = size(211, 307);
         let source = noise(211 * 307 * 4);
-        for to in [size(100, 145), size(141, 1), size(60, 87)] {
-            assert_eq!(
-                filter::<4, 4>(&source, size(211, 307), to, true).unwrap(),
-                filter::<4, 4>(&source, size(211, 307), to, false).unwrap(),
-                "{to:?}"
-            );
+        for to in [size(100, 145), size(141, 1), size(141, 2), size(60, 87)] {
+            let bands = |banded| filter::<U8x4>(&source, from, to, banded).unwrap();
+            // The weights are rounded band by band.
+            for (one, two) in bands(false).iter().zip(bands(true)) {
+                assert!(one.abs_diff(two) <= 1, "{to:?}");
+            }
         }
+    }
+
+    #[test]
+    fn every_height_stays_inside_the_source() {
+        let source = vec![9; 20_000 * 3];
+        for from in [2, 3, 7, 49, 701, 6000, 19_999] {
+            for to in 1..from.min(50) {
+                for banded in [false, true] {
+                    let rgb = &source[..from as usize * 3];
+                    let out = filter::<U8x3>(rgb, size(1, from), size(1, to), banded);
+                    assert_eq!(out.unwrap(), vec![9; to as usize * 3], "{from} to {to}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_source_of_another_size_is_an_error() {
+        let short = resample(&[0; 11], Channels::Rgba, size(2, 2), size(1, 1), true);
+        assert!(matches!(short, Err(Error::Corrupt(_))));
+        let outside = Error::from(ResizeError::PixelTypesAreDifferent);
+        assert!(matches!(outside, Error::Corrupt(_)));
     }
 
     #[test]
@@ -303,21 +220,6 @@ mod tests {
         let out = resample(&source, Channels::Rgba, size(64, 64), size(29, 31), false).unwrap();
         for &[red, green, blue, alpha] in out.as_chunks::<4>().0 {
             assert!(red.max(green).max(blue) <= alpha);
-        }
-    }
-
-    #[test]
-    fn a_window_cut_off_by_an_edge_is_renormalised() {
-        // The first of four pixels made from eight reaches the five pixels
-        // whose distances to its center, in output pixels, are 1/4, 1/4, 3/4,
-        // 5/4 and 7/4.
-        let first = &spans(8, 4)[0];
-        let ideal = [0.25, 0.25, 0.75, 1.25, 1.75].map(kernel);
-        let sum: f64 = ideal.iter().sum();
-        assert_eq!((first.first, first.weights.len()), (0, 5));
-        for (&weight, ideal) in first.weights.iter().zip(ideal) {
-            let expected = ideal / sum * f64::from(ONE);
-            assert!((f64::from(weight) - expected).abs() <= 1.0, "{weight}");
         }
     }
 

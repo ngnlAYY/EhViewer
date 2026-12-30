@@ -51,13 +51,26 @@ pub(super) fn decode(
         }
     } else {
         let rgba = match input {
-            Some(ColorSpace::YCbCr) => read(source, ColorSpace::RGBA, pixels * 4)?,
+            Some(ColorSpace::YCbCr) => color(source, pixels)?,
             Some(ColorSpace::Luma) => opaque::<1>(&read(source, ColorSpace::Luma, pixels)?)?,
             _ => opaque::<3>(&read(source, ColorSpace::RGB, pixels * 3)?)?,
         };
         Raster::rgba(rgba, width, height)
     };
     Ok((raster, orientation))
+}
+
+/// The `pixels` pixels of the color JPEG `source` as opaque RGBA.
+fn color(source: &[u8], pixels: u64) -> Result<Vec<u8>, Error> {
+    let mut rgba = read(source, ColorSpace::RGBA, pixels * 4)?;
+    // The decoder grays what a cut file leaves out, the alpha included and
+    // always up to the last pixel.
+    if rgba.last() != Some(&u8::MAX) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
+            pixel[3] = u8::MAX;
+        }
+    }
+    Ok(rgba)
 }
 
 /// A decoder of `source` that writes the `output` layout. The layout is
