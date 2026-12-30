@@ -67,11 +67,13 @@ async fn a_redirect_of_an_api_post_is_returned_unfollowed() {
 
 #[tokio::test]
 async fn a_post_redirected_to_the_login_bounce_is_not_logged_in() {
-    let server = Server::start(|_| Reply::redirect("/bounce_login.php")).await;
-    let (transport, _) = default_transport();
-    let result = transport
-        .fetch_api(&request(server.url("/api.php"), false), None)
-        .await;
-    assert!(matches!(result, Err(Error::NotLoggedIn)), "{result:?}");
-    assert_eq!(server.paths(), ["/api.php"]);
+    for location in ["/bounce_login.php", "/bounce_login.php?r=\u{e9}"] {
+        let server = Server::start(move |_| Reply::redirect(location)).await;
+        let (transport, _) = default_transport();
+        let result = transport
+            .fetch_api(&request(server.url("/api.php"), false), None)
+            .await;
+        assert!(matches!(result, Err(Error::NotLoggedIn)), "{result:?}");
+        assert_eq!(server.paths(), ["/api.php"]);
+    }
 }

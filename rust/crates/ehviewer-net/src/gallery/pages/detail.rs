@@ -12,7 +12,7 @@ use crate::gallery::list::{gallery_key, thumbnail_key};
 use crate::gallery::{comments, preview, tags};
 use crate::html::{captures_from, first_element_child, is_document, parse as parse_html};
 use crate::news;
-use crate::text::unescape;
+use crate::text::{page_total, unescape};
 
 /// Parses one gallery-detail response, including tags, comments, previews and
 /// optional event-pane HTML.
@@ -224,10 +224,7 @@ fn apply_detail_row(detail: &mut GalleryDetail, row: NodeHandle, parser: &Parser
         }
         "File Size:" => detail.size = Some(value.into_owned()),
         "Length:" => {
-            if let Some(count) = value
-                .strip_suffix(" pages")
-                .and_then(|count| count.parse().ok())
-            {
+            if let Some(count) = page_total(&value) {
                 detail.gallery_info.page_count = count;
             }
         }

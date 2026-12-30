@@ -50,6 +50,14 @@ pub(crate) fn grouped_i32(value: &str) -> i32 {
     value.replace(',', "").parse().unwrap_or(0)
 }
 
+/// The number in an `N pages` or `1 page` text.
+pub(crate) fn page_total(text: &str) -> Option<i32> {
+    text.strip_suffix(" pages")
+        .or_else(|| text.strip_suffix(" page"))?
+        .parse()
+        .ok()
+}
+
 /// The lowercase hexadecimal digits of `bytes`.
 #[must_use]
 pub fn hex(bytes: &[u8]) -> String {

@@ -97,7 +97,7 @@ async fn a_body_that_never_starts_is_too_slow() {
 }
 
 #[tokio::test]
-async fn a_body_of_very_many_chunks_passes_without_a_minimum_speed() {
+async fn a_body_of_very_many_chunks_passes_with_and_without_a_minimum_speed() {
     let server = Server::start(|_| {
         Reply::chunked((0..70_000).map(|_| Chunk::new([1; 1])).collect::<Vec<_>>())
     })
@@ -108,8 +108,10 @@ async fn a_body_of_very_many_chunks_passes_without_a_minimum_speed() {
         speed_window: Duration::from_secs(3600),
         ..Timing::default()
     };
-    let mut body = PacedBody::open(&transport, &plan, None, &timing, 0)
-        .await
-        .unwrap();
-    assert_eq!(drain(&mut body).await.unwrap(), 70_000);
+    for min_speed in [0, 1] {
+        let mut body = PacedBody::open(&transport, &plan, None, &timing, min_speed)
+            .await
+            .unwrap();
+        assert_eq!(drain(&mut body).await.unwrap(), 70_000, "{min_speed}");
+    }
 }

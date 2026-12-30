@@ -125,6 +125,10 @@ pub(super) fn unescape(text: &str) -> String {
                 Some('r') => '\r',
                 Some('u') => {
                     let hex: String = chars.by_ref().take(4).collect();
+                    assert!(
+                        hex.len() == 4 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                        "four hexadecimal digits in {text}"
+                    );
                     units.push(u16::from_str_radix(&hex, 16).expect("four hexadecimal digits"));
                     continue;
                 }

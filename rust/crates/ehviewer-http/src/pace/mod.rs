@@ -189,22 +189,21 @@ impl PacedBody {
                         self.tracker.reset();
                         return Ok(None);
                     };
-                    self.record(data.len())?;
+                    self.record(data.len());
                     return Ok(Some(data));
                 }
             }
         }
     }
 
-    fn record(&mut self, length: usize) -> Result<(), Stopped> {
+    fn record(&mut self, length: usize) {
         self.received += u64::try_from(length).unwrap_or(u64::MAX);
         if self.content_length == Some(self.received) {
             self.tracker.reset();
-            Ok(())
-        } else if self.min_speed <= 0 {
-            Ok(())
-        } else {
-            self.tracker.track(length).map_err(|_| Stopped::LowSpeed)
+        } else if self.min_speed > 0 {
+            // A full window leaves the chunk out, which only lowers a speed
+            // of very many chunks.
+            let _ = self.tracker.track(length);
         }
     }
 }

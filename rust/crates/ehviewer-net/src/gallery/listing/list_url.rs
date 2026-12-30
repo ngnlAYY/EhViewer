@@ -177,8 +177,10 @@ fn append_advanced_search(url: &mut Url, request: &GalleryListUrlRequest) {
         return;
     }
     append(url, "advsearch", "1");
+    // A negative mask, such as -1, enables no option.
+    let options = request.advanced_search.max(0);
     for (mask, name) in ADVANCED_SEARCH_FIELDS {
-        if request.advanced_search & mask != 0 {
+        if options & mask != 0 {
             append(url, name, "on");
         }
     }

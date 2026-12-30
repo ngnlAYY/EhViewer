@@ -33,6 +33,16 @@ fn returns_typed_unavailable_and_non_html_errors() {
 }
 
 #[test]
+fn reads_the_total_of_a_one_page_gallery() {
+    let html = concat!(
+        "<!doctype html><html><body><div id='gdt'><a href='#page1'>",
+        "<div title='x' style='width:1px;height:1px;background:url(x)'></div></a></div>",
+        "<table id='gdd'><tr><td class='gdt2'>1 page</td></tr></table></body></html>",
+    );
+    assert_eq!(parse(html).expect("one page should parse").total, 1);
+}
+
+#[test]
 fn ignores_an_empty_unavailable_marker() {
     let html = FULL_PAGE.replacen("<body>", "<body><div class='d'></div>", 1);
     assert_eq!(

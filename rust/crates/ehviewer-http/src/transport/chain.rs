@@ -45,7 +45,6 @@ impl Transport {
         };
         let can_redirect = plan.follow_redirects && method == Method::Get;
         let mut url = parse_url(&plan.url)?;
-        let origin_is_secure = url.scheme() == "https";
         let mut follows = 0;
         loop {
             let mut sent = headers.clone();
@@ -89,7 +88,7 @@ impl Transport {
                 .get(LOCATION)
                 .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned());
             let next = redirect_target(&url, location.as_deref())?;
-            if origin_is_secure && next.scheme() != "https" {
+            if url.scheme() == "https" && next.scheme() != "https" {
                 return Ok(Exchanged { response, url });
             }
             if next.origin() != url.origin() {

@@ -37,6 +37,26 @@ fn parses_direct_hath_and_fund_values_from_offline_html() {
 }
 
 #[test]
+fn reads_grouped_hath_cells_and_a_gp_balance_past_32_bits() {
+    let html = concat!(
+        "<!doctype html><html><body><div id='db'><div></div></div>",
+        "<p>3,000,000,000 GP [?] &nbsp; 5 Credits [?]</p>",
+        "<p><a href=\"#\" onclick=\"return do_hathdl('org')\">Original</a></p>",
+        "<p>1,023 MiB</p> <p>1,234 GP</p></body></html>",
+    );
+    let page = parse_list(html, true).expect("grouped values should parse");
+    assert_eq!(page.options[0].size, "1,023 MiB");
+    assert_eq!(page.options[0].cost, "1234 GP");
+    assert_eq!(
+        page.funds,
+        Some(ArchiveFunds {
+            gp: 3_000_000,
+            credit: 5,
+        })
+    );
+}
+
+#[test]
 fn omits_funds_when_the_caller_supplies_them_separately() {
     let page = parse_list(ARCHIVE_PAGE, false).expect("archive choices should parse");
     assert_eq!(page.funds, None);
@@ -69,8 +89,10 @@ fn rejects_missing_archive_markup_or_requested_funds() {
     .expect_err("requested funds are required");
     assert!(missing_funds.to_string().contains("funds are missing"));
 
-    let not_html = parse_list("blocked", false).expect_err("non-HTML must be rejected");
-    assert!(not_html.to_string().contains("not HTML"));
+    assert_eq!(
+        parse_list("blocked", false),
+        Err(Error::IpBanned("blocked".to_owned()))
+    );
 }
 
 #[test]

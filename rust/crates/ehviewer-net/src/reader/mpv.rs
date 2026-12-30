@@ -27,12 +27,17 @@ pub fn parse(input: &str) -> Result<MpvTokens, Error> {
         .find(IMAGE_LIST_MARKER)
         .map(|index| index + IMAGE_LIST_MARKER.len())
         .ok_or_else(invalid_image_list)?;
-    let json_end = input[json_start..]
-        .find(';')
-        .map(|offset| json_start + offset)
+    let list = &input[json_start..];
+    // The JSON reader finds the end of the list: a file name in it may hold `;`.
+    let mut values =
+        serde_json::Deserializer::from_str(list).into_iter::<Vec<Map<String, Value>>>();
+    let items = values
+        .next()
+        .and_then(Result::ok)
         .ok_or_else(invalid_image_list)?;
-    let items: Vec<Map<String, Value>> =
-        serde_json::from_str(&input[json_start..json_end]).map_err(|_| invalid_image_list())?;
+    if !list[values.byte_offset()..].trim_start().starts_with(';') {
+        return Err(invalid_image_list());
+    }
     let tokens = items
         .into_iter()
         .map(|item| {

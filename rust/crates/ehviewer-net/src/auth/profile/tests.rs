@@ -45,6 +45,20 @@ fn parses_display_name_and_relative_or_absolute_avatar() {
 }
 
 #[test]
+fn an_avatar_without_a_scheme_keeps_its_host_and_a_blank_one_is_absent() {
+    let other_host = PROFILE.replace("/ehgt/avatar.png", "//cdn.example/avatar.png");
+    assert_eq!(
+        parse(&other_host)
+            .expect("protocol-relative avatar should parse")
+            .avatar
+            .as_deref(),
+        Some("https://cdn.example/avatar.png")
+    );
+    let blank = PROFILE.replace("/ehgt/avatar.png", "  ");
+    assert_eq!(parse(&blank).expect("blank avatar").avatar, None);
+}
+
+#[test]
 fn accepts_missing_avatar_and_rejects_missing_or_empty_name() {
     let without_avatar = PROFILE.replace("<img src=\"/ehgt/avatar.png\">", "");
     assert_eq!(

@@ -4,7 +4,7 @@
 //! Every decoded text and collection is checked against a budget and the raw
 //! JSON size is bounded. Failures carry a fixed message and never include the
 //! body.
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 
 use crate::Error;
 
@@ -22,7 +22,8 @@ pub const INVALID_RESPONSE: &str = "Invalid update response";
 pub struct Release {
     /// The release's version tag.
     pub tag_name: String,
-    /// The release notes.
+    /// The release notes; empty for a release without any.
+    #[serde(deserialize_with = "null_as_empty")]
     pub body: String,
     /// The release page URL.
     pub html_url: String,
@@ -80,6 +81,11 @@ pub struct CommitDetail {
 pub struct CommitAuthor {
     /// Display name, never an authentication identity.
     pub name: String,
+}
+
+/// The server sends `null` for a text nobody wrote.
+fn null_as_empty<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
 #[derive(Deserialize)]

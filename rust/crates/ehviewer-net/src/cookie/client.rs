@@ -1,5 +1,8 @@
 //! The request side: `parseClientCookiesHeader` and `renderCookieHeader`.
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
 use super::{Cookie, CookieError, codec};
 
 /// `parseClientCookiesHeader(header, skipEscaped)`: every `name=value` the
@@ -16,6 +19,8 @@ pub fn parse_client_cookies_header(header: &str, skip_escaped: bool) -> Vec<(Str
         r#"(^|;)[\t-\r \x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]*([^;=\{\}\t-\r \x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]+)[\t-\r \x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]*(=[\t-\r \x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]*("[^"]*"|[^;]*))?"#
     );
     let mut cookies: Vec<(String, String)> = Vec::new();
+    // Where each name is in `cookies`: a server's header can hold very many.
+    let mut positions: HashMap<&str, usize> = HashMap::new();
     for captures in pattern.captures_iter(header) {
         let name = captures.get(2).map_or("", |name| name.as_str());
         if skip_escaped && name.starts_with('$') {
@@ -27,9 +32,12 @@ pub fn parse_client_cookies_header(header: &str, skip_escaped: bool) -> Vec<(Str
         } else {
             value
         };
-        match cookies.iter_mut().find(|(known, _)| known == name) {
-            Some(entry) => value.clone_into(&mut entry.1),
-            None => cookies.push((name.to_owned(), value.to_owned())),
+        match positions.entry(name) {
+            Entry::Occupied(known) => value.clone_into(&mut cookies[*known.get()].1),
+            Entry::Vacant(new) => {
+                new.insert(cookies.len());
+                cookies.push((name.to_owned(), value.to_owned()));
+            }
         }
     }
     cookies

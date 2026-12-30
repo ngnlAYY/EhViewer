@@ -27,6 +27,9 @@ fn releases_keep_server_order_and_every_asset() {
     );
     let empty = parse_release(r#"{"tag_name":"v2","body":"","html_url":"","assets":[]}"#).unwrap();
     assert_eq!(empty.assets, [] as [_; 0]);
+    let without_notes =
+        parse_release(r#"{"tag_name":"v3","body":null,"html_url":"","assets":[]}"#).unwrap();
+    assert_eq!(without_notes.body, "");
 }
 
 #[test]

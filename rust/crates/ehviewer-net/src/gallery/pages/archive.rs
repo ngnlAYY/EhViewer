@@ -1,6 +1,5 @@
 //! Gallery archive-list and final-download response parsing.
 
-use crate::error::invalid;
 use ehviewer_domain::contracts::{
     ArchiveDownloadTarget, ArchiveFunds, ArchiveListPage, ArchiveOption,
 };
@@ -18,12 +17,13 @@ const ERROR_INSUFFICIENT_FUNDS: &str = "You do not have enough funds to download
 
 /// Parses the direct and then the H@H archive choices, each in page order, and
 /// with `include_funds` the account's GP and Credits balances. Commas are removed
-/// from a direct choice's cost.
+/// from each cost. The GP balance is in thousands.
 ///
 /// # Errors
 ///
-/// Returns [`Error::Other`] when required archive markup or requested balance
-/// values are missing or malformed.
+/// Returns [`Error::IpBanned`] when the response is not HTML and
+/// [`Error::Other`] when required archive markup or requested balance values
+/// are missing or malformed.
 pub fn parse_list(html: &str, include_funds: bool) -> Result<ArchiveListPage, Error> {
     let dom = parse_html(html)?;
     let parser = dom.parser();
@@ -42,8 +42,9 @@ pub fn parse_list(html: &str, include_funds: bool) -> Result<ArchiveListPage, Er
 ///
 /// # Errors
 ///
-/// Returns typed H@H/funds failures for the two established remote messages and
-/// [`Error::Other`] for malformed or unsafe final targets.
+/// Returns typed H@H/funds failures for the two established remote messages,
+/// [`Error::IpBanned`] when the response is not HTML and [`Error::Other`] for
+/// malformed or unsafe final targets.
 pub fn parse_target(html: &str) -> Result<ArchiveDownloadTarget, Error> {
     if html.contains(ERROR_NEED_HATH_CLIENT) {
         return Err(Error::NoHathClient);
@@ -79,7 +80,7 @@ pub fn parse_target(html: &str) -> Result<ArchiveDownloadTarget, Error> {
 fn parse_html(html: &str) -> Result<VDom<'_>, Error> {
     let dom = parse_document(html, true)?;
     if !is_document(&dom) {
-        return Err(invalid("gallery archive response is not HTML"));
+        return Err(Error::IpBanned(html.to_owned()));
     }
     Ok(dom)
 }
@@ -129,14 +130,14 @@ fn parse_hath_options(html: &str) -> Vec<ArchiveOption> {
     // Every match starts with this; the engine need not step through the text before it.
     let options = html.find(r#"<p><a href=""#).map_or("", |at| &html[at..]);
     regex!(
-        r#"<p><a href="[^"]*" onclick="return do_hathdl\('([0-9]+|org)'\)">([^<]+)</a></p>\s*<p>([\w. ]+)</p>\s*<p>([\w. ]+)</p>"#
+        r#"<p><a href="[^"]*" onclick="return do_hathdl\('([0-9]+|org)'\)">([^<]+)</a></p>\s*<p>([\w., ]+)</p>\s*<p>([\w., ]+)</p>"#
     )
     .captures_iter(options)
     .map(|capture| ArchiveOption {
         resolution: capture[1].to_owned(),
         name: capture[2].to_owned(),
         size: capture[3].to_owned(),
-        cost: capture[4].to_owned(),
+        cost: capture[4].replace(',', ""),
         is_hath: true,
     })
     .collect()
@@ -147,7 +148,13 @@ fn parse_funds(html: &str) -> Result<ArchiveFunds, Error> {
     let capture = captures_from(regex, html, "<p>")
         .ok_or_else(|| Error::Other("gallery archive funds are missing".to_owned()))?;
     Ok(ArchiveFunds {
-        gp: grouped_i32(&capture[1]) / 1_000,
+        // In thousands, the balance fits where the digits themselves may not.
+        gp: capture[1]
+            .replace(',', "")
+            .parse::<i64>()
+            .ok()
+            .and_then(|gp| i32::try_from(gp / 1_000).ok())
+            .unwrap_or(0),
         credit: grouped_i32(&capture[2]),
     })
 }

@@ -1,7 +1,5 @@
 //! Feedback on a gallery: comments, ratings and votes.
 
-use std::borrow::Cow;
-
 use ehviewer_domain::contracts::{
     GalleryCommentVote, GalleryCommentsPage, GalleryRating, GalleryTags,
 };
@@ -10,6 +8,7 @@ use ehviewer_net::exchange::Exchange;
 use ehviewer_net::gallery::GallerySite;
 use ehviewer_net::gallery::request::{GalleryRequest, GalleryRequestPlan, build, comment_post};
 use ehviewer_net::gallery::{comment_vote, comments, rate, tag_vote};
+use url::Url;
 
 use crate::engine::Engine;
 use crate::error::Error;
@@ -35,9 +34,14 @@ impl Engine {
         let response = self.transport().send(&post, None).await?;
         let taken = response.is_success() || (300..400).contains(&response.status);
         self.require_status(&response, taken)?;
+        // A `Location` may be relative to the posted URL.
+        let location = response
+            .headers
+            .get("Location")
+            .and_then(|location| Url::parse(url).and_then(|base| base.join(&location)).ok());
         let read = Exchange::CommentResult {
             url: url.to_owned(),
-            location: response.headers.get("Location").map(Cow::into_owned),
+            location: location.map(String::from),
         }
         .plan(site);
         self.page(&read, None, |text| Ok(comments::parse(text)?))

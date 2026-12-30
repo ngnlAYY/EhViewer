@@ -83,6 +83,17 @@ fn a_gallery_link_outside_the_name_block_and_an_exhentai_uploader_are_read() {
 }
 
 #[test]
+fn a_one_page_count_is_read_and_an_unknown_entity_keeps_the_raw_title() {
+    let html = FULL_PAGE
+        .replace("12 pages", "1 page")
+        .replace("Title &amp; More", "Title &mdash; More");
+    let page = parse(&html).expect("the list should parse");
+    assert_eq!(page.items.len(), 2);
+    assert_eq!(page.items[0].page_count, 1);
+    assert_eq!(page.items[0].title, "Title &mdash; More");
+}
+
+#[test]
 fn an_item_without_a_rating_is_skipped() {
     let unrated = FULL_PAGE.replace("class=\"ir irr\"", "class=\"other\"");
     let page = parse(&unrated).expect("the other item should still parse");

@@ -34,7 +34,7 @@ fn preserves_empty_lists_empty_tokens_unknown_fields_and_duplicate_keys() {
 }
 
 #[test]
-fn uses_the_first_marker_and_first_following_semicolon() {
+fn uses_the_first_marker_and_reads_past_a_semicolon_in_a_string() {
     let input = concat!(
         "prefix var imagelist = [{\"k\":\"first\"}];",
         "var imagelist = [{\"k\":\"second\"}];"
@@ -44,8 +44,10 @@ fn uses_the_first_marker_and_first_following_semicolon() {
         ["first"]
     );
     assert_eq!(
-        parse(r#"var imagelist = [{"k":"before;after"}];"#),
-        Err(invalid(INVALID_IMAGE_LIST))
+        parse(r#"var imagelist = [{"n":"a;b.jpg","k":"before;after"}] ;"#)
+            .expect("a semicolon in a string should not end the list")
+            .tokens,
+        ["before;after"]
     );
 }
 

@@ -1,5 +1,7 @@
 //! Authenticated account-profile response parsing.
 
+use url::Url;
+
 use crate::Error;
 use crate::error::invalid;
 use crate::exchange::FORUMS_ORIGIN;
@@ -28,8 +30,9 @@ pub fn parse_url(html: &str) -> Result<String, Error> {
 
 /// Parses the forum profile page into account presentation data.
 ///
-/// Relative avatar paths are resolved against the forum origin. Missing avatars
-/// are valid; a missing profile row or display-name node is a malformed response.
+/// Relative avatar paths are resolved against the forum origin. Missing and
+/// blank avatars are valid; a missing profile row or display-name node is a
+/// malformed response.
 ///
 /// # Errors
 ///
@@ -62,19 +65,19 @@ pub fn parse(html: &str) -> Result<AccountProfile, Error> {
         .next()
         .and_then(|handle| handle.get(parser))
         .and_then(|node| first_descendant_attr(node, parser, "src"))
-        .map(normalize_avatar);
+        .and_then(normalize_avatar);
     Ok(AccountProfile {
         display_name,
         avatar,
     })
 }
 
-fn normalize_avatar(url: &str) -> String {
-    if url.starts_with("http://") || url.starts_with("https://") {
-        url.to_owned()
-    } else {
-        format!("{FORUMS_ORIGIN}/{}", url.trim_start_matches('/'))
+fn normalize_avatar(source: &str) -> Option<String> {
+    if source.trim().is_empty() {
+        return None;
     }
+    let origin = Url::parse(FORUMS_ORIGIN).ok()?;
+    origin.join(source).ok().map(String::from)
 }
 
 #[cfg(test)]

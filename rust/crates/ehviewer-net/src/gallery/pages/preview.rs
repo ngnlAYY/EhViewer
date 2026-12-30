@@ -6,6 +6,7 @@ use tl::{Node, Parser, VDom};
 
 use crate::Error;
 use crate::html::{first_by_class, handle_attr, is_document, parse as parse_html};
+use crate::text::page_total;
 
 /// Parses preview thumbnails and the gallery's total image-page count.
 ///
@@ -130,7 +131,7 @@ fn parse_total_pages(dom: &VDom<'_>, parser: &Parser<'_>) -> Result<i32, Error> 
             matches
                 .filter_map(|handle| {
                     let text = handle.get(parser)?.inner_text(parser);
-                    text.trim().strip_suffix(" pages")?.parse::<i32>().ok()
+                    page_total(text.trim())
                 })
                 .find(|total| *total > 0)
         })

@@ -98,7 +98,8 @@ impl fmt::Display for Error {
             Self::NotLoggedIn => f.write_str("sign-in is required"),
             Self::InsufficientGp => f.write_str("insufficient GP"),
             Self::MissingLocation(_) => f.write_str("the response has no Location"),
-            Self::Cookie(error) => write!(f, "cookie: {error}"),
+            // The error's message quotes the header, so only its class shows.
+            Self::Cookie(error) => write!(f, "cookie: {}", error.kind.class_name()),
         }
     }
 }

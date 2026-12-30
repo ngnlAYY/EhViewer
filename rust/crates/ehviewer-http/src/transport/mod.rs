@@ -214,8 +214,8 @@ impl Transport {
                 .headers()
                 .get(LOCATION)
                 .filter(|_| response.status().is_redirection())
-                .and_then(|location| location.to_str().ok());
-            if check_login && (bounced(url.as_str()) || next.is_some_and(bounced)) {
+                .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned());
+            if check_login && (bounced(url.as_str()) || next.as_deref().is_some_and(bounced)) {
                 return Err(Error::NotLoggedIn);
             }
             self.read(response, url).await

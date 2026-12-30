@@ -14,7 +14,7 @@ use crate::html::{
     child_by_id, first_by_class, first_child_by_class, first_descendant_attr, handle_attr,
     is_document, node_attr, parse as parse_html,
 };
-use crate::text::unescape;
+use crate::text::{page_total, unescape};
 
 /// Parses one gallery-list HTML response.
 ///
@@ -140,7 +140,10 @@ fn parse_item(node: &Node<'_>, parser: &Parser<'_>) -> Option<GalleryItemSummary
     Some(GalleryItemSummary {
         gallery_id,
         token,
-        title: unescape(title.trim()).ok()?.into_owned(),
+        title: unescape(title.trim())
+            .as_deref()
+            .unwrap_or(title.trim())
+            .to_owned(),
         title_japanese: None,
         thumbnail_key: thumbnail_key(thumbnail),
         category: category_value(category.trim()),
@@ -238,11 +241,7 @@ fn parse_uploader_and_pages(
                 uploader = Some(unescape(text).as_deref().unwrap_or(text).to_owned());
             } else if page_count == 0 && name == "div" {
                 let text = candidate.inner_text(parser);
-                if let Some(count) = text
-                    .trim()
-                    .strip_suffix(" pages")
-                    .and_then(|digits| digits.parse::<i32>().ok())
-                {
+                if let Some(count) = page_total(text.trim()) {
                     page_count = count;
                 }
             }

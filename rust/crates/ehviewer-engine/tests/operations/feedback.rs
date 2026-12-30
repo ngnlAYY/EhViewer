@@ -36,6 +36,20 @@ async fn a_comment_is_posted_and_the_page_it_redirects_to_is_read() {
 }
 
 #[tokio::test]
+async fn a_relative_comment_redirect_is_resolved_against_the_gallery_url() {
+    let (engine, server) = answering(|request| match request.method.as_str() {
+        "POST" => Reply::redirect("/g/42/0123456789/?hc=1"),
+        _ => Reply::ok(fixture("gallery_comments.html")),
+    })
+    .await;
+    engine
+        .comment_gallery(PUBLIC, GALLERY, "c", None)
+        .await
+        .unwrap();
+    assert_eq!(server.requests()[1].target, "/g/42/0123456789/?hc=1");
+}
+
+#[tokio::test]
 async fn a_comment_without_a_redirect_reads_the_gallery_page() {
     let (engine, server) = answering(|request| match request.method.as_str() {
         "POST" => Reply::ok("posted"),

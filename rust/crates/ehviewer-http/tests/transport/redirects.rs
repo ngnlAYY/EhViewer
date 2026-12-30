@@ -135,6 +135,29 @@ async fn a_redirect_to_another_scheme_is_an_error() {
 }
 
 #[tokio::test]
+async fn a_redirect_never_leaves_https_for_http() {
+    let server = Server::start(|request| match request.path() {
+        "/a" => Reply::redirect("https://other.test/b"),
+        "/b" => Reply::redirect("http://other.test/c"),
+        _ => Reply::ok(""),
+    })
+    .await;
+    let mut config = ehviewer_http::Config::new(crate::support::CHROME);
+    config.routes.push(ehviewer_http::Route {
+        host: "other.test".to_owned(),
+        origin: server.url(""),
+    });
+    let (transport, _) = crate::support::with_config(config);
+    let response = transport
+        .send(&get("http://other.test/a", true), None)
+        .await
+        .unwrap();
+    assert_eq!(response.status, 302);
+    assert_eq!(response.url.as_str(), "https://other.test/b");
+    assert_eq!(server.paths(), ["/a", "/b"]);
+}
+
+#[tokio::test]
 async fn the_authorization_header_follows_a_redirect_only_within_its_origin() {
     let server = Server::start(|request| match request.path() {
         "/a" => Reply::redirect("/b"),

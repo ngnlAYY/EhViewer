@@ -44,6 +44,13 @@ fn a_cookie_error_shows_its_class() {
         .expect_err("a header of only `$` names has no cookie");
     assert_eq!(
         Error::Cookie(failure).to_string(),
-        "cookie: NoSuchElementException: Collection contains no element matching the predicate."
+        "cookie: NoSuchElementException"
+    );
+    let failure =
+        ehviewer_net::cookie::server::parse_server_set_cookie_header("s=1%2Z; $x-enc=URI_ENCODING")
+            .expect_err("the value has a wrong escape");
+    assert_eq!(
+        Error::Cookie(failure).to_string(),
+        "cookie: URLDecodeException"
     );
 }

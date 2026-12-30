@@ -205,6 +205,18 @@ async fn an_archive_download_reports_the_sites_refusals() {
 }
 
 #[tokio::test]
+async fn an_archive_list_and_download_take_a_plain_text_answer_for_a_ban() {
+    let body = "Your IP address has been temporarily banned";
+    let (engine, _server) = serving(body).await;
+    let list = engine.archive_list(PUBLIC, 42, "0123456789").await;
+    assert_eq!(failure(list), Failure::IpBanned(body.to_owned()));
+    let download = engine
+        .archive_download(PUBLIC, 42, "0123456789", "org", false)
+        .await;
+    assert_eq!(failure(download), Failure::IpBanned(body.to_owned()));
+}
+
+#[tokio::test]
 async fn an_hath_download_the_site_does_not_take_fails() {
     let (engine, _server) = answering(|_| Reply::status(503, "<!DOCTYPE html><html></html>")).await;
     let result = engine

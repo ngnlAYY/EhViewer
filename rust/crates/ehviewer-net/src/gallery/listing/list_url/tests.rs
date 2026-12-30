@@ -247,6 +247,19 @@ fn tag_mode_builds_the_tag_path_on_the_restricted_site() {
     );
 }
 
+#[test]
+fn disabled_advanced_options_stay_off_beside_a_rating() {
+    let mut request = normal_request();
+    request.advanced_search = -1;
+    request.minimum_rating = 3;
+    assert_eq!(
+        build(&request)
+            .expect("a rating-only search should build")
+            .url,
+        "https://e-hentai.org/?advsearch=1&f_srdd=3"
+    );
+}
+
 fn normal_request() -> GalleryListUrlRequest {
     GalleryListUrlRequest {
         site: GallerySite::Public,
