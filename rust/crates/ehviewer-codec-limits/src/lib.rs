@@ -74,8 +74,7 @@ struct AllocationState {
 }
 
 /// A heap budget shared by the decoders of one operation, across threads.
-/// A [`DictionaryReservation`] gives its bytes back when dropped; what
-/// [`charge_allocation`] takes stays taken for as long as the budget lives.
+/// A [`DictionaryReservation`] gives its bytes back when dropped.
 #[derive(Clone)]
 pub struct AllocationBudget(Arc<AllocationState>);
 
@@ -147,34 +146,6 @@ pub fn reserve_dictionary(size: usize) -> std::io::Result<DictionaryReservation>
             })?;
     }
     Ok(DictionaryReservation { state, size })
-}
-
-/// Charge cumulative codec allocation work to the active budget before allocation.
-/// Caller uses a fresh budget per operation and drops decoded temporary state before
-/// returning. Conservative cumulative accounting never understates live heap.
-///
-/// # Errors
-/// Returns `OutOfMemory` for size overflow, per-allocation or cumulative budget failure.
-pub fn charge_allocation(size: usize) -> std::io::Result<()> {
-    check_dictionary(size)?;
-    BUDGET.with(|budget| {
-        if let Some(state) = budget.borrow().as_ref() {
-            state
-                .used
-                .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                    current
-                        .checked_add(size)
-                        .filter(|used| *used <= state.limit)
-                })
-                .map_err(|_| {
-                    std::io::Error::new(
-                        std::io::ErrorKind::OutOfMemory,
-                        "codec allocation budget exceeded",
-                    )
-                })?;
-        }
-        Ok(())
-    })
 }
 
 #[cfg(test)]

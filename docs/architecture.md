@@ -79,7 +79,7 @@ visibility and dialogs come from Rust.
 ├── rust/
 │   ├── apps/ehviewer/    composition root; library ehviewer -> libehviewer.so, the UniFFI surface
 │   ├── crates/           libraries, one bounded responsibility each
-│   ├── vendor/           patched zip, lzma-rust2, sevenz-rust2, image-webp
+│   ├── vendor/           patched libwebp-sys, zip, lzma-rust2, sevenz-rust2
 │   └── test_data/        offline fixtures several crates share
 ├── build.gradle.kts, settings.gradle.kts, gradle/, gradlew   the Gradle build and build-logic
 ├── client/
@@ -117,7 +117,7 @@ visibility and dialogs come from Rust.
 | [ehviewer-download](../rust/crates/ehviewer-download/README.md) | The download manager: list and labels, queue states, concurrency, restore, listener events, notification and service decisions as data, CBZ archive and export | domain, net, engine, storage, preferences, spider, archive, locks |
 | [ehviewer-updater](../rust/crates/ehviewer-updater/README.md) | The application updater: release check and interval, package download and staging, APK identity check, install intent and permission steps as data | domain, net, http, engine, archive, preferences |
 | [ehviewer-archive](../rust/crates/ehviewer-archive/README.md) | CBZ writing and validation, bounded ZIP, 7z, RAR and TAR reading | codec-limits, locks |
-| [ehviewer-image](../rust/crates/ehviewer-image/README.md) | Border crop and frame by frame GIF and animated WebP decoding | codec-limits |
+| [ehviewer-image](../rust/crates/ehviewer-image/README.md) | Border crop, WebP decoding and frame by frame decoding of animated GIF and WebP | none |
 | [ehviewer-codec-limits](../rust/crates/ehviewer-codec-limits/README.md) | Thread-scoped allocation limits for codec input | none |
 | [ehviewer-locks](../rust/crates/ehviewer-locks/README.md) | `Mutex` locking that keeps the value after a holder panicked (`Locked::locked`) | none |
 | [ehviewer-testing](../rust/crates/ehviewer-testing/README.md) | What the tests share: a loopback HTTP/1.1 server, a fake gallery site, scratch directories; a development dependency only | none |

@@ -79,7 +79,7 @@ jobs:
 
       - name: Clippy Android
         run: |
-          # Bundled SQLite is C/C++; cc-rs needs the NDK.
+          # The bundled SQLite and libwebp are C; cc-rs needs the NDK.
           ndk_bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           for target in aarch64-linux-android:aarch64-linux-android \
             x86_64-linux-android:x86_64-linux-android \

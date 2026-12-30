@@ -1,22 +1,25 @@
-//! Pure-Rust WebP frame decoding and libwebp-compatible premultiplied animation.
-//! The third-party codec only sees bounded static frames, never an animation canvas.
+//! WebP through libwebp: still images, and animations composed frame by frame
+//! into premultiplied canvases as libwebp's own animation decoder does. The
+//! codec sees still images only: the container of an animation is read here.
+//!
+//! libwebp's working memory follows from the size of the image, which its
+//! caller bounds, but for at most 64 MiB of Huffman tables.
 
+mod codec;
 mod compose;
 mod container;
 
-use std::io::BufReader;
 use std::ops::Range;
 
 use anyhow::{Context as _, Result, ensure};
-use ehviewer_codec_limits::AllocationBudget;
-use image_webp::WebPDecoder;
 
-use compose::{FrameSource, clear_rect, composite};
+pub use codec::{CodecError, Header, Layout, decode, header};
+pub use container::exif;
+
+use compose::{clear_rect, composite};
 use container::index;
 #[cfg(test)]
 use container::{codec_dimensions, payload_dimensions, validate_payload};
-#[cfg(test)]
-use std::io::{Read, Seek, SeekFrom};
 
 /// Maximum owned encoded input, including ignored metadata chunks.
 pub const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
@@ -24,8 +27,6 @@ pub const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_CANVAS_BYTES: usize = 32 * 1024 * 1024;
 /// Maximum animation frame/chunk metadata records.
 pub const MAX_FRAMES: usize = 100_000;
-/// Conservative cumulative third-party decode allocation budget, excluding caller buffers.
-pub const MAX_CODEC_BYTES: usize = 64 * 1024 * 1024;
 
 /// Image metadata in the ranges the platform bitmap APIs use.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -49,6 +50,7 @@ struct Frame {
     duration: u32,
     blend: bool,
     dispose: bool,
+    /// From its alpha chunk, or its image chunk without one, to its end.
     payload: Range<usize>,
 }
 
@@ -178,17 +180,12 @@ impl AnimationDecoder {
                 .context("WebP raster allocation failed")?;
         }
         self.raster.resize(size, 0);
-        let payload = &self.data[frame.payload.clone()];
-        AllocationBudget::new(MAX_CODEC_BYTES).run(|| {
-            let source = FrameSource::new(payload, frame.width, frame.height)?;
-            let mut decoder = WebPDecoder::new(BufReader::new(source))
-                .context("Rust WebP codec rejected frame")?;
-            decoder.set_memory_limit(MAX_CODEC_BYTES);
-            decoder
-                .read_rgba(&mut self.raster[..size])
-                .context("Rust WebP frame decode failed")?;
-            anyhow::Ok(())
-        })?;
+        decode(
+            &self.data[frame.payload.clone()],
+            Layout::Rgba,
+            &mut self.raster[..size],
+        )
+        .context("WebP frame decode failed")?;
         if self.next > 0 && self.frames[self.next - 1].dispose {
             clear_rect(
                 &mut self.canvas,

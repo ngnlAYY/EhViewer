@@ -86,38 +86,60 @@ fn riff(chunks: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn static_metadata_in_place_rgb_expansion_and_zero_duration() {
+fn a_frame_of_an_animation_opens_as_a_still_image_of_no_duration() {
     for bytes in [
         include_bytes!("../../../../test_data/reader/animated.webp").as_slice(),
         include_bytes!("test_data/lossy-alpha.webp").as_slice(),
     ] {
         let animation = open(bytes.to_vec()).unwrap();
         let frame = &animation.frames[0];
-        let mut source = FrameSource::new(
-            &animation.data[frame.payload.clone()],
-            frame.width,
-            frame.height,
-        )
-        .unwrap();
-        assert_eq!(
-            source.seek(SeekFrom::End(-1)).unwrap() + 1,
-            30 + frame.payload.len() as u64
-        );
-        assert!(source.seek(SeekFrom::End(1)).is_err());
-        assert!(source.seek(SeekFrom::Current(i64::MIN)).is_err());
-        source.seek(SeekFrom::Start(0)).unwrap();
-        let mut static_image = Vec::new();
-        source.read_to_end(&mut static_image).unwrap();
-        let mut decoder = open(static_image).unwrap();
+        let mut decoder = open(riff(&animation.data[frame.payload.clone()])).unwrap();
         assert_eq!(decoder.info.frame_count, 1);
         assert_eq!(decoder.info.loop_count, 1);
         assert_eq!(decoder.next_frame(|_, _, time| Ok(time)).unwrap(), 0);
-        let raw = riff(&animation.data[frame.payload.clone()]);
-        assert!(open(raw).is_ok());
     }
     let unknown = chunk(*b"JUNK", b"ignored");
     assert!(payload_dimensions(&unknown, 0..unknown.len()).is_err());
     assert!(open(riff(&unknown)).is_err());
+}
+
+#[test]
+fn a_frame_is_read_past_chunks_the_codec_does_not_know() {
+    let bytes = include_bytes!("test_data/lossy-alpha.webp");
+    let expected = include_bytes!("test_data/lossy-alpha.rgba");
+    let mark = bytes.windows(4).position(|tag| tag == b"ANMF").unwrap();
+    let body = mark + 8;
+    let length = u32::from_le_bytes(bytes[mark + 4..body].try_into().unwrap());
+    let extra = chunk(*b"JUNK", b"ignored");
+    let longer = length + u32::try_from(extra.len()).unwrap();
+    let mut data = bytes[..mark + 4].to_vec();
+    data.extend(longer.to_le_bytes());
+    data.extend(&bytes[body..body + 16]);
+    data.extend(&extra);
+    data.extend(&bytes[body + 16..]);
+    let riff_length = u32::try_from(data.len() - 8).unwrap().to_le_bytes();
+    data[4..8].copy_from_slice(&riff_length);
+    let mut decoder = open(data).unwrap();
+    decoder
+        .next_frame(|frame, _, _| {
+            assert_eq!(frame, &expected[..96]);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn exif_data_is_found_behind_the_image_and_not_past_damage() {
+    let extended = chunk(*b"VP8X", &[0; 10]);
+    let image = chunk(*b"VP8L", b"image");
+    let exif_chunk = chunk(*b"EXIF", b"MM\0*");
+    let file = riff(&[extended.clone(), image.clone(), exif_chunk.clone()].concat());
+    assert_eq!(exif(&file), Some(b"MM\0*".as_slice()));
+    assert_eq!(exif(&riff(&[extended, image.clone()].concat())), None);
+    assert_eq!(exif(&file[..file.len() - 1]), None);
+    assert_eq!(exif(b"RIFF"), None);
+    // Only an extended file has metadata.
+    assert_eq!(exif(&riff(&[image, exif_chunk].concat())), None);
 }
 
 #[test]
@@ -157,11 +179,17 @@ fn frame_metadata_chunk_order_and_resource_errors_are_explicit() {
 }
 
 #[test]
-fn codec_allocation_gate_and_callback_failure_preserve_live_decoder_state() {
+fn a_damaged_frame_and_a_callback_failure_preserve_the_decoder_state() {
     let bytes = include_bytes!("../../../../test_data/reader/animated.webp");
     let mut decoder = open(bytes.to_vec()).unwrap();
-    AllocationBudget::new(0).run(|| assert!(decoder.next_frame(|_, _, _| Ok(())).is_err()));
+    let payload = decoder.frames[0].payload.clone();
+    let intact = decoder.data[payload.clone()].to_vec();
+    // Past the chunk header and the sides, which were checked before.
+    decoder.data[payload.start + 13..payload.end].fill(0xff);
+    let error = decoder.next_frame(|_, _, _| Ok(())).unwrap_err();
+    assert!(error.is::<CodecError>(), "{error:#}");
     assert_eq!(decoder.next, 0);
+    decoder.data[payload].copy_from_slice(&intact);
     assert!(
         decoder
             .next_frame::<()>(|_, _, _| bail!("callback failure"))

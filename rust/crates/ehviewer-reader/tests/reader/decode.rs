@@ -268,6 +268,22 @@ fn alpha_frame_webp(width: u8, height: u8) -> Vec<u8> {
 }
 
 #[test]
+fn the_first_frame_of_an_animated_webp_is_that_of_the_animation() {
+    let first_frame_only = DecodeOptions {
+        first_frame_only: true,
+        ..options()
+    };
+    let first = decode(bytes("animated.webp"), &first_frame_only).unwrap();
+    let animation = decode(bytes("animated.webp"), &options()).unwrap();
+    assert!(!first.is_animated());
+    assert_eq!(first.frames.len(), 1);
+    assert_eq!(first.frames[0].rgba, animation.frames[0].rgba);
+    let translucent =
+        |pixel: &[u8]| (1..255).contains(&pixel[3]) && pixel[..3].iter().any(|color| *color > 0);
+    assert!(first.frames[0].rgba.chunks(4).any(translucent));
+}
+
+#[test]
 fn a_first_frame_whose_bitstream_disagrees_with_its_frame_size_fails() {
     let options = DecodeOptions {
         first_frame_only: true,

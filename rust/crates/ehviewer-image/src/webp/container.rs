@@ -109,14 +109,13 @@ fn index_static(
     canvas: Option<(u32, u32)>,
     frames: &mut Vec<Frame>,
 ) -> Result<(u32, u32)> {
-    let start = payload.start;
     let end = payload.end;
-    let (width, height) = payload_dimensions(data, start..end)?;
+    let (width, height) = payload_dimensions(data, payload.clone())?;
     ensure!(
         canvas.is_none_or(|size| size == (width, height)),
         "WebP canvas and raster dimensions differ"
     );
-    validate_payload(data, start..end, width, height)?;
+    let start = validate_payload(data, payload, width, height)?;
     frames.push(Frame {
         x: 0,
         y: 0,
@@ -132,7 +131,7 @@ fn index_static(
 
 fn parse_frame(data: &[u8], body: Range<usize>, canvas: (u32, u32)) -> Result<Frame> {
     let header = &data[body.start..body.start + 16];
-    let frame = Frame {
+    let mut frame = Frame {
         x: read24(&header[..3]) * 2,
         y: read24(&header[3..6]) * 2,
         width: read24(&header[6..9]) + 1,
@@ -154,7 +153,7 @@ fn parse_frame(data: &[u8], body: Range<usize>, canvas: (u32, u32)) -> Result<Fr
                 .is_some_and(|bottom| bottom <= height),
         "WebP frame exceeds canvas"
     );
-    validate_payload(data, frame.payload.clone(), frame.width, frame.height)?;
+    frame.payload.start = validate_payload(data, frame.payload.clone(), frame.width, frame.height)?;
     Ok(frame)
 }
 
@@ -189,13 +188,16 @@ pub(super) fn scan_chunks(
     Ok(())
 }
 
+/// Checks the chunks of a `width` x `height` still image and returns where
+/// the first one the codec reads starts.
 pub(super) fn validate_payload(
     data: &[u8],
     range: Range<usize>,
     width: u32,
     height: u32,
-) -> Result<()> {
+) -> Result<usize> {
     frame_length(width, height)?;
+    let mut start = None;
     let mut raster = false;
     let mut alpha = false;
     scan_chunks(data, range, |tag, body| {
@@ -206,6 +208,7 @@ pub(super) fn validate_payload(
                     tag != *b"VP8L" || !alpha,
                     "WebP lossless frame has an external alpha chunk"
                 );
+                start = start.or(Some(body.start - 8));
                 let dimensions = codec_dimensions(tag, &data[body])?;
                 ensure!(
                     dimensions == (width, height),
@@ -218,6 +221,7 @@ pub(super) fn validate_payload(
                     !alpha && !raster && !body.is_empty(),
                     "WebP alpha chunk order is invalid"
                 );
+                start = Some(body.start - 8);
                 alpha = true;
             }
             b"ANIM" | b"ANMF" | b"VP8X" => bail!("WebP frame has nested animation metadata"),
@@ -225,8 +229,46 @@ pub(super) fn validate_payload(
         }
         Ok(true)
     })?;
-    ensure!(raster, "WebP frame raster is missing");
-    Ok(())
+    start
+        .filter(|_| raster)
+        .context("WebP frame raster is missing")
+}
+
+/// The tags and the stated bodies of the chunks of the WebP file `data`, as far
+/// as their headers can be reached; none for data of another kind. A body may
+/// end past the data.
+fn chunks(data: &[u8]) -> impl Iterator<Item = (&[u8], Range<usize>)> {
+    let file = data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP");
+    let mut next = file.then_some(12_usize);
+    std::iter::from_fn(move || {
+        let body = next.take()?.checked_add(8)?;
+        let header = data.get(body - 8..body)?;
+        let (tag, size) = header.split_at(4);
+        let size = u32::from_le_bytes(size.try_into().ok()?) as usize;
+        let end = body.checked_add(size)?;
+        next = end.checked_add(size % 2);
+        Some((tag, body..end))
+    })
+}
+
+/// The still image of the WebP file `data`, from its alpha chunk, or its image
+/// chunk without one, on. The codec reads it without the file header, whose
+/// length it would hold against the data: files state a wrong one, or lack the
+/// last padding byte. `data` itself when it is no file with a still image.
+pub(super) fn image(data: &[u8]) -> &[u8] {
+    chunks(data)
+        .find(|(tag, _)| matches!(*tag, b"ALPH" | b"VP8 " | b"VP8L"))
+        .map_or(data, |(_, body)| &data[body.start - 8..])
+}
+
+/// The Exif data of the WebP file `data`, if it has any that can be reached.
+/// Only an extended file has metadata.
+#[must_use]
+pub fn exif(data: &[u8]) -> Option<&[u8]> {
+    let mut chunks = chunks(data);
+    chunks.next().filter(|(tag, _)| *tag == b"VP8X")?;
+    let (_, body) = chunks.find(|(tag, _)| *tag == b"EXIF")?;
+    data.get(body)
 }
 
 pub(super) fn payload_dimensions(data: &[u8], range: Range<usize>) -> Result<(u32, u32)> {

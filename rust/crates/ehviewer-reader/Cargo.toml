@@ -14,7 +14,7 @@ ehviewer-locks.workspace = true
 ehviewer-spider.workspace = true
 anyhow.workspace = true
 fast_image_resize = "6.2"
-image = { workspace = true, features = ["bmp", "gif", "ico", "png", "webp"] }
+image = { workspace = true, features = ["bmp", "gif", "ico", "png"] }
 log.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
@@ -28,7 +28,7 @@ ehviewer-http.workspace = true
 ehviewer-net.workspace = true
 ehviewer-testing.workspace = true
 flate2.workspace = true
-image = { workspace = true, features = ["jpeg"] }
+image = { workspace = true, features = ["jpeg", "webp"] }
 tar.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }

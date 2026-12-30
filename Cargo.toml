@@ -6,7 +6,7 @@ resolver = "3"
 members = ["rust/apps/*", "rust/crates/*"]
 # The vendored crates are patched upstream crates (rust/vendor/README.md lists each patch);
 # tools/xtask is a separate package.
-exclude = ["rust/vendor/zip", "rust/vendor/lzma-rust2", "rust/vendor/image-webp", "rust/vendor/sevenz-rust2", "tools/xtask"]
+exclude = ["rust/vendor/libwebp-sys", "rust/vendor/zip", "rust/vendor/lzma-rust2", "rust/vendor/sevenz-rust2", "tools/xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -86,7 +86,7 @@ all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
 
 [patch.crates-io]
-image-webp = { path = "rust/vendor/image-webp" }
+libwebp-sys = { path = "rust/vendor/libwebp-sys" }
 lzma-rust2 = { path = "rust/vendor/lzma-rust2" }
 sevenz-rust2 = { path = "rust/vendor/sevenz-rust2" }
 zip = { path = "rust/vendor/zip" }

@@ -29,6 +29,7 @@ mod still;
 #[cfg(test)]
 mod tests;
 mod wbmp;
+mod webp;
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,7 +41,7 @@ pub use error::Error;
 pub use need::View;
 pub use platform::{PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest};
 
-use crate::picture::{Alpha, Content, Format};
+use crate::picture::{Alpha, Content, Format, Size};
 use still::Raster;
 
 /// The largest width or height of an image, in pixels.
@@ -223,7 +224,12 @@ fn decode_image(
         };
     };
     match format {
-        Format::WebP if !options.first_frame_only && animation::is_animated_webp(&source) => {
+        Format::WebP if animation::is_animated_webp(&source) => {
+            if options.first_frame_only {
+                let (rgba, Size { width, height }) = animation::webp_first(source)?;
+                let raster = Raster::rgba(rgba, width, height);
+                return still::finish(format, Alpha::Premultiplied, raster, options, reading);
+            }
             let animated = animation::webp(source, KEPT_ANIMATION_BYTES, MAX_ANIMATION_BYTES)?;
             Ok(animated.content(format))
         }

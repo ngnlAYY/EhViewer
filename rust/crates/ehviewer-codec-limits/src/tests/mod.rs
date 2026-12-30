@@ -1,20 +1,6 @@
 use super::*;
 
 #[test]
-fn cumulative_allocations_are_bounded_unwind_safe_and_default_to_unlimited() {
-    assert!(charge_allocation(usize::MAX).is_ok());
-    let budget = AllocationBudget::new(10);
-    budget.run(|| {
-        charge_allocation(6).unwrap();
-        charge_allocation(4).unwrap();
-        assert!(charge_allocation(1).is_err());
-        assert!(charge_allocation(usize::MAX).is_err());
-    });
-    with_decoder_limits(0, 0, || assert!(charge_allocation(1).is_err()));
-    assert!(charge_allocation(1).is_ok());
-}
-
-#[test]
 fn allocation_credit_is_owned_until_dictionary_drop() {
     let budget = AllocationBudget::new(100);
     let ticket = budget.run(|| reserve_dictionary(60).unwrap());

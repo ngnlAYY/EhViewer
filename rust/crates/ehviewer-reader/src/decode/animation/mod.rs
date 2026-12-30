@@ -91,6 +91,19 @@ pub(super) fn gif(source: Vec<u8>, keep: usize, limit: usize) -> Result<Animated
     collect(indexed, keep as u64, limit)
 }
 
+/// The first frame of an animated WebP as premultiplied RGBA with its size.
+pub(super) fn webp_first(source: Vec<u8>) -> Result<(Vec<u8>, Size), Error> {
+    let prepared = WebpAnimation::prepare(source)?;
+    let info = prepared.info();
+    let mut decoder = prepared.into_decoder()?;
+    decoder.advance()?;
+    let size = Size {
+        width: info.width,
+        height: info.height,
+    };
+    Ok((copy(decoder.canvas(), Duration::ZERO)?.rgba, size))
+}
+
 /// An animated WebP with its frames and their durations, within the same
 /// bounds as [`gif`].
 pub(super) fn webp(source: Vec<u8>, keep: usize, limit: usize) -> Result<Animated, Error> {

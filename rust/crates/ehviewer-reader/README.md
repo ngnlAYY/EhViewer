@@ -50,12 +50,13 @@ API serves a gallery fetched by the spider and an archive on disk.
   a cached page; without a viewport, and in the original-size scale type,
   nothing is resampled. An opaque 8-bit RGB page that is shrunk, or resampled
   with the border crop off, is processed in three bytes a pixel, and a source of
-  four million pixels or more is resampled on two threads. PNG, JPEG, GIF, WebP, BMP, ICO and
+  four million pixels or more is resampled on two threads. PNG, JPEG, GIF, BMP, ICO and
   WBMP (type 0: width and height as multi-byte integers, one bit per pixel,
   rows padded to bytes, clear is black and set is white, always opaque) decode
-  in Rust; a color JPEG is decoded straight to those three bytes, or to RGBA
-  otherwise, and an image without transparent pixels is shrunk without alpha
-  weights. `PlatformFormat` names the formats only the platform decoder reads
+  in Rust and WebP through the libwebp of `ehviewer-image`; a color JPEG and a
+  WebP without an alpha channel are decoded straight to those three bytes, or
+  to RGBA otherwise, and an image without transparent pixels is shrunk without
+  alpha weights. `PlatformFormat` names the formats only the platform decoder reads
   (HEIC and HEIF from API 28, AVIF from API 31). `PlatformDecoder` is the
   host's decoder for them: it gets a `PlatformRequest` (format, bytes,
   `DecodeOptions::target_edge`) and returns a `PlatformImage` (pixels, their

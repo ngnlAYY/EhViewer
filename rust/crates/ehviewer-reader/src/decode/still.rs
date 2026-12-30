@@ -10,7 +10,9 @@ use image::{
 };
 
 use super::sampling::{Channels, buffer, downscale, is_opaque, premultiply, sample_size};
-use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, View, jpeg, need, resample};
+use super::{
+    DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, View, jpeg, need, resample, webp,
+};
 use crate::picture::{Alpha, Content, Format, Frame, Residency, Size};
 
 const FORMATS: [(ImageFormat, Format); 6] = [
@@ -68,6 +70,10 @@ pub(super) fn decode(
         let (raster, orientation) = jpeg::decode(source, keep_rgb)?;
         return Ok((upright(raster, orientation)?, Alpha::Opaque));
     }
+    if codec == ImageFormat::WebP {
+        let (raster, alpha, orientation) = webp::decode(source, keep_rgb)?;
+        return Ok((upright(raster, orientation)?, alpha));
+    }
     let mut reader = ImageReader::with_format(Cursor::new(source), codec);
     reader.no_limits();
     let mut decoder = reader.into_decoder()?;
@@ -81,20 +87,15 @@ pub(super) fn decode(
     limits.max_image_height = Some(MAX_DIMENSION);
     limits.max_alloc = Some(MAX_DECODE_BYTES);
     decoder.set_limits(limits)?;
-    let orientation = match codec {
-        // A damaged Exif chunk leaves the image as it is stored.
-        ImageFormat::WebP => decoder.orientation().unwrap_or(Orientation::NoTransforms),
-        _ => Orientation::NoTransforms,
-    };
     let image = DynamicImage::from_decoder(decoder)?;
     let (width, height) = (image.width(), image.height());
-    let size = turned(Size { width, height }, orientation);
-    let (raster, alpha) = match image {
+    let size = Size { width, height };
+    Ok(match image {
         DynamicImage::ImageRgb8(colors) if keep_rgb(size) => {
             let raster = Raster {
                 pixels: colors.into_raw(),
                 channels: Channels::Rgb,
-                size: Size { width, height },
+                size,
             };
             (raster, Alpha::Opaque)
         }
@@ -111,8 +112,7 @@ pub(super) fn decode(
             };
             (Raster::rgba(pixels, width, height), alpha)
         }
-    };
-    Ok((upright(raster, orientation)?, alpha))
+    })
 }
 
 /// `size` after the turn `orientation` asks for.
