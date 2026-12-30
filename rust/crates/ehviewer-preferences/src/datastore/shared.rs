@@ -76,6 +76,19 @@ struct Memory {
     writing: bool,
 }
 
+impl Memory {
+    /// Whether the writer ends after a write that started at `attempted`
+    /// changes: the file holds the content, or the write failed and no change
+    /// arrived since.
+    fn writer_done(&self, attempted: u64, failed: bool) -> bool {
+        if failed {
+            self.changes == attempted
+        } else {
+            self.stored == self.changes
+        }
+    }
+}
+
 impl Queue {
     fn load<'a>(&self, memory: &'a mut Memory) -> Result<&'a Arc<Preferences>, Error> {
         let current = match memory.current.take() {
@@ -135,16 +148,18 @@ impl Queue {
         }
     }
 
-    /// Writes until the file holds the content or a write fails; the next
-    /// change or flush tries a failed write again.
+    /// Writes until the file holds the content, or a write fails with no
+    /// change made since it started; the next change or flush tries a failed
+    /// write again.
     fn drain(&self) {
         loop {
+            let attempted = self.memory.locked().changes;
             let written = self.persist();
             if let Err(error) = &written {
                 log::error!("preferences write: {error}");
             }
             let mut memory = self.memory.locked();
-            if written.is_err() || memory.stored == memory.changes {
+            if memory.writer_done(attempted, written.is_err()) {
                 memory.writing = false;
                 return;
             }
@@ -232,5 +247,24 @@ impl SharedPreferences {
     /// [`Error`] when writing fails; the content stays in memory.
     pub fn flush(&self) -> Result<(), Error> {
         self.deferred.0.persist()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Memory;
+
+    #[test]
+    fn the_writer_goes_on_after_a_failure_only_for_a_later_change() {
+        let mut memory = Memory {
+            changes: 1,
+            ..Memory::default()
+        };
+        assert!(memory.writer_done(1, true));
+        assert!(!memory.writer_done(1, false));
+        memory.changes = 2;
+        assert!(!memory.writer_done(1, true));
+        memory.stored = 2;
+        assert!(memory.writer_done(2, false));
     }
 }

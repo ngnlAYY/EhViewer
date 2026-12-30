@@ -23,6 +23,7 @@ pub mod install;
 pub mod location;
 pub mod provider;
 pub mod proxy;
+pub mod request_key;
 #[cfg(target_os = "android")]
 pub mod runtime;
 #[cfg(target_os = "android")]

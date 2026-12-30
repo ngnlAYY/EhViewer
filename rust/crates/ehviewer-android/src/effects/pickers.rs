@@ -10,6 +10,7 @@ use jni::{Env, JValue, jni_sig, jni_str};
 
 use super::Android;
 use crate::framework::permission_granted;
+use crate::request_key::request_key;
 use crate::runtime::{Error, Runtime};
 
 pub(super) enum Contract {
@@ -201,7 +202,7 @@ fn launch(
             i64::try_from(ticket.number()).unwrap_or_default(),
         )],
     )?;
-    let key = env.new_string(format!("ehviewer-effect#{}", ticket.number()))?;
+    let key = env.new_string(request_key(ticket.number()))?;
     let launcher = env
         .call_method(
             &registry,

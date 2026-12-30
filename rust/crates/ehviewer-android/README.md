@@ -23,6 +23,8 @@ Depends on `ehviewer-domain`, `-download`, `-i18n`, `-locks`, `-net`, `-reader`,
 - `cookies`, `webview`, `images`, `effects`, `install`: the `WebView` cookie
   jar and sign-in page, the decoder of HEIC, HEIF and AVIF, the `Effects` port
   and the package installer.
+- `request_key`: the activity result registry key of a picker or permission
+  request, which no other process's request has.
 - `biometric`: whether a status of the platform's biometric query decides that
   the device can authenticate.
 - `proxy`: the system's HTTP proxy from the platform's `ProxySelector`, asked
@@ -35,5 +37,5 @@ Depends on `ehviewer-domain`, `-download`, `-i18n`, `-locks`, `-net`, `-reader`,
 ## Checks
 
 Host tests cover the entry, document, location, provider, service, daily,
-image, web view event, biometric status and proxy answer rules against in-memory or recording implementations.
+image, web view event, request key, biometric status and proxy answer rules against in-memory or recording implementations.
 The modules that call the platform build for Android only.
