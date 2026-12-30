@@ -170,6 +170,16 @@ impl Desk {
         self.refetched != Some(index) && self.cache.contains(index)
     }
 
+    /// Whether `index` is the page on screen.
+    pub(super) fn shows(&self, index: usize) -> bool {
+        self.shown == index
+    }
+
+    /// Whether a decode runs whose image `index` will show.
+    pub(super) fn decodes(&self, index: usize) -> bool {
+        self.running.get(&index).is_some_and(|run| !run.outdated)
+    }
+
     /// Whether a viewer holds `index`.
     pub(super) fn holds(&self, index: usize) -> bool {
         self.held.contains(&index)
@@ -203,6 +213,11 @@ impl Desk {
             run.outdated = true;
         }
         self.refetched = Some(index);
+    }
+
+    /// Whether `index` is the page given to [`Desk::refetch`].
+    pub(super) fn refetches(&self, index: usize) -> bool {
+        self.refetched == Some(index)
     }
 
     /// The fetch of the page given to [`Desk::refetch`] was started.

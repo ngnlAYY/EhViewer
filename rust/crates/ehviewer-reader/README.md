@@ -20,6 +20,11 @@ API serves a gallery fetched by the spider and an archive on disk.
   one call at a time, the newest ending the older ones, as
   `PageLoader::forget_sharper` does. It changes no page, and every failure
   gives nothing.
+  The log tells of each decode the format, the sizes and the time of reading,
+  decoding and uploading, and of each page a viewer waited for, until its image,
+  its failure or the viewer's leaving, how long that took, how much of it as
+  the current page, and for what: its first bytes, the rest of them, a decoder,
+  the decode. It names pages by their index alone.
 - `page`: `Page` and `PageStatus` (wait, loading with progress, ready,
   failed with a `PageError`), observable through a watch channel.
 - `memory`: `MemoryPolicy` and the size-weighted cache of decoded images,

@@ -26,6 +26,7 @@ mod desk;
 mod job;
 mod schedule;
 mod sharper;
+mod timing;
 
 use std::collections::BTreeSet;
 use std::io;
@@ -33,12 +34,14 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Instant;
 
 use desk::Desk;
 use ehviewer_domain::reader::MAX_READER_PAGE_COUNT;
 pub use ehviewer_domain::reader::ReaderScheduleError;
 use sharper::Sharper;
 use thiserror::Error;
+use timing::Waits;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
@@ -172,6 +175,8 @@ pub(crate) struct Inner {
     previous: AtomicI64,
     closed: AtomicBool,
     sharper: Sharper,
+    /// Locked after the desk, never before it.
+    waits: Mutex<Waits>,
 }
 
 /// The pages of one gallery or archive and what loads them. Clones share the
@@ -230,6 +235,7 @@ impl PageLoader {
             previous: AtomicI64::new(-1),
             closed: AtomicBool::new(false),
             sharper: Sharper::default(),
+            waits: Mutex::default(),
         });
         let loader = Self { inner };
         loader.inner.source.attach(&loader);
@@ -290,6 +296,7 @@ impl PageLoader {
         self.inner.start_page.store(index, Ordering::SeqCst);
         self.inner.anchored.store(true, Ordering::SeqCst);
         self.inner.desk.locked().show(index);
+        self.inner.waits.locked().show(index, Instant::now());
         self.inner.source.show(index);
         self.inner.dispatch();
     }
@@ -333,6 +340,10 @@ impl PageLoader {
             let mut desk = self.inner.desk.locked();
             let removals = desk.forget_all();
             self.inner.release(removals);
+        }
+        let waits = self.inner.waits.locked().leave_all(Instant::now());
+        for waited in waits {
+            log::info!("{waited}");
         }
         self.inner.source.close();
         self.inner.gallery_id.map(|gallery_id| ReadProgress {

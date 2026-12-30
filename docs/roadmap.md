@@ -162,7 +162,9 @@ Open device checks:
   shortcuts, choosers, custom tab, clipboard, pickers, permission prompts,
   settings screens, application lock, language change, package install and
   update.
-- Reader: scrolling and first frame, zoom, keys and slider, orientation,
+- Reader: what the log says pages waited for on a phone and how long a JPEG
+  and a lossy WebP of ten million pixels decode, scrolling and first frame,
+  zoom, keys and slider, orientation,
   brightness, system bars, color filter, share, copy and save, leaving while a
   page decodes.
 - UI and input: IME, selection, autofill, the password reveal timing, TalkBack,

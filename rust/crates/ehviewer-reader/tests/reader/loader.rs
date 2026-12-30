@@ -647,12 +647,16 @@ async fn the_crop_switch_reaches_the_decoder_and_decodes_every_page_again() {
     let decoder = Arc::new(Switched::default());
     let loader = loader_with(&fake, decoder.clone(), 1000);
     loader.request(0).unwrap();
-    until(&loader, 0, is_ready).await;
+    let before = ready_image(&until(&loader, 0, is_ready).await);
     loader.set_crop_border(true);
     assert_eq!(*decoder.0.lock().unwrap(), [true]);
-    assert!(is_wait(&loader.pages()[0].status()));
-    loader.request(0).unwrap();
-    until(&loader, 0, is_ready).await;
+    // The page is held, so its new decode may end at any time.
+    until(
+        &loader,
+        0,
+        |status| matches!(status, PageStatus::Ready(shown) if !Arc::ptr_eq(shown, &before)),
+    )
+    .await;
 }
 
 #[tokio::test]

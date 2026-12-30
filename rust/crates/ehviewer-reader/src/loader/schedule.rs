@@ -11,6 +11,7 @@ use crate::picture::{Image, Pin};
 use ehviewer_locks::Locked;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 impl Inner {
     fn plan(
@@ -24,6 +25,28 @@ impl Inner {
         plan_reader_schedule(&snapshot, command, |index| {
             self.pages[index].schedule_state()
         })
+    }
+
+    /// Counts the time from now until page `index` has its image, unless a
+    /// decode that just ended has given it one.
+    fn count_wait(&self, index: usize) {
+        let desk = self.desk.locked();
+        if desk.answers(index) {
+            return;
+        }
+        let now = Instant::now();
+        let stored = !desk.refetches(index) && self.source.stored(index);
+        let mut waits = self.waits.locked();
+        waits.ask(index, now);
+        if desk.shows(index) {
+            waits.show(index, now);
+        }
+        if stored {
+            waits.store(index, now);
+        }
+        if desk.decodes(index) {
+            waits.join(index, now);
+        }
     }
 }
 
@@ -55,6 +78,7 @@ impl PageLoader {
             desk.cached(index).and_then(|image| image.pin())
         };
         if shows {
+            self.inner.waits.locked().show(index, Instant::now());
             self.inner.source.show(index);
         }
         // An image the cache evicted lives on while a viewer holds it.
@@ -67,6 +91,9 @@ impl PageLoader {
             cached: cached.is_some(),
             prefetch_page_count: self.inner.prefetch_pages,
         })?;
+        if cached.is_none() {
+            self.inner.count_wait(index);
+        }
         self.apply(&plan, cached.as_ref());
         if let Some(pin) = cached {
             self.release_pin(index, pin);
@@ -87,6 +114,8 @@ impl PageLoader {
             original_image: original,
         })?;
         self.inner.desk.locked().refetch(index);
+        self.inner.waits.locked().forget(index);
+        self.inner.count_wait(index);
         self.apply(&plan, None);
         self.inner.desk.locked().resume();
         self.inner.dispatch();

@@ -175,15 +175,18 @@ impl PageSource for EhPageLoader {
                 match event {
                     Event::Download {
                         index,
-                        content_length: Some(length),
+                        content_length,
                         received,
                         ..
-                    } if length > 0 => {
-                        #[allow(
-                            clippy::cast_precision_loss,
-                            reason = "a progress fraction needs no more than float precision"
-                        )]
-                        loader.notify_percent(index, received as f32 / length as f32);
+                    } => {
+                        loader.notify_arrival(index);
+                        if let Some(length) = content_length.filter(|length| *length > 0) {
+                            #[allow(
+                                clippy::cast_precision_loss,
+                                reason = "a progress fraction needs no more than float precision"
+                            )]
+                            loader.notify_percent(index, received as f32 / length as f32);
+                        }
                     }
                     Event::PageReady { index } | Event::PageSuccess { index, .. } => {
                         loader.notify_source_ready(index);

@@ -78,7 +78,7 @@ impl Inner {
         let bytes = self
             .source
             .open(index)
-            .map_err(|error| log::debug!("page {index} cannot be read again: {error}"))
+            .map_err(|error| log::debug!("page {index} cannot be read again: {}", error.kind()))
             .ok()?;
         self.decoder
             .decode(bytes, Rendition::Full)

@@ -5,9 +5,11 @@ use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use ehviewer_spider::PageError;
 
+use super::timing::{Decoded, Effort, End};
 use super::{Inner, PageLoader};
 use crate::decode::{self, Rendition};
 use crate::memory::{Removal, retry_after_trim};
@@ -68,6 +70,7 @@ impl Inner {
                     return;
                 };
                 desk.start(index, size);
+                self.waits.locked().decode(index, Instant::now());
                 index
             };
             let inner = Arc::clone(self);
@@ -80,17 +83,22 @@ impl Inner {
     }
 
     fn decode(&self, index: usize) -> Result<Arc<Image>, LoadError> {
-        let content = self.read(index)?;
+        let (content, effort) = self.read(index)?;
         self.desk.locked().measured(content.source);
-        Ok(match &self.renderer {
+        let mut decoded = Decoded::new(index, &content, effort);
+        let begun = Instant::now();
+        let image = match &self.renderer {
             Some(renderer) => Image::uploaded(content, renderer),
             None => Image::new(content),
-        })
+        };
+        decoded.effort.uploading = begun.elapsed();
+        log::info!("{decoded}");
+        Ok(image)
     }
 
     /// Trims the cached images nobody holds or draws between attempts that
     /// run out of memory.
-    fn read(&self, index: usize) -> Result<Content, LoadError> {
+    fn read(&self, index: usize) -> Result<(Content, Effort), LoadError> {
         retry_after_trim(
             self.policy.decode_attempts,
             LoadError::is_out_of_memory,
@@ -100,12 +108,29 @@ impl Inner {
                 self.release(removals);
             },
             || {
-                let bytes = self.source.open(index).map_err(LoadError::Open)?;
-                self.decoder
-                    .decode(bytes, Rendition::Reading)
-                    .map_err(LoadError::Decode)
+                let begun = Instant::now();
+                let file = self.source.open(index).map_err(LoadError::Open)?;
+                let (bytes, reading) = (file.len(), begun.elapsed());
+                let content = self
+                    .decoder
+                    .decode(file, Rendition::Reading)
+                    .map_err(LoadError::Decode)?;
+                let effort = Effort {
+                    bytes,
+                    reading,
+                    decoding: begun.elapsed().saturating_sub(reading),
+                    uploading: Duration::ZERO,
+                };
+                Ok((content, effort))
             },
         )
+    }
+
+    fn end_wait(&self, index: usize, end: End) {
+        let waited = self.waits.locked().end(index, end, Instant::now());
+        if let Some(waited) = waited {
+            log::info!("{waited}");
+        }
     }
 
     /// Publishes the outcome of the decode of page `index` and starts the
@@ -113,6 +138,13 @@ impl Inner {
     /// cache has no room for only leaves its size, and the image of a page
     /// asked for again since the decode started is dropped.
     fn finish(self: &Arc<Self>, index: usize, outcome: Result<Arc<Image>, LoadError>) {
+        let mut waited = None;
+        match &outcome {
+            Ok(_) => {}
+            // The text of the source may name files of the reader's archive.
+            Err(LoadError::Open(error)) => log::warn!("page {index} not read: {}", error.kind()),
+            Err(error) => log::warn!("page {index} not decoded: {error}"),
+        }
         {
             let mut desk = self.desk.locked();
             if matches!(&outcome, Err(error) if error.is_out_of_memory()) {
@@ -127,13 +159,20 @@ impl Inner {
                         self.release(removals);
                         if kept {
                             page.ready(image);
+                            waited = self.waits.locked().end(index, End::Image, Instant::now());
                         } else {
                             page.measured(&image);
                         }
                     }
-                    Err(error) => page.failed(Some(PageError::plain(error.to_string()))),
+                    Err(error) => {
+                        page.failed(Some(PageError::plain(error.to_string())));
+                        waited = self.waits.locked().end(index, End::Failure, Instant::now());
+                    }
                 }
             }
+        }
+        if let Some(waited) = waited {
+            log::info!("{waited}");
         }
         self.dispatch();
     }
@@ -145,6 +184,7 @@ impl PageLoader {
     pub fn notify_source_ready(&self, index: usize) {
         if let Some(page) = self.inner.pages.get(index) {
             page.reset_if_failed();
+            self.inner.waits.locked().store(index, Instant::now());
             self.inner.dispatch();
         }
     }
@@ -156,10 +196,16 @@ impl PageLoader {
         }
     }
 
+    /// Reports that bytes of page `index` arrive.
+    pub(crate) fn notify_arrival(&self, index: usize) {
+        self.inner.waits.locked().arrive(index, Instant::now());
+    }
+
     /// Reports page `index` failed with `error`.
     pub fn notify_failed(&self, index: usize, error: Option<PageError>) {
         if let Some(page) = self.inner.pages.get(index) {
             page.failed(error);
+            self.inner.end_wait(index, End::Failure);
         }
     }
 
@@ -194,6 +240,7 @@ impl PageLoader {
             let removals = desk.let_go(index);
             self.inner.release(removals);
         }
+        self.inner.end_wait(index, End::Left);
         self.inner.dispatch();
     }
 }
