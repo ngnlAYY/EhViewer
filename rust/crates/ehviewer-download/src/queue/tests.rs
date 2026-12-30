@@ -281,6 +281,9 @@ async fn start_propagates_unreadable_settings() {
         manager.start_download(&item.summary(), None).await,
         Err(Error::Setting(_))
     ));
+    // The run that could not begin fails and leaves the queue.
+    yield_until(|| manager.is_idle()).await;
+    assert_eq!(fixture.library.state(GID), DownloadState::Failed);
     assert!(matches!(
         manager
             .apply(waiting_plan(Vec::new(), Some(GID), None), None)
@@ -562,4 +565,61 @@ async fn a_cleanup_waits_for_a_pending_stop_of_its_gallery() {
     assert!(paged());
     drop(pending);
     yield_until(|| !paged()).await;
+}
+
+#[tokio::test]
+async fn a_manager_is_not_idle_while_the_end_of_a_run_is_stored() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = manager(&fixture);
+    fixture.library.lists().get_mut(GID).unwrap().state = DownloadState::Downloading;
+    manager.queue.locked().current = Some(Current {
+        gallery_id: GID,
+        token: 1,
+        task: None,
+        held: None,
+    });
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (held, holding) = std::sync::mpsc::channel();
+    let library = Arc::clone(&fixture.library);
+    let holder = std::thread::spawn(move || {
+        library.write(|_| {
+            held.send(()).unwrap();
+            let _ = released.recv();
+            Ok(())
+        })
+    });
+    holding.recv().unwrap();
+    let stopping = tokio::spawn({
+        let manager = Arc::clone(&manager);
+        async move { manager.stop_all().await }
+    });
+    yield_until(|| manager.queue.locked().current.is_none()).await;
+    assert!(!manager.is_idle());
+    release.send(()).unwrap();
+    holder.join().unwrap().unwrap();
+    stopping.await.unwrap().unwrap();
+    assert!(manager.is_idle());
+}
+
+#[tokio::test]
+async fn an_end_that_cannot_be_stored_still_leaves_the_queue() {
+    install_logger();
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = manager(&fixture);
+    {
+        let mut lists = fixture.library.lists();
+        let item = lists.get_mut(GID).unwrap();
+        item.state = DownloadState::Downloading;
+        item.label = Some("missing-label".to_owned());
+    }
+    manager.queue.locked().current = Some(Current {
+        gallery_id: GID,
+        token: 1,
+        task: None,
+        held: None,
+    });
+    manager.end(1, 3, 3, 3, false).await;
+    assert!(manager.is_idle());
 }

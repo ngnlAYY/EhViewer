@@ -293,3 +293,31 @@ fn a_fatal_failure_explains_itself() {
         assert_eq!(notification.icon, Icon::Warning);
     }
 }
+
+#[test]
+fn a_new_download_and_a_new_service_drop_the_expanded_speed() {
+    let mut notifier = Notifier::new();
+    let running = item(7, "Seven", DownloadState::Downloading);
+    notifier.handle(&Event::Progress(running.clone().into()), false);
+    let operations = notifier.handle(&Event::Started(running.clone().into()), false);
+    assert_eq!(last(&operations).style, Style::Plain);
+    notifier.handle(&Event::Progress(running.into()), false);
+    let created = notifier.created();
+    assert_eq!(last(std::slice::from_ref(&created)).style, Style::Plain);
+}
+
+#[test]
+fn the_list_of_ended_downloads_is_bounded_and_counts_them_all() {
+    let mut notifier = Notifier::new();
+    let mut operations = Vec::new();
+    for gid in 1..=30 {
+        operations = notifier.handle(
+            &Event::Finished(item(gid, "Title", DownloadState::Finished).into()),
+            false,
+        );
+    }
+    let done = last(&operations);
+    assert_eq!(done.number, Some(30));
+    assert_eq!(done.text, Some(Text::AllSucceeded(30)));
+    assert!(matches!(&done.style, Style::Inbox { lines, .. } if lines.len() == 25));
+}

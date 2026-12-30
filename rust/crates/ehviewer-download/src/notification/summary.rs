@@ -6,6 +6,10 @@ use super::{Category, Icon, Intent, Notification, Slot, Style, Text};
 use crate::item::Item;
 use ehviewer_domain::download::DownloadState;
 
+/// The most lines of the list of ended downloads. A notification shows fewer,
+/// and one that holds thousands of titles is too large to be posted.
+const MAX_LINES: usize = 25;
+
 /// The downloads that ended since the notification was cleared: each
 /// gallery's title and whether it finished.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -67,6 +71,7 @@ impl Summary {
                 lines: self
                     .ended
                     .values()
+                    .take(MAX_LINES)
                     .map(|(finished, title)| {
                         if *finished {
                             Text::LineSucceeded(title.clone())

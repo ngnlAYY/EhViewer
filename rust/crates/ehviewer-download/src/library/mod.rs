@@ -394,7 +394,9 @@ impl Library {
         })
     }
 
-    /// Adds the downloads and labels a backup import stored.
+    /// Adds the downloads and labels a backup import stored, and reports each
+    /// added download as changed. A gallery that is listed already is left as
+    /// it is.
     ///
     /// # Errors
     /// The error of reading the settings.
@@ -404,15 +406,26 @@ impl Library {
         imported: Vec<DownloadInfo>,
     ) -> Result<(), Error> {
         let settings = self.settings();
-        let mut lists = self.lists.locked();
-        lists.labels.extend(labels);
-        if !imported.is_empty() {
-            lists.items.extend(imported.into_iter().map(Item::from_row));
-            if let Ok(settings) = &settings {
+        let mut added = Vec::new();
+        {
+            let mut lists = self.lists.locked();
+            lists.labels.extend(labels);
+            for item in imported.into_iter().map(Item::from_row) {
+                if !lists.contains(item.gid()) {
+                    added.push(Arc::new(item.clone()));
+                    lists.push(item);
+                }
+            }
+            if !added.is_empty()
+                && let Ok(settings) = &settings
+            {
                 ordering::arrange(&mut lists.items, *settings);
             }
+            lists.rebuild_index();
         }
-        lists.rebuild_index();
+        for item in added {
+            self.emit(&Event::Changed(item));
+        }
         settings.map(drop)
     }
 }

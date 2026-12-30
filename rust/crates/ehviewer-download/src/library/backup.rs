@@ -18,8 +18,13 @@ impl Library {
     /// [`Error::Io`] when the database cannot write the copy or the copy
     /// fails; `sink` may hold a partial copy then.
     pub fn export_database(&self, sink: &mut impl Write) -> Result<u64, Error> {
-        backup::export(&mut self.database.locked(), sink)
-            .map_err(|error| Error::Io(io::Error::other(error)))
+        // The copy is taken into memory, so the database is free while the
+        // sink, which may be slow, is written.
+        let mut copy = Vec::new();
+        backup::export(&mut self.database.locked(), &mut copy)
+            .map_err(|error| Error::Io(io::Error::other(error)))?;
+        sink.write_all(&copy).map_err(Error::Io)?;
+        Ok(u64::try_from(copy.len()).unwrap_or(u64::MAX))
     }
 
     /// Merges the backup copy that `source` reads into the library database
@@ -40,10 +45,12 @@ impl Library {
     ) -> Result<(), Error> {
         let (imported, outcome) =
             backup::import(&mut self.database.locked(), source, scratch, platform);
-        self.adopt_imported(imported.labels, imported.downloads)?;
-        outcome.map_err(|error| match error {
-            ImportError::ScratchIsCurrent | ImportError::Plan => Error::InvalidInput,
-            other => Error::Io(io::Error::other(other)),
-        })
+        let adopted = self.adopt_imported(imported.labels, imported.downloads);
+        outcome
+            .map_err(|error| match error {
+                ImportError::ScratchIsCurrent | ImportError::Plan => Error::InvalidInput,
+                other => Error::Io(io::Error::other(other)),
+            })
+            .and(adopted)
     }
 }

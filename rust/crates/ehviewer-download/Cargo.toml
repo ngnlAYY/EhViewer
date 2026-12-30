@@ -16,7 +16,7 @@ ehviewer-preferences.workspace = true
 ehviewer-spider.workspace = true
 ehviewer-storage.workspace = true
 log.workspace = true
-tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
 ehviewer-domain = { workspace = true, features = ["testing"] }

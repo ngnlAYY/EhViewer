@@ -281,29 +281,57 @@ pub async fn archive(
     gallery: &mut Gallery,
     expected_pages: usize,
 ) -> Result<(), Error> {
-    let name = archive_name(gallery.summary.gallery_id);
-    let temporary = format!("{name}.tmp");
-    let made: Result<(), Error> = async {
-        comic::prepare_file(context, &directory, gallery, expected_pages).await?;
-        let (writing, target, finished) = (Arc::clone(&directory), temporary.clone(), name);
-        tokio::task::spawn_blocking(move || {
-            let output = writing.create(&target)?;
-            cbz::write(writing.as_ref(), output, expected_pages)?;
-            cbz::validate(writing.as_ref(), &target, expected_pages)?;
-            writing.rename(&target, &finished).map_err(Error::Io)
-        })
-        .await
-        .map_err(|_| Error::Interrupted)?
-    }
-    .await;
-    if made.is_err() {
-        let dir = Arc::clone(&directory);
-        let temp = temporary;
-        if let Ok(Err(error)) = tokio::task::spawn_blocking(move || dir.delete(&temp)).await {
-            log::warn!("partial archive not deleted: {error}");
-        }
+    let (artists, made) = make(context, directory, gallery, expected_pages).await;
+    if let Some(artists) = artists {
+        context
+            .downloads
+            .artists_written(gallery.summary.gallery_id, &artists);
     }
     made
+}
+
+/// [`archive`], with the artists of a new `ComicInfo.xml` returned instead of
+/// reported, for a caller that reports them off the async thread.
+pub(crate) async fn make(
+    context: Context<'_>,
+    directory: Arc<dyn Directory>,
+    gallery: &mut Gallery,
+    expected_pages: usize,
+) -> (Option<Vec<String>>, Result<(), Error>) {
+    let name = archive_name(gallery.summary.gallery_id);
+    let artists = match comic::prepare_file(context, &directory, gallery, expected_pages).await {
+        Ok(artists) => artists,
+        Err(error) => return (None, Err(error)),
+    };
+    // The task cleans up after itself, so a caller that is dropped leaves no
+    // partial archive either.
+    let made = tokio::task::spawn_blocking(move || {
+        let temporary = format!("{name}.tmp");
+        let made = write_beside(directory.as_ref(), &temporary, &name, expected_pages);
+        if made.is_err()
+            && let Err(error) = directory.delete(&temporary)
+        {
+            log::warn!("partial archive not deleted: {error}");
+        }
+        made
+    })
+    .await
+    .map_err(|_| Error::Interrupted)
+    .flatten();
+    (artists, made)
+}
+
+/// Writes the archive as `temporary`, checks it and renames it to `name`.
+fn write_beside(
+    directory: &dyn Directory,
+    temporary: &str,
+    name: &str,
+    pages: usize,
+) -> Result<(), Error> {
+    let output = directory.create(temporary)?;
+    cbz::write(directory, output, pages)?;
+    cbz::validate(directory, temporary, pages)?;
+    directory.rename(temporary, name).map_err(Error::Io)
 }
 
 /// Writes `ComicInfo.xml` into the download directory of `gallery`, made when
@@ -367,7 +395,11 @@ pub async fn export_as_cbz(
         return Ok(());
     }
     let expected = comic::resolve_export_pages(directory.as_ref(), gallery)?;
-    comic::prepare_file(context, directory, gallery, expected).await?;
+    if let Some(artists) = comic::prepare_file(context, directory, gallery, expected).await? {
+        context
+            .downloads
+            .artists_written(gallery.summary.gallery_id, &artists);
+    }
     cbz::write(directory.as_ref(), out, expected)
 }
 

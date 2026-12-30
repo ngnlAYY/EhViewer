@@ -41,15 +41,18 @@ impl Library {
         let outcome = self.import_directories(&mut imported);
         // Ordered once for all imports, before any is announced.
         if !imported.is_empty() {
-            let settings = self.settings()?;
+            let settings = self.settings();
             {
                 let mut lists = self.lists();
-                ordering::arrange(&mut lists.items, settings);
+                if let Ok(settings) = &settings {
+                    ordering::arrange(&mut lists.items, *settings);
+                }
                 lists.rebuild_index();
             }
             for item in &imported {
                 self.emit(&Event::Changed(Arc::clone(item)));
             }
+            settings?;
         }
         outcome.map(|()| imported.len())
     }
@@ -79,26 +82,29 @@ impl Library {
                 continue;
             };
             let gid = item.gid();
-            if self.contains(gid) {
+            // The lists stay locked from the check to the push, so the gallery
+            // is not listed or written by another change in between.
+            let mut lists = self.lists();
+            if lists.contains(gid) {
                 continue;
             }
-            if let Some(stored) = self.write(|database| library::gallery(database, gid))? {
-                item.gallery = filled(stored, item.gallery);
-            }
-            let row = item.to_row();
-            let directory_row = Dirname {
-                gid,
-                dirname: dirname.clone(),
-            };
-            let artists = artist_rows(gid, &item.artists);
             self.write(|database| {
-                downloads::put_download_info_keeping_favorite(database, &row)?;
-                downloads::put_dirname(database, &directory_row)?;
+                if let Some(stored) = library::gallery(database, gid)? {
+                    item.gallery = filled(stored, item.gallery.clone());
+                }
+                downloads::put_download_info_keeping_favorite(database, &item.to_row())?;
+                let artists = artist_rows(gid, &item.artists);
                 downloads::put_download_artists(database, gid, &artists)?;
-                Ok(())
+                // Last: a stored name marks the directory as imported, and one
+                // whose rows were not all stored is imported again.
+                let directory_row = Dirname {
+                    gid,
+                    dirname: dirname.clone(),
+                };
+                downloads::put_dirname(database, &directory_row)
             })?;
             imported.push(Arc::new(item.clone()));
-            self.lists().push(item);
+            lists.push(item);
         }
         Ok(())
     }
@@ -123,7 +129,12 @@ impl Library {
             let Some(extension) = extension else {
                 continue;
             };
-            self.set_thumbnail_key(gid, &local_cover_key(gid, &extension))?;
+            match self.set_thumbnail_key(gid, &local_cover_key(gid, &extension)) {
+                // The download may have left the list while its directory was
+                // read.
+                Ok(()) | Err(Error::InvalidInput) => {}
+                Err(error) => return Err(error),
+            }
         }
         Ok(())
     }

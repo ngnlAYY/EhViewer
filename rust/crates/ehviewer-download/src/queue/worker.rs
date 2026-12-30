@@ -32,7 +32,7 @@ impl Manager {
             Err(error) => {
                 log::warn!("download of {gallery_id} cannot start: {error}");
                 let total = queen.gallery().summary.page_count.max(0);
-                let _ = self.finish(token, 0, 0, total, true).await;
+                self.end(token, 0, 0, total, true).await;
                 return;
             }
         }
@@ -69,7 +69,9 @@ impl Manager {
                 self.library.emit(&Event::Fatal(fatal));
                 let manager = Arc::clone(self);
                 tokio::spawn(async move {
-                    let _ = manager.stop_all().await;
+                    if let Err(error) = manager.stop_all().await {
+                        log::error!("downloads not stopped: {error}");
+                    }
                 });
             }
             Spider::Download {
@@ -132,15 +134,14 @@ impl Manager {
                         && !self.archive(queen, total).await
                         && !self.archive(queen, total).await);
                 let count = |value: usize| i32::try_from(value).unwrap_or(i32::MAX);
-                let _ = self
-                    .finish(
-                        token,
-                        count(finished),
-                        count(downloaded),
-                        count(total),
-                        failed,
-                    )
-                    .await;
+                self.end(
+                    token,
+                    count(finished),
+                    count(downloaded),
+                    count(total),
+                    failed,
+                )
+                .await;
                 return true;
             }
             Spider::PageReady { .. } => {}
@@ -192,7 +193,18 @@ impl Manager {
                 Err(crate::error::Error::Io(io_error)) => return Err(archive::Error::Io(io_error)),
                 Err(other) => return Err(archive::Error::Io(std::io::Error::other(other))),
             };
-            archive::archive(context, directory, &mut gallery, pages).await
+            let (artists, made) = archive::make(context, directory, &mut gallery, pages).await;
+            if let Some(artists) = artists {
+                // The report writes the database.
+                let library = Arc::clone(&self.library);
+                let gallery_id = gallery.summary.gallery_id;
+                if let Err(error) =
+                    super::blocking(move || library.artists_written(gallery_id, &artists)).await
+                {
+                    log::warn!("artists not stored: {error}");
+                }
+            }
+            made
         }
         .await;
         if let Err(error) = &archived {

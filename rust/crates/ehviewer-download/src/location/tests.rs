@@ -65,3 +65,13 @@ fn a_root_that_is_not_a_directory_is_none() {
             .is_none()
     );
 }
+
+#[test]
+fn a_link_to_a_directory_is_listed_like_a_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("root");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(temp.path().join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(temp.path().join("elsewhere"), root.join("linked")).unwrap();
+    assert_eq!(HostLocation::new(&root).directories().unwrap(), ["linked"]);
+}

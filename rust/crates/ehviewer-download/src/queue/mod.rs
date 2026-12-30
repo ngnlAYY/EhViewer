@@ -67,6 +67,9 @@ struct Queue {
     /// Whether the plan being applied starts a download that is not running
     /// yet.
     starting: bool,
+    /// Whether the plan being applied ends the running download and its new
+    /// states are not stored yet.
+    ending: bool,
     tokens: u64,
     /// The galleries whose download directory a released queen or a cleanup
     /// may still change; the channel closes when it no longer does.
@@ -173,7 +176,23 @@ impl Manager {
     #[must_use]
     pub fn is_idle(&self) -> bool {
         let queue = self.queue.locked();
-        queue.current.is_none() && !queue.starting && queue.waiting.is_empty()
+        queue.current.is_none() && !queue.starting && !queue.ending && queue.waiting.is_empty()
+    }
+}
+
+/// Marks the end of a run until it is dropped.
+struct Ending<'a>(&'a Manager);
+
+impl<'a> Ending<'a> {
+    fn mark(manager: &'a Manager) -> Self {
+        manager.queue.locked().ending = true;
+        Self(manager)
+    }
+}
+
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        self.0.queue.locked().ending = false;
     }
 }
 

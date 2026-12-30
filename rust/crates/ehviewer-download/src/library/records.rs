@@ -33,6 +33,10 @@ impl Library {
                 },
             )
         })?;
+        // The listed download knows its directory, so it is read and removed.
+        if let Some(item) = self.lists().get_mut(gid) {
+            item.dirname = Some(dirname.clone());
+        }
         Ok(dirname)
     }
 
@@ -129,22 +133,21 @@ impl Downloads for Library {
     }
 
     fn artists_written(&self, gid: i64, artists: &[String]) {
-        let item = {
-            let mut lists = self.lists();
-            lists.get_mut(gid).map(|item| {
-                item.artists = artists.to_vec();
-                Arc::new(item.clone())
-            })
-        };
-        let Some(item) = item else {
+        // The lists stay locked over the write, so the copy that is announced
+        // holds every change made before it.
+        let mut lists = self.lists();
+        let Some(item) = lists.get_mut(gid) else {
             return;
         };
+        item.artists = artists.to_vec();
+        let item = Arc::new(item.clone());
         let rows = artist_rows(gid, artists);
         if let Err(error) =
             self.write(|database| downloads::put_download_artists(database, gid, &rows))
         {
             log::warn!("artists not stored: {error}");
         }
+        drop(lists);
         self.emit(&Event::Changed(item));
     }
 }

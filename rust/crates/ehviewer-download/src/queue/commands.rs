@@ -238,6 +238,24 @@ impl Manager {
         self.apply(plan, None).await
     }
 
+    /// [`Manager::finish`] for a task that has no caller to tell: a failure is
+    /// logged.
+    pub(super) async fn end(
+        self: &Arc<Self>,
+        token: u64,
+        finished: i32,
+        downloaded: i32,
+        total: i32,
+        failed: bool,
+    ) {
+        if let Err(error) = self
+            .finish(token, finished, downloaded, total, failed)
+            .await
+        {
+            log::error!("download not finished: {error}");
+        }
+    }
+
     /// Ends the running download of run `token`; a callback of an earlier run
     /// is ignored.
     pub(super) async fn finish(

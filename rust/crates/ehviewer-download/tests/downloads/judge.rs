@@ -285,3 +285,21 @@ async fn a_dropped_judgement_sends_nothing_more() {
     assert_eq!(previews(&rig, OTHER), 1);
     assert_eq!(previews(&rig, GID), before);
 }
+
+#[tokio::test]
+async fn the_count_comes_from_the_previews_when_the_viewer_cannot_be_read() {
+    let mut site = site([9, 0, 1]);
+    site.viewer = Arc::new(|_| Reply::ok("<html></html>"));
+    let rig = Rig::tuned(&site, &[], |config| config.mpv_available = true).await;
+    follow(&rig);
+    let pace = Counted::default();
+    let verdict = judge(&rig, None, &[], Depth::Exact, &pace).await;
+    assert_eq!(
+        verdict.expect("verdict"),
+        Reuse::Full {
+            pages: 3,
+            reason: FullReason::NothingStored,
+        }
+    );
+    assert_eq!(pace.0.load(Ordering::SeqCst), 2);
+}

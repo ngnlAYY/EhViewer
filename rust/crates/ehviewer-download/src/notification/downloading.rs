@@ -37,6 +37,7 @@ pub(super) fn waiting(notification: &mut Notification) {
     notification.text = None;
     notification.sub_text = None;
     notification.progress = Some(INDETERMINATE);
+    notification.style = Style::Plain;
 }
 
 pub(super) fn started(notification: &mut Notification, item: &Item, prefer_japanese: bool) {
@@ -44,6 +45,7 @@ pub(super) fn started(notification: &mut Notification, item: &Item, prefer_japan
     notification.text = None;
     notification.sub_text = None;
     notification.progress = Some(INDETERMINATE);
+    notification.style = Style::Plain;
     notification.content = Some(Intent::OpenDownloads { clear: false });
 }
 

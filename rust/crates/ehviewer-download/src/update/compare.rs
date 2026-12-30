@@ -99,7 +99,8 @@ pub async fn compare(
     let original = registry.config().download_original;
     let (stored, mut tokens) = open(library, registry, newer).await?;
     if stored.is_empty() {
-        if tokens.pages().or(newer.pages).is_none()
+        // A viewer that cannot be read leaves the preview pages to ask.
+        while tokens.pages().or(newer.pages).is_none()
             && let Some(document) = tokens.next(&[])
         {
             read(&mut tokens, document, pace).await?;

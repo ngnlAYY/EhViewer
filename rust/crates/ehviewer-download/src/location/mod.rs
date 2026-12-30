@@ -85,7 +85,8 @@ impl Location for HostLocation {
         let mut names = Vec::new();
         for entry in entries {
             let entry = entry?;
-            if !entry.file_type()?.is_dir() {
+            // A link to a directory counts, as it does for a lookup by name.
+            if !entry.path().is_dir() {
                 continue;
             }
             if let Some(name) = entry.file_name().to_str() {

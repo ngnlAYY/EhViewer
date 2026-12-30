@@ -108,11 +108,13 @@ impl Library {
             log::info!("download metadata step is stale; nothing applied");
             return Ok(());
         }
+        // The list shows what the files say also when the database cannot store
+        // it; the next start reads the files again then.
+        let mut artists = Vec::new();
         let mut galleries = Vec::new();
-        let mut artists_changed = Vec::new();
+        let mut changed = Vec::new();
         for patch in patches {
-            let gid = batch[patch.index].item.gid();
-            let Some(item) = lists.get_mut(gid) else {
+            let Some(item) = lists.get_mut(batch[patch.index].item.gid()) else {
                 continue;
             };
             if let Some(pages) = patch.pages {
@@ -125,23 +127,29 @@ impl Library {
                 item.artists.clone_from(artists);
             }
             if patch.persist_artists {
-                let rows = artist_rows(gid, &item.artists);
-                self.write(|database| downloads::put_download_artists(database, gid, &rows))?;
-                artists_changed.push(Arc::new(item.clone()));
+                artists.push((item.gid(), artist_rows(item.gid(), &item.artists)));
             }
             if patch.persist_gallery {
                 galleries.push(item.gallery.clone());
             }
+            if patch.persist_artists || patch.persist_gallery {
+                changed.push(Arc::new(item.clone()));
+            }
         }
-        if !galleries.is_empty() {
-            self.write(|database| {
-                library::update_galleries_keeping_favorite(database, &galleries)
-            })?;
-        }
-        for item in artists_changed {
+        let stored = self.write(|database| {
+            for (gid, rows) in &artists {
+                downloads::put_download_artists(database, *gid, rows)?;
+            }
+            if galleries.is_empty() {
+                return Ok(());
+            }
+            library::update_galleries_keeping_favorite(database, &galleries)
+        });
+        drop(lists);
+        for item in changed {
             self.emit(&Event::Changed(item));
         }
-        Ok(())
+        stored
     }
 }
 

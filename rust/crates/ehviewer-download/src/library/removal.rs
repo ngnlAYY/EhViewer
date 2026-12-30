@@ -19,22 +19,22 @@ impl Library {
     /// # Errors
     /// The error of the database write.
     pub(crate) fn remove(&self, gallery_ids: &[i64]) -> Result<Vec<Item>, Error> {
-        let removed: Vec<Item> = {
-            let lists = self.lists();
-            gallery_ids
+        let removed = {
+            // The lists stay locked over the write, so no other change lists or
+            // stores one of these downloads in between.
+            let mut lists = self.lists();
+            let removed: Vec<Item> = gallery_ids
                 .iter()
                 .filter_map(|gid| lists.get(*gid))
                 .cloned()
-                .collect()
-        };
-        let rows: Vec<_> = removed.iter().map(Item::to_row).collect();
-        self.write(|database| downloads::remove_download_infos(database, &rows))?;
-        {
+                .collect();
+            let rows: Vec<_> = removed.iter().map(Item::to_row).collect();
+            self.write(|database| downloads::remove_download_infos(database, &rows))?;
             let gone: HashSet<i64> = removed.iter().map(Item::gid).collect();
-            let mut lists = self.lists();
             lists.items.retain(|item| !gone.contains(&item.gid()));
             lists.rebuild_index();
-        }
+            removed
+        };
         for item in &removed {
             self.emit(&Event::Removed(Arc::new(item.clone())));
         }

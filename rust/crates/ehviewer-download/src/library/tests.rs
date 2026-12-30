@@ -810,8 +810,15 @@ fn metadata_fills_missing_pages_tags_and_artists_from_the_files() {
     two.write_file(".ehviewer", &info.to_cbor()).unwrap();
     let mut events = library.subscribe();
     library.read_metadata_from_local().unwrap();
+    let changed: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    assert!(changed.iter().any(
+        |event| matches!(event, Event::Changed(item) if item.gid() == 1 && item.artists == ["p", "q"])
+    ));
+    // A download whose page count alone was filled is announced too.
     assert!(
-        matches!(events.try_recv(), Ok(Event::Changed(item)) if item.gid() == 1 && item.artists == ["p", "q"])
+        changed
+            .iter()
+            .any(|event| matches!(event, Event::Changed(item) if item.gid() == 2))
     );
     let one = library.item(1).unwrap();
     assert_eq!(one.gallery.pages, 7);
@@ -1062,4 +1069,229 @@ fn the_writes_of_a_download_keep_the_favorite_another_writer_stored() {
         ),
         (3, 5, Some("key"))
     );
+}
+
+#[test]
+fn a_metadata_step_that_cannot_be_stored_is_listed_and_reported() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    add(library, 1, "One", 1);
+    // Artists cannot be stored for a download without a row.
+    library
+        .insert(Item::new(&summary(2, "Two"), "2-Two".to_owned(), None, 2))
+        .unwrap();
+    let pinned: Vec<_> = [1, 2]
+        .map(|gid| super::metadata::Pinned::new(library.item(gid).unwrap()))
+        .into();
+    let pages = ehviewer_domain::download_metadata::Patch {
+        index: 0,
+        pages: Some(7),
+        update_tags: false,
+        simple_tags: None,
+        artists: None,
+        persist_gallery: true,
+        persist_artists: false,
+    };
+    let artists = ehviewer_domain::download_metadata::Patch {
+        index: 1,
+        pages: None,
+        update_tags: false,
+        simple_tags: None,
+        artists: Some(vec!["a".to_owned()]),
+        persist_gallery: false,
+        persist_artists: true,
+    };
+    let mut events = library.subscribe();
+    assert!(library.apply_patches(&pinned, &[pages, artists]).is_err());
+    assert_eq!(library.item(1).unwrap().gallery.pages, 7);
+    assert_eq!(library.item(2).unwrap().artists, ["a"]);
+    for gid in [1, 2] {
+        assert!(matches!(events.try_recv(), Ok(Event::Changed(item)) if item.gid() == gid));
+    }
+    assert!(events.try_recv().is_err());
+}
+
+#[test]
+fn artists_that_cannot_be_stored_are_listed_and_reported() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    library
+        .insert(Item::new(&summary(1, "One"), "1-One".to_owned(), None, 1))
+        .unwrap();
+    let mut events = library.subscribe();
+    library.artists_written(1, &["x".to_owned()]);
+    assert_eq!(library.item(1).unwrap().artists, ["x"]);
+    assert!(matches!(events.try_recv(), Ok(Event::Changed(_))));
+}
+
+#[test]
+fn a_listed_gallery_is_not_listed_twice() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    let item = add(library, 1, "One", 1);
+    library.insert(item.clone()).unwrap();
+    let mut events = library.subscribe();
+    library
+        .adopt_imported(Vec::new(), vec![item.to_row()])
+        .unwrap();
+    assert_eq!(order(library), [1]);
+    assert!(events.try_recv().is_err());
+    let row = Item::new(&summary(2, "Two"), "2-Two".to_owned(), None, 2).to_row();
+    library.adopt_imported(Vec::new(), vec![row]).unwrap();
+    assert!(matches!(events.try_recv(), Ok(Event::Changed(item)) if item.gid() == 2));
+}
+
+#[test]
+fn a_directory_made_for_a_listed_download_is_named_in_the_list() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    let mut item = Item::new(&summary(1, "One"), String::new(), None, 1);
+    item.dirname = None;
+    library.persist(&item).unwrap();
+    library.insert(item).unwrap();
+    library.directory(&summary(1, "One"), true).unwrap();
+    let item = library.item(1).unwrap();
+    assert_eq!(item.dirname.as_deref(), Some("1-One"));
+    library.remove_files(&item).unwrap();
+    assert!(!fixture.downloads().join("1-One").exists());
+}
+
+#[test]
+fn a_removal_keeps_the_lists_locked_over_its_write() {
+    let fixture = fixture(&[]);
+    let library = &fixture.library;
+    add(library, 1, "One", 1);
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (held, holding) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn({
+        let library = Arc::clone(library);
+        move || {
+            library.write(|_| {
+                held.send(()).unwrap();
+                let _ = released.recv();
+                Ok(())
+            })
+        }
+    });
+    holding.recv().unwrap();
+    let remover = std::thread::spawn({
+        let library = Arc::clone(library);
+        move || library.remove(&[1])
+    });
+    let started = std::time::Instant::now();
+    while library.lists.try_lock().is_ok() {
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        std::thread::yield_now();
+    }
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(library.lists.try_lock().is_err());
+    release.send(()).unwrap();
+    holder.join().unwrap().unwrap();
+    assert_eq!(remover.join().unwrap().unwrap().len(), 1);
+}
+
+#[test]
+fn an_import_announces_its_downloads_when_the_settings_cannot_be_read() {
+    let fixture = fixture(&[("download_delay_3", Value::Integer(-1))]);
+    let directory = fixture.downloads().join("42-Title");
+    std::fs::create_dir_all(&directory).unwrap();
+    let spider = SpiderInfo {
+        gid: 42,
+        token: "abcdef1234".to_owned(),
+        pages: 1,
+        p_token_map: BTreeMap::default(),
+        preview_per_page: -1,
+    };
+    std::fs::write(directory.join(".ehviewer"), spider.to_cbor()).unwrap();
+    let mut events = fixture.library.subscribe();
+    assert!(matches!(
+        fixture.library.import_existing_downloads(),
+        Err(Error::Setting(_))
+    ));
+    assert!(matches!(events.try_recv(), Ok(Event::Changed(item)) if item.gid() == 42));
+}
+
+#[test]
+fn a_bad_backup_is_reported_before_unreadable_settings() {
+    let target = fixture(&[("download_delay_3", Value::Integer(-1))]);
+    let scratch = target.temp.path().join("tmp.db");
+    let error = target
+        .library
+        .import_database(&mut &b"not a database"[..], &scratch, &platform())
+        .unwrap_err();
+    assert!(matches!(error, Error::Io(_)), "{error}");
+}
+
+#[test]
+fn an_export_writes_its_sink_with_the_database_free() {
+    struct Probe<'a>(&'a super::Library, usize);
+    impl std::io::Write for Probe<'_> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            assert!(self.0.database.try_lock().is_ok());
+            self.1 += bytes.len();
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let source = fixture(&[]);
+    let mut probe = Probe(&source.library, 0);
+    let written = source.library.export_database(&mut probe).unwrap();
+    assert!(written > 0);
+    assert_eq!(u64::try_from(probe.1).unwrap(), written);
+}
+
+/// The host's location, under which download 43 leaves the list while its
+/// directory is looked up.
+struct Vanishing {
+    host: HostLocation,
+    library: std::sync::OnceLock<std::sync::Weak<super::Library>>,
+}
+
+impl Location for Vanishing {
+    fn root(&self) -> io::Result<Option<Arc<dyn Directory>>> {
+        self.host.root()
+    }
+
+    fn directories(&self) -> io::Result<Vec<String>> {
+        self.host.directories()
+    }
+
+    fn directory(&self, dirname: &str, create: bool) -> io::Result<Option<Arc<dyn Directory>>> {
+        if let Some(library) = self.library.get().and_then(std::sync::Weak::upgrade) {
+            library.remove(&[43]).unwrap();
+        }
+        self.host.directory(dirname, create)
+    }
+
+    fn remove(&self, dirname: &str) -> io::Result<()> {
+        self.host.remove(dirname)
+    }
+}
+
+#[test]
+fn a_download_removed_while_its_cover_is_recovered_does_not_end_the_import() {
+    let fixture = fixture(&[]);
+    let location = Arc::new(Vanishing {
+        host: HostLocation::new(fixture.downloads()),
+        library: std::sync::OnceLock::new(),
+    });
+    let library = super::Library::open(
+        crate::testing::writer(&fixture.temp.path().join("eh.db")),
+        location.clone(),
+        SharedPreferences::deferred(fixture.temp.path().join("settings.preferences_pb")),
+        Arc::new(|| 0),
+    )
+    .unwrap();
+    let item = add(&library, 43, "Old title", 1);
+    let directory = fixture
+        .downloads()
+        .join(item.dirname.as_deref().expect("dirname"));
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("00000001.jpg"), b"page").unwrap();
+    location.library.set(Arc::downgrade(&library)).unwrap();
+    assert_eq!(library.import_existing_downloads().unwrap(), 0);
+    assert!(!library.contains(43));
 }

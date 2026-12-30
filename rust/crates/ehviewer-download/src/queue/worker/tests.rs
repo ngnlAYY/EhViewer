@@ -1,10 +1,12 @@
 //! The progress reports of a run against a manager over temporary files.
 
 use std::sync::Arc;
+use std::time::Duration;
 
+use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
 use ehviewer_domain::download::DownloadState;
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_spider::{Config, Event as Spider, Gallery, Queen, Services};
+use ehviewer_spider::{Config, Downloads, Event as Spider, Fatal, Gallery, Queen, Services};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::{Progress, count};
@@ -84,7 +86,38 @@ async fn a_report_of_a_removed_download_changes_nothing() {
     rig.fixture.library.remove(&[GID]).unwrap();
     assert!(matches!(rig.events.try_recv(), Ok(Event::Removed(_))));
     rig.manager.report(TOKEN, speed_report()).await;
+    rig.manager.report(TOKEN, Progress::Pages(5)).await;
     assert!(rig.events.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_fatal_failure_ends_the_run_also_when_its_stop_cannot_be_stored() {
+    let mut rig = rig();
+    {
+        let mut lists = rig.fixture.library.lists();
+        let item = lists.get_mut(GID).unwrap();
+        item.state = DownloadState::Downloading;
+        item.label = Some("missing-label".to_owned());
+    }
+    let queen = queen(&rig);
+    let mut speed = Speed::new(Duration::from_secs(1));
+    let fatal = Spider::Fatal(Fatal::QuotaExceeded);
+    let over = rig
+        .manager
+        .follow(TOKEN, &queen, &mut speed, fatal, false)
+        .await;
+    assert!(!over);
+    assert!(matches!(
+        rig.events.try_recv(),
+        Ok(Event::Fatal(Fatal::QuotaExceeded))
+    ));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !rig.manager.is_idle() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the run ends");
 }
 
 #[tokio::test]
@@ -172,4 +205,54 @@ fn a_runtime_that_shut_down_prunes_nothing_and_archives_nothing() {
     assert_eq!(pruned, Poll::Ready(()));
     let archived = pin!(rig.manager.archive(&queen, 3)).poll(&mut context);
     assert_eq!(archived, Poll::Ready(false));
+}
+
+#[tokio::test]
+async fn an_archive_reports_its_artists_off_the_runtime() {
+    let rig = rig();
+    let queen = Queen::new(
+        rig.services.clone(),
+        Config::new(GallerySite::Public).fixed(),
+        Gallery {
+            summary: summary(GID, "Title"),
+            tag_groups: Some(vec![GalleryTagGroup {
+                namespace: "artist".to_owned(),
+                tags: vec![GalleryTag {
+                    text: "someone".to_owned(),
+                    power: GalleryTagPower::Solid,
+                    vote: GalleryTagVote::None,
+                }],
+            }]),
+        },
+    );
+    let library = Arc::clone(&rig.fixture.library);
+    let directory = Downloads::directory(library.as_ref(), &summary(GID, "Title"), true)
+        .unwrap()
+        .unwrap();
+    for page in 1..=3 {
+        directory
+            .write_file(&format!("{page:08}.jpg"), b"page")
+            .unwrap();
+    }
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (held, holding) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn(move || {
+        library.write(|_| {
+            held.send(()).unwrap();
+            // Only a runtime that keeps running releases the database in time.
+            Ok(released.recv_timeout(Duration::from_secs(10)).is_ok())
+        })
+    });
+    holding.recv().unwrap();
+    let ticker = async {
+        while !directory.exists(&format!("{GID}.cbz")).unwrap() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let _ = release.send(());
+    };
+    let (archived, ()) = tokio::join!(rig.manager.archive(&queen, 3), ticker);
+    assert!(archived);
+    assert!(holder.join().unwrap().unwrap());
+    assert_eq!(rig.fixture.library.item(GID).unwrap().artists, ["someone"]);
 }

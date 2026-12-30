@@ -40,13 +40,18 @@ impl Library {
     }
 
     /// Adds `item` to the list at the place the sort mode of the settings
-    /// gives it.
+    /// gives it. A gallery that is listed already stays as it is.
     ///
     /// # Errors
     /// The error of reading the settings.
     pub(crate) fn insert(&self, item: Item) -> Result<(), Error> {
-        let settings = self.settings()?;
         let mut lists = self.lists();
+        // Read under the lock: a sort stores its mode before it takes the lock,
+        // so the list is not put back into an earlier order.
+        let settings = self.settings()?;
+        if lists.contains(item.gid()) {
+            return Ok(());
+        }
         lists.items.push(item);
         arrange(&mut lists.items, settings);
         lists.rebuild_index();

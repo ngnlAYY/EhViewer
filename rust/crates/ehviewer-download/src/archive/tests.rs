@@ -1,5 +1,7 @@
 use std::io::{self, Cursor, Read, Seek, Write};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use ehviewer_domain::comic_info::decode_xml;
 use ehviewer_domain::contracts::{GalleryTag, GalleryTagGroup, GalleryTagPower, GalleryTagVote};
@@ -379,6 +381,9 @@ fn page_files_are_recognised_by_their_names() {
         ("00000001.jpg", true),
         ("12345678.webp", true),
         ("00000001.a_c", true),
+        // The archive of a gallery whose identifier has eight digits.
+        ("12345678.cbz", false),
+        ("12345678.zip", false),
         ("00000001.jp", false),
         ("00000001.jpeg2", false),
         ("0000001.jpg", false),
@@ -548,4 +553,128 @@ fn comic_info_that_cannot_be_stored_is_an_error() {
     std::fs::write(rig.temp.path().join("42-Title"), b"a file").unwrap();
     let written = super::write_comic_info(&rig.downloads, GallerySite::Public, &gallery(3));
     assert!(matches!(written, Err(Error::Io(_))));
+}
+
+#[test]
+fn page_and_metadata_files_are_open_one_at_a_time() {
+    let rig = Rig::new();
+    rig.pages(3);
+    rig.directory
+        .write_file("ComicInfo.xml", b"<ComicInfo/>")
+        .unwrap();
+    let watched = Watched::new(rig.directory.clone(), None);
+    let mut out = Vec::new();
+    super::cbz::write(&watched, &mut out, 3).unwrap();
+    assert_eq!(watched.most.load(Ordering::SeqCst), 1);
+    assert_eq!(watched.open.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn an_archive_that_is_dropped_and_then_fails_leaves_no_partial_file() {
+    let rig = Rig::new();
+    rig.pages(1);
+    let (entered, mut entering) = tokio::sync::mpsc::unbounded_channel();
+    let (release, released) = std::sync::mpsc::channel();
+    let watched = Watched::new(rig.directory.clone(), Some((entered, released)));
+    let mut subject = gallery(1);
+    tokio::select! {
+        _ = archive(rig.context(), Arc::new(watched), &mut subject, 1) => {
+            panic!("the archive waits to be written");
+        }
+        _ = entering.recv() => {}
+    }
+    assert!(rig.directory.exists("42.cbz.tmp").unwrap());
+    release.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while rig.directory.exists("42.cbz.tmp").unwrap() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("deleted");
+}
+
+type Gate = (
+    tokio::sync::mpsc::UnboundedSender<()>,
+    std::sync::mpsc::Receiver<()>,
+);
+
+/// A directory that counts the files open for reading. With a gate, the
+/// archive it creates waits there and then refuses every byte.
+struct Watched {
+    inner: Arc<HostDirectory>,
+    open: Arc<AtomicUsize>,
+    most: AtomicUsize,
+    gate: Option<std::sync::Mutex<Gate>>,
+}
+
+impl Watched {
+    fn new(inner: Arc<HostDirectory>, gate: Option<Gate>) -> Self {
+        Self {
+            inner,
+            open: Arc::default(),
+            most: AtomicUsize::new(0),
+            gate: gate.map(std::sync::Mutex::new),
+        }
+    }
+}
+
+struct Counted(Box<dyn Read + Send>, Arc<AtomicUsize>);
+
+impl Read for Counted {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buffer)
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.1.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+struct Refused;
+
+impl Write for Refused {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::StorageFull.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Directory for Watched {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.inner.names()
+    }
+    fn exists(&self, name: &str) -> io::Result<bool> {
+        self.inner.exists(name)
+    }
+    fn open(&self, name: &str) -> io::Result<Box<dyn Read + Send>> {
+        let file = self.inner.open(name)?;
+        let now = self.open.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most.fetch_max(now, Ordering::SeqCst);
+        Ok(Box::new(Counted(file, Arc::clone(&self.open))))
+    }
+    fn open_seekable(&self, name: &str) -> io::Result<Box<dyn ReadSeek>> {
+        self.inner.open_seekable(name)
+    }
+    fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>> {
+        let file = self.inner.create(name)?;
+        let Some(gate) = self.gate.as_ref().filter(|_| name == "42.cbz.tmp") else {
+            return Ok(file);
+        };
+        let gate = gate.lock().unwrap();
+        let _ = gate.0.send(());
+        let _ = gate.1.recv_timeout(Duration::from_secs(10));
+        Ok(Box::new(Refused))
+    }
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
 }

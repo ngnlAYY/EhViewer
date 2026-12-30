@@ -11,7 +11,7 @@ use ehviewer_domain::download::{DownloadQueueError, DownloadQueuePlan, DownloadS
 use ehviewer_spider::{Gallery, Mode};
 
 use super::commands::Completion;
-use super::{Current, Held, Manager, blocking};
+use super::{Current, Ending, Held, Manager, blocking};
 use crate::archive;
 use crate::error::Error;
 use crate::event::Event;
@@ -42,6 +42,10 @@ impl Manager {
         plan: DownloadQueuePlan,
         completion: Option<Completion>,
     ) -> Result<(), Error> {
+        // The running download leaves the queue before its end is stored and
+        // announced; the manager is not idle in between.
+        let ending =
+            (plan.cancel_gallery_id.is_some() || completion.is_some()).then(|| Ending::mark(self));
         if let Some(gallery_id) = plan.cancel_gallery_id {
             self.detach(gallery_id, true)?;
         }
@@ -79,6 +83,7 @@ impl Manager {
             let to_persist = changed.clone();
             blocking(move || library.persist_states(&to_persist)).await?
         };
+        drop(ending);
 
         for item in changed
             .into_iter()
@@ -219,7 +224,7 @@ impl Manager {
         let gallery_id = item.gid();
         let library = Arc::clone(&self.library);
         let probe_item = Arc::clone(&item);
-        let state = blocking(move || -> Result<ArchiveStart, Error> {
+        let probed = blocking(move || -> Result<ArchiveStart, Error> {
             let directory = library.directory_of(&probe_item).ok().flatten();
             let archived = match directory.as_deref() {
                 Some(directory) => match archive::archived_pages(directory, gallery_id) {
@@ -249,13 +254,25 @@ impl Manager {
                 save_as_cbz: library.settings()?.save_as_cbz,
             })
         })
-        .await??;
+        .await
+        .flatten();
+        let state = match probed {
+            Ok(state) => state,
+            // A run that cannot begin fails, so it does not hold the queue.
+            Err(error) => {
+                let total = item.gallery.pages.max(0);
+                self.settle(token, move |manager| async move {
+                    manager.end(token, 0, 0, total, true).await;
+                });
+                return Err(error);
+            }
+        };
         let save_as_cbz = match state {
             ArchiveStart::Archived => {
                 self.library.emit(&Event::Changed(Arc::clone(&item)));
                 let pages = item.gallery.pages;
                 self.settle(token, move |manager| async move {
-                    let _ = manager.finish(token, pages, pages, pages, false).await;
+                    manager.end(token, pages, pages, pages, false).await;
                 });
                 return Ok(());
             }
@@ -263,7 +280,7 @@ impl Manager {
                 self.library.emit(&Event::Changed(Arc::clone(&item)));
                 let total = item.gallery.pages.max(0);
                 self.settle(token, move |manager| async move {
-                    let _ = manager.finish(token, 0, 0, total, true).await;
+                    manager.end(token, 0, 0, total, true).await;
                 });
                 return Ok(());
             }
@@ -289,7 +306,7 @@ impl Manager {
                 log::warn!("download not started: {error}");
                 let total = item.gallery.pages.max(0);
                 self.settle(token, move |manager| async move {
-                    let _ = manager.finish(token, 0, 0, total, true).await;
+                    manager.end(token, 0, 0, total, true).await;
                 });
             }
         }

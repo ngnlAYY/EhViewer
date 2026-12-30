@@ -23,8 +23,9 @@ use crate::location::HostLocation;
 use crate::queue::{Manager, Pacing};
 
 pub(crate) struct Fixture {
-    pub(crate) temp: TempDir,
+    // Dropped before the directory that holds its files.
     pub(crate) library: Arc<Library>,
+    pub(crate) temp: TempDir,
 }
 
 impl Fixture {
@@ -78,7 +79,7 @@ fn step_clock() -> Arc<dyn Fn() -> i64 + Send + Sync> {
 pub(crate) fn fixture(settings: &[(&str, Value)]) -> Fixture {
     let temp = tempfile::tempdir().expect("temp dir");
     let library = open(temp.path(), settings);
-    Fixture { temp, library }
+    Fixture { library, temp }
 }
 
 pub(crate) fn summary(gallery_id: i64, title: &str) -> GalleryItemSummary {

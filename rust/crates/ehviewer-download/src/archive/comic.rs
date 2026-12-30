@@ -7,7 +7,7 @@ use ehviewer_domain::comic_info_policy::{
     Action, FetchMode, Metadata, prepare, resolve_export, write as plan_write,
 };
 use ehviewer_net::gallery::GallerySite;
-use ehviewer_spider::{Directory, Downloads, Gallery};
+use ehviewer_spider::{Directory, Downloads, Gallery, replace_file};
 
 use super::{COMIC_INFO_FILE, Context, Error};
 
@@ -86,13 +86,14 @@ async fn plan_and_encode(
 /// Brings `ComicInfo.xml` in line with an archive of `expected_pages` pages: a
 /// readable file keeps its content and gets the page count, else one is made
 /// from the gallery, after a metadata refresh that may fail when it has no tag
-/// groups. The file is read and written off the async thread.
+/// groups. The file is read and written off the async thread. Returns the
+/// artists of a file that was made, which the caller reports.
 pub(super) async fn prepare_file(
     context: Context<'_>,
     directory: &Arc<dyn Directory>,
     gallery: &mut Gallery,
     expected_pages: usize,
-) -> Result<(), Error> {
+) -> Result<Option<Vec<String>>, Error> {
     let expected = count(expected_pages)?;
     let read = prepare(
         true,
@@ -113,16 +114,14 @@ pub(super) async fn prepare_file(
     if let Some(write) = plan_and_encode(context, stored, gallery, expected).await? {
         let directory = Arc::clone(directory);
         let xml = write.xml;
-        tokio::task::spawn_blocking(move || directory.write_file(COMIC_INFO_FILE, &xml))
-            .await
-            .map_err(|_| Error::Interrupted)??;
-        if let Some(artists) = write.artists {
-            context
-                .downloads
-                .artists_written(gallery.summary.gallery_id, &artists);
-        }
+        tokio::task::spawn_blocking(move || {
+            replace_file(directory.as_ref(), COMIC_INFO_FILE, &xml)
+        })
+        .await
+        .map_err(|_| Error::Interrupted)??;
+        return Ok(write.artists);
     }
-    Ok(())
+    Ok(None)
 }
 
 /// The page count of an export: the gallery's, else the stored
@@ -158,7 +157,7 @@ pub(super) fn write_file(
     };
     let comic = from_gallery(gallery.comic_source(site));
     let xml = encode_xml(&comic).map_err(Error::Xml)?;
-    directory.write_file(COMIC_INFO_FILE, &xml)?;
+    replace_file(directory.as_ref(), COMIC_INFO_FILE, &xml)?;
     downloads.artists_written(
         gallery.summary.gallery_id,
         &comic.penciller.unwrap_or_default(),
