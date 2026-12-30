@@ -36,6 +36,10 @@ pub(super) fn index(data: &[u8]) -> Result<(ImageInfo, Vec<Frame>)> {
                 frame_length(width, height)?;
                 canvas = Some((width, height));
                 animated = header[0] & 2 != 0;
+                ensure!(
+                    !animated || static_payload.is_none(),
+                    "WebP animated image has a top-level raster"
+                );
             }
             b"ANIM" => {
                 ensure!(

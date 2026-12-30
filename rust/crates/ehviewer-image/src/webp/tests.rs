@@ -263,3 +263,11 @@ fn malformed_and_size_limits_fail_before_allocation() {
         assert!(frame_length(w, h).is_err());
     }
 }
+
+#[test]
+fn an_animation_with_a_raster_before_its_extended_header_is_refused() {
+    let file = include_bytes!("../../../../test_data/reader/animated.webp");
+    let mut chunks = chunk(*b"VP8L", b"image");
+    chunks.extend(&file[12..]);
+    assert!(open(riff(&chunks)).is_err());
+}

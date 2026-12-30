@@ -164,7 +164,10 @@ fn verify_archive_password<R: Read + Seek>(
     };
     match copy_exact(&mut file, &mut io::sink(), member.size) {
         Ok(_) => Ok(true),
-        Err(ProductionZipError::Io(error)) if error.kind() != io::ErrorKind::OutOfMemory => {
+        // A failure the system reports says nothing about the password.
+        Err(ProductionZipError::Io(error))
+            if error.kind() != io::ErrorKind::OutOfMemory && error.raw_os_error().is_none() =>
+        {
             Ok(false)
         }
         Err(error) => Err(error),

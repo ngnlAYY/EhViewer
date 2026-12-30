@@ -24,7 +24,11 @@ pub(crate) fn copy_exact<W: Write + ?Sized>(
     let mut buffer = vec![0; COPY_BUFFER_BYTES];
     let mut total = 0_u64;
     loop {
-        let count = reader.read(&mut buffer).map_err(CopyError::Read)?;
+        let count = match reader.read(&mut buffer) {
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(CopyError::Read(error)),
+        };
         if count == 0 {
             break;
         }
@@ -57,3 +61,6 @@ pub(crate) fn with_position<S: Seek, T, E: From<io::Error>>(
     restored?;
     Ok(value)
 }
+
+#[cfg(test)]
+mod tests;

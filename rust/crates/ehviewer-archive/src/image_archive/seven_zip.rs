@@ -209,5 +209,4 @@ fn validate_password(input: File, password: Password) -> Result<(), Error> {
 
 fn password_failure(error: &Error) -> bool {
     matches!(error, Error::PasswordRequired | Error::MaybeBadPassword(_))
-        || error.to_string().to_ascii_lowercase().contains("password")
 }

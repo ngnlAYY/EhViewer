@@ -167,20 +167,7 @@ impl ContainerCache {
     }
 }
 
-impl fmt::Debug for ContainerCache {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::None => f.write_str("None"),
-            Self::Zip { .. } => f.write_str("Zip(..)"),
-            Self::Tar(_) => f.write_str("Tar(..)"),
-            Self::Rar(_) => f.write_str("Rar(..)"),
-            Self::SevenZip(_) => f.write_str("SevenZip(..)"),
-        }
-    }
-}
-
 /// An open archive: its image members and the password state.
-#[derive(Debug)]
 pub struct ImageArchive {
     file: File,
     kind: Kind,
@@ -190,6 +177,17 @@ pub struct ImageArchive {
     locked: bool,
     entries: Vec<ImageEntry>,
     cache: ContainerCache,
+}
+
+/// Shows the state without the password.
+impl fmt::Debug for ImageArchive {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ImageArchive")
+            .field("kind", &self.kind)
+            .field("locked", &self.locked)
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl ImageArchive {

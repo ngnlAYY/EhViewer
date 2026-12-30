@@ -159,12 +159,17 @@ pub(super) fn extract(
         let result = extraction
             .join()
             .expect("the RAR extraction thread does not panic");
-        let copied = copied?;
-        result.map_err(|cause| ImageArchiveError::Rar {
-            context: "Failed to extract RAR image entry",
-            cause,
-        })?;
-        Ok(copied)
+        // A member that ends short is the decoder's failure when it reports
+        // one. Any other failure of the copy is its own, and stops the decoder.
+        match (copied, result) {
+            (Ok(_) | Err(ImageArchiveError::SizeMismatch), Err(cause)) => {
+                Err(ImageArchiveError::Rar {
+                    context: "Failed to extract RAR image entry",
+                    cause,
+                })
+            }
+            (copied, _) => copied,
+        }
     })
 }
 

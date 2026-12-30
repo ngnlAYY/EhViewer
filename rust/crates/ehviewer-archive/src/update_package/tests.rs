@@ -231,3 +231,21 @@ fn rejects_directories_and_one_file_used_twice() {
         Err(UpdatePackageError::Files)
     ));
 }
+
+#[test]
+fn a_zip_failure_keeps_a_system_error_and_a_limit_apart() {
+    let full = ProductionZipError::Io(io::Error::from_raw_os_error(28));
+    assert!(matches!(
+        UpdatePackageError::from(full),
+        UpdatePackageError::Io(error) if error.raw_os_error() == Some(28)
+    ));
+    assert!(matches!(
+        UpdatePackageError::from(ProductionZipError::Limit),
+        UpdatePackageError::Limit
+    ));
+    let damaged = ProductionZipError::Io(io::ErrorKind::InvalidData.into());
+    assert!(matches!(
+        UpdatePackageError::from(damaged),
+        UpdatePackageError::Archive(_)
+    ));
+}

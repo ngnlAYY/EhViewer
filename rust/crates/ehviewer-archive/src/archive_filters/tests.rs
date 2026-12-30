@@ -122,3 +122,14 @@ fn replay_limits_fail_without_huge_allocation() {
     source.length += 1;
     assert!(source.seek(SeekFrom::End(0)).is_err());
 }
+
+#[test]
+fn the_position_of_a_filtered_view_is_told_without_moving_it() {
+    let mut source = DecodedSource::new(Cursor::new(gzip(b"payload"))).unwrap();
+    let mut head = [0; 3];
+    source.read_exact(&mut head).unwrap();
+    assert_eq!(source.stream_position().unwrap(), 3);
+    let mut rest = Vec::new();
+    source.read_to_end(&mut rest).unwrap();
+    assert_eq!(rest, b"load");
+}

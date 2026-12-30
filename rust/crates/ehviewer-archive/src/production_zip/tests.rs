@@ -564,3 +564,43 @@ fn an_open_zip_extracts_each_member_it_lists() {
         Err(ProductionZipError::ChangedMember)
     ));
 }
+
+/// Fails like a device error on every read that reaches `bad`.
+struct BadSector {
+    inner: Cursor<Vec<u8>>,
+    bad: u64,
+}
+
+impl Read for BadSector {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let start = self.inner.position();
+        if start <= self.bad && self.bad < start + bytes.len() as u64 {
+            return Err(io::Error::from_raw_os_error(5));
+        }
+        self.inner.read(bytes)
+    }
+}
+
+impl Seek for BadSector {
+    fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
+        self.inner.seek(from)
+    }
+}
+
+#[test]
+fn a_device_error_in_the_password_check_is_not_a_wrong_password() {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Stored)
+        .with_aes_encryption(AesMode::Aes256, "secret");
+    writer.start_file("page.png", options).unwrap();
+    writer.write_all(&vec![7; 1 << 20]).unwrap();
+    let mut source = BadSector {
+        inner: writer.finish().unwrap(),
+        bad: 400_000,
+    };
+    assert!(matches!(
+        scan(&mut source, Some(b"secret"), true),
+        Err(ProductionZipError::Io(error)) if error.raw_os_error() == Some(5)
+    ));
+}

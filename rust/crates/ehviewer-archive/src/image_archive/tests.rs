@@ -1455,3 +1455,37 @@ fn apple_double_members_are_not_pages() {
     ]);
     assert_eq!(sorted_contents(&rar), b"page");
 }
+
+#[test]
+fn a_member_name_with_the_word_password_is_not_a_password_failure() {
+    let bytes = seven_zip_of(&[], &[("../password.png", b"one")], 0);
+    let result = seven_zip::scan(&fixture_file(&bytes), Some(b"secret"), false, true);
+    assert!(matches!(result, Err(ImageArchiveError::SevenZip { .. })));
+}
+
+#[test]
+fn a_rar_member_that_ends_short_reports_the_decoder_failure() {
+    // No flags, method 3: the packed bytes are no compressed stream.
+    let bytes = solid_rar5_of(&[Rar5Member {
+        name: "a.png",
+        compression: 3 << 7,
+        size: 100,
+        packed: &[0; 16],
+        extra: &[],
+    }]);
+    let mut archive = ImageArchive::open_spooling(fixture_file(&bytes), false, None).unwrap();
+    assert!(matches!(
+        archive.extract(0),
+        Err(ImageArchiveError::Rar { .. })
+    ));
+}
+
+#[test]
+fn an_archive_is_shown_without_its_password() {
+    let mut archive =
+        ImageArchive::open_spooling(fixture_file(ZIP_ENCRYPTED), false, None).unwrap();
+    assert!(archive.provide_password(b"secret").unwrap());
+    let shown = format!("{archive:?}");
+    assert!(shown.starts_with("ImageArchive { kind: Zip, locked: false,"));
+    assert!(!shown.contains("115, 101, 99"), "{shown}");
+}

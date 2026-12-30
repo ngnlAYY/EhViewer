@@ -23,7 +23,7 @@ pub enum UpdatePackageError {
     Io(#[from] io::Error),
     /// The bounded ZIP codec rejected metadata, integrity or compression.
     #[error("Update ZIP is invalid")]
-    Archive(#[from] ProductionZipError),
+    Archive(#[source] ProductionZipError),
     /// Compressed bytes, extracted bytes or entry count exceeded the update budget.
     #[error("Update package exceeds limit")]
     Limit,
@@ -42,6 +42,18 @@ pub enum UpdatePackageError {
     /// The APK has no readable manifest with a package name.
     #[error("Update APK manifest is invalid")]
     Manifest,
+}
+
+/// An exceeded limit and a failure the system reports, such as a full disk,
+/// are not faults of the ZIP.
+impl From<ProductionZipError> for UpdatePackageError {
+    fn from(error: ProductionZipError) -> Self {
+        match error {
+            ProductionZipError::Io(error) if error.raw_os_error().is_some() => Self::Io(error),
+            ProductionZipError::Limit => Self::Limit,
+            error => Self::Archive(error),
+        }
+    }
 }
 
 /// Selects the only APK among `members`.

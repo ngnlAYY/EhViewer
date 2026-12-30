@@ -183,6 +183,10 @@ impl<'a, R: Read + Seek + Send + 'a> DecodedSource<'a, R> {
         if target < self.position {
             self.rewind()?;
         }
+        // Asking for the position costs no buffer.
+        if target == self.position {
+            return Ok(target);
+        }
         let mut buffer = vec![0; BUFFER];
         while self.position < target {
             let amount = usize::try_from((target - self.position).min(BUFFER as u64))
