@@ -21,6 +21,24 @@ async fn the_page_the_reader_stopped_at_is_stored_and_replaced() {
 }
 
 #[tokio::test]
+async fn the_last_position_announced_is_the_one_stored() {
+    let harness = Harness::start().await;
+    let gid = listed()[0].gallery_id;
+    harness.data.record_history(&listed()[0]).unwrap();
+    for _ in 0..50 {
+        let mut reads = harness.data.read_events();
+        std::thread::scope(|scope| {
+            for page in 0..8 {
+                let data = &harness.data;
+                scope.spawn(move || data.put_read_page(gid, page).unwrap());
+            }
+        });
+        let last = std::iter::from_fn(|| reads.try_recv().ok()).last();
+        assert_eq!(last, Some((gid, harness.data.read_page(gid).unwrap())));
+    }
+}
+
+#[tokio::test]
 async fn an_adopted_page_is_stored_only_where_there_is_none() {
     let harness = Harness::start().await;
     let gid = listed()[0].gallery_id;

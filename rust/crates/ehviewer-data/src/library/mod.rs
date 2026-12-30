@@ -91,14 +91,16 @@ impl Data {
     /// # Errors
     /// The error of the database write.
     pub fn put_read_page(&self, gallery_id: i64, page: i32) -> Result<(), Error> {
+        let mut database = self.database();
         library::put_read_progress(
-            &mut self.database(),
+            &mut database,
             &Progress {
                 gid: gallery_id,
                 page,
             },
         )?;
-        // No receiver means no screen waits for the position.
+        // Sent under the database guard, so the events follow the order of the
+        // writes. No receiver means no screen waits for the position.
         let _ = self.reads.send((gallery_id, page));
         Ok(())
     }
@@ -111,18 +113,16 @@ impl Data {
     /// The error of the database write, such as for a gallery without a row,
     /// or of the read.
     pub fn adopt_read_page(&self, gallery_id: i64, page: i32) -> Result<(), Error> {
-        let stored = {
-            let mut database = self.database();
-            library::insert_or_ignore_progress(
-                &mut database,
-                &[Progress {
-                    gid: gallery_id,
-                    page,
-                }],
-            )?;
-            library::progress_page(&database, gallery_id)?
-        };
-        // No receiver means no screen waits for the position.
+        let mut database = self.database();
+        library::insert_or_ignore_progress(
+            &mut database,
+            &[Progress {
+                gid: gallery_id,
+                page,
+            }],
+        )?;
+        let stored = library::progress_page(&database, gallery_id)?;
+        // Sent under the database guard, as in `put_read_page`.
         let _ = self.reads.send((gallery_id, stored));
         Ok(())
     }

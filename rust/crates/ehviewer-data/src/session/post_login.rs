@@ -37,8 +37,8 @@ impl SessionController {
         let refreshed = self
             .refresh_profile(|| async { Ok(Profile::from(data.engine().profile().await?)) })
             .await;
-        refreshed.unwrap_or_else(|_| {
-            log::warn!("Account profile refresh failed");
+        refreshed.unwrap_or_else(|error| {
+            log::warn!("Account profile refresh failed: {error}");
             false
         })
     }
@@ -83,13 +83,14 @@ async fn attempt(
     store: &dyn SessionStore,
     step: &FollowUpStep,
 ) -> Option<Option<Profile>> {
-    let Ok(profile) = run(data, store, step).await else {
-        if !step.probe {
-            log::warn!("Session follow-up {:?} failed", step.page);
-        }
-        return None;
-    };
-    Some(profile)
+    run(data, store, step)
+        .await
+        .inspect_err(|error| {
+            if !step.probe {
+                log::warn!("Session follow-up {:?} failed: {error}", step.page);
+            }
+        })
+        .ok()
 }
 
 async fn run(

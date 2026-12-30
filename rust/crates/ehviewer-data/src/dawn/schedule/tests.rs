@@ -148,3 +148,10 @@ fn a_time_that_does_not_exist_runs_an_hour_later() {
         Duration::from_mins(150)
     );
 }
+
+#[test]
+fn a_run_left_in_the_past_by_a_long_day_is_due_at_once() {
+    // 2024-11-04 04:59:59 UTC is 23:59:59 local on the day of 25 hours; its
+    // midnight was at 04:00 UTC the day before, more than 24 hours ago.
+    assert_eq!(plan(0, &Still(1_730_696_399)).initial_delay, Duration::ZERO);
+}

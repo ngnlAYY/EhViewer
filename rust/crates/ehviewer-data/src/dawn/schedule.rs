@@ -54,7 +54,9 @@ impl Schedule {
             .saturating_mul(1000)
             .saturating_sub(now);
         if delay < 0 {
-            delay += MILLIS_PER_DAY;
+            // A day longer than 24 hours can leave that run in the past too;
+            // it is then due at once.
+            delay = delay.saturating_add(MILLIS_PER_DAY).max(0);
         }
         Ok(Self {
             initial_delay: Duration::from_secs((delay / 1000).unsigned_abs()),
