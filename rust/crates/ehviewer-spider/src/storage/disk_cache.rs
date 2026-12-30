@@ -193,7 +193,11 @@ impl DiskCache {
     pub fn new(directory: impl Into<PathBuf>, max_bytes: u64) -> io::Result<Self> {
         let directory = directory.into();
         fs::create_dir_all(&directory)?;
-        let index = CacheIndex::load(&directory)?;
+        let mut index = CacheIndex::load(&directory)?;
+        // The limit may be lower than the one the entries were written under.
+        while let Some(evicted) = index.pop_evictable(max_bytes) {
+            let _ = fs::remove_file(directory.join(evicted.file_name));
+        }
         Ok(Self {
             directory,
             max_bytes,

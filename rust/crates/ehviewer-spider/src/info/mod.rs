@@ -2,13 +2,13 @@
 //! how fetched preview pages update its token map.
 
 use std::collections::BTreeMap;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 
 use ehviewer_domain::contracts::GalleryPreview;
 use ehviewer_domain::preview_tokens::{PreviewToken, apply_page, preview_page};
 use ehviewer_domain::spider_info::SpiderInfo;
 
-use crate::storage::{Blob, BlobCache, Directory};
+use crate::storage::{Blob, BlobCache, Directory, replace_file};
 
 pub(crate) use ehviewer_domain::spider_info::FILE_NAME;
 
@@ -31,16 +31,14 @@ pub fn stored_tokens(
 /// The metadata file of the gallery in its download directory, in either of its
 /// forms, when it belongs to the gallery.
 pub(crate) fn read_directory(dir: &dyn Directory, gid: i64, token: &str) -> Option<SpiderInfo> {
-    let found = dir.exists(FILE_NAME).unwrap_or(false);
-    if !found {
-        return None;
-    }
     let mut bytes = Vec::new();
     let read = dir
         .open(FILE_NAME)
         .and_then(|reader| reader.take(MAX_BYTES + 1).read_to_end(&mut bytes));
     if let Err(error) = read {
-        log::warn!("metadata file unreadable: {error}");
+        if error.kind() != ErrorKind::NotFound {
+            log::warn!("metadata file unreadable: {error}");
+        }
         return None;
     }
     belonging(decode(&bytes, true), gid, token)
@@ -58,7 +56,7 @@ pub(crate) fn read_cache(cache: &dyn BlobCache, gid: i64, token: &str) -> Option
 }
 
 pub(crate) fn write_directory(dir: &dyn Directory, info: &SpiderInfo) -> std::io::Result<()> {
-    dir.write_file(FILE_NAME, &info.to_cbor())
+    replace_file(dir, FILE_NAME, &info.to_cbor())
 }
 
 /// Puts `info` into the cache, merged with what is cached of the gallery: a

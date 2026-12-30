@@ -35,5 +35,5 @@ pub use queen::Queen;
 pub use registry::Registry;
 pub use storage::{
     Blob, BlobCache, Directory, Downloads, ReadSeek, StoredPage, StoredPages, copy_stored_page,
-    holds_page,
+    holds_page, replace_file,
 };

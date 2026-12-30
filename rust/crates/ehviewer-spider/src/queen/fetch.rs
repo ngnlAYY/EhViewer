@@ -59,7 +59,7 @@ async fn attempt(
     let start = step(initial, FetchEvent::Start);
     let (state, p_token, previous) = match bootstrap(queen, index, cancel, start).await? {
         Bootstrap::Done => return Ok(Settled::Done),
-        Bootstrap::Stored => return Ok(queen.settle_finished(index, forgotten).await),
+        Bootstrap::Stored => return Ok(queen.settle_finished(index, forgotten, cancel).await),
         Bootstrap::Tokens(state, p_token, previous) => (state, p_token, previous),
     };
     let show_key_available = cancel.run(queen.show_key.lock()).await?.is_some();
@@ -87,11 +87,14 @@ async fn attempt(
                     unreachable!("the bootstrap actions run under the token lock")
                 }
                 Action::SetDownloading => {
-                    queen.update_page_state(index, PageState::Downloading, None);
+                    queen.update_page_state(index, PageState::Downloading, None, cancel);
                 }
-                Action::SetFinished => return Ok(queen.settle_finished(index, forgotten).await),
+                Action::SetFinished => {
+                    return Ok(queen.settle_finished(index, forgotten, cancel).await);
+                }
                 Action::SetFailed { error } => {
-                    queen.update_page_state(index, PageState::Failed, attempt.message(error));
+                    let message = attempt.message(error);
+                    queen.update_page_state(index, PageState::Failed, message, cancel);
                     return Ok(Settled::Done);
                 }
                 Action::FetchPage { source } => {
@@ -185,7 +188,7 @@ async fn bootstrap(
                     }
                     Err(error) => {
                         let message = Failure::Storage(error).page_error();
-                        queen.update_page_state(index, PageState::Failed, Some(message));
+                        queen.update_page_state(index, PageState::Failed, Some(message), cancel);
                         return Ok(Bootstrap::Done);
                     }
                 }
@@ -212,7 +215,7 @@ async fn bootstrap(
                     ErrorSource::PTokenMessage => Some(PageError::keyed(Str::ErrorGetPtokenError)),
                     ErrorSource::Retained => None,
                 };
-                queen.update_page_state(index, PageState::Failed, message);
+                queen.update_page_state(index, PageState::Failed, message, cancel);
                 return Ok(Bootstrap::Done);
             }
             _ => unreachable!("the bootstrap plans hold only cache, token and result actions"),
@@ -350,7 +353,7 @@ impl Attempt<'_> {
                 .origin_url
                 .as_deref()
                 .expect("the planner saw an original");
-            self.origin_url = Some(format!("{origin}?nl={key}"));
+            self.origin_url = Some(with_skip_key(origin, key));
         }
         let page_url = navigation_url(
             site,
@@ -504,6 +507,12 @@ impl Queen {
             log::warn!("page token not removed from the cache: {error}");
         }
     }
+}
+
+/// `origin` with the key that skips the server as its `nl` parameter.
+pub(super) fn with_skip_key(origin: &str, key: &str) -> String {
+    let separator = if origin.contains('?') { '&' } else { '?' };
+    format!("{origin}{separator}nl={key}")
 }
 
 fn step(state: ReaderFetchState, event: FetchEvent) -> ReaderFetchPlan {

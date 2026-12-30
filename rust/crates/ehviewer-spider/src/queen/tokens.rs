@@ -6,7 +6,16 @@ use super::Queen;
 use crate::den::signed;
 use crate::error::Failure;
 use crate::info;
+use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_locks::Locked;
+
+/// The token of page `index` in `info`; a marker in its place is none.
+fn known_token(info: &SpiderInfo, index: usize) -> Option<String> {
+    info.p_token_map
+        .get(&signed(index))
+        .filter(|token| info::is_page_token(token))
+        .cloned()
+}
 
 impl Queen {
     /// The token of page `index`; `None` when the metadata is unavailable, the
@@ -16,10 +25,7 @@ impl Queen {
         let index = usize::try_from(index)
             .ok()
             .filter(|index| *index < self.size())?;
-        let known = {
-            let info = self.info.locked();
-            info.as_ref()?.p_token_map.get(&signed(index)).cloned()
-        };
+        let known = known_token(self.info.locked().as_ref()?, index);
         if known.is_some() {
             return known;
         }
@@ -57,9 +63,11 @@ impl Queen {
         let mut info = self.info.locked();
         let info = info.as_mut()?;
         for (position, token) in tokens.into_iter().enumerate() {
-            info.p_token_map.insert(signed(position), token);
+            if info::is_page_token(&token) {
+                info.p_token_map.insert(signed(position), token);
+            }
         }
-        info.p_token_map.get(&signed(index)).cloned()
+        known_token(info, index)
     }
 
     async fn token_from_previews(&self, index: usize) -> Option<String> {
@@ -89,13 +97,11 @@ impl Queen {
         if info::apply_previews(info, preview_index, &page.previews).is_err() {
             return None;
         }
-        info.p_token_map.get(&signed(index)).cloned()
+        known_token(info, index)
     }
 
     /// Reads the metadata from the first preview page.
-    pub(super) async fn info_from_previews(
-        &self,
-    ) -> Result<ehviewer_domain::spider_info::SpiderInfo, Failure> {
+    pub(super) async fn info_from_previews(&self) -> Result<SpiderInfo, Failure> {
         let (gid, token) = self.identity();
         let url = navigation_url(
             self.site(),
@@ -112,7 +118,7 @@ impl Queen {
             .previews(self.site(), &url)
             .await
             .map_err(Failure::Engine)?;
-        let mut info = ehviewer_domain::spider_info::SpiderInfo {
+        let mut info = SpiderInfo {
             gid,
             token,
             pages: page.total,

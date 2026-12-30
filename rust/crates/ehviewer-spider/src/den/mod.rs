@@ -17,10 +17,8 @@ use ehviewer_net::cache_keys::image_key;
 pub(crate) use sink::Sink;
 
 use crate::event::Mode;
-use crate::storage::{BlobCache, Directory, Downloads};
+use crate::storage::{BlobCache, Directory, Downloads, TEMP_SUFFIX, replace_file};
 use ehviewer_locks::Locked;
-
-const TEMP_SUFFIX: &str = ".tmp";
 
 /// A stored page.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -47,7 +45,8 @@ pub(crate) struct Den {
     cache: Arc<dyn BlobCache>,
     state: std::sync::Mutex<State>,
     /// Held while a finished page replaces the files of its page, so that of
-    /// two images of one page the later one stays.
+    /// two images of one page the later one stays, and while a cached page is
+    /// copied into the directory.
     replacing: std::sync::Mutex<()>,
 }
 
@@ -90,8 +89,10 @@ impl Den {
 
     /// Switches the mode. Download mode makes the download directory first and
     /// publishes both at once, so a download always has a directory; when it
-    /// cannot be made, the mode stays.
+    /// cannot be made, or the den lets go of a directory meanwhile, the mode
+    /// stays.
     pub(crate) fn set_mode(&self, mode: Mode, gallery: &GalleryItemSummary) -> io::Result<()> {
+        let forgotten = self.forgotten();
         let new_directory = if mode == Mode::Download && self.directory().is_none() {
             let directory = self.downloads.directory(gallery, true)?;
             Some(directory.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?)
@@ -99,6 +100,9 @@ impl Den {
             None
         };
         let mut state = self.state.locked();
+        if mode == Mode::Download && state.forgotten != forgotten {
+            return Err(removed());
+        }
         if new_directory.is_some() {
             state.publish(new_directory);
         }
@@ -174,26 +178,23 @@ impl Den {
     }
 
     fn copy_from_cache(&self, index: usize) -> bool {
+        // Held from the look for a file to the rename, so that a page stored
+        // meanwhile is not replaced by the cached one.
+        let _replacing = self.replacing.locked();
         let Some(directory) = self.directory() else {
             return false;
         };
         let copy = || -> io::Result<bool> {
+            if self.in_directory(index)? {
+                return Ok(true);
+            }
             let Some(blob) = self.cache.read(&self.key(index))? else {
                 return Ok(false);
             };
             let name = page_name(index, &blob.tag);
             // A copy that stops part way must not leave a file of the page's
             // name, which would count as the page.
-            let temp = format!("{name}{TEMP_SUFFIX}");
-            let written = directory
-                .write_file(&temp, &blob.data)
-                .and_then(|()| directory.rename(&temp, &name));
-            if let Err(error) = written {
-                if let Err(left) = directory.delete(&temp) {
-                    log::warn!("temporary file of page {index} not removed: {left}");
-                }
-                return Err(error);
-            }
+            replace_file(directory.as_ref(), &name, &blob.data)?;
             if let Some(names) = self.state.locked().names_of(&directory) {
                 names.insert(name);
             }
@@ -243,10 +244,7 @@ impl Den {
             } => {
                 let _replacing = self.replacing.locked();
                 if !self.state.locked().holds(&directory) {
-                    return Err(io::Error::new(
-                        io::ErrorKind::NotFound,
-                        "the download directory was removed",
-                    ));
+                    return Err(removed());
                 }
                 // A file system that ignores case takes a name that differs
                 // only in case for `name` itself: after the rename, deleting
@@ -289,9 +287,7 @@ impl Den {
             .filter(|other| {
                 let extension = &other[head.len()..];
                 !extension.is_empty()
-                    && extension
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                    && extension.bytes().all(is_extension_byte)
                     && !other.ends_with(TEMP_SUFFIX)
                     && *other != name
             })
@@ -415,6 +411,19 @@ impl State {
     }
 }
 
+/// The error of a directory that the den has let go of.
+fn removed() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        "the download directory was removed",
+    )
+}
+
+/// Whether a file extension may hold `byte`.
+fn is_extension_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || b"_-()%".contains(&byte)
+}
+
 /// The names of the files of the download directory, listed on first use.
 fn names(state: &mut State) -> io::Result<&mut BTreeSet<String>> {
     if state.names.is_none() {
@@ -448,8 +457,8 @@ pub(crate) fn extension_of(url: &str) -> String {
     let file = url.rsplit('/').next().unwrap_or(url);
     let valid = !file.is_empty()
         && file
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_.-()%".contains(c));
+            .bytes()
+            .all(|byte| byte == b'.' || is_extension_byte(byte));
     match file.rsplit_once('.') {
         Some((_, extension)) if valid && !extension.is_empty() => extension.to_owned(),
         _ => "jpg".to_owned(),

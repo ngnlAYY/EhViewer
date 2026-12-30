@@ -262,7 +262,8 @@ impl Queen {
         plan
     }
 
-    /// Records a page's new state and reports it.
+    /// Records a page's new state for the job of `cancel` and reports it,
+    /// unless another job has taken its place.
     ///
     /// A page whose state is terminal is counted once, so the counters stay
     /// consistent however pages are retried; the last page to finish starts
@@ -272,8 +273,9 @@ impl Queen {
         index: usize,
         state: PageState,
         error: Option<PageError>,
+        cancel: &cancel::Cancel,
     ) {
-        self.update_page_state_if(index, state, error, |_| true);
+        self.update_page_state_if(index, state, error, |core| !core.superseded(index, cancel));
     }
 
     /// [`Queen::update_page_state`] when `holds` is true under the lock of the
@@ -441,6 +443,11 @@ impl Queen {
             }
         }
         let into_download = mode == Mode::Download;
+        // A download given up during the call is not started: the release has
+        // its own update waiting.
+        if into_download && self.core.locked().download_refs == 0 {
+            return;
+        }
         let changes = into_download != self.core.locked().download_mode;
         if changes {
             // A new run looks for the pages of earlier versions again.

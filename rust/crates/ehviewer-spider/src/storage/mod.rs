@@ -19,6 +19,28 @@ pub use disk_cache::DiskCache;
 pub use host::{HostDirectory, HostDownloads};
 pub use stored::{StoredPage, StoredPages, copy_stored_page, holds_page};
 
+/// The end of the name of a file that is still being written.
+pub(crate) const TEMP_SUFFIX: &str = ".tmp";
+
+/// Writes `data` as the file `name` through a temporary file, so that a write
+/// that stops part way leaves no half-written file of that name, and the file
+/// that was there stays.
+///
+/// # Errors
+/// The error of the write or of the rename.
+pub fn replace_file(dir: &dyn Directory, name: &str, data: &[u8]) -> io::Result<()> {
+    let temp = format!("{name}{TEMP_SUFFIX}");
+    let written = dir
+        .write_file(&temp, data)
+        .and_then(|()| dir.rename(&temp, name));
+    if written.is_err()
+        && let Err(left) = dir.delete(&temp)
+    {
+        log::warn!("temporary file {temp} not removed: {left}");
+    }
+    written
+}
+
 /// A file that can be read and repositioned.
 pub trait ReadSeek: Read + Seek + Send {}
 

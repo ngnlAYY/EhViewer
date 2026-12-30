@@ -207,3 +207,37 @@ async fn an_empty_viewer_answer_is_an_error_and_no_preview_page_is_asked_for() {
         "the viewer is asked again"
     );
 }
+
+#[tokio::test]
+async fn a_busy_viewer_is_an_error_and_is_asked_again() {
+    let mut site = Site::new(10);
+    site.viewer = Arc::new(|_| Reply::status(503, "busy"));
+    let mut rig = Rig::new(&site).await;
+    rig.config.mpv_available = true;
+    let mut tokens = open(&rig);
+    let viewer = tokens.next(&all()).expect("document");
+    let read = tokens.read(viewer).await;
+    assert!(matches!(read, Err(Error::HttpStatus(503))), "{read:?}");
+    assert_eq!(tokens.next(&all()), Some(viewer));
+}
+
+#[tokio::test]
+async fn a_page_the_viewer_gives_no_token_is_read_from_its_preview_page() {
+    let mut site = Site::new(10);
+    let listed: Vec<String> = (0..10)
+        .map(|page| {
+            if page == 5 {
+                String::new()
+            } else {
+                ptoken(page)
+            }
+        })
+        .collect();
+    site.viewer = Arc::new(move |_| Reply::ok(viewer_html(&listed)));
+    let mut rig = Rig::new(&site).await;
+    rig.config.mpv_available = true;
+    let mut tokens = open(&rig);
+    let requested = drain(&rig, &mut tokens).await;
+    assert_eq!(requested.len(), 3, "{requested:?}");
+    assert_eq!(tokens.tokens()[&5], ptoken(5));
+}

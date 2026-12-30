@@ -424,3 +424,17 @@ fn updates_of_one_entry_take_turns() {
     });
     assert_eq!(cache.read("7").unwrap().unwrap().data.len(), 200);
 }
+
+#[test]
+fn a_cache_opened_with_a_lower_limit_drops_the_least_recently_used() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = DiskCache::new(temp.path(), 1024).unwrap();
+    cache.write("a", "x", b"1234").unwrap();
+    cache.write("b", "x", b"1234").unwrap();
+    age(temp.path(), "a", 100);
+    age(temp.path(), "b", 50);
+    let cache = DiskCache::new(temp.path(), 4).unwrap();
+    assert!(!cache.contains("a"));
+    assert!(cache.contains("b"));
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+}

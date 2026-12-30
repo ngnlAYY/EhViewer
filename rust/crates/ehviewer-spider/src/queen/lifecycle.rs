@@ -186,9 +186,10 @@ fn archived(den: &Den, gallery_id: i64) -> bool {
 }
 
 fn write_info(den: &Den, info_cache: &dyn BlobCache, info: &SpiderInfo) -> io::Result<()> {
+    // The cache first: it has the metadata also when the file cannot be written.
+    info::write_cache(info_cache, info);
     if let Some(directory) = den.directory() {
         info::write_directory(directory.as_ref(), info)?;
     }
-    info::write_cache(info_cache, info);
     Ok(())
 }

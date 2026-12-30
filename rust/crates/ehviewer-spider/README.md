@@ -102,13 +102,14 @@ gallery have stored instead of fetching them. Depends on `ehviewer-domain`, `ehv
   files of other extensions, so it has one; a file that cannot be deleted is
   logged and stays. In download mode a page is finished only once its file is
   in the directory: one whose transfer began before the download is copied from
-  the read cache, or fails. It also drops the page's read-cache entry, which would be
-  read ahead of the file. The caches read and write the contents of their files
-  outside the lock of their index, each write through a scratch file of its
-  own; the order of use outlives the process through the files' modification
-  times. A read mode
-  queen that receives a download reference copies cached pages into the
-  directory instead of fetching them again.
+  the read cache, or fails. It also drops the page's read-cache entry, which
+  would be read ahead of the file. The metadata file and `ComicInfo.xml` are
+  written through a `.tmp` file too. The caches read and write the contents of
+  their files outside the lock of their index, each write through a scratch file
+  of its own; opening a cache evicts down to its limit, and the order of use
+  outlives the process through the files' modification times. A read mode queen
+  that receives a download reference copies cached pages into the directory
+  instead of fetching them again.
 - A queen whose download directory is removed lets go of it: finished pages that
   are not in the read cache are not stored any more and are fetched into the
   read cache when they are requested.

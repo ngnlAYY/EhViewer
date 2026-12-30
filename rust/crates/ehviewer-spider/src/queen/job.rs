@@ -27,6 +27,16 @@ pub(super) struct Job {
     finished: watch::Receiver<bool>,
 }
 
+impl Core {
+    /// Whether another job has taken the place of the job of `cancel` on page
+    /// `index`.
+    pub(super) fn superseded(&self, index: usize, cancel: &Cancel) -> bool {
+        self.jobs
+            .get(&index)
+            .is_some_and(|job| !job.cancel.is(cancel))
+    }
+}
+
 impl Job {
     fn is_active(&self) -> bool {
         self.cancel.reason().is_none() && !*self.finished.borrow()
@@ -217,7 +227,8 @@ impl Queen {
             }
             look = false;
             // A page whose directory went in between waits on for its worker.
-            if matches!(self.settle_finished(index, forgotten).await, Settled::Done) {
+            let settled = self.settle_finished(index, forgotten, cancel).await;
+            if matches!(settled, Settled::Done) {
                 return Ok(None);
             }
         }

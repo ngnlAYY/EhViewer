@@ -76,7 +76,12 @@ fn listed(directory: &dyn crate::Directory) -> Vec<String> {
 #[test]
 fn a_page_stored_with_another_extension_replaces_the_old_file() {
     // The new name sorts after the old one, then before it.
-    for (old, new) in [("jpg", "png"), ("png", "jpg"), ("JPG", "jpg")] {
+    for (old, new) in [
+        ("jpg", "png"),
+        ("png", "jpg"),
+        ("JPG", "jpg"),
+        ("%png", "jpg"),
+    ] {
         let f = fixture();
         f.den.set_mode(Mode::Download, &gallery()).unwrap();
         let directory = f.den.directory().unwrap();
@@ -426,6 +431,33 @@ fn a_lookup_that_straddles_a_removal_takes_no_directory() {
     downloads.den.set(Arc::downgrade(&den)).unwrap();
     den.find_directory(&gallery()).unwrap();
     assert!(den.directory().is_none());
+}
+
+#[test]
+fn a_removal_during_the_making_of_the_directory_leaves_the_mode() {
+    let downloads = Arc::new(RemovedMeanwhile::default());
+    let den = Arc::new(Den::new(
+        5,
+        downloads.clone(),
+        Arc::new(MemoryCache::default()),
+    ));
+    downloads.den.set(Arc::downgrade(&den)).unwrap();
+    let error = den.set_mode(Mode::Download, &gallery()).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert!(den.directory().is_none());
+    assert!(!den.downloading());
+}
+
+#[test]
+fn a_cached_page_does_not_replace_a_file_stored_meanwhile() {
+    let f = fixture();
+    f.den.set_mode(Mode::Download, &gallery()).unwrap();
+    write_page(&f.den, 0, "jpg", b"new");
+    f.cache.write(&f.den.key(0), "bmp", b"old").unwrap();
+    assert!(f.den.copy_from_cache(0));
+    let directory = f.den.directory().unwrap();
+    assert_eq!(listed(directory.as_ref()), ["00000001.jpg"]);
+    assert_eq!(f.den.page_image(0).unwrap().data, b"new");
 }
 
 #[test]

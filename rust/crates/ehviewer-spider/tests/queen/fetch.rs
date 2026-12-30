@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ehviewer_spider::Event;
-use ehviewer_testing::site::{GID, Site, image_bytes, ptoken};
+use ehviewer_testing::site::{GID, Site, image_bytes, ptoken, viewer_html};
 use ehviewer_testing::{Reply, until};
 
 use crate::rig::{Rig, all_ready, failure, gallery, ready};
@@ -352,4 +352,19 @@ async fn a_request_after_the_delay_has_passed_goes_at_once() {
         queen.request(index, false, false).unwrap();
         ready(&mut events, index).await;
     }
+}
+
+#[tokio::test]
+async fn an_empty_token_of_the_viewer_is_looked_up_in_the_preview_pages() {
+    let mut site = Site::new(7);
+    site.viewer = Arc::new(|_| Reply::ok(viewer_html(&<[String; 7]>::default())));
+    let mut rig = Rig::new(&site).await;
+    rig.config.mpv_available = true;
+    let queen = rig.queen(gallery(7));
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    queen.request(5, false, false).unwrap();
+    ready(&mut events, 5).await;
+    let pages = rig.server.under("/s/");
+    assert_eq!(pages[0].target, format!("/s/{}/{GID}-6", ptoken(5)));
 }

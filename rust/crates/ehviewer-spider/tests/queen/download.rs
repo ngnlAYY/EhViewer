@@ -323,6 +323,11 @@ async fn a_metadata_file_that_cannot_be_written_does_not_stop_the_queen() {
         .unwrap();
     assert!(rig.directory().join(".ehviewer").is_dir());
     assert!(rig.directory().join("ComicInfo.xml").is_file());
+    // The cache has the metadata the file could not take.
+    assert!(ehviewer_spider::BlobCache::contains(
+        rig.info_cache.as_ref(),
+        &GID.to_string()
+    ));
 }
 
 #[tokio::test]

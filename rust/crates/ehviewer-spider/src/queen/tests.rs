@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
+use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config as HttpConfig, MemoryJar, Route};
@@ -15,13 +16,14 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::cancel::Cancel;
 use super::cancel::Reason;
+use super::fetch::with_skip_key;
 use super::reuse::Settled;
 use super::{Fetching, Queen, STORED_CHECKS};
 use crate::config::{Config, Services};
 use crate::event::{Mode, PageState};
 use crate::gallery::Gallery;
 use crate::info;
-use crate::storage::{Blob, BlobCache, HostDownloads};
+use crate::storage::{Blob, BlobCache, Directory, Downloads, HostDownloads};
 use crate::testing::{MemoryCache, summary};
 use ehviewer_locks::Locked;
 
@@ -101,6 +103,17 @@ async fn queen_over(
     image_cache: Arc<dyn BlobCache>,
     config: Config,
 ) -> Arc<Queen> {
+    let downloads = Arc::new(HostDownloads::new(temp));
+    queen_with(downloads, pages, image_cache, config).await
+}
+
+/// A ready queen of `pages` pages over `downloads` and `image_cache`.
+async fn queen_with(
+    downloads: Arc<dyn Downloads>,
+    pages: i32,
+    image_cache: Arc<dyn BlobCache>,
+    config: Config,
+) -> Arc<Queen> {
     let info_cache = Arc::new(MemoryCache::default());
     let mut gallery = Gallery {
         summary: summary(1, "Title"),
@@ -129,7 +142,7 @@ async fn queen_over(
         .collect();
     let services = Services {
         engine: Engine::new(http, Arc::new(MemoryJar::new())).unwrap(),
-        downloads: Arc::new(HostDownloads::new(temp)),
+        downloads,
         image_cache,
         info_cache,
     };
@@ -153,8 +166,10 @@ async fn a_page_is_finished_in_a_download_only_with_its_file() {
             .image_cache
             .write(&image_key(1, 0), "png", b"cached")
             .unwrap();
-        queen.settle_finished(0, 0).await;
-        queen.settle_finished(1, 0).await;
+        // Without the download's jobs, these calls are the ones of the pages.
+        queen.core.locked().jobs.clear();
+        queen.settle_finished(0, 0, &Cancel::new()).await;
+        queen.settle_finished(1, 0, &Cancel::new()).await;
         assert_eq!(queen.page_state(0), PageState::Finished);
         assert_eq!(queen.page_state(1), PageState::Failed);
     }
@@ -168,7 +183,7 @@ async fn a_page_of_a_directory_that_was_let_go_of_is_to_be_fetched_again() {
     let queen = three_pages(temp.path()).await;
     let forgotten = queen.den.forgotten();
     queen.let_go_of_directory();
-    let settled = queen.settle_finished(0, forgotten).await;
+    let settled = queen.settle_finished(0, forgotten, &Cancel::new()).await;
     assert!(matches!(settled, Settled::Gone));
     assert_eq!(queen.page_state(0), PageState::None);
 }
@@ -184,7 +199,9 @@ async fn a_page_whose_directory_cannot_be_listed_fails() {
     let directory = temp.path().join("1-Title");
     std::fs::remove_dir_all(&directory).unwrap();
     std::fs::write(&directory, b"no directory").unwrap();
-    queen.settle_finished(0, 0).await;
+    // Without the download's job, this call is the one of the page.
+    queen.core.locked().jobs.clear();
+    queen.settle_finished(0, 0, &Cancel::new()).await;
     assert_eq!(queen.page_state(0), PageState::Failed);
 }
 
@@ -201,7 +218,7 @@ async fn a_download_that_begins_while_a_page_is_looked_for_gets_its_file() {
     *cache.act.locked() = Some(Box::new(move || {
         den.set_mode(Mode::Download, &summary).unwrap();
     }));
-    queen.settle_finished(0, forgotten).await;
+    queen.settle_finished(0, forgotten, &Cancel::new()).await;
     assert_eq!(queen.page_state(0), PageState::Finished);
     let directory = queen.den.directory().expect("the download's directory");
     assert_eq!(directory.read_file("00000001.png").unwrap(), b"cached");
@@ -379,4 +396,89 @@ async fn a_download_replaces_the_winding_jobs_of_pages_in_a_final_state() {
         .map(|index| !core.jobs[&index].finished().same_channel(&winding[index]))
         .collect();
     assert_eq!(replaced, [true, true, false]);
+}
+
+#[tokio::test]
+async fn a_job_that_another_has_followed_records_no_stored_page() {
+    let temp = tempfile::tempdir().unwrap();
+    let queen = three_pages(temp.path()).await;
+    queen
+        .services
+        .image_cache
+        .write(&image_key(1, 0), "png", b"cached")
+        .unwrap();
+    // Nothing is fetched by the page's job while this is held.
+    let _order = queen.p_token_lock.lock().await;
+    queen.launch_job(&mut queen.core.locked(), 0, true, false);
+    let settled = queen.settle_finished(0, 0, &Cancel::new()).await;
+    assert!(matches!(settled, Settled::Done));
+    assert_eq!(queen.page_state(0), PageState::None);
+}
+
+#[tokio::test]
+async fn a_marker_in_place_of_a_token_is_not_one() {
+    let temp = tempfile::tempdir().unwrap();
+    let queen = three_pages(temp.path()).await;
+    if let Some(info) = queen.info.locked().as_mut() {
+        info.p_token_map.insert(0, "failed".to_owned());
+        info.p_token_map.insert(1, "0123456789".to_owned());
+    }
+    assert_eq!(queen.p_token(0).await, None);
+    assert_eq!(queen.p_token(1).await.as_deref(), Some("0123456789"));
+}
+
+#[test]
+fn the_skip_key_joins_the_query_of_the_original() {
+    assert_eq!(
+        with_skip_key("https://h.example/fullimg/1/a.jpg", "1-2"),
+        "https://h.example/fullimg/1/a.jpg?nl=1-2"
+    );
+    assert_eq!(
+        with_skip_key("https://h.example/fullimg.php?gid=1", "1-2"),
+        "https://h.example/fullimg.php?gid=1&nl=1-2"
+    );
+}
+
+/// Downloads whose directory is made while the queen's download is given up.
+struct GivenUp {
+    inner: HostDownloads,
+    queen: OnceLock<Weak<Queen>>,
+}
+
+impl Downloads for GivenUp {
+    fn directory(
+        &self,
+        gallery: &GalleryItemSummary,
+        create: bool,
+    ) -> io::Result<Option<Arc<dyn Directory>>> {
+        if create && let Some(queen) = self.queen.get().and_then(Weak::upgrade) {
+            queen.release(Mode::Download).unwrap();
+        }
+        self.inner.directory(gallery, create)
+    }
+
+    fn artists_written(&self, _gid: i64, _artists: &[String]) {}
+}
+
+#[tokio::test]
+async fn a_download_given_up_while_its_directory_is_made_is_not_started() {
+    let temp = tempfile::tempdir().unwrap();
+    let downloads = Arc::new(GivenUp {
+        inner: HostDownloads::new(temp.path()),
+        queen: OnceLock::new(),
+    });
+    let queen = queen_with(
+        downloads.clone(),
+        3,
+        Arc::new(MemoryCache::default()),
+        Config::new(GallerySite::Public),
+    )
+    .await;
+    downloads.queen.set(Arc::downgrade(&queen)).unwrap();
+    queen.acquire(Mode::Read).unwrap();
+    queen.acquire(Mode::Download).unwrap();
+    queen.update_mode().await;
+    let core = queen.core.locked();
+    assert!(core.jobs.is_empty());
+    assert!(!core.download_mode);
 }

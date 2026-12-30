@@ -84,8 +84,13 @@ impl Queen {
     /// download mode the file is made sure of in the directory, copied from the
     /// read cache when the transfer began before the download did; a page that
     /// cannot be stored there fails. `forgotten` is what the den counted when
-    /// the job began.
-    pub(super) async fn settle_finished(&self, index: usize, forgotten: u64) -> Settled {
+    /// the job began. A job that another has followed records nothing.
+    pub(super) async fn settle_finished(
+        &self,
+        index: usize,
+        forgotten: u64,
+        cancel: &Cancel,
+    ) -> Settled {
         loop {
             let epoch = self.den.epoch();
             let den = Arc::clone(&self.den);
@@ -107,9 +112,12 @@ impl Queen {
             };
             // A change of the mode or the directory since the look asks for
             // another one.
-            let recorded =
-                self.update_page_state_if(index, state, error, |_| self.den.epoch() == epoch);
-            if recorded {
+            let mut superseded = false;
+            let recorded = self.update_page_state_if(index, state, error, |core| {
+                superseded = core.superseded(index, cancel);
+                !superseded && self.den.epoch() == epoch
+            });
+            if recorded || superseded {
                 return Settled::Done;
             }
         }

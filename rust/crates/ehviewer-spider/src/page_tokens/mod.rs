@@ -174,7 +174,9 @@ impl GalleryTokens {
                 Ok(tokens) if !tokens.is_empty() => self.take_all(tokens),
                 Ok(_) => self.viewer = false,
                 // The page is not a viewer, as for an account without one;
-                // a ban, a sign-in or a lost connection is not that.
+                // a ban, a sign-in or a lost connection is not that, and
+                // neither is a site that is busy or limits the pace.
+                Err(error @ Error::HttpStatus(429 | 500..=599)) => return Err(error),
                 Err(
                     error @ (Error::ParseFailure
                     | Error::HttpStatus(_)
@@ -203,13 +205,20 @@ impl GalleryTokens {
         Ok(())
     }
 
-    /// The viewer lists the whole gallery, so nothing is left to read.
+    /// The viewer lists the whole gallery, so nothing is left to read, unless
+    /// it gives a page no token: the preview pages are read for that one.
     fn take_all(&mut self, tokens: Vec<String>) {
         self.info.pages = i32::try_from(tokens.len()).unwrap_or(i32::MAX);
+        let mut complete = true;
         for (page, token) in (0..).zip(tokens) {
-            self.info.p_token_map.insert(page, token);
+            if is_page_token(&token) {
+                self.info.p_token_map.insert(page, token);
+            } else {
+                complete = false;
+            }
         }
-        self.ended = true;
+        self.viewer = false;
+        self.ended = complete;
     }
 
     fn take_previews(&mut self, index: i32, total: i32, previews: &[GalleryPreview]) {

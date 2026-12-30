@@ -123,3 +123,19 @@ fn an_empty_later_preview_page_is_invalid() {
     let mut info = info();
     assert!(apply_previews(&mut info, 1, &[]).is_err());
 }
+
+#[test]
+fn a_metadata_file_that_is_not_written_in_full_keeps_the_old_one() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = Flaky::new(temp.path());
+    write_directory(directory.as_ref(), &info()).unwrap();
+    let mut newer = info();
+    newer.pages = 4;
+    directory.fail_write.store(true, Ordering::SeqCst);
+    assert!(write_directory(directory.as_ref(), &newer).is_err());
+    assert_eq!(
+        read_directory(directory.as_ref(), 7, "0123456789"),
+        Some(info())
+    );
+    assert_eq!(directory.names().unwrap(), [FILE_NAME]);
+}

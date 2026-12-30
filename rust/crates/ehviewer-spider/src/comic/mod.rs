@@ -11,7 +11,7 @@ use crate::den::Den;
 use crate::error::Failure;
 use crate::gallery::Gallery;
 use crate::queen::blocking;
-use crate::storage::Downloads;
+use crate::storage::{Downloads, replace_file};
 use ehviewer_locks::Locked;
 
 pub(crate) const FILE_NAME: &str = "ComicInfo.xml";
@@ -59,7 +59,7 @@ pub(crate) async fn write(
     let downloads = Arc::clone(downloads);
     let artists = comic.penciller.unwrap_or_default();
     blocking(move || {
-        directory.write_file(FILE_NAME, &xml)?;
+        replace_file(directory.as_ref(), FILE_NAME, &xml)?;
         downloads.artists_written(gid, &artists);
         Ok(())
     })

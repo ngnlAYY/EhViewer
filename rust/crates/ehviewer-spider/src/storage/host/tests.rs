@@ -140,3 +140,15 @@ fn written_artists_are_kept_by_gallery() {
         Some(vec!["a".to_owned(), "b".to_owned()])
     );
 }
+
+#[test]
+fn a_file_whose_name_is_not_utf_8_is_not_listed() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let name = std::ffi::OsString::from_vec(b"\xff.jpg".to_vec());
+    std::fs::write(temp.path().join(name), b"x").unwrap();
+    std::fs::write(temp.path().join("a.jpg"), b"x").unwrap();
+    let directory = HostDirectory::new(temp.path());
+    assert_eq!(directory.names().unwrap(), ["a.jpg"]);
+}

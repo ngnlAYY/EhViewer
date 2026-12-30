@@ -24,6 +24,8 @@ pub(crate) fn summary(gid: i64, title: &str) -> GalleryItemSummary {
 #[derive(Default)]
 pub(crate) struct MemoryCache {
     entries: Mutex<HashMap<String, Blob>>,
+    /// Held through each update.
+    updates: Mutex<()>,
     pub(crate) fail_reads: AtomicBool,
     pub(crate) fail_writes: AtomicBool,
 }
@@ -60,6 +62,7 @@ impl BlobCache for MemoryCache {
         tag: &str,
         change: &mut dyn FnMut(Option<Blob>) -> Vec<u8>,
     ) -> io::Result<()> {
+        let _turn = self.updates.locked();
         let stored = self.read(key).ok().flatten();
         self.write(key, tag, &change(stored))
     }
@@ -158,7 +161,8 @@ impl Directory for Flaky {
     fn delete(&self, name: &str) -> io::Result<()> {
         fails(&self.fail_delete)?;
         let deleted = self.inner.delete(name);
-        if let Some((gone, resume)) = self.hold_delete.locked().take() {
+        let hold = self.hold_delete.locked().take();
+        if let Some((gone, resume)) = hold {
             let _ = gone.send(());
             let _ = resume.recv();
         }
