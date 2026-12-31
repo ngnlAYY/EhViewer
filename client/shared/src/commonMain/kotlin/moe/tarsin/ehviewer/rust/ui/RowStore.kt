@@ -1,5 +1,7 @@
 package moe.tarsin.ehviewer.rust.ui
 
+import kotlinx.atomicfu.locks.reentrantLock
+import kotlinx.atomicfu.locks.withLock
 import uniffi.ehviewer.RowPatch
 
 /**
@@ -44,5 +46,37 @@ class RowStore<T> {
     }
     revision = patch.revision
     return rows
+  }
+}
+
+/**
+ * The read of a screen with rows: [read] asks with the revision of the held rows and [merged]
+ * places the rows that came. The calls wait for each other: a read whose screen left still runs on
+ * its worker when the screen enters again.
+ */
+fun <T, S : Any> rowReads(read: (held: ULong) -> S?, merged: (S, RowStore<T>) -> S): () -> S? {
+  val lock = reentrantLock()
+  val rows = RowStore<T>()
+  return { lock.withLock { read(rows.revision)?.let { merged(it, rows) } } }
+}
+
+/**
+ * The views of the entries with rows, each kept while its entry stays in the stack, so that a
+ * screen that enters again reads only what changed.
+ */
+class KeptViews {
+  private val lock = reentrantLock()
+  private val views = HashMap<ULong, EntryView<*, *>>()
+
+  /** The view of [entry], made by [open] when none is kept. */
+  fun <V : EntryView<*, *>> of(entry: ULong, open: () -> V): V {
+    // The destination of an entry never changes, so neither does the kind of its view.
+    @Suppress("UNCHECKED_CAST") val kept = lock.withLock { views[entry] } as V?
+    // Opening reaches Rust, whose change notices take locks, so none is held meanwhile.
+    return kept ?: open().also { lock.withLock { views[entry] = it } }
+  }
+
+  fun retain(entries: Set<ULong>) {
+    lock.withLock { views.keys.retainAll(entries) }
   }
 }

@@ -79,9 +79,9 @@ fn counters_and_the_directory_leave_the_place_in_the_list_and_other_facts_move_i
     counted.downloaded = 2;
     counted.total = 3;
     counted.legacy = 4;
+    counted.state = DownloadState::Finished;
     assert!(item.listed_like(&counted));
-    let moved: [fn(&mut Item); 5] = [
-        |item| item.state = DownloadState::Finished,
+    let moved: [fn(&mut Item); 4] = [
         |item| item.time = 1,
         |item| item.label = None,
         |item| item.artists = vec!["a".to_owned()],

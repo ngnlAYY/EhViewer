@@ -43,6 +43,17 @@ impl Held {
         }
     }
 
+    /// Whether the caller lacks what a snapshot carries beside the rows and
+    /// that last changed at the revision `mark` of `changes`.
+    #[must_use]
+    pub fn lacks(self, changes: &RowChanges, mark: u64) -> bool {
+        let held = self.revision ^ (self.locale_changes << MARK_BITS);
+        self.revision >> MARK_BITS != self.locale_changes
+            || held == 0
+            || held > changes.revision()
+            || held < mark
+    }
+
     /// The rows to send of a list of `total` rows whose changes are `changes`,
     /// each made by `row` from its index, and where they go.
     pub fn patch<R>(

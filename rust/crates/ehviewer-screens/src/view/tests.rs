@@ -57,3 +57,13 @@ fn marks_say_which_rows_to_read_again() {
     rows.changed(7);
     assert_eq!(rows.since(held), Since::All);
 }
+
+#[test]
+fn a_touch_moves_the_revision_without_a_row() {
+    let mut rows = RowChanges::default();
+    rows.replaced(2);
+    let held = rows.revision();
+    rows.touched();
+    assert!(rows.revision() > held);
+    assert_eq!(rows.since(held), Since::Same);
+}

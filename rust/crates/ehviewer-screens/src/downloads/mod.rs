@@ -11,11 +11,11 @@
 //!
 //! - **List.** While the host's download list is not prepared the body is
 //!   `Body::Restoring`; the list is read once it is. The manager's events
-//!   keep the cards current: a download whose place in the list stays the same
-//!   changes its card in place, any other event (the written artists of a
-//!   download included) reads the list again. The events that wait are taken
-//!   together and read the list at most once. Only an event that changes what
-//!   the screen shows moves the revision.
+//!   keep the cards current: a change that keeps a download's place (of its
+//!   state too, unless the list filters by it) changes its card in place;
+//!   another one (written artists included) or a removal reads the list again.
+//!   The events that wait are taken together and read the list at most once.
+//!   Only an event that changes what the screen shows moves the revision.
 //! - **Groups.** The side sheet lists the labels (or the artists) with their
 //!   counts. The sheet and the settings are read with the list and when the
 //!   screen resumes. A label name is checked by
@@ -143,7 +143,9 @@ pub struct DownloadsModel {
     newer: HashMap<i64, VersionKey>,
     cards: Vec<Card>,
     changes: RowChanges,
-    sheet: Sheet,
+    sheet: Arc<Sheet>,
+    /// The revision of `changes` at which the sheet last changed.
+    sheet_revision: u64,
     restoring: bool,
     selected: Vec<i64>,
     /// The downloads a dialog acts on, taken from the selection.
@@ -196,7 +198,8 @@ impl DownloadsModel {
             newer: HashMap::new(),
             cards: Vec::new(),
             changes: RowChanges::default(),
-            sheet: Sheet::default(),
+            sheet: Arc::default(),
+            sheet_revision: 0,
             restoring: false,
             selected: Vec::new(),
             pending: Vec::new(),
@@ -288,7 +291,7 @@ impl DownloadsModel {
                 bar: self.bar.bar.view(),
                 text: self.bar.text.clone(),
             },
-            sheet: self.sheet.clone(),
+            sheet: Arc::clone(&self.sheet),
             dialog: self.dialog.clone(),
             update: self.update.view(),
             actions: self.actions.view(),

@@ -228,19 +228,44 @@ async fn events_keep_the_cards_current() {
     assert_eq!(ids(&model), [2, 3, 4]);
     assert_eq!(model.cards()[0].button, Button::Done);
 
+    // The `Changed` that follows each of these says what moved.
+    let reads = *host.downloads.reads.lock().unwrap();
     for event in [
         DownloadEvent::Started(progress.clone().into()),
         DownloadEvent::Finished(progress.clone().into()),
-        DownloadEvent::Cancelled(progress.clone().into()),
-        DownloadEvent::Changed(progress.into()),
+        DownloadEvent::Cancelled(progress.into()),
     ] {
-        host.downloads.edit(|items| {
-            items.pop();
-        });
         host.downloads.emit(&event);
         pumped(&mut model).await;
     }
-    assert_eq!(ids(&model), Vec::<i64>::new());
+    assert_eq!(*host.downloads.reads.lock().unwrap(), reads);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_of_state_draws_the_card_in_place_unless_invalid() {
+    let host = host();
+    let mut model = model(&host);
+    let held = model.row_changes().revision();
+    let reads = *host.downloads.reads.lock().unwrap();
+    let emit = |state: DownloadState| {
+        host.downloads.edit(|items| items[2].state = state);
+        host.downloads
+            .emit(&DownloadEvent::Changed(item(3, state, None).into()));
+    };
+    emit(DownloadState::Waiting);
+    pumped(&mut model).await;
+    assert_eq!(model.row_changes().since(held), Since::Rows(vec![2]));
+    assert_eq!(model.cards()[2].button, Button::Stop);
+    assert_eq!(*host.downloads.reads.lock().unwrap(), reads);
+
+    // An invalid download does not count as listed for the newer versions.
+    emit(DownloadState::Invalid);
+    pumped(&mut model).await;
+    assert_eq!(*host.downloads.reads.lock().unwrap(), reads + 1);
+    emit(DownloadState::None);
+    pumped(&mut model).await;
+    assert_eq!(*host.downloads.reads.lock().unwrap(), reads + 2);
+    assert_eq!(model.cards()[2].status, Status::NotStarted);
 }
 
 #[tokio::test(start_paused = true)]
@@ -874,7 +899,7 @@ async fn the_events_that_wait_read_the_list_once_and_mark_the_cards() {
     let reads = *host.downloads.reads.lock().unwrap();
     for _ in 0..3 {
         host.downloads
-            .emit(&DownloadEvent::Started(running.clone().into()));
+            .emit(&DownloadEvent::Removed(running.clone().into()));
     }
     pumped(&mut model).await;
     assert_eq!(*host.downloads.reads.lock().unwrap(), reads + 1);

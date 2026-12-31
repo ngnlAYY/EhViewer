@@ -165,27 +165,16 @@ fn downloads_screen_covers_cards_labels_dialogs_filters_and_search() {
     let unfinished = first.cards.iter().find(|card| card.gid == 2).unwrap();
     assert_eq!(unfinished.badge_pages.as_deref(), Some("6/10"));
     assert!(!unfinished.status.contains('/'));
-    assert!(
-        first
-            .sheet
-            .rows
-            .iter()
-            .any(|r| r.kind == DownloadsGroupKind::All)
-    );
-    assert!(
-        first
-            .sheet
-            .rows
-            .iter()
-            .any(|r| r.kind == DownloadsGroupKind::Ungrouped)
-    );
-    assert!(
-        first
-            .sheet
-            .rows
-            .iter()
-            .any(|r| r.kind == DownloadsGroupKind::Named)
-    );
+    let sheet = first.sheet.as_ref().unwrap();
+    for kind in [
+        DownloadsGroupKind::All,
+        DownloadsGroupKind::Ungrouped,
+        DownloadsGroupKind::Named,
+    ] {
+        assert!(sheet.rows.iter().any(|row| row.kind == kind));
+    }
+    let again = screen.snapshot(first.patch.revision).unwrap();
+    assert_eq!(again.sheet, None);
 
     exercise_downloads_selection_and_move(&screen, &services, &notices);
     exercise_downloads_dialogs_and_labels(&screen);

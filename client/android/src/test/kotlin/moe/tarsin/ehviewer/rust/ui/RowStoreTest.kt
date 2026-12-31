@@ -2,7 +2,9 @@ package moe.tarsin.ehviewer.rust.ui
 
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 import uniffi.ehviewer.RowPatch
 
@@ -39,6 +41,33 @@ class RowStoreTest {
     assertEquals(rows("a", "B", "c"), next)
     assertNotSame(first, next)
     assertSame(first[0], next[0])
+  }
+
+  @Test
+  fun aReadWithRowsAsksWithTheHeldRevisionAndMerges() {
+    val asked = mutableListOf<ULong>()
+    var sent: Pair<RowPatch, List<Row>>? = patch(1, 2) to rows("a", "b")
+    val read =
+      rowReads({ held -> sent.also { asked += held } }) { came, store: RowStore<Row> ->
+        came.first to store.merge(came.first, came.second)
+      }
+    assertEquals(rows("a", "b"), read()?.second)
+    sent = patch(2, 2, listOf(1)) to listOf(Row(1, "B"))
+    assertEquals(rows("a", "B"), read()?.second)
+    sent = null
+    assertNull(read())
+    assertEquals(listOf<ULong>(0uL, 1uL, 2uL), asked)
+  }
+
+  @Test
+  fun aViewIsKeptWhileItsEntryStays() {
+    val kept = KeptViews()
+    val state = MutableStateFlow<Int?>(null)
+    val first = kept.of(1uL) { viewOf(Unit, state) }
+    kept.retain(setOf(1uL))
+    assertSame(first, kept.of(1uL) { viewOf(Unit, state) })
+    kept.retain(emptySet())
+    assertNotSame(first, kept.of(1uL) { viewOf(Unit, state) })
   }
 
   @Test

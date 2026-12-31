@@ -1,6 +1,7 @@
 //! Reading the list and keeping its cards current.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use ehviewer_download::item::state_code;
 
@@ -34,8 +35,20 @@ impl DownloadsModel {
         self.close_stale_update();
     }
 
+    /// The revision of [`row_changes`](Self::row_changes) at which the side
+    /// sheet last changed.
+    #[must_use]
+    pub const fn sheet_revision(&self) -> u64 {
+        self.sheet_revision
+    }
+
     pub(super) fn rebuild_sheet(&mut self) {
-        self.sheet = self.read_sheet();
+        let sheet = self.read_sheet();
+        if *self.sheet != sheet {
+            self.sheet = Arc::new(sheet);
+            self.changes.touched();
+            self.sheet_revision = self.changes.revision();
+        }
     }
 
     pub(super) fn refresh_reads(&mut self) {

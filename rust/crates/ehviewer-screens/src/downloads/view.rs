@@ -1,5 +1,7 @@
 //! What the downloads screen shows.
 
+use std::sync::Arc;
+
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_domain::download::DownloadState;
 use ehviewer_thumbnail::request::Request;
@@ -294,7 +296,7 @@ pub struct View {
     /// The search bar.
     pub search: Search,
     /// The side sheet.
-    pub sheet: Sheet,
+    pub sheet: Arc<Sheet>,
     /// The dialog over the screen.
     pub dialog: Option<Dialog>,
     /// The update dialog.

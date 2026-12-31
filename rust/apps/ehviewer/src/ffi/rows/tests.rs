@@ -48,3 +48,20 @@ fn a_change_of_locale_sends_the_whole_list() {
     let (next, rows) = read(&changes, after.revision, 1, 2);
     assert_eq!((next.at, rows), (Some(Vec::new()), Vec::new()));
 }
+
+#[test]
+fn what_is_beside_the_rows_is_lacking_until_read_since_it_changed() {
+    let mut changes = RowChanges::default();
+    changes.touched();
+    let mark = changes.revision();
+    assert!(Held::new(0, 0).lacks(&changes, mark));
+
+    let (patch, _) = read(&changes, 0, 0, 0);
+    assert!(!Held::new(patch.revision, 0).lacks(&changes, mark));
+    assert!(Held::new(patch.revision, 1).lacks(&changes, mark));
+    // A revision the list has not reached.
+    assert!(Held::new(patch.revision + 1, 0).lacks(&changes, mark));
+
+    changes.touched();
+    assert!(Held::new(patch.revision, 0).lacks(&changes, changes.revision()));
+}

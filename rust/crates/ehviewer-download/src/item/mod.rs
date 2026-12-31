@@ -152,13 +152,13 @@ impl Item {
         GalleryItemSummary::from(self.gallery.clone())
     }
 
-    /// Whether `other` takes this download's place in every order and every
-    /// filter of the list: the two differ at most in the directory, the speed,
-    /// the remaining time and the page counters.
+    /// Whether `other` takes this download's place in every order of the list
+    /// and every filter but the one by state: the two differ at most in the
+    /// state, the directory, the speed, the remaining time and the page
+    /// counters.
     #[must_use]
     pub fn listed_like(&self, other: &Self) -> bool {
-        self.state == other.state
-            && self.time == other.time
+        self.time == other.time
             && self.label == other.label
             && self.artists == other.artists
             && self.gallery == other.gallery

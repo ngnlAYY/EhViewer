@@ -357,7 +357,7 @@ class LongNamesTest {
     composeRule.onNodeWithTag(DOWNLOADS_MENU_TAG).performClick()
     composeRule.onNodeWithTag(downloadsMenuTag(0)).performClick()
     for (title in titles) {
-      surface.state.value = snapshot.copy(sheet = snapshot.sheet.copy(title = title))
+      surface.state.value = snapshot.copy(sheet = snapshot.sheet?.copy(title = title))
       composeRule.waitForIdle()
       assertFalse(composeRule.layoutOf(title).cut, title)
     }

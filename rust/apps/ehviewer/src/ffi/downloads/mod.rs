@@ -44,9 +44,9 @@ impl DownloadsScreen {
         screen
     }
 
-    /// What the screen shows to a caller that holds the cards at revision
-    /// `held`, 0 for none; `None` when the entry left the stack or is not the
-    /// downloads screen.
+    /// What the screen shows to a caller that holds the cards and the side
+    /// sheet at revision `held`, 0 for none; `None` when the entry left the
+    /// stack or is not the downloads screen.
     #[must_use]
     pub fn snapshot(&self, held: u64) -> Option<DownloadsSnapshot> {
         self.access

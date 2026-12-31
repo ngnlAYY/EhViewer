@@ -180,7 +180,7 @@ fun DownloadsScreen(
         closesOnTapOutside = !state.selecting,
       )
     }
-    GroupSheet(state.sheet, sheetOpen, { sheetOpen = false }, downloads)
+    state.sheet?.let { GroupSheet(it, sheetOpen, { sheetOpen = false }, downloads) }
     NoticeEffect(state.notice, downloads::dismissNotice)
     NoticeEffect(state.actions?.notice, actions::dismissNotice)
   }

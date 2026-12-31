@@ -121,6 +121,12 @@ impl RowChanges {
         self.replaced(self.stamps.len());
     }
 
+    /// Something a reader holds beside the rows changed: the revision moves
+    /// without a row, so that it tells whether the reader has the change.
+    pub fn touched(&mut self) {
+        self.revision += 1;
+    }
+
     /// The revision of the rows: it starts at 1, so that a reader holding 0
     /// reads everything, and moves with every mark.
     #[must_use]

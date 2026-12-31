@@ -318,8 +318,9 @@ pub struct DownloadsSnapshot {
     pub menu: DownloadsMenu,
     /// The search bar.
     pub bar: BarSnapshot,
-    /// The side sheet.
-    pub sheet: DownloadsSheet,
+    /// The side sheet; `None` when the revision the caller reads with says
+    /// that it holds it.
+    pub sheet: Option<DownloadsSheet>,
     /// The dialog over the screen.
     pub dialog: Option<DownloadsDialog>,
     /// The running check for newer versions.

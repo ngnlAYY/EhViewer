@@ -18,6 +18,7 @@ import uniffi.ehviewer.DetailBody
 import uniffi.ehviewer.DetailState
 import uniffi.ehviewer.DownloadsCard
 import uniffi.ehviewer.DownloadsScreen
+import uniffi.ehviewer.DownloadsSheet
 import uniffi.ehviewer.DrawerDestination
 import uniffi.ehviewer.EntryAccount
 import uniffi.ehviewer.EntryActions
@@ -59,6 +60,7 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
 
   /** The count of the change notices of each entry a screen was opened for. */
   private val notices = HashMap<ULong, MutableStateFlow<Long>>()
+  private val kept = KeptViews()
   private val shell: Shell
   private val state: MutableStateFlow<ShellSnapshot>
   private val appearance: Appearance
@@ -80,7 +82,9 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
           lock.withLock {
             val snapshot = shell.snapshot()
             state.value = snapshot
-            notices.keys.retainAll(snapshot.stack.mapTo(HashSet()) { it.id })
+            val entries = snapshot.stack.mapTo(HashSet()) { it.id }
+            notices.keys.retainAll(entries)
+            kept.retain(entries)
           }
         }
 
@@ -189,35 +193,46 @@ class RustShellSession(locales: List<String>, facts: PlatformFacts, restored: Sa
     LicensesPage.open(shell, entry).let { view(entry, it, it::snapshot) }
 
   override fun galleryList(entry: ULong) =
-    GalleryList.open(shell, entry).let { handle ->
-      val rows = RowStore<GalleryItem>()
-      view(entry, handle) {
-        handle.snapshot(rows.revision)?.let { it.copy(items = rows.merge(it.patch, it.items)) }
-      }
+    kept.of(entry) {
+      val handle = GalleryList.open(shell, entry)
+      val read =
+        rowReads(handle::snapshot) { shown, rows: RowStore<GalleryItem> ->
+          shown.copy(items = rows.merge(shown.patch, shown.items))
+        }
+      view(entry, handle, read)
     }
 
   override fun favorites(entry: ULong) =
-    FavoritesScreen.open(shell, entry).let { handle ->
-      val rows = RowStore<FavoritesItem>()
-      view(entry, handle) {
-        handle.snapshot(rows.revision)?.let { it.copy(items = rows.merge(it.patch, it.items)) }
-      }
+    kept.of(entry) {
+      val handle = FavoritesScreen.open(shell, entry)
+      val read =
+        rowReads(handle::snapshot) { shown, rows: RowStore<FavoritesItem> ->
+          shown.copy(items = rows.merge(shown.patch, shown.items))
+        }
+      view(entry, handle, read)
     }
 
   override fun history(entry: ULong) =
-    HistoryScreen.open(shell, entry).let { handle ->
-      val rows = RowStore<GalleryItem>()
-      view(entry, handle) {
-        handle.snapshot(rows.revision)?.let { it.copy(items = rows.merge(it.patch, it.items)) }
-      }
+    kept.of(entry) {
+      val handle = HistoryScreen.open(shell, entry)
+      val read =
+        rowReads(handle::snapshot) { shown, rows: RowStore<GalleryItem> ->
+          shown.copy(items = rows.merge(shown.patch, shown.items))
+        }
+      view(entry, handle, read)
     }
 
   override fun downloads(entry: ULong) =
-    DownloadsScreen.open(shell, entry).let { handle ->
-      val rows = RowStore<DownloadsCard>()
-      view(entry, handle) {
-        handle.snapshot(rows.revision)?.let { it.copy(cards = rows.merge(it.patch, it.cards)) }
-      }
+    kept.of(entry) {
+      val handle = DownloadsScreen.open(shell, entry)
+      // Sent only when it changed since the held revision.
+      var sheet: DownloadsSheet? = null
+      val read =
+        rowReads(handle::snapshot) { shown, rows: RowStore<DownloadsCard> ->
+          sheet = shown.sheet ?: sheet
+          shown.copy(cards = rows.merge(shown.patch, shown.cards), sheet = sheet)
+        }
+      view(entry, handle, read)
     }
 
   override fun comments(entry: ULong) =

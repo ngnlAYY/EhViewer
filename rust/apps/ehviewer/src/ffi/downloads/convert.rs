@@ -372,7 +372,9 @@ pub(super) fn snapshot(model: &DownloadsModel, catalog: Catalog, held: Held) -> 
             check_versions: text(catalog, Str::CheckNewerVersions),
         },
         bar: bar_snapshot(catalog, view.search.bar, view.search.text),
-        sheet: sheet(catalog, mode, &view.sheet),
+        sheet: held
+            .lacks(model.row_changes(), model.sheet_revision())
+            .then(|| sheet(catalog, mode, &view.sheet)),
         dialog: view.dialog.as_ref().map(|asked| dialog(catalog, asked)),
         check: view
             .check

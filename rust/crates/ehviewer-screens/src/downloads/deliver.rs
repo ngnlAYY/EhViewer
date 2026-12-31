@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use ehviewer_domain::download::DownloadState;
+
 use super::{DownloadsModel, Message, Notice, cards};
 use crate::env::{DownloadEvent, DownloadItem, Failure};
 use crate::search_bar::Answered;
@@ -49,8 +51,11 @@ impl DownloadsModel {
                     self.notice = Some(Notice::Fatal(Failure::of(fatal.key(), fatal.to_string())));
                     changed = true;
                 }
-                // The `Changed` that follows each `Progress` draws it.
-                DownloadEvent::Progress(_) => {}
+                // The `Changed` that follows each of these says what moved.
+                DownloadEvent::Progress(_)
+                | DownloadEvent::Started(_)
+                | DownloadEvent::Finished(_)
+                | DownloadEvent::Cancelled(_) => {}
                 DownloadEvent::Changed(item) => {
                     if !stale {
                         match self.replace(item) {
@@ -59,10 +64,7 @@ impl DownloadsModel {
                         }
                     }
                 }
-                DownloadEvent::Started(_)
-                | DownloadEvent::Finished(_)
-                | DownloadEvent::Cancelled(_)
-                | DownloadEvent::Removed(_) => stale = true,
+                DownloadEvent::Removed(_) => stale = true,
             }
         }
         if stale {
@@ -78,11 +80,21 @@ impl DownloadsModel {
     fn replace(&mut self, item: Arc<DownloadItem>) -> Option<bool> {
         let gid = item.gid();
         let pill = self.pill(gid);
+        // No sort orders by the state. It moves a download only through the
+        // state filter, and an invalid one does not count as listed for the
+        // newer versions.
+        let by_state = self.filter.state.is_some();
         let stored = self
             .items
             .iter_mut()
             .find(|stored| stored.gid() == gid)
-            .filter(|stored| stored.listed_like(&item))?;
+            .filter(|stored| {
+                stored.listed_like(&item)
+                    && (stored.state == item.state
+                        || !by_state
+                            && stored.state != DownloadState::Invalid
+                            && item.state != DownloadState::Invalid)
+            })?;
         *stored = Arc::unwrap_or_clone(item);
         let Some((index, card)) = self
             .cards

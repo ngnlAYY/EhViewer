@@ -343,3 +343,15 @@ async fn dialogs_of_another_kind_are_not_answered() {
     model.label_text("x");
     assert_eq!(host.downloads.calls(), [] as [_; 0]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_sheet_revision_moves_only_with_the_sheet() {
+    let host = host();
+    let mut model = model(&host);
+    let held = model.sheet_revision();
+    model.on_resume();
+    assert_eq!(model.sheet_revision(), held);
+    model.select_group(Some("a"));
+    assert!(model.sheet_revision() > held);
+    assert_eq!(model.sheet_revision(), model.row_changes().revision());
+}
