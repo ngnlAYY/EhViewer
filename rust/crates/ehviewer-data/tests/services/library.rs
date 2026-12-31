@@ -39,6 +39,44 @@ async fn the_last_position_announced_is_the_one_stored() {
 }
 
 #[tokio::test]
+async fn a_noted_page_is_read_at_once_and_announced_once_stored() {
+    let harness = Harness::start().await;
+    let galleries = listed();
+    let gid = galleries[0].gallery_id;
+    harness.data.record_history(&galleries[0]).unwrap();
+    harness.data.put_read_page(gid, 3).unwrap();
+    let mut reads = harness.data.read_events();
+    harness.data.note_read_page(gid, 6);
+    assert_eq!(harness.data.read_page(gid).unwrap(), 6);
+    let pages = harness
+        .data
+        .read_pages(&[gid, galleries[1].gallery_id])
+        .unwrap();
+    assert_eq!(pages.into_iter().collect::<Vec<_>>(), [(gid, 6)]);
+    assert!(reads.try_recv().is_err());
+
+    // The latest noted page is stored once, however many calls ask for it.
+    harness.data.note_read_page(gid, 7);
+    harness.data.store_noted_page(gid).unwrap();
+    harness.data.store_noted_page(gid).unwrap();
+    assert_eq!(harness.data.read_page(gid).unwrap(), 7);
+    assert_eq!(reads.try_recv().unwrap(), (gid, 7));
+    assert!(reads.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_noted_page_that_cannot_be_stored_is_forgotten() {
+    let harness = Harness::start().await;
+    let gid = listed()[0].gallery_id;
+    let mut reads = harness.data.read_events();
+    harness.data.note_read_page(gid, 6);
+    assert_eq!(harness.data.read_page(gid).unwrap(), 6);
+    assert!(harness.data.store_noted_page(gid).is_err());
+    assert_eq!(harness.data.read_page(gid).unwrap(), 0);
+    assert!(reads.try_recv().is_err());
+}
+
+#[tokio::test]
 async fn an_adopted_page_is_stored_only_where_there_is_none() {
     let harness = Harness::start().await;
     let gid = listed()[0].gallery_id;
@@ -52,6 +90,10 @@ async fn an_adopted_page_is_stored_only_where_there_is_none() {
     harness.data.adopt_read_page(gid, 9).unwrap();
     assert_eq!(harness.data.read_page(gid).unwrap(), 4);
     assert_eq!(reads.try_recv().unwrap(), (gid, 4));
+    // A page that waits to be stored counts as the gallery's.
+    harness.data.note_read_page(gid, 6);
+    harness.data.adopt_read_page(gid, 9).unwrap();
+    assert_eq!(reads.try_recv().unwrap(), (gid, 6));
 }
 
 #[tokio::test]

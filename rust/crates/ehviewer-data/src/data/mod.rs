@@ -73,6 +73,9 @@ pub struct Data {
     pub(crate) listed: Mutex<SieveCache<i64, GalleryItemSummary>>,
     /// Publishes each stored reading position as `(gallery, page)`.
     pub(crate) reads: broadcast::Sender<(i64, i32)>,
+    /// The reading positions noted and not yet stored. When both locks are
+    /// needed, the database's is taken first.
+    pub(crate) noted: Mutex<HashMap<i64, i32>>,
 }
 
 impl Deref for Data {
@@ -106,6 +109,7 @@ impl Data {
             },
             listed: Mutex::new(SieveCache::new(LISTED_CACHE_SIZE)),
             reads: broadcast::channel(READ_BACKLOG).0,
+            noted: Mutex::default(),
         }
     }
 

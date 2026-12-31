@@ -69,21 +69,70 @@ impl Data {
         Ok(stored.map(GalleryItemSummary::from))
     }
 
-    /// The page the reader stopped at in the gallery; `0` when it was not
-    /// read.
+    /// The page the reader stopped at in the gallery, noted or stored; `0`
+    /// when it was not read.
     ///
     /// # Errors
     /// The error of the database read.
     pub fn read_page(&self, gallery_id: i64) -> Result<i32, Error> {
+        if let Some(page) = self.noted_page(gallery_id) {
+            return Ok(page);
+        }
         Ok(library::progress_page(&self.database(), gallery_id)?)
     }
 
-    /// The saved pages of `gallery_ids`; galleries without a row are omitted.
+    /// The noted or stored pages of `gallery_ids`; galleries that were not
+    /// read are omitted.
     ///
     /// # Errors
     /// The error of the database read.
     pub fn read_pages(&self, gallery_ids: &[i64]) -> Result<HashMap<i64, i32>, Error> {
-        Ok(library::read_pages(&self.database(), gallery_ids)?)
+        // The guard keeps a noted page from being stored between the reads.
+        let database = self.database();
+        let mut pages = library::read_pages(&database, gallery_ids)?;
+        let noted = self.noted.locked();
+        for gallery_id in gallery_ids {
+            if let Some(page) = noted.get(gallery_id) {
+                pages.insert(*gallery_id, *page);
+            }
+        }
+        Ok(pages)
+    }
+
+    /// Notes the page the reader stopped at in the gallery without touching the
+    /// database: every read sees it from now on, and
+    /// [`store_noted_page`](Self::store_noted_page) stores it.
+    pub fn note_read_page(&self, gallery_id: i64, page: i32) {
+        self.noted.locked().insert(gallery_id, page);
+    }
+
+    /// Stores the page noted for the gallery; does nothing when an earlier call
+    /// has stored it. A page that cannot be stored is forgotten.
+    ///
+    /// # Errors
+    /// The error of the database write, such as for a gallery without a row.
+    pub fn store_noted_page(&self, gallery_id: i64) -> Result<(), Error> {
+        let mut database = self.database();
+        // Read under the database guard, so the latest page is written last.
+        let Some(page) = self.noted_page(gallery_id) else {
+            return Ok(());
+        };
+        let stored = library::put_read_progress(
+            &mut database,
+            &Progress {
+                gid: gallery_id,
+                page,
+            },
+        );
+        // A page noted during the write stays for its own call.
+        self.noted
+            .locked()
+            .retain(|gid, noted| (*gid, *noted) != (gallery_id, page));
+        stored?;
+        // Sent under the database guard, so the events follow the order of the
+        // writes. No receiver means no screen waits for the position.
+        let _ = self.reads.send((gallery_id, page));
+        Ok(())
     }
 
     /// Stores the page the reader stopped at in the gallery.
@@ -91,18 +140,12 @@ impl Data {
     /// # Errors
     /// The error of the database write.
     pub fn put_read_page(&self, gallery_id: i64, page: i32) -> Result<(), Error> {
-        let mut database = self.database();
-        library::put_read_progress(
-            &mut database,
-            &Progress {
-                gid: gallery_id,
-                page,
-            },
-        )?;
-        // Sent under the database guard, so the events follow the order of the
-        // writes. No receiver means no screen waits for the position.
-        let _ = self.reads.send((gallery_id, page));
-        Ok(())
+        self.note_read_page(gallery_id, page);
+        self.store_noted_page(gallery_id)
+    }
+
+    fn noted_page(&self, gallery_id: i64) -> Option<i32> {
+        self.noted.locked().get(&gallery_id).copied()
     }
 
     /// Stores `page` as the reading position of a gallery that has none, in one
@@ -122,8 +165,9 @@ impl Data {
             }],
         )?;
         let stored = library::progress_page(&database, gallery_id)?;
-        // Sent under the database guard, as in `put_read_page`.
-        let _ = self.reads.send((gallery_id, stored));
+        let page = self.noted_page(gallery_id).unwrap_or(stored);
+        // Sent under the database guard, as in `store_noted_page`.
+        let _ = self.reads.send((gallery_id, page));
         Ok(())
     }
 

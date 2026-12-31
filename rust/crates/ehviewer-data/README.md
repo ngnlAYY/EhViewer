@@ -35,7 +35,8 @@ plain async and sync Rust with typed results and no UI. Depends on
   with `add_local_favorites`, tested with `is_local_favorite` and removed
   through the favorites changes; `local_favorites` pages them newest first, narrowed by a
   full-text keyword, with `local_favorite_count` and `random_local_favorite`;
-  `read_page` is the page the reader stopped at and `put_read_page` stores it;
+  `read_page` is the page the reader stopped at, `note_read_page` makes a page
+  readable at once and `store_noted_page` stores it (`put_read_page` does both);
   `adopt_read_page` stores one only for a gallery that has none;
   `read_events` publishes each stored position. `history_versions` and
   `local_favorite_versions` give the identifier and token of every entry.

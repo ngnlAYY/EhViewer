@@ -321,13 +321,13 @@ impl Readers for Viewers {
     fn save_progress(&self, progress: ReadProgress) {
         let data = Arc::clone(&self.data);
         let visits = self.visits.clone();
+        let gallery_id = progress.gallery_id;
         let page = i32::try_from(progress.page).unwrap_or(i32::MAX);
+        // The screen below the reader reads the page before it is stored.
+        data.note_read_page(gallery_id, page);
         drop(self.handle.spawn_blocking(move || {
             visits.wait();
-            logged(
-                "reading progress",
-                data.put_read_page(progress.gallery_id, page),
-            );
+            logged("reading progress", data.store_noted_page(gallery_id));
         }));
     }
 }

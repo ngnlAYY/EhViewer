@@ -131,25 +131,23 @@ fn the_platform_follows_the_device() {
 }
 
 #[test]
-fn the_progress_of_a_closed_reader_is_stored_in_the_background() {
+fn the_progress_of_a_closed_reader_is_read_at_once_and_stored_in_the_background() {
     let rig = rig();
     let info = page().detail.gallery_info;
     let gid = info.gallery_id;
+    let data = Arc::clone(&rig.services.data);
+    let mut reads = data.read_events();
     rig.services.visits.record(info);
     rig.readers().save_progress(ReadProgress {
         gallery_id: gid,
         page: 6,
     });
-    let data = Arc::clone(&rig.services.data);
-    rig.runtime.block_on(async {
-        for _ in 0..10_000 {
-            if data.read_page(gid).unwrap() == 6 {
-                return;
-            }
-            tokio::task::yield_now().await;
-        }
-        panic!("the progress was not stored");
-    });
+    assert_eq!(data.read_page(gid).unwrap(), 6);
+    assert_eq!(
+        rig.runtime.block_on(reads.recv()).expect("it is stored"),
+        (gid, 6)
+    );
+    assert_eq!(data.read_page(gid).unwrap(), 6);
 }
 
 #[test]
