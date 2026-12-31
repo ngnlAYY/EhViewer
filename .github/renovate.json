@@ -67,6 +67,19 @@
         "rust-lang/rust"
       ],
       "allowedVersions": "/^\\d+\\.\\d+\\.\\d+$/"
+    },
+    {
+      "description": "rust/vendor patches these crates; rust/vendor/README.md says how to upgrade them",
+      "matchDatasources": [
+        "crate"
+      ],
+      "matchDepNames": [
+        "libwebp-sys",
+        "lzma-rust2",
+        "sevenz-rust2",
+        "zip"
+      ],
+      "enabled": false
     }
   ],
   "lockFileMaintenance": {

@@ -1,14 +1,22 @@
-//! Application license list exporter and checker.
+//! Application license list and notices exporter and checker.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::json::{self, Json};
+use crate::notices;
 use crate::support::run_checked;
 
-const OUTPUT_REL: &str = "rust/apps/ehviewer/licenses.tsv";
+const LIST_REL: &str = "rust/apps/ehviewer/licenses.tsv";
+/// The resources the APK packages under `META-INF/licenses/`.
+const RESOURCES_REL: &str = "client/android/src/main/resources/META-INF/licenses";
+/// The application's own texts, each with the name of its copy in the APK.
+const OWN_TEXTS: [(&str, &str); 2] = [
+    ("LICENSE", "ehviewer-LICENSE.txt"),
+    ("NOTICE", "ehviewer-NOTICE.txt"),
+];
 const PACKAGE: &str = "ehviewer";
 const TARGET: &str = "aarch64-linux-android";
 
@@ -24,26 +32,60 @@ pub fn run(root: &Path, check_only: bool) -> Result<(), String> {
     let metadata = json::parse(&stdout(&mut cmd, "cargo metadata")?)?;
     let mut tree = Command::new("cargo");
     tree.current_dir(root).args([
-        "tree", "--locked", "-p", PACKAGE, "-e", "normal", "--target", TARGET, "--prefix", "none",
-        "-f", "{p}",
+        "tree",
+        "--locked",
+        "-p",
+        PACKAGE,
+        "-e",
+        "normal,no-proc-macro",
+        "--target",
+        TARGET,
+        "--prefix",
+        "none",
+        "-f",
+        "{p}",
     ]);
-    let rows = shipped(
+    let linked = shipped(
         libraries(&metadata, PACKAGE, root)?,
         &stdout(&mut tree, "cargo tree")?,
     )?;
-    let text = render(&rows);
-    let out_path = root.join(OUTPUT_REL);
-    if check_only {
-        let existing = fs::read_to_string(&out_path)
-            .map_err(|e| format!("cannot read {}: {e}", out_path.display()))?;
-        if existing != text {
-            return Err(format!("{OUTPUT_REL} is stale; run cargo xtask licenses"));
-        }
-        println!("Licenses check passed ({} libraries)", rows.len());
-        return Ok(());
+    let mut outputs = vec![
+        (LIST_REL.to_owned(), render(&linked)),
+        (
+            format!("{RESOURCES_REL}/THIRD_PARTY_NOTICES.txt"),
+            notices::render(&linked)?,
+        ),
+    ];
+    for (source, copy) in OWN_TEXTS {
+        let path = root.join(source);
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        outputs.push((format!("{RESOURCES_REL}/{copy}"), text));
     }
-    fs::write(&out_path, text).map_err(|e| format!("cannot write {}: {e}", out_path.display()))?;
-    println!("Wrote {} ({} libraries)", OUTPUT_REL, rows.len());
+    publish(root, &outputs, check_only)?;
+    let verdict = if check_only {
+        "check passed"
+    } else {
+        "written"
+    };
+    println!("Licenses {verdict} ({} libraries)", linked.len());
+    Ok(())
+}
+
+/// Writes each output below `root`, or with `check_only` compares it.
+fn publish(root: &Path, outputs: &[(String, String)], check_only: bool) -> Result<(), String> {
+    for (relative, text) in outputs {
+        let path = root.join(relative);
+        if check_only {
+            let existing = fs::read_to_string(&path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            if existing != *text {
+                return Err(format!("{relative} is stale; run cargo xtask licenses"));
+            }
+        } else {
+            fs::write(&path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        }
+    }
     Ok(())
 }
 
@@ -52,13 +94,25 @@ fn stdout(command: &mut Command, what: &str) -> Result<String, String> {
     String::from_utf8(output.stdout).map_err(|e| format!("{what} output is not UTF-8: {e}"))
 }
 
-pub type LicenseRow = (String, String, String, String);
+/// A crate outside the workspace's own that the application links.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Library {
+    pub name: String,
+    pub version: String,
+    /// The SPDX expression its manifest declares, empty without one.
+    pub license: String,
+    /// Its home page, or else its repository.
+    pub site: String,
+    pub repository: String,
+    /// The directory of its package.
+    pub directory: PathBuf,
+}
 
 pub fn libraries(
     metadata: &Json,
     root_package: &str,
     workspace: &Path,
-) -> Result<Vec<LicenseRow>, String> {
+) -> Result<Vec<Library>, String> {
     let pkg_array = metadata
         .get("packages")
         .and_then(Json::as_array)
@@ -165,9 +219,18 @@ pub fn libraries(
             repository
         }
         .to_owned();
-        rows.push((name, version, license, site));
+        rows.push(Library {
+            name,
+            version,
+            license,
+            site,
+            repository: repository.to_owned(),
+            directory: manifest.parent().unwrap_or(manifest).to_path_buf(),
+        });
     }
-    rows.sort_by(|a, b| (a.0.to_lowercase(), &a.1).cmp(&(b.0.to_lowercase(), &b.1)));
+    rows.sort_by(|a, b| {
+        (a.name.to_lowercase(), &a.version).cmp(&(b.name.to_lowercase(), &b.version))
+    });
     Ok(rows)
 }
 
@@ -176,7 +239,7 @@ pub fn libraries(
 ///
 /// `cargo metadata` also resolves optional dependencies that only a weak
 /// feature names, which are not built.
-pub fn shipped(rows: Vec<LicenseRow>, tree: &str) -> Result<Vec<LicenseRow>, String> {
+pub fn shipped(rows: Vec<Library>, tree: &str) -> Result<Vec<Library>, String> {
     let mut built = BTreeSet::new();
     for line in tree.lines().filter(|line| !line.is_empty()) {
         let mut words = line.split_whitespace();
@@ -187,20 +250,20 @@ pub fn shipped(rows: Vec<LicenseRow>, tree: &str) -> Result<Vec<LicenseRow>, Str
     }
     Ok(rows
         .into_iter()
-        .filter(|(name, version, ..)| built.contains(&(name.as_str(), version.as_str())))
+        .filter(|library| built.contains(&(library.name.as_str(), library.version.as_str())))
         .collect())
 }
 
-pub fn render(rows: &[LicenseRow]) -> String {
+pub fn render(rows: &[Library]) -> String {
     let mut out = String::new();
-    for (name, version, license, site) in rows {
-        out.push_str(name);
+    for library in rows {
+        out.push_str(&library.name);
         out.push('\t');
-        out.push_str(version);
+        out.push_str(&library.version);
         out.push('\t');
-        out.push_str(license);
+        out.push_str(&library.license);
         out.push('\t');
-        out.push_str(site);
+        out.push_str(&library.site);
         out.push('\n');
     }
     out
@@ -209,6 +272,7 @@ pub fn render(rows: &[LicenseRow]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::support::TempDir;
 
     fn sample_metadata() -> Json {
         json::parse(
@@ -249,38 +313,42 @@ mod tests {
         .expect("valid sample metadata")
     }
 
+    fn library(name: &str, version: &str, license: &str, site: &str) -> Library {
+        Library {
+            name: name.to_owned(),
+            version: version.to_owned(),
+            license: license.to_owned(),
+            site: site.to_owned(),
+            repository: String::new(),
+            directory: PathBuf::new(),
+        }
+    }
+
     #[test]
     fn lists_the_normal_dependencies_outside_the_workspace_crates() {
         let rows = libraries(&sample_metadata(), "ehviewer", Path::new("/work")).unwrap();
+        let listed: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row.name.as_str(),
+                    row.version.as_str(),
+                    row.license.as_str(),
+                    row.site.as_str(),
+                )
+            })
+            .collect();
         assert_eq!(
-            rows,
-            vec![
-                (
-                    "alpha".to_owned(),
-                    "0.9.0".to_owned(),
-                    String::new(),
-                    String::new()
-                ),
-                (
-                    "alpha".to_owned(),
-                    "1.0.0".to_owned(),
-                    "MIT OR Apache-2.0".to_owned(),
-                    "https://a.test".to_owned()
-                ),
-                (
-                    "vendored".to_owned(),
-                    "1.0.0".to_owned(),
-                    "Zlib".to_owned(),
-                    String::new()
-                ),
-                (
-                    "Zeta".to_owned(),
-                    "2.0.0".to_owned(),
-                    "MIT".to_owned(),
-                    "https://z.test".to_owned()
-                ),
+            listed,
+            [
+                ("alpha", "0.9.0", "", ""),
+                ("alpha", "1.0.0", "MIT OR Apache-2.0", "https://a.test"),
+                ("vendored", "1.0.0", "Zlib", ""),
+                ("Zeta", "2.0.0", "MIT", "https://z.test"),
             ]
         );
+        assert_eq!(rows[1].repository, "https://r.test");
+        assert_eq!(rows[1].directory, Path::new("/reg/alpha"));
     }
 
     #[test]
@@ -288,13 +356,13 @@ mod tests {
         let rows = libraries(&sample_metadata(), "ehviewer", Path::new("/work")).unwrap();
         let tree = "ehviewer v0.1.0 (/work/rust/apps/ehviewer)\n\
                     alpha v1.0.0\n\
-                    Zeta v2.0.0 (proc-macro)\n\
+                    Zeta v2.0.0\n\
                     vendored v1.0.0 (/work/rust/vendor/vendored)\n\
                     alpha v1.0.0 (*)\n";
         let kept: Vec<_> = shipped(rows, tree)
             .unwrap()
             .into_iter()
-            .map(|(name, version, ..)| format!("{name} {version}"))
+            .map(|library| format!("{} {}", library.name, library.version))
             .collect();
         assert_eq!(kept, ["alpha 1.0.0", "vendored 1.0.0", "Zeta 2.0.0"]);
     }
@@ -306,15 +374,24 @@ mod tests {
 
     #[test]
     fn renders_one_tab_separated_line_per_library() {
-        let rows = vec![
-            (
-                "a".to_owned(),
-                "1".to_owned(),
-                "MIT".to_owned(),
-                "https://a.test".to_owned(),
-            ),
-            ("b".to_owned(), "2".to_owned(), String::new(), String::new()),
+        let rows = [
+            library("a", "1", "MIT", "https://a.test"),
+            library("b", "2", "", ""),
         ];
         assert_eq!(render(&rows), "a\t1\tMIT\thttps://a.test\nb\t2\t\t\n");
+    }
+
+    #[test]
+    fn writes_the_outputs_and_then_accepts_them() {
+        let dir = TempDir::new("xtask-licenses-").unwrap();
+        let outputs = [("list".to_owned(), "a\n".to_owned())];
+        assert!(publish(dir.path(), &outputs, true).is_err());
+        publish(dir.path(), &outputs, false).unwrap();
+        publish(dir.path(), &outputs, true).unwrap();
+        let changed = [("list".to_owned(), "b\n".to_owned())];
+        let error = publish(dir.path(), &changed, true).unwrap_err();
+        assert_eq!(error, "list is stale; run cargo xtask licenses");
+        let nowhere = [("missing/list".to_owned(), String::new())];
+        assert!(publish(dir.path(), &nowhere, false).is_err());
     }
 }

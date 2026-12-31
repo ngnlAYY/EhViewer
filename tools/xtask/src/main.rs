@@ -3,11 +3,14 @@
 #[cfg(test)]
 mod ci_tests;
 mod coverage;
+mod docs;
 mod json;
 mod layout;
 mod licenses;
 mod names;
+mod notices;
 mod parity;
+mod patches;
 mod sha256;
 mod support;
 
@@ -33,13 +36,22 @@ fn dispatch() -> Result<(), String> {
             if args.len() > 1 {
                 return Err("usage: cargo xtask layout".to_owned());
             }
-            layout::run(&root)
+            layout::run(&root)?;
+            patches::run(&root)
         }
         Some("names") => {
             if args.len() > 1 {
                 return Err("usage: cargo xtask names".to_owned());
             }
             names::run(&root)
+        }
+        Some("docs") => {
+            let update = match args.get(1).map(String::as_str) {
+                None => false,
+                Some("--update") if args.len() == 2 => true,
+                _ => return Err("usage: cargo xtask docs [--update]".to_owned()),
+            };
+            docs::run(&root, update)
         }
         Some("licenses") => {
             let check_only = match args.get(1).map(String::as_str) {
@@ -70,7 +82,7 @@ fn dispatch() -> Result<(), String> {
             parity::run(&root, lane, &args[2..])
         }
         _ => Err(
-            "usage: cargo xtask <layout|names|licenses [--check]|coverage [--run] [report.json]|parity <lane> [--update]>"
+            "usage: cargo xtask <layout|names|docs [--update]|licenses [--check]|coverage [--run] [report.json]|parity <lane> [--update]>"
                 .to_owned(),
         ),
     }

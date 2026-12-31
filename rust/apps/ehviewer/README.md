@@ -59,4 +59,4 @@ Tests run on the host in temporary directories against loopback HTTP fixtures
 (`cargo test --locked --workspace --all-features`); crash and log isolation
 tests run in `tests/crash.rs`. Android targets are checked with Clippy for
 `aarch64-linux-android`, and `cargo xtask licenses --check` checks
-`licenses.tsv`.
+`licenses.tsv` and the license texts the APK carries.

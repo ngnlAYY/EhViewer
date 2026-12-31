@@ -71,6 +71,9 @@ fn do_build() {
         );
     }
 
+    // `cc` prints rerun lines, so Cargo does not scan the package by itself.
+    println!("cargo:rerun-if-changed=vendor");
+
     let mut cc = cc::Build::new();
     setup_build(&mut cc, &vendor);
 
