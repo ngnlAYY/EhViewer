@@ -49,6 +49,9 @@ pub struct ProgressModel {
     state: State,
     failure: Option<Failure>,
     requests: Slot,
+    /// Whether another screen covers this one: the token then waits, since only
+    /// the top screen can replace itself.
+    covered: bool,
 }
 
 impl ProgressModel {
@@ -63,13 +66,13 @@ impl ProgressModel {
         page: i32,
         saved: Option<&Saved>,
     ) -> Self {
-        let state = match saved {
-            Some(Saved::Progress(state)) => {
+        let (state, failure) = match saved {
+            Some(Saved::Progress { state, failure }) => {
                 let mut state = state.clone();
                 let _ = state.update(Action::Restore);
-                state
+                (state, failure.clone())
             }
-            _ => State::new(gallery_id, page_token, page),
+            _ => (State::new(gallery_id, page_token, page), None),
         };
         let mut model = Self {
             base: Base::new(context),
@@ -78,8 +81,9 @@ impl ProgressModel {
             page_token: page_token.to_owned(),
             page,
             state,
-            failure: None,
+            failure,
             requests: Slot::default(),
+            covered: false,
         };
         let effects = model.state.update(Action::Launched { invalid: invalid() });
         model.run(effects);
@@ -90,11 +94,11 @@ impl ProgressModel {
     #[must_use]
     pub fn view(&self) -> View {
         View {
-            error: self.state.view().error.map(|text| {
+            error: self.state.view().error.and_then(|text| {
                 if text == INVALID_LINK {
-                    Problem::InvalidLink
+                    Some(Problem::InvalidLink)
                 } else {
-                    Problem::Failed(self.failure.clone().unwrap_or_else(|| Failure::new(text)))
+                    self.failure.clone().map(Problem::Failed)
                 }
             }),
         }
@@ -135,11 +139,24 @@ fn invalid() -> Text {
 
 impl Model for ProgressModel {
     fn saved(&self) -> Saved {
-        Saved::Progress(self.state.clone())
+        Saved::Progress {
+            state: self.state.clone(),
+            failure: self.failure.clone(),
+        }
+    }
+
+    fn on_covered(&mut self) {
+        self.covered = true;
+    }
+
+    fn on_resume(&mut self) {
+        self.covered = false;
     }
 
     fn pump(&mut self) -> Vec<Command> {
-        while let Some(Token { job, result }) = self.base.message() {
+        while !self.covered
+            && let Some(Token { job, result }) = self.base.message()
+        {
             let outcome = match &result {
                 Ok(_) => Outcome::Accepted,
                 Err(failure) => {
@@ -151,12 +168,12 @@ impl Model for ProgressModel {
             };
             for effect in self.state.update(Action::TokenCompleted { job, outcome }) {
                 if let (Effect::OpenGallery, Ok(token)) = (effect, &result) {
-                    self.base.command(Command::Pop);
-                    self.base.navigate(Destination::GalleryDetail {
-                        gid: self.gallery_id,
-                        token: token.clone(),
-                        page: self.page,
-                    });
+                    self.base
+                        .command(Command::Replace(Destination::GalleryDetail {
+                            gid: self.gallery_id,
+                            token: token.clone(),
+                            page: self.page,
+                        }));
                 }
             }
             self.base.bump();

@@ -253,7 +253,38 @@ async fn the_detail_and_progress_destinations_have_their_models() {
         saved.entries[1].saved,
         Some(Saved::GalleryDetail { .. })
     ));
-    assert!(matches!(saved.entries[2].saved, Some(Saved::Progress(_))));
+    assert!(matches!(
+        saved.entries[2].saved,
+        Some(Saved::Progress { .. })
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_to_a_page_opens_its_gallery_in_place_of_the_progress_screen() {
+    let host = Host::new();
+    let token = host.details.tokens.expect();
+    let _fetch = host.details.fetches.expect();
+    let mut navigator = start(&host, false);
+    navigator.navigate(
+        Target::Progress {
+            gid: 5,
+            page_token: "pagetoken".to_owned(),
+            page_index: 2,
+        },
+        false,
+    );
+    token.send(Ok("token5".to_owned())).unwrap();
+    settle().await;
+    navigator.pump();
+    assert_eq!(navigator.stack().len(), 2);
+    assert_eq!(
+        navigator.stack()[1].destination(),
+        &Target::GalleryDetail {
+            gid: 5,
+            token: "token5".to_owned(),
+            page: 2,
+        }
+    );
 }
 
 #[tokio::test(start_paused = true)]

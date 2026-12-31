@@ -38,6 +38,7 @@ impl GalleryActions {
             [gallery] => Some(gallery.gallery_id),
             _ => None,
         };
+        self.favoring = None;
         self.downloading = galleries;
         self.planned = plan;
         let notifications = self.downloads.asks_notifications();

@@ -557,6 +557,10 @@ async fn a_stored_reading_position_moves_the_read_button() {
     model.on_resume();
     assert_eq!(content(&model).read_page, 8);
     assert!(model.page_revision() > drawn);
+
+    let drawn = model.page_revision();
+    model.on_translations();
+    assert!(model.page_revision() > drawn);
 }
 
 #[tokio::test(start_paused = true)]

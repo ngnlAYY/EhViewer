@@ -330,7 +330,7 @@ async fn an_empty_first_page_says_there_was_nothing_and_a_failure_ends_the_backu
         notices.push(notice);
         model.dismiss_notice();
     }
-    assert_eq!(notices, [Notice::BackupNothing, Notice::BackupSucceeded]);
+    assert_eq!(notices, [Notice::BackupNothing]);
 
     host.configuration.fail("load");
     model.tap(Id::BackupFavorites);

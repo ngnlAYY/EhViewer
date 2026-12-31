@@ -314,6 +314,13 @@ impl Navigator {
                     self.pop();
                 }
             }
+            Command::Replace(destination) => {
+                if index + 1 == self.stack.len() {
+                    self.truncate(index);
+                    self.push(destination, None);
+                    self.arrived();
+                }
+            }
             Command::SignedIn => self.signed_in(),
             Command::CloseSideSheet => {
                 self.shell

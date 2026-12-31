@@ -416,6 +416,11 @@ impl Model for GalleryDetailModel {
         self.page_revision += 1;
         self.base.bump();
     }
+
+    fn on_translations(&mut self) {
+        // The page is drawn with the names its tags had.
+        self.page_revision += 1;
+    }
 }
 
 #[cfg(test)]

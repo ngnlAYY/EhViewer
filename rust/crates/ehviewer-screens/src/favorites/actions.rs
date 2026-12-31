@@ -35,6 +35,8 @@ impl FavoritesModel {
                     self.keyword = None;
                     self.navigation = Navigation::default();
                     self.bar.text.clear();
+                    self.select(Vec::new());
+                    self.fab_expanded = false;
                     self.query_shown();
                 }
                 Effect::RefreshList => self.refresh(),

@@ -1,5 +1,5 @@
 use super::tests::{actions, pumped};
-use super::{Choice, NOTE_LIMIT, Notice, Sheet};
+use super::{Choice, GalleryActions, NOTE_LIMIT, Notice, Sheet};
 use crate::env::Failure;
 use crate::testing::{Host, gallery, settle};
 
@@ -126,6 +126,39 @@ async fn a_note_that_fails_to_load_says_so_and_a_dismissed_question_says_nothing
     pumped(&mut actions).await;
     assert_eq!(actions.view().sheet, None);
     assert_eq!(actions.view().notice, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_note_of_one_gallery_does_not_answer_for_another() {
+    let host = Host::new();
+    let first = host.details.notes.expect();
+    let mut actions = actions(&host);
+    let ask = |actions: &mut GalleryActions, gid| {
+        actions.open(gallery(gid));
+        if let Some(gallery) = actions.gallery.as_mut() {
+            gallery.favorite_slot = 2;
+        }
+        actions.pick(Choice::Favorite);
+        assert_eq!(actions.view().sheet, None);
+    };
+    ask(&mut actions, 1);
+    actions.open(gallery(2));
+    // The load of a dropped question may be gone already.
+    let _ = first.send(Ok("first".to_owned()));
+    pumped(&mut actions).await;
+    assert!(matches!(actions.view().sheet, Some(Sheet::Actions { .. })));
+
+    let second = host.details.notes.expect();
+    ask(&mut actions, 2);
+    let third = host.details.notes.expect();
+    ask(&mut actions, 3);
+    let _ = second.send(Ok("second".to_owned()));
+    third.send(Ok("third".to_owned())).unwrap();
+    pumped(&mut actions).await;
+    let Some(Sheet::FavoriteSlot { note, .. }) = actions.view().sheet else {
+        panic!("the slot is asked");
+    };
+    assert_eq!(note, "third");
 }
 
 #[tokio::test(start_paused = true)]

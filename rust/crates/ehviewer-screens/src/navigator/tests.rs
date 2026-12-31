@@ -589,6 +589,21 @@ async fn a_model_navigates_and_pops_only_from_its_place() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_model_gives_its_place_to_a_destination_only_from_the_top() {
+    let mut rig = rig();
+    rig.navigator.navigate(detail(1), false);
+    let (home, top) = (rig.probes.control(0), rig.probes.control(1));
+    home.locked().outbox.push(Command::Replace(detail(2)));
+    rig.navigator.pump();
+    assert_eq!(rig.navigator.stack()[1].destination(), &detail(1));
+
+    top.locked().outbox.push(Command::Replace(detail(3)));
+    rig.navigator.pump();
+    assert_eq!(screens(&rig), [Screen::HomePage, Screen::GalleryDetail]);
+    assert_eq!(rig.navigator.stack()[1].destination(), &detail(3));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_command_of_an_entry_that_left_in_the_same_round_is_dropped() {
     let mut rig = rig();
     rig.navigator.navigate(detail(1), false);
@@ -1282,7 +1297,10 @@ fn every_saved_state_survives_its_text() {
             row: Some(Box::new(full_row())),
         },
         Saved::GalleryComments { commenting: true },
-        Saved::Progress(ProgressState::new(7, "token", 3)),
+        Saved::Progress {
+            state: ProgressState::new(7, "token", 3),
+            failure: Some(Failure::keyed(Str::ErrorTimeout)),
+        },
         Saved::Reader {
             gallery_id: Some(9),
             page: 12,

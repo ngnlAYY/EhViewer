@@ -105,7 +105,7 @@ pub struct GalleryActions {
     downloads: Arc<dyn Downloads>,
     versions: Arc<dyn Versions>,
     base: Base<Message>,
-    /// The note load of a screen's button; a new one supersedes it.
+    /// The note load; a new one supersedes it.
     notes: Slot,
     /// The favorite change of a screen's button; a new one supersedes it.
     changes: Slot,
@@ -113,7 +113,8 @@ pub struct GalleryActions {
     direct: bool,
     gallery: Option<GalleryItemSummary>,
     sheet: Option<Sheet>,
-    /// Whether the favorite question has a remove row, while the note loads.
+    /// Whether the favorite question has a remove row, while the note loads;
+    /// anything opened meanwhile drops the question.
     favoring: Option<bool>,
     /// The galleries of the download being asked about; once sorted, the new
     /// ones only.
@@ -198,6 +199,7 @@ impl GalleryActions {
     /// to remove the download.
     pub fn remove(&mut self, gallery: GalleryItemSummary) {
         self.gallery = Some(gallery);
+        self.favoring = None;
         self.direct = true;
         self.ask_remove();
         self.base.bump();
@@ -230,6 +232,7 @@ impl GalleryActions {
             }
         }
         self.gallery = Some(gallery);
+        self.favoring = None;
         self.direct = false;
         self.sheet = sheet;
         self.base.bump();

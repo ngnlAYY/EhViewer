@@ -1,5 +1,6 @@
 use ehviewer_domain::download::DownloadState;
 use ehviewer_effects::request::{Permission, Request};
+use ehviewer_screen_rules::favorites::Category;
 
 use super::tests::{checked, cloud, detail, host, ids, local, offline, pumped};
 use super::{FabAction, Model};
@@ -64,6 +65,21 @@ async fn the_menu_opens_and_closes_without_a_selection() {
     assert!(model.view().fab.expanded);
     model.toggle_menu(false);
     assert!(!model.view().fab.expanded);
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_category_starts_without_a_selection() {
+    let host = host();
+    let mut model = cloud(&host, 1).await;
+    model.long_press(2);
+    let other = host.favorites.cloud.expect();
+    model.pick_category(Category::Cloud(7));
+    // The rows of the category left stay until the page arrives.
+    assert_eq!(checked(&model), Vec::<i64>::new());
+    assert!(!model.view().fab.expanded);
+    other.send(Ok(cloud_page(1..4, None, None))).unwrap();
+    pumped(&mut model).await;
+    assert_eq!(checked(&model), Vec::<i64>::new());
 }
 
 #[tokio::test(start_paused = true)]

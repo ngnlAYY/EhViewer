@@ -225,6 +225,7 @@ impl AdvancedModel {
 
     fn run(&mut self, effects: Vec<Effect>, document: Option<&Uri>) {
         let mut rounds = Vec::new();
+        let nothing = effects.contains(&Effect::ShowBackupNothing);
         for effect in effects {
             match effect {
                 Effect::DumpLog => self.start(Step::Log, document),
@@ -238,6 +239,9 @@ impl AdvancedModel {
                     let millis = u64::try_from(millis).unwrap_or_default();
                     rounds.push(Round::Wait(Duration::from_millis(millis)));
                 }
+                // The next notice replaces the shown one at once, so the
+                // success would hide that there was nothing to back up.
+                Effect::ShowBackupSucceeded if nothing => {}
                 notice => self.page.notices.extend(notice_of(notice, document)),
             }
         }

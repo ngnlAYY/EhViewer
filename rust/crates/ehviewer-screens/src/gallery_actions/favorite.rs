@@ -11,6 +11,7 @@ impl GalleryActions {
         let Some(gallery) = self.gallery.clone() else {
             return;
         };
+        self.favoring = None;
         let entry = favorite_entry(
             self.details.signed_in(),
             Slot::from_id(gallery.favorite_slot),
@@ -34,12 +35,8 @@ impl GalleryActions {
                     let work = self
                         .details
                         .favorite_note(gallery.gallery_id, gallery.token.clone());
-                    let message = async move { Message::Note(work.await) };
-                    if self.direct {
-                        self.base.spawn(&self.notes, message);
-                    } else {
-                        self.base.detach(message);
-                    }
+                    self.base
+                        .spawn(&self.notes, async move { Message::Note(work.await) });
                 } else if effects.contains(&Effect::AskSlot) {
                     self.ask_slot(remove_row);
                 }
@@ -101,7 +98,7 @@ impl GalleryActions {
         }
     }
 
-    /// A dismissed question ignores the note.
+    /// A question dismissed or dropped ignores the note.
     pub(super) fn note_fetched(&mut self, result: Result<String, Failure>) {
         let Some(remove_row) = self.favoring.take() else {
             return;

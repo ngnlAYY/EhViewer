@@ -53,8 +53,12 @@ pub enum Command {
         /// As for [`Navigator::navigate`](super::Navigator::navigate).
         single_top: bool,
     },
-    /// Leave the back stack; ignored unless the model's entry is on top.
+    /// Leave the back stack; ignored unless the model's entry is on top. A
+    /// command after it is dropped with the entry.
     Pop,
+    /// Give the model's place in the back stack to a destination; ignored
+    /// unless its entry is on top.
+    Replace(Target),
     /// The session signed in (or entered guest mode): the sign-in gate lifts,
     /// the sign-in screens on top leave the stack, and an emptied stack becomes
     /// the start destination.
@@ -93,7 +97,12 @@ pub enum Saved {
         commenting: bool,
     },
     /// The progress screen's state: the link and the saved error.
-    Progress(ProgressState),
+    Progress {
+        /// The state of the link's request.
+        state: ProgressState,
+        /// The failure of the request whose text the state keeps.
+        failure: Option<Failure>,
+    },
     /// The reader: the gallery (none for an archive) and the page it was on.
     Reader {
         /// The gallery.
