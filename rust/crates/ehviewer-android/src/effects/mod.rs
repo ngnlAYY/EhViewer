@@ -27,6 +27,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
+use ehviewer_effects::document::DocumentWriter;
 use ehviewer_effects::event::{Event, Sink, Ticket, Tickets};
 use ehviewer_effects::gallery::NewImage;
 use ehviewer_effects::language::AppLanguage;
@@ -256,7 +257,7 @@ impl Effects for Android {
         gallery::open_for_read(self, source)
     }
 
-    fn open_for_write(&self, target: &Uri) -> io::Result<File> {
+    fn open_for_write(&self, target: &Uri) -> io::Result<DocumentWriter> {
         gallery::open_for_write(self, target)
     }
 

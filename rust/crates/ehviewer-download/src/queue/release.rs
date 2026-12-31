@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use ehviewer_spider::{Downloads, Gallery, Mode};
+use ehviewer_spider::{Downloads, Gallery, Mode, Queen};
 use tokio::sync::watch;
 
-use super::{Held, Manager, blocking};
+use super::{Held, Manager, blocking, stopped};
 use crate::archive;
 use crate::event::Event;
 use crate::library::Library;
@@ -22,17 +22,36 @@ impl Manager {
         self.occupy(gallery_id, async move { manager.release(held).await });
     }
 
+    /// Marks the gallery of run `token` as stopping until the returned sender
+    /// is dropped: a writer of its archive goes on after the task that started
+    /// it is aborted. `None` when that run is no longer the running one.
+    pub(super) fn writing(&self, token: u64) -> Option<watch::Sender<()>> {
+        let mut queue = self.queue.locked();
+        let gallery_id = queue
+            .current
+            .as_ref()
+            .filter(|current| current.token == token)?
+            .gallery_id;
+        let (ended, stop) = watch::channel(());
+        queue.stopping.insert(gallery_id, stop);
+        Some(ended)
+    }
+
     /// Runs `work`, which changes the directory of `gallery_id`, in a task of
-    /// its own. The gallery is stopping until the task ends.
+    /// its own, after what already changes it. The gallery is stopping until
+    /// the task ends.
     fn occupy(self: &Arc<Self>, gallery_id: i64, work: impl Future<Output = ()> + Send + 'static) {
         let (ended, stop) = watch::channel(());
-        {
+        let before = {
             let mut queue = self.queue.locked();
             queue.stopping.retain(|_, stop| stop.has_changed().is_ok());
-            queue.stopping.insert(gallery_id, stop);
-        }
+            queue.stopping.insert(gallery_id, stop)
+        };
         let manager = Arc::clone(self);
         tokio::spawn(async move {
+            if let Some(before) = before {
+                stopped(before).await;
+            }
             work.await;
             drop(ended);
             // Tells the followers to look again at what still runs.
@@ -60,13 +79,31 @@ impl Manager {
         }
     }
 
+    /// Removes the page files left beside the complete archive of `gallery`,
+    /// for a run that holds no queen: at once, or after the readers of the
+    /// gallery, whose queen may read them, have let go.
+    pub(super) fn clean_archived(self: &Arc<Self>, gallery: Gallery, save_as_cbz: bool) {
+        let gallery_id = gallery.summary.gallery_id;
+        if let Some(queen) = self.registry.serving(gallery_id) {
+            self.clean_after(queen, gallery, save_as_cbz);
+        } else {
+            let library = Arc::clone(&self.library);
+            self.occupy(gallery_id, clean(library, gallery, save_as_cbz));
+        }
+    }
+
     /// Cleans up after the readers that share the queen of `held`, in a task
     /// that no command waits for.
     pub(super) fn clean_when_stopped(self: &Arc<Self>, held: Held) {
+        let gallery = held.queen.gallery();
+        self.clean_after(held.queen, gallery, held.save_as_cbz);
+    }
+
+    /// Cleans the directory of `gallery` once `queen` has stopped.
+    fn clean_after(self: &Arc<Self>, queen: Arc<Queen>, gallery: Gallery, save_as_cbz: bool) {
         let manager = Arc::clone(self);
         tokio::spawn(async move {
-            held.queen.stopped().await;
-            let gallery = held.queen.gallery();
+            queen.stopped().await;
             let gallery_id = gallery.summary.gallery_id;
             // A run takes its queen under the gate, and not while the gallery
             // is stopping, so no run writes into a directory being cleaned.
@@ -80,7 +117,7 @@ impl Manager {
                 .is_some_and(|run| run.gallery_id == gallery_id && run.held.is_some());
             if !running {
                 let library = Arc::clone(&manager.library);
-                manager.occupy(gallery_id, clean(library, gallery, held.save_as_cbz));
+                manager.occupy(gallery_id, clean(library, gallery, save_as_cbz));
             }
         });
     }

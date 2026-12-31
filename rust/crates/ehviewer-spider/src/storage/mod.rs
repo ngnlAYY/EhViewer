@@ -84,6 +84,32 @@ pub trait Directory: Send + Sync {
         Ok(None)
     }
 
+    /// Flushes a written file to the device, so that it outlasts a power
+    /// loss. A directory that offers only a stream of it has nothing to flush,
+    /// and neither has a file that does not support flushing, such as one a
+    /// provider serves through a proxy descriptor.
+    ///
+    /// # Errors
+    /// Those of [`Directory::open_file`], and any failure to flush a file that
+    /// supports it.
+    fn sync(&self, name: &str) -> io::Result<()> {
+        let Some(file) = self.open_file(name)? else {
+            return Ok(());
+        };
+        match file.sync_all() {
+            // `EINVAL` and `EOPNOTSUPP`: there is no flush to ask for.
+            Err(error)
+                if !matches!(
+                    error.kind(),
+                    io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported
+                ) =>
+            {
+                Err(error)
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Creates a file, or truncates an existing one, for writing.
     ///
     /// # Errors

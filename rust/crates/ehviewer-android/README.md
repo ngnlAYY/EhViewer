@@ -20,6 +20,8 @@ Depends on `ehviewer-domain`, `-download`, `-i18n`, `-locks`, `-net`, `-reader`,
 - `documents`, `saf`, `location`, `provider`: document stores as the spider's
   and the download manager's directories, the Storage Access Framework, the
   download location and the file provider's addresses.
+  A document opened for writing keeps its `ParcelFileDescriptor`, which is closed
+  after the file, with an error for the provider when a write failed.
 - `cookies`, `webview`, `images`, `effects`, `install`: the `WebView` cookie
   jar and sign-in page, the decoder of HEIC, HEIF and AVIF, the `Effects` port
   and the package installer.

@@ -371,6 +371,13 @@ fn a_started_download_is_in_the_list_and_exports_its_archive() {
         .block_on(details.export_archive(info.clone(), dirname.clone(), uri.clone()))
         .unwrap();
     assert_eq!(std::fs::read(&target).unwrap(), b"archive");
+    recorder.refuse_document_closes(true);
+    let refused =
+        rig.runtime
+            .block_on(details.export_archive(info.clone(), dirname.clone(), uri.clone()));
+    assert!(refused.is_err());
+    assert!(!target.exists());
+    recorder.refuse_document_closes(false);
 
     let nowhere = Uri::new(rig.root.path().join("no/dir/export.cbz").to_string_lossy());
     recorder.set_document_file(None);

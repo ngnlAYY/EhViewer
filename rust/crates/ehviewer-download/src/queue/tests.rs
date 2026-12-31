@@ -568,6 +568,57 @@ async fn a_cleanup_waits_for_a_pending_stop_of_its_gallery() {
 }
 
 #[tokio::test]
+async fn a_cleanup_of_an_archived_gallery_follows_what_changes_its_directory() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = manager(&fixture);
+    let mut gallery = Gallery {
+        summary: summary(GID, "Title"),
+        tag_groups: None,
+    };
+    gallery.summary.page_count = 1;
+    let directory = Downloads::directory(fixture.library.as_ref(), &gallery.summary, true)
+        .unwrap()
+        .unwrap();
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zip.start_file("00000001.jpg", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"page").unwrap();
+    directory
+        .write_file(&format!("{GID}.cbz"), zip.finish().unwrap().get_ref())
+        .unwrap();
+    directory.write_file("00000001.jpg", b"page").unwrap();
+
+    let pending = pending_stop(&manager);
+    manager.clean_archived(gallery, true);
+    let paged = || directory.exists("00000001.jpg").unwrap();
+    tokio::task::yield_now().await;
+    assert!(paged());
+    assert!(manager.stopping(GID).is_some());
+    drop(pending);
+    yield_until(|| !paged()).await;
+}
+
+#[tokio::test]
+async fn only_the_running_download_marks_a_writer() {
+    let fixture = fixture(&[]);
+    add(&fixture.library, GID, "Title", 1);
+    let (manager, _services) = manager(&fixture);
+    manager.queue.locked().current = Some(Current {
+        gallery_id: GID,
+        token: 1,
+        task: None,
+        held: None,
+    });
+    assert!(manager.writing(2).is_none());
+    assert!(manager.stopping(GID).is_none());
+    let writing = manager.writing(1).unwrap();
+    assert!(manager.stopping(GID).is_some());
+    drop(writing);
+    assert!(manager.stopping(GID).is_none());
+}
+
+#[tokio::test]
 async fn a_manager_is_not_idle_while_the_end_of_a_run_is_stored() {
     let fixture = fixture(&[]);
     add(&fixture.library, GID, "Title", 1);

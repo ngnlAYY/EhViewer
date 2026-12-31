@@ -32,6 +32,9 @@ feature.
   calls are `pictures_directory`, `insert_image`, `open_for_read`, `open_for_write`,
   `delete_document`, `publish_image` and `delete_image`. `Unsupported` is a host without any
   effect.
+- `document`: `DocumentWriter`, what `open_for_write` returns. It closes the
+  file, then tells the provider whether a write failed; `finish` reports a
+  provider that could not be told.
 - `event`: `channel` makes a `Sink` for the platform and the `Events` the
   application reads. An `Event` is a picker's address or dismissal, a
   permission answer, an authentication result, or `Unavailable` for a request

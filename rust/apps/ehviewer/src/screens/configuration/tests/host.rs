@@ -101,6 +101,24 @@ fn a_document_that_cannot_be_opened_fails_each_step() {
     }
 }
 
+#[test]
+fn a_document_its_provider_refuses_fails_the_step() {
+    let fixture = start();
+    let config = fixture.config();
+    fixture.recorder.refuse_document_closes(true);
+    document(&fixture, "log.zip");
+    assert!(fixture.runtime.block_on(config.dump_log(uri())).is_err());
+    let target = document(&fixture, "export.db");
+    assert!(
+        fixture
+            .runtime
+            .block_on(config.export_database(uri()))
+            .is_err()
+    );
+    assert_eq!(fixture.recorder.removed_documents(), [uri()]);
+    assert!(!target.exists());
+}
+
 /// Makes every export fail before it produces a byte: a directory stands
 /// where the snapshot of the database belongs.
 fn block_snapshot(fixture: &Fixture) {

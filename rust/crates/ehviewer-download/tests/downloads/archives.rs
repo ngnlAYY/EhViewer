@@ -340,6 +340,30 @@ async fn an_unreadable_archive_fails_the_update() {
 }
 
 #[tokio::test]
+async fn a_start_of_an_archived_gallery_removes_the_pages_left_beside_it() {
+    let rig = Rig::with(&Site::new(2), &archiving()).await;
+    let mut events = rig.library.subscribe();
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    cleaned(&rig).await;
+    // As a process that ends between the archive and the cleanup leaves it.
+    let page = rig.dir(GID).join("00000001.jpg");
+    std::fs::write(&page, image_bytes(0)).expect("page");
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("again");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    assert!(!page.exists());
+    assert!(rig.dir(GID).join("42.cbz").exists());
+}
+
+#[tokio::test]
 async fn a_restore_that_fails_fails_the_update() {
     let rig = Rig::with(&Site::new(2), &archiving()).await;
     let mut events = rig.library.subscribe();

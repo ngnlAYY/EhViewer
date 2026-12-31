@@ -1,6 +1,7 @@
 //! The platform effects the screens request, independent of the UI toolkit.
 
 pub mod clipboard;
+pub mod document;
 pub mod event;
 pub mod gallery;
 pub mod language;

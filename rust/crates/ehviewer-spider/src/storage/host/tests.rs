@@ -95,6 +95,22 @@ fn a_plain_directory_hands_out_the_file_and_a_streaming_one_does_not() {
 }
 
 #[test]
+fn a_file_is_flushed_to_the_device_and_a_stream_has_nothing_to_flush() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = HostDirectory::new(temp.path());
+    directory.write_file("a.txt", b"hello").unwrap();
+    directory.sync("a.txt").unwrap();
+    assert_eq!(
+        directory.sync("missing").unwrap_err().kind(),
+        std::io::ErrorKind::NotFound
+    );
+    Streams.sync("a.txt").unwrap();
+    // A device that refuses `fsync` with `EINVAL`.
+    std::os::unix::fs::symlink("/dev/null", temp.path().join("null")).unwrap();
+    directory.sync("null").unwrap();
+}
+
+#[test]
 fn listing_skips_subdirectories_and_missing_files_do_not_open() {
     let temp = tempfile::tempdir().unwrap();
     std::fs::create_dir(temp.path().join("sub")).unwrap();

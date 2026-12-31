@@ -147,6 +147,12 @@ fn images_are_recorded_and_documents_are_written() {
     recorder.set_document_file(Some(path.clone()));
     let mut file = recorder.open_for_write(&target).expect("opened");
     file.write_all(b"page").expect("written");
+    file.finish().expect("stored");
+    recorder.refuse_document_closes(true);
+    let mut refused = recorder.open_for_write(&target).expect("opened");
+    refused.write_all(b"page").expect("written");
+    refused.finish().expect_err("refused");
+    recorder.refuse_document_closes(false);
     assert_eq!(std::fs::read(&path).expect("read back"), b"page");
     let mut text = String::new();
     std::io::Read::read_to_string(

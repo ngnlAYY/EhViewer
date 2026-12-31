@@ -104,12 +104,17 @@ impl Registry {
         }
     }
 
+    /// The queen that serves `gallery_id`, if one does, with no reference taken.
+    #[must_use]
+    pub fn serving(&self, gallery_id: i64) -> Option<Arc<Queen>> {
+        self.queens.locked().get(&gallery_id).map(Arc::clone)
+    }
+
     /// Makes the queen of `gallery_id`, if there is one, let go of its download
     /// directory, which is about to be removed: pages that lived only there are
     /// fetched again into the read cache when they are requested.
     pub fn let_go_of_directory(&self, gallery_id: i64) {
-        let queen = self.queens.locked().get(&gallery_id).map(Arc::clone);
-        if let Some(queen) = queen {
+        if let Some(queen) = self.serving(gallery_id) {
             queen.let_go_of_directory();
         }
     }

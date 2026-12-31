@@ -277,12 +277,14 @@ impl Configuration for Configured {
         );
         let stamp = self.file_stamp();
         try_blocking(move || {
-            let sink = effects.open_for_write(&document).map_err(failure)?;
+            let mut sink = effects.open_for_write(&document).map_err(failure)?;
             let directories: Vec<&std::path::Path> = [&layout.parse_error, &layout.crash]
                 .into_iter()
                 .filter_map(|directory| directory.as_deref())
                 .collect();
-            logs::dump(sink, &directories, &stamp, &info, system.as_deref()).map_err(failure)
+            logs::dump(&mut sink, &directories, &stamp, &info, system.as_deref())
+                .map_err(failure)?;
+            sink.finish().map_err(failure)
         })
     }
 

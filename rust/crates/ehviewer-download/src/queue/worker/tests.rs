@@ -165,7 +165,7 @@ async fn a_gallery_without_a_usable_directory_prunes_nothing_and_is_not_archived
     let rig = rig();
     let queen = queen(&rig);
     rig.manager.prune(&queen, 3).await;
-    assert!(!rig.manager.archive(&queen, 3).await);
+    assert!(!rig.manager.archive(TOKEN, &queen, 3).await);
     rig.fixture
         .library
         .lists()
@@ -173,7 +173,7 @@ async fn a_gallery_without_a_usable_directory_prunes_nothing_and_is_not_archived
         .expect("the download is listed")
         .dirname = Some("two/components".to_owned());
     rig.manager.prune(&queen, 3).await;
-    assert!(!rig.manager.archive(&queen, 3).await);
+    assert!(!rig.manager.archive(TOKEN, &queen, 3).await);
     let directories = std::fs::read_dir(rig.fixture.downloads()).unwrap();
     assert_eq!(directories.count(), 0);
 }
@@ -203,7 +203,7 @@ fn a_runtime_that_shut_down_prunes_nothing_and_archives_nothing() {
     let mut context = Context::from_waker(Waker::noop());
     let pruned = pin!(rig.manager.prune(&queen, 3)).poll(&mut context);
     assert_eq!(pruned, Poll::Ready(()));
-    let archived = pin!(rig.manager.archive(&queen, 3)).poll(&mut context);
+    let archived = pin!(rig.manager.archive(TOKEN, &queen, 3)).poll(&mut context);
     assert_eq!(archived, Poll::Ready(false));
 }
 
@@ -251,7 +251,7 @@ async fn an_archive_reports_its_artists_off_the_runtime() {
         tokio::time::sleep(Duration::from_millis(50)).await;
         let _ = release.send(());
     };
-    let (archived, ()) = tokio::join!(rig.manager.archive(&queen, 3), ticker);
+    let (archived, ()) = tokio::join!(rig.manager.archive(TOKEN, &queen, 3), ticker);
     assert!(archived);
     assert!(holder.join().unwrap().unwrap());
     assert_eq!(rig.fixture.library.item(GID).unwrap().artists, ["someone"]);

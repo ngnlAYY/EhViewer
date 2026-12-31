@@ -196,6 +196,21 @@ async fn a_page_that_cannot_be_written_is_removed_and_says_so_before_saying_it_s
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_page_its_provider_refuses_is_removed() {
+    let host = Host::new();
+    let files = tempfile::tempdir().unwrap();
+    host.effects
+        .set_document_file(Some(files.path().join("saved.png")));
+    host.effects.refuse_document_closes(true);
+    let (mut model, _loader) = reading(&host, 3, 0).await;
+    model.save(1);
+    stored(&mut model).await;
+    assert_eq!(notice(&model), Some(Notice::CannotSave));
+    assert_eq!(host.effects.deleted().len(), 1);
+    assert_eq!(host.effects.published(), [] as [_; 0]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_media_store_that_does_not_end_the_image_changes_nothing_the_user_is_told() {
     let host = Host::new();
     host.effects.fail_image_endings_with(Some(Error::Failed));

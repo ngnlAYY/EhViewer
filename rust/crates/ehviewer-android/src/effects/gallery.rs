@@ -4,6 +4,7 @@ use std::fs::File;
 use std::io;
 use std::path::PathBuf;
 
+use ehviewer_effects::document::DocumentWriter;
 use ehviewer_effects::gallery::{NewImage, Placement};
 use ehviewer_effects::port::Error as EffectError;
 use ehviewer_effects::request::Uri;
@@ -109,12 +110,12 @@ pub(super) fn display_name(android: &Android, uri: &Uri) -> Option<String> {
 }
 
 pub(super) fn open_for_read(android: &Android, source: &Uri) -> io::Result<File> {
-    ContentStore::new(android.runtime).open(source.as_str(), "r")
+    ContentStore::new(android.runtime).open(source.as_str())
 }
 
 /// Opens the document for writing, replacing its content.
-pub(super) fn open_for_write(android: &Android, target: &Uri) -> io::Result<File> {
-    ContentStore::new(android.runtime).open(target.as_str(), "wt")
+pub(super) fn open_for_write(android: &Android, target: &Uri) -> io::Result<DocumentWriter> {
+    ContentStore::new(android.runtime).create_writer(target.as_str())
 }
 
 pub(super) fn delete_document(android: &Android, target: &Uri) -> io::Result<()> {

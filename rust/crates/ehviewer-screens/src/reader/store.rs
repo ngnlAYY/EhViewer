@@ -100,7 +100,13 @@ impl Save {
 
     fn write(&self, target: &Uri) -> bool {
         match self.effects.open_for_write(target) {
-            Ok(mut file) => self.loader.save(self.page, &mut file),
+            Ok(mut file) => {
+                self.loader.save(self.page, &mut file)
+                    && file
+                        .finish()
+                        .map_err(|error| log::warn!("the page is not stored: {error}"))
+                        .is_ok()
+            }
             Err(error) => {
                 log::warn!("the page cannot be written: {error}");
                 false

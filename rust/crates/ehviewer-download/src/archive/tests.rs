@@ -594,6 +594,20 @@ async fn an_archive_that_is_dropped_and_then_fails_leaves_no_partial_file() {
     .expect("deleted");
 }
 
+#[tokio::test]
+async fn an_archive_that_does_not_reach_the_device_is_not_kept() {
+    let rig = Rig::new();
+    rig.pages(1);
+    let mut watched = Watched::new(rig.directory.clone(), None);
+    watched.unsynced = true;
+    let error = archive(rig.context(), Arc::new(watched), &mut gallery(1), 1)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Io(_)), "{error}");
+    assert!(!rig.directory.exists("42.cbz").unwrap());
+    assert!(!rig.directory.exists("42.cbz.tmp").unwrap());
+}
+
 type Gate = (
     tokio::sync::mpsc::UnboundedSender<()>,
     std::sync::mpsc::Receiver<()>,
@@ -606,6 +620,8 @@ struct Watched {
     open: Arc<AtomicUsize>,
     most: AtomicUsize,
     gate: Option<std::sync::Mutex<Gate>>,
+    /// No file reaches the device.
+    unsynced: bool,
 }
 
 impl Watched {
@@ -615,6 +631,7 @@ impl Watched {
             open: Arc::default(),
             most: AtomicUsize::new(0),
             gate: gate.map(std::sync::Mutex::new),
+            unsynced: false,
         }
     }
 }
@@ -670,6 +687,12 @@ impl Directory for Watched {
         let _ = gate.0.send(());
         let _ = gate.1.recv_timeout(Duration::from_secs(10));
         Ok(Box::new(Refused))
+    }
+    fn sync(&self, name: &str) -> io::Result<()> {
+        if self.unsynced {
+            return Err(io::ErrorKind::StorageFull.into());
+        }
+        self.inner.sync(name)
     }
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
         self.inner.rename(from, to)

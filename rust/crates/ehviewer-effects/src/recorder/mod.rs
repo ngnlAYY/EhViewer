@@ -6,6 +6,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
+use crate::document::DocumentWriter;
 use crate::event::{Event, Sink, Tickets};
 use crate::gallery::NewImage;
 use crate::language::AppLanguage;
@@ -27,6 +28,7 @@ struct State {
     granted: Vec<Permission>,
     pictures: Option<PathBuf>,
     document: Option<PathBuf>,
+    close_refusal: Option<io::ErrorKind>,
     display_name: Option<String>,
     inserted: Vec<NewImage>,
     published: Vec<Uri>,
@@ -122,6 +124,12 @@ impl Recorder {
     /// whatever the address.
     pub fn set_document_file(&self, path: Option<PathBuf>) {
         self.state().document = path;
+    }
+
+    /// Sets whether the provider of a document refuses it when the writer of
+    /// [`Effects::open_for_write`] is finished.
+    pub fn refuse_document_closes(&self, refused: bool) {
+        self.state().close_refusal = refused.then_some(io::ErrorKind::Other);
     }
 
     /// Sets the name every document is shown by.
@@ -239,17 +247,21 @@ impl Effects for Recorder {
         File::open(path)
     }
 
-    fn open_for_write(&self, _target: &Uri) -> io::Result<File> {
+    fn open_for_write(&self, _target: &Uri) -> io::Result<DocumentWriter> {
         let path = self
             .state()
             .document
             .clone()
             .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-        OpenOptions::new()
+        let file = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
-            .open(path)
+            .open(path)?;
+        let refusal = self.state().close_refusal;
+        Ok(DocumentWriter::new(file, move |_| {
+            refusal.map_or(Ok(()), |kind| Err(kind.into()))
+        }))
     }
 
     fn delete_document(&self, target: &Uri) -> io::Result<()> {

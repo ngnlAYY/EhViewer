@@ -294,7 +294,8 @@ impl Details for Pages {
                     };
                     handle
                         .block_on(export_as_cbz(context, &directory, &mut gallery, &mut file))
-                        .map_err(failure)
+                        .map_err(failure)?;
+                    file.finish().map_err(failure)
                 };
                 let written = write();
                 // Here, so that no partial archive stays when the screen has

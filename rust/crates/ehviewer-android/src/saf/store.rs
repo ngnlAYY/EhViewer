@@ -2,13 +2,15 @@
 
 use std::fs::File;
 use std::io::{self, Write};
-use std::os::fd::{FromRawFd, RawFd};
+use std::os::fd::{BorrowedFd, FromRawFd, RawFd};
 
+use ehviewer_effects::document::DocumentWriter;
 use ehviewer_spider::storage::ReadSeek;
 use jni::objects::{JObject, JObjectArray, JString};
+use jni::refs::Global;
 use jni::{Env, JValue, jni_sig, jni_str};
 
-use super::{document_uri, parse, text, with_resolver};
+use super::{document_uri, io_error, parse, text, with_resolver};
 use crate::documents::{DocumentStore, Entry, Kind, encode_uri_segment};
 use crate::framework::{after, optional_java_string};
 use crate::runtime::{Error, Runtime};
@@ -30,31 +32,102 @@ impl ContentStore {
         Self { runtime }
     }
 
-    /// Opens a document as a file; the descriptor is detached from the
+    /// Opens a document for reading; the descriptor is detached from the
     /// `ParcelFileDescriptor` and owned by the returned file.
-    pub(crate) fn open(self, document: &str, mode: &str) -> io::Result<File> {
+    pub(crate) fn open(self, document: &str) -> io::Result<File> {
         let descriptor = with_resolver(self.runtime, |env, resolver| {
-            let uri = parse(env, document)?;
-            let mode = env.new_string(mode)?;
-            let parcel = env
-                .call_method(
-                    resolver,
-                    jni_str!("openFileDescriptor"),
-                    jni_sig!((uri: android.net.Uri, mode: JString) -> android.os.ParcelFileDescriptor),
-                    &[JValue::Object(&uri), JValue::Object(&mode)],
-                )?
-                .l()?;
-            if parcel.is_null() {
+            let Some(parcel) = open_parcel(env, resolver, document, "r")? else {
                 return Ok(None);
-            }
+            };
             let descriptor = env
                 .call_method(&parcel, jni_str!("detachFd"), jni_sig!(() -> jint), &[])?
                 .i()?;
             Ok(Some(descriptor))
         })?
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the provider has no such file"))?;
+        .ok_or_else(no_such_file)?;
         Ok(file_of(descriptor))
     }
+
+    /// Opens a document for writing, replacing its content. The
+    /// `ParcelFileDescriptor` is kept and closed after the file: a provider
+    /// that watches it stores the document only then, and detaching the
+    /// descriptor would tell it the writing failed before it began.
+    pub(crate) fn create_writer(self, document: &str) -> io::Result<DocumentWriter> {
+        let (file, parcel) = with_resolver(self.runtime, |env, resolver| {
+            let Some(parcel) = open_parcel(env, resolver, document, "wt")? else {
+                return Ok(None);
+            };
+            let descriptor = env
+                .call_method(&parcel, jni_str!("getFd"), jni_sig!(() -> jint), &[])?
+                .i()?;
+            let file = duplicate(descriptor);
+            Ok(Some((file, env.new_global_ref(&parcel)?)))
+        })?
+        .ok_or_else(no_such_file)?;
+        let runtime = self.runtime;
+        match file {
+            Ok(file) => Ok(DocumentWriter::new(file, move |whole| {
+                close_parcel(runtime, &parcel, whole)
+            })),
+            Err(error) => {
+                // The failure to duplicate is the one to report.
+                let _ = close_parcel(runtime, &parcel, false);
+                Err(error)
+            }
+        }
+    }
+}
+
+fn no_such_file() -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, "the provider has no such file")
+}
+
+/// `ContentResolver.openFileDescriptor`; `None` when the provider gives none.
+fn open_parcel<'local>(
+    env: &mut Env<'local>,
+    resolver: &JObject<'_>,
+    document: &str,
+    mode: &str,
+) -> Result<Option<JObject<'local>>, Error> {
+    let uri = parse(env, document)?;
+    let mode = env.new_string(mode)?;
+    let parcel = env
+        .call_method(
+            resolver,
+            jni_str!("openFileDescriptor"),
+            jni_sig!((uri: android.net.Uri, mode: JString) -> android.os.ParcelFileDescriptor),
+            &[JValue::Object(&uri), JValue::Object(&mode)],
+        )?
+        .l()?;
+    Ok((!parcel.is_null()).then_some(parcel))
+}
+
+/// Closes a `ParcelFileDescriptor`, with an error for its provider unless the
+/// document was written `whole`.
+fn close_parcel(
+    runtime: &Runtime,
+    parcel: &Global<JObject<'static>>,
+    whole: bool,
+) -> io::Result<()> {
+    runtime
+        .with_env(|env, _| -> Result<(), Error> {
+            if whole {
+                env.call_method(parcel, jni_str!("close"), jni_sig!(() -> void), &[])?;
+            } else {
+                let message = env.new_string("the document was not written")?;
+                env.call_method(
+                    parcel,
+                    jni_str!("closeWithError"),
+                    jni_sig!((message: JString) -> void),
+                    &[JValue::Object(&message)],
+                )?;
+            }
+            Ok(())
+        })
+        .map_err(|error| {
+            log::warn!("document not closed: {error}");
+            io_error(error)
+        })
 }
 
 #[allow(
@@ -65,6 +138,20 @@ fn file_of(descriptor: RawFd) -> File {
     // SAFETY: `detachFd` hands over a descriptor that nothing else owns or
     // closes: the `ParcelFileDescriptor` it came from no longer holds it.
     unsafe { File::from_raw_fd(descriptor) }
+}
+
+/// A file over a duplicate of a descriptor that its `ParcelFileDescriptor`
+/// still owns.
+#[allow(
+    unsafe_code,
+    reason = "borrows the descriptor of an open ParcelFileDescriptor to duplicate it"
+)]
+fn duplicate(descriptor: RawFd) -> io::Result<File> {
+    // SAFETY: `getFd` returns the descriptor of an open
+    // `ParcelFileDescriptor`, which is referenced and not closed while it is
+    // borrowed here.
+    let borrowed = unsafe { BorrowedFd::borrow_raw(descriptor) };
+    Ok(File::from(borrowed.try_clone_to_owned()?))
 }
 
 fn string_array<'local>(
@@ -316,17 +403,17 @@ impl DocumentStore for ContentStore {
     }
 
     fn reader(&self, document: &str) -> io::Result<Box<dyn ReadSeek>> {
-        Ok(Box::new(self.open(document, "r")?))
+        Ok(Box::new(self.open(document)?))
     }
 
     /// A provider may answer with a pipe, which cannot seek.
     fn file(&self, document: &str) -> io::Result<Option<File>> {
-        let file = self.open(document, "r")?;
+        let file = self.open(document)?;
         Ok(file.metadata()?.is_file().then_some(file))
     }
 
     fn writer(&self, document: &str) -> io::Result<Box<dyn Write + Send>> {
-        Ok(Box::new(self.open(document, "wt")?))
+        Ok(Box::new(self.create_writer(document)?))
     }
 }
 

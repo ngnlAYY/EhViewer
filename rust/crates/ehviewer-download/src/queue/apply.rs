@@ -20,8 +20,9 @@ use ehviewer_locks::Locked;
 
 /// What an existing archive means for a download that starts.
 enum ArchiveStart {
-    /// The archive holds every page; finish without a request.
-    Archived,
+    /// The archive holds every page; finish without a request. With
+    /// `save_as_cbz`, page files left beside it are removed.
+    Archived { save_as_cbz: bool },
     /// The archive holds another number of pages: those still wanted were
     /// restored, and the download runs to add missing pages and archive again.
     Update,
@@ -240,7 +241,9 @@ impl Manager {
             if let Some((directory, stored)) = archived {
                 let wanted = usize::try_from(probe_item.gallery.pages).unwrap_or_default();
                 if stored == wanted {
-                    return Ok(ArchiveStart::Archived);
+                    return Ok(ArchiveStart::Archived {
+                        save_as_cbz: library.settings()?.save_as_cbz,
+                    });
                 }
                 return match archive::restore_archived_pages(directory, gallery_id, wanted) {
                     Ok(_) => Ok(ArchiveStart::Update),
@@ -268,7 +271,12 @@ impl Manager {
             }
         };
         let save_as_cbz = match state {
-            ArchiveStart::Archived => {
+            ArchiveStart::Archived { save_as_cbz } => {
+                let gallery = Gallery {
+                    summary: item.summary(),
+                    tag_groups: None,
+                };
+                self.clean_archived(gallery, save_as_cbz);
                 self.library.emit(&Event::Changed(Arc::clone(&item)));
                 let pages = item.gallery.pages;
                 self.settle(token, move |manager| async move {

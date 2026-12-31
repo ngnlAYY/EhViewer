@@ -1,7 +1,8 @@
-//! The cleanup of loose pages that waits for a reader: while its storage is
-//! slow, and what it finds once the reader lets go.
+//! The cleanup of loose pages: while its storage or the archive writer is slow,
+//! and what it does when a reader holds the gallery.
 
 use std::io::{self, Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -16,13 +17,16 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::rig::{Rig, ended, gallery};
 
-/// Holds every deletion in one download directory while it is shut.
+/// Holds every deletion in one download directory, and the start of its
+/// archive, while it is shut.
 #[derive(Default)]
 struct Latch {
     shut: Mutex<bool>,
     opened: Condvar,
-    /// Told when a deletion reaches the shut latch.
+    /// Told when a call reaches the shut latch.
     reached: Notify,
+    /// Deletions pass the shut latch, which then holds the archive only.
+    spares_deletions: AtomicBool,
 }
 
 impl Latch {
@@ -111,6 +115,9 @@ impl Directory for SlowDirectory {
     }
 
     fn create(&self, name: &str) -> io::Result<Box<dyn Write + Send>> {
+        if name.ends_with(".cbz.tmp") {
+            self.latch.pass();
+        }
         self.inner.create(name)
     }
 
@@ -119,7 +126,9 @@ impl Directory for SlowDirectory {
     }
 
     fn delete(&self, name: &str) -> io::Result<()> {
-        self.latch.pass();
+        if !self.latch.spares_deletions.load(Ordering::SeqCst) {
+            self.latch.pass();
+        }
         self.inner.delete(name)
     }
 }
@@ -251,6 +260,56 @@ async fn waiting_cleanup(site: &Site) -> (Rig, UnboundedReceiver<Event>, Arc<Que
     rig.idle().await;
     assert!(rig.dir(GID).join("00000001.jpg").exists());
     (rig, events, read)
+}
+
+#[tokio::test]
+async fn a_stop_waits_for_the_archive_writer_and_then_removes_the_pages() {
+    let latch = Arc::new(Latch::default());
+    let slow = Arc::clone(&latch);
+    let rig = Rig::located(
+        &Site::new(2),
+        &[("save_as_cbz", Value::Boolean(true))],
+        move |inner| {
+            Arc::new(SlowLocation {
+                inner,
+                dirname: format!("{GID}-Title"),
+                latch: slow,
+            })
+        },
+    )
+    .await;
+    let open = OpenOnDrop(Arc::clone(&latch));
+    latch.spares_deletions.store(true, Ordering::SeqCst);
+    latch.set(true);
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("start");
+    prompt(latch.reached.notified()).await;
+    prompt(rig.manager.stop_download(GID)).await.expect("stop");
+    assert!(rig.manager.is_stopping());
+    open.0.set(false);
+    rig.idle().await;
+    assert!(rig.dir(GID).join("42.cbz").exists());
+    assert!(!rig.dir(GID).join("00000001.jpg").exists());
+}
+
+#[tokio::test]
+async fn a_start_of_an_archived_gallery_leaves_a_reader_its_pages() {
+    let (rig, mut events, read) = waiting_cleanup(&Site::new(2)).await;
+    rig.manager
+        .start_download(&gallery(GID, 2), None)
+        .await
+        .expect("again");
+    prompt(ended(&mut events, GID)).await;
+    rig.idle().await;
+    assert!(rig.dir(GID).join("00000001.jpg").exists());
+    rig.registry
+        .release(&read, Mode::Read, false)
+        .await
+        .expect("release");
+    cleaned(&rig).await;
+    assert!(rig.dir(GID).join("42.cbz").exists());
 }
 
 #[tokio::test]

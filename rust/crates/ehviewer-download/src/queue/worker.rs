@@ -131,8 +131,8 @@ impl Manager {
                 // first attempt, so a failed archive is tried once more.
                 let failed = failed
                     || (save_as_cbz
-                        && !self.archive(queen, total).await
-                        && !self.archive(queen, total).await);
+                        && !self.archive(token, queen, total).await
+                        && !self.archive(token, queen, total).await);
                 let count = |value: usize| i32::try_from(value).unwrap_or(i32::MAX);
                 self.end(
                     token,
@@ -172,7 +172,7 @@ impl Manager {
     }
 
     /// Archives the finished gallery; false when that failed.
-    async fn archive(&self, queen: &Arc<Queen>, pages: usize) -> bool {
+    async fn archive(&self, token: u64, queen: &Arc<Queen>, pages: usize) -> bool {
         let mut gallery = queen.gallery();
         let context = Context {
             engine: &self.engine,
@@ -193,7 +193,10 @@ impl Manager {
                 Err(crate::error::Error::Io(io_error)) => return Err(archive::Error::Io(io_error)),
                 Err(other) => return Err(archive::Error::Io(std::io::Error::other(other))),
             };
-            let (artists, made) = archive::make(context, directory, &mut gallery, pages).await;
+            // A run that was let go of writes no archive.
+            let writing = self.writing(token).ok_or(archive::Error::Interrupted)?;
+            let (artists, made) =
+                archive::make(context, directory, &mut gallery, pages, writing).await;
             if let Some(artists) = artists {
                 // The report writes the database.
                 let library = Arc::clone(&self.library);

@@ -1,11 +1,11 @@
 //! The library database as a file: export, import and the backup before an
 //! update.
 
-use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
 
 use ehviewer_download::Library;
+use ehviewer_effects::document::DocumentWriter;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Uri;
 use ehviewer_screens::env::Failure;
@@ -22,7 +22,7 @@ pub(super) const SCRATCH: &str = "tmp.db";
 struct Document<'a> {
     effects: &'a dyn Effects,
     target: &'a Uri,
-    file: Option<File>,
+    file: Option<DocumentWriter>,
     refused: Option<io::Error>,
 }
 
@@ -68,7 +68,11 @@ pub(super) fn export(
         .and_then(|_| document.flush().map_err(failure));
     let Document { file, refused, .. } = document;
     let opened = file.is_some();
-    drop(file);
+    // Closed here, so that a document its provider refuses is removed too.
+    let exported = match file {
+        Some(file) => exported.and_then(|()| file.finish().map_err(failure)),
+        None => exported,
+    };
     if let Some(error) = refused {
         return Err(failure(error));
     }

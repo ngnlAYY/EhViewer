@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io;
 use std::path::PathBuf;
 
+use crate::document::DocumentWriter;
 use crate::event::Ticket;
 use crate::gallery::NewImage;
 use crate::language::AppLanguage;
@@ -106,11 +107,12 @@ pub trait Effects: Send + Sync {
     /// The failure to open it.
     fn open_for_read(&self, source: &Uri) -> io::Result<File>;
 
-    /// Opens the document `target` for writing, replacing its content.
+    /// Opens the document `target` for writing, replacing its content. The
+    /// caller finishes the writer to learn whether the document was stored.
     ///
     /// # Errors
     /// The failure to open it.
-    fn open_for_write(&self, target: &Uri) -> io::Result<File>;
+    fn open_for_write(&self, target: &Uri) -> io::Result<DocumentWriter>;
 
     /// Removes the document `target`.
     ///
@@ -182,7 +184,7 @@ impl Effects for Unsupported {
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 
-    fn open_for_write(&self, _target: &Uri) -> io::Result<File> {
+    fn open_for_write(&self, _target: &Uri) -> io::Result<DocumentWriter> {
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 

@@ -281,7 +281,7 @@ pub async fn archive(
     gallery: &mut Gallery,
     expected_pages: usize,
 ) -> Result<(), Error> {
-    let (artists, made) = make(context, directory, gallery, expected_pages).await;
+    let (artists, made) = make(context, directory, gallery, expected_pages, ()).await;
     if let Some(artists) = artists {
         context
             .downloads
@@ -291,12 +291,15 @@ pub async fn archive(
 }
 
 /// [`archive`], with the artists of a new `ComicInfo.xml` returned instead of
-/// reported, for a caller that reports them off the async thread.
+/// reported, for a caller that reports them off the async thread. `writing` is
+/// dropped once nothing writes the archive any more, which is after a dropped
+/// caller has gone.
 pub(crate) async fn make(
     context: Context<'_>,
     directory: Arc<dyn Directory>,
     gallery: &mut Gallery,
     expected_pages: usize,
+    writing: impl Send + 'static,
 ) -> (Option<Vec<String>>, Result<(), Error>) {
     let name = archive_name(gallery.summary.gallery_id);
     let artists = match comic::prepare_file(context, &directory, gallery, expected_pages).await {
@@ -313,6 +316,7 @@ pub(crate) async fn make(
         {
             log::warn!("partial archive not deleted: {error}");
         }
+        drop(writing);
         made
     })
     .await
@@ -321,7 +325,8 @@ pub(crate) async fn make(
     (artists, made)
 }
 
-/// Writes the archive as `temporary`, checks it and renames it to `name`.
+/// Writes the archive as `temporary`, checks it and renames it to `name`. It is
+/// on the device before it has that name: the pages are deleted after it.
 fn write_beside(
     directory: &dyn Directory,
     temporary: &str,
@@ -331,6 +336,7 @@ fn write_beside(
     let output = directory.create(temporary)?;
     cbz::write(directory, output, pages)?;
     cbz::validate(directory, temporary, pages)?;
+    directory.sync(temporary)?;
     directory.rename(temporary, name).map_err(Error::Io)
 }
 
