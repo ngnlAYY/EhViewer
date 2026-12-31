@@ -568,12 +568,14 @@ class ApkVerifierTest {
   @Test
   fun unknown_namespaces_and_unowned_synthetics_are_rejected() {
     val synthetic = activity.removeSuffix(";") + "\$\$ExternalSyntheticLambda0;"
-    ApkPayloadVerifier.verifyClassDescriptors(required + synthetic, framework)
+    val constructorMarker = activity.removeSuffix(";") + "-IA;"
+    ApkPayloadVerifier.verifyClassDescriptors(required + synthetic + constructorMarker, framework)
     ApkPayloadVerifier.verifyClassDescriptors(required + ApkContract.D8_SUPPORT_CLASSES, framework)
     val unknowns =
       listOf(
         "Lcom/acme/LoginLogic;",
         "Lcom/acme/LoginLogic\$\$ExternalSyntheticLambda0;",
+        "Lcom/acme/LoginLogic-IA;",
         "Landroidx/appcompat/app/UnexpectedLoginLogic;",
         "Lcom/android/tools/r8/UnexpectedLoginLogic;",
         "Luniffi/other/Shell;",

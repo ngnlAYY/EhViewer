@@ -20,6 +20,7 @@ internal object ApkPayloadVerifier {
   private val VERIFIER_SEMVER_REGEX = Regex("""[0-9]+\.[0-9]+\.[0-9]+""")
   private val R_TYPE_REGEX = Regex("""[a-z_]+""")
   private val CLASS_DESCRIPTOR_REGEX = Regex("""Class descriptor\s*:\s*'([^']+)'""")
+  private val SYNTHETIC_SUFFIX_REGEX = Regex("""(?:[$]{2}ExternalSynthetic.*|-IA);$""")
   private val WHITESPACE_REGEX = Regex("""\s+""")
 
   private const val MAX_DEX_COUNT = 128
@@ -301,15 +302,21 @@ internal object ApkPayloadVerifier {
       if (descriptor in ApkContract.D8_SUPPORT_CLASSES) {
         continue
       }
-      val syntheticOwner = descriptor.substringBefore("\$\$ExternalSynthetic") + ";"
-      val ownedSynthetic = "\$\$ExternalSynthetic" in descriptor && syntheticOwner in framework
-      if (descriptor !in framework && !ownedSynthetic) {
+      val origin = syntheticOwner(descriptor) ?: descriptor
+      if (descriptor !in framework && origin !in framework) {
         throw IllegalArgumentException(
           "APK has a JVM class with no framework artifact origin: '${descriptor.take(240)}'"
         )
       }
     }
   }
+
+  /**
+   * The class D8 derived [descriptor] from: a desugared lambda or backport, or the marker argument
+   * of a private constructor that a nested class calls.
+   */
+  private fun syntheticOwner(descriptor: String): String? =
+    SYNTHETIC_SUFFIX_REGEX.find(descriptor)?.let { descriptor.take(it.range.first) + ";" }
 
   fun verifyAndroidClasses(
     apk: Path,
