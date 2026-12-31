@@ -107,7 +107,7 @@ pub(super) fn spool_limit(free: Option<u64>) -> u64 {
         .min(MAX_SPOOL_BYTES)
 }
 
-fn free_bytes(directory: &Path) -> Option<u64> {
+pub(super) fn free_bytes(directory: &Path) -> Option<u64> {
     let space = rustix::fs::statvfs(directory).ok()?;
     space.f_bavail.checked_mul(space.f_frsize)
 }

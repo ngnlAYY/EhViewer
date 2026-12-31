@@ -115,8 +115,9 @@ pub struct Config {
     /// What keeps the pixels of the still pages it takes; without one every
     /// image keeps its own.
     pub renderer: Option<Arc<dyn Renderer>>,
-    /// The private directory an archive may spool a compressed container
-    /// into; without one it decodes the container as it reads it.
+    /// The private directory an archive may spool a compressed container or
+    /// the images of a solid stream into; without one it decompresses as it
+    /// reads.
     pub spool_directory: Option<PathBuf>,
 }
 

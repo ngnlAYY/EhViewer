@@ -12,7 +12,7 @@ ehviewer-codec-limits.workspace = true
 ehviewer-locks.workspace = true
 flate2.workspace = true
 lzma-rust2 = { version = "=0.18.0", default-features = false, features = ["std", "xz"] }
-rars = "=0.4.8"
+rars = { version = "=0.13.6", default-features = false, features = ["encryption"] }
 rawzip = "=0.5.1"
 rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
 sevenz-rust2 = { version = "=0.21.4", default-features = false, features = ["aes256", "bzip2", "ppmd"] }
@@ -24,6 +24,7 @@ zip = { workspace = true, features = ["aes-crypto", "bzip2", "deflate-flate2-zli
 
 [dev-dependencies]
 crc32fast = "1.5"
+rars = { version = "=0.13.6", default-features = false, features = ["encryption", "write"] }
 
 [lints]
 workspace = true

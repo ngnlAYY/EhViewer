@@ -8,13 +8,16 @@
 //! [`Opening::PasswordRequired`], a typed state a caller answers with
 //! [`PasswordPrompt::provide_password`]; passwords the application saved are
 //! tried first.
+//!
+//! A page of a solid 7z or RAR archive is stored once the archive's decoder has
+//! kept it, or given it up, so no decode waits for the decoder.
 
 use std::fs::File;
 use std::io;
 use std::ops::RangeInclusive;
 use std::sync::Mutex;
 
-use ehviewer_archive::image_archive::{ImageArchive, ImageArchiveError};
+use ehviewer_archive::image_archive::{ImageArchive, ImageArchiveError, KeptImages};
 use ehviewer_domain::file_rules::basename;
 use ehviewer_domain::reader_navigation::sorts_archive;
 use thiserror::Error;
@@ -100,6 +103,8 @@ impl PasswordPrompt {
 /// The page source of an archive.
 pub struct ArchivePageLoader {
     reader: Mutex<ImageArchive>,
+    /// Read without the reader's lock, which an extraction holds for long.
+    kept: Option<KeptImages>,
     title: String,
     extensions: Vec<&'static str>,
 }
@@ -154,6 +159,7 @@ fn build(
             .iter()
             .map(|entry| entry.extension)
             .collect(),
+        kept: reader.kept_images(),
         reader: Mutex::new(reader),
         title,
     };
@@ -177,11 +183,19 @@ impl PageSource for ArchivePageLoader {
             .map(|extension| (*extension).to_owned())
     }
 
-    fn stored(&self, _index: usize) -> bool {
-        true
+    fn stored(&self, index: usize) -> bool {
+        self.kept
+            .as_ref()
+            .is_none_or(|kept| !kept.is_pending(index))
     }
 
     fn open(&self, index: usize) -> io::Result<Vec<u8>> {
+        if let Some(kept) = &self.kept {
+            let mut bytes = Vec::new();
+            if let Some(result) = kept.write_to(index, &mut bytes) {
+                return result.map(|_| bytes).map_err(io::Error::other);
+            }
+        }
         self.reader
             .locked()
             .extract(index)
@@ -189,12 +203,45 @@ impl PageSource for ArchivePageLoader {
     }
 
     fn fetch(&self, loader: &PageLoader, index: usize, _force: bool, _original: bool) {
-        loader.notify_source_ready(index);
+        // A pending page is reported by the watcher of `attach`.
+        if self.stored(index) {
+            loader.notify_source_ready(index);
+        }
     }
 
     fn prefetch(&self, _loader: &PageLoader, _pages: &[usize], _alive: &RangeInclusive<usize>) {}
 
     fn save(&self, index: usize, out: &mut dyn io::Write) -> bool {
+        if let Some(result) = self
+            .kept
+            .as_ref()
+            .and_then(|kept| kept.write_to(index, out))
+        {
+            return result.is_ok();
+        }
         self.reader.locked().extract_to(index, out).is_ok()
+    }
+
+    fn show(&self, index: usize) {
+        if let Some(kept) = &self.kept {
+            kept.want(index);
+        }
+    }
+
+    fn attach(&self, loader: &PageLoader) {
+        if let Some(kept) = &self.kept {
+            let loader = loader.downgrade();
+            kept.watch(move |index| {
+                if let Some(loader) = loader.upgrade() {
+                    loader.notify_source_ready(index);
+                }
+            });
+        }
+    }
+
+    fn close(&self) {
+        if let Some(kept) = &self.kept {
+            kept.stop();
+        }
     }
 }

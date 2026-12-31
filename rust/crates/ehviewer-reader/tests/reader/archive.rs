@@ -346,3 +346,49 @@ fn archive_errors_state_what_failed() {
     assert_eq!(messages[5], "image 3 is outside the archive's 2 images");
     assert!(messages.iter().all(|message| !message.is_empty()));
 }
+
+/// Four images in two solid blocks of two; the encrypted one takes the
+/// password `secret`.
+const SOLID_SEVEN_ZIP: &[u8] =
+    include_bytes!("../../../ehviewer-archive/test_data/solid-images.7z");
+const SOLID_SEVEN_ZIP_ENCRYPTED: &[u8] =
+    include_bytes!("../../../ehviewer-archive/test_data/solid-encrypted-images.7z");
+
+#[tokio::test]
+async fn a_solid_archive_is_read_from_the_images_its_decoder_keeps() {
+    for (data, passwords) in [
+        (SOLID_SEVEN_ZIP, &[] as &[&str]),
+        (SOLID_SEVEN_ZIP_ENCRYPTED, &["secret"]),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let file = written(&directory, "book.7z", data);
+        let mut config = config();
+        config.spool_directory = Some(directory.path().to_path_buf());
+        let saved_passwords: Vec<String> = passwords.iter().map(ToString::to_string).collect();
+        let archive = opened(ArchivePageLoader::open(
+            ArchiveFile {
+                file,
+                name: "book.7z".to_owned(),
+                gallery: None,
+            },
+            &saved_passwords,
+            config,
+        ));
+        let loader = &archive.loader;
+        loader.set_start_page(3);
+        // A page asked for before the decoder has kept it arrives all the same.
+        assert_eq!(size_of(loader, 3).await, (40, 30));
+        assert_eq!(size_of(loader, 0).await, (32, 48));
+        assert_eq!(saved(loader, 1), bytes("bordered.png"));
+        assert_eq!(saved(loader, 2), bytes("page.png"));
+        // Nothing of the file is read again for images already kept.
+        std::fs::write(directory.path().join("book.7z"), b"gone").unwrap();
+        for (index, name) in ["page.png", "bordered.png", "page.png", "bordered.png"]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(saved(loader, index), bytes(name));
+        }
+        assert!(loader.close().is_none());
+    }
+}

@@ -3,9 +3,11 @@
 //!
 //! [`ImageArchive`] opens a file, indexes its image members (regular files with
 //! a known image extension, without the `AppleDouble` files macOS adds) and
-//! extracts them one at a time into a writer or a buffer. An archive with an encrypted member opens locked until
-//! [`ImageArchive::provide_password`] accepts a password. The ZIP, 7z and XZ
-//! decoders run under the dictionary and index limits of
+//! extracts them one at a time into a writer or a buffer. The images of a
+//! solid 7z or RAR archive are decompressed once, by a thread that keeps them
+//! in an unlinked file ([`KeptImages`]). An archive with an encrypted member
+//! opens locked until [`ImageArchive::provide_password`] accepts a password.
+//! The ZIP, 7z and XZ decoders run under the dictionary and index limits of
 //! `ehviewer-codec-limits`, a RAR 5 page or password check whose decoding
 //! would keep too much history is refused before anything is decoded, and an
 //! image is at most [`MAX_IMAGE_BYTES`].
@@ -17,6 +19,7 @@ mod names;
 mod rar;
 mod scan;
 mod seven_zip;
+mod solid;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +27,7 @@ use std::fmt;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ehviewer_codec_limits::AllocationBudget;
 use zeroize::Zeroizing;
@@ -35,6 +39,7 @@ use crate::production_tar::{self, TarMember};
 use crate::production_zip::{self, MAX_MEMBER_BYTES, ZipMember};
 
 pub use error::ImageArchiveError;
+pub use solid::KeptImages;
 
 /// The largest image member the reader indexes or extracts.
 pub const MAX_IMAGE_BYTES: u64 = MAX_MEMBER_BYTES;
@@ -43,11 +48,17 @@ pub const MAX_IMAGE_BYTES: u64 = MAX_MEMBER_BYTES;
 /// solid member may take over or add to: above the dictionaries the ZIP and XZ
 /// decoders get, since 7-Zip's strongest presets declare up to this. A RAR 5
 /// member without the solid flag and no larger than an image may leave as much
-/// history as its own size.
+/// history as its own size. The RAR decoder's buffer for a history may be a
+/// quarter larger than the declared dictionary.
 const MAX_DICTIONARY_BYTES: usize = 256 * 1024 * 1024;
 
 /// The most entries a RAR or 7z archive may list.
 const MAX_ARCHIVE_ENTRIES: usize = production_tar::MAX_ENTRIES;
+
+/// The bytes a password check verifies against checksums, where the archive has
+/// them: RAR 4 and 7z prove a password by them alone, and a wrong one matches
+/// the checksum of a single byte once in 256.
+const CHECKED_BYTES: u64 = 4;
 
 /// One image member of an archive.
 #[derive(Clone, Debug)]
@@ -148,7 +159,7 @@ enum ContainerCache {
     },
     Tar(ContainerSource),
     /// The parsed headers, so a page does not parse them again.
-    Rar(Box<rars::Archive>),
+    Rar(Arc<rars::Archive>),
     SevenZip(Box<sevenz_rust2::Archive>),
 }
 
@@ -177,6 +188,8 @@ pub struct ImageArchive {
     locked: bool,
     entries: Vec<ImageEntry>,
     cache: ContainerCache,
+    /// The decoder of a solid archive's images, stopped with the archive.
+    kept: Option<solid::Keeper>,
 }
 
 /// Shows the state without the password.
@@ -200,7 +213,10 @@ impl ImageArchive {
     /// With `spool`, an existing private directory, the decoded stream of a
     /// compressed container is kept in an unlinked file there, so members are
     /// read at any position without decoding from the start. A stream that does
-    /// not fit is decoded as it is read.
+    /// not fit is decoded as it is read. The images of a solid 7z or RAR archive
+    /// are decompressed into such a file by a thread that starts once the
+    /// archive is readable; when they do not fit, each extraction decompresses
+    /// the members before the image again.
     ///
     /// # Errors
     /// [`ImageArchiveError`] for an unreadable or corrupt archive, an image
@@ -220,7 +236,7 @@ impl ImageArchive {
         if !locked && entries.is_empty() {
             return Err(ImageArchiveError::NoImages);
         }
-        Ok(Self {
+        let mut archive = Self {
             file,
             kind,
             sort: sort_entries,
@@ -229,7 +245,32 @@ impl ImageArchive {
             locked,
             entries,
             cache,
-        })
+            kept: None,
+        };
+        if !locked {
+            archive.keep_solid();
+        }
+        Ok(archive)
+    }
+
+    fn keep_solid(&mut self) {
+        let password = self.password.as_ref().map(|password| password.as_slice());
+        let directory = self.spool.as_deref();
+        self.kept = match &self.cache {
+            ContainerCache::Rar(archive) => rar::keep(archive, password, &self.entries, directory),
+            ContainerCache::SevenZip(archive) => {
+                seven_zip::keep(&self.file, archive, password, &self.entries, directory)
+            }
+            _ => None,
+        };
+    }
+
+    /// The images a background decoder keeps, for a solid archive opened with a
+    /// spool directory that has room for them. They are read without the
+    /// archive, so without waiting for another extraction.
+    #[must_use]
+    pub fn kept_images(&self) -> Option<KeptImages> {
+        self.kept.as_ref().map(|keeper| keeper.images().clone())
     }
 
     /// Whether a password is required before the images can be read.
@@ -286,6 +327,7 @@ impl ImageArchive {
                 self.password = Some(password);
                 self.locked = false;
                 self.entries = entries;
+                self.keep_solid();
                 Ok(true)
             }
         }
@@ -348,6 +390,13 @@ impl ImageArchive {
             .entries
             .get(index)
             .ok_or(ImageArchiveError::OutOfRange { index, count })?;
+        if let Some(result) = self
+            .kept
+            .as_ref()
+            .and_then(|keeper| keeper.images().write_to(index, output))
+        {
+            return result;
+        }
         let password = self.password.as_ref().map(|password| password.as_slice());
         let cache = &mut self.cache;
         cache.begin_operation();
