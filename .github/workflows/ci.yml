@@ -58,72 +58,30 @@ jobs:
           workspaces: "."
           shared-key: ${{ runner.os }}
 
-      - name: Rustfmt Check
-        run: |
-          cargo fmt --all -- --check
-          cargo fmt --manifest-path tools/xtask/Cargo.toml -- --check
+      # tools/xtask/src/check.rs holds the commands; docs/testing.md lists the checks.
+      - name: Format, Layout, Names and Documents
+        run: cargo xtask check format layout names docs
 
-      - name: Source Layout Check
-        run: |
-          cargo xtask layout
-          cargo xtask names
-          cargo xtask docs
-
-      - name: Tooling Unit Tests
-        run: |
-          cargo clippy --locked --all-targets --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask -- -D warnings
-          cargo test --locked --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask
-          python3 -B -m unittest discover -s tools/parity/tests
+      - name: Tooling
+        run: cargo xtask check tools
 
       - name: Clippy Host
-        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+        run: cargo xtask check clippy
 
       - name: Clippy Android
-        run: |
-          # The bundled SQLite and libwebp are C; cc-rs needs the NDK.
-          ndk_bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          for target in aarch64-linux-android:aarch64-linux-android \
-            x86_64-linux-android:x86_64-linux-android \
-            armv7-linux-androideabi:armv7a-linux-androideabi; do
-            triple="${target%%:*}"
-            compiler="${target##*:}"
-            key="${triple//-/_}"
-            export "CC_$key=$ndk_bin/${compiler}26-clang"
-            export "CXX_$key=$ndk_bin/${compiler}26-clang++"
-            export "AR_$key=$ndk_bin/llvm-ar"
-            export "CARGO_TARGET_${key^^}_LINKER=$ndk_bin/${compiler}26-clang"
-            cargo clippy --locked --workspace --all-targets --all-features \
-              --target "$triple" -- -D warnings
-          done
+        run: cargo xtask check --all-abis clippy-android
 
-      - name: Rustdoc Check
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc --locked --workspace --all-features --no-deps
+      - name: Rustdoc
+        run: cargo xtask check rustdoc
 
-      - name: Parity Lane Inputs
-        # The pinned jars and ICU of tools/parity/inputs.json.
-        run: cargo xtask parity fetch
+      - name: Rust Tests
+        run: cargo xtask check test
 
-      - name: JVM UTF-8 Fixture
-        run: cargo xtask parity jvm-utf8
-
-      - name: Rust Workspace Unit Test
-        run: cargo test --locked --workspace --all-features
-
-      - name: Licenses List
-        run: cargo xtask licenses --check
+      - name: Licenses
+        run: cargo xtask check licenses
 
       - name: Parity Lanes
-        run: |
-          cargo xtask parity datastore-serializer
-          cargo xtask parity ktor-cookies
-          bash tools/parity/database-schema/verify.sh
-          python3 -B tools/parity/icu-like/verify.py
-          python3 -B tools/parity/java-regex/verify.py
-          python3 -I tools/parity/room-paging/verify.py
-          python3 -I tools/parity/room-delegate/export.py --check
-          python3 -I tools/parity/room-migrations/export.py --check
+        run: cargo xtask check parity
 
       - name: Install cargo-llvm-cov
         # taiki-e/install-action v2
@@ -131,8 +89,8 @@ jobs:
         with:
           tool: cargo-llvm-cov@0.8.6
 
-      - name: Owner Coverage
-        run: cargo xtask coverage --run
+      - name: Rust Coverage
+        run: cargo xtask check coverage
 
   apk:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -182,14 +140,11 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Build-Logic Unit Tests
-        run: ./gradlew --no-daemon --max-workers=2 -p gradle/build-logic test
+      - name: Build-Logic Tests
+        run: cargo xtask check build-logic
 
-      - name: Kotlin Format, Unit Tests, Coverage and Debug APK
-        run: |
-          ./gradlew --no-daemon --max-workers=2 spotlessCheck \
-            :android:testDebugUnitTest checkKotlinCoverage assembleDebug \
-            -PnativeAbis=arm64-v8a,x86_64,armeabi-v7a
+      - name: Kotlin Format, Tests, Coverage and Debug APK
+        run: cargo xtask check --all-abis client
 
       - name: Upload APK
         # actions/upload-artifact v7

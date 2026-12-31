@@ -1,43 +1,36 @@
-<!-- Translates docs/testing.md 72515105141f -->
+<!-- Translates docs/testing.md 02c359354cd1 -->
 # 测试
 
 ## 检查
 
-CI 工作流（`.github/workflows/ci.yml`）会运行下列命令。每次提交前都要先运行它们，其中单元测试运行两遍（第二遍不使用缓存）。
-
 ```sh
-cargo fmt --all -- --check
-cargo fmt --manifest-path tools/xtask/Cargo.toml -- --check
-cargo xtask layout
-cargo xtask names
-cargo xtask docs
-cargo clippy --locked --all-targets --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask -- -D warnings
-cargo test --locked --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask
-python3 -B -m unittest discover -s tools/parity/tests
-./gradlew --no-daemon --max-workers=2 -p gradle/build-logic test
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
-cargo xtask parity fetch             # the lanes' pinned inputs
-cargo xtask parity jvm-utf8          # also writes the oracle a test replays
-cargo test --locked --workspace --all-features
-cargo xtask licenses --check
-./gradlew --no-daemon --max-workers=2 spotlessCheck :android:testDebugUnitTest checkKotlinCoverage
-# Parity lanes
-cargo xtask parity datastore-serializer
-cargo xtask parity ktor-cookies
-bash tools/parity/database-schema/verify.sh
-python3 -B tools/parity/icu-like/verify.py
-python3 -B tools/parity/java-regex/verify.py
-python3 -I tools/parity/room-paging/verify.py
-python3 -I tools/parity/room-delegate/export.py --check
-python3 -I tools/parity/room-migrations/export.py --check
-# Coverage: every production source with code at 95% lines and functions
-cargo xtask coverage --run
+cargo xtask check                  # every check; the end names the failed ones
+cargo xtask check layout clippy    # some of them
+cargo xtask check --list
 ```
 
-本地检查只为 `aarch64-linux-android` 构建 Android 版本：用 `--target aarch64-linux-android` 和 NDK 编译器运行 Android Clippy，并构建 arm64-v8a APK。CI 工作流则为三种 ABI 运行 Android Clippy 并构建 APK。
+每次提交前都要先运行全部检查，单元测试还要不使用缓存再运行一遍：`cargo xtask check test` 和 `./gradlew :android:testDebugUnitTest --rerun`。
 
-CI 在每次推送时都会运行这两项覆盖率检查。在重写完成之前，新界面可以先于其测试合入；在测试补齐之前，它的文件无法通过这两项检查。
+| 检查 | 运行的内容 |
+| --- | --- |
+| `format` | 对工作区和 `tools/xtask` 运行 rustfmt |
+| `layout` | `cargo xtask layout`：[源码布局规则](architecture.md#源码布局规则)，以及实际构建的是否为 `rust/vendor` 中的 crate |
+| `names` | `cargo xtask names`：[命名规则](style.md) |
+| `docs` | `cargo xtask docs`：链接和译文 |
+| `licenses` | `cargo xtask licenses --check` |
+| `tools` | `tools/xtask` 的 Clippy 和测试，以及对照工具的测试 |
+| `clippy` | 针对宿主机的 Clippy |
+| `clippy-android` | 使用 NDK 编译器、针对 Android 的 Clippy |
+| `rustdoc` | 各 crate 的文档，不允许有警告 |
+| `test` | Rust 测试；先生成其中一部分测试要回放的 JVM 参照程序输出 |
+| `parity` | [对照通道](../../../tools/parity/README.md)；先获取其固定版本的输入 |
+| `coverage` | `cargo xtask coverage --run`：见[覆盖率](#覆盖率) |
+| `build-logic` | `gradle/build-logic` 中 Gradle 插件的测试 |
+| `client` | Kotlin 格式、包含截图的测试、覆盖率，以及调试版 APK 及其校验 |
+
+这些检查的命令写在 `tools/xtask/src/check.rs` 中。CI 工作流（`.github/workflows/ci.yml`）在每次推送时运行全部检查，并带上 `--all-abis`：此时 `clippy-android` 和 `client` 会为三种 ABI 构建，否则只为 arm64-v8a 构建。运行检查所需的环境见[环境要求](building.md#环境要求)。
+
+在重写完成之前，新界面可以先于其测试合入；在测试补齐之前，它的文件无法通过这两项覆盖率检查。
 
 ### 检查所比对的文件
 

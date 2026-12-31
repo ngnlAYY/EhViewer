@@ -2,45 +2,40 @@
 
 ## Checks
 
-The CI workflow (`.github/workflows/ci.yml`) runs these. Every commit runs them
-first, the unit tests twice (the second time uncached).
-
 ```sh
-cargo fmt --all -- --check
-cargo fmt --manifest-path tools/xtask/Cargo.toml -- --check
-cargo xtask layout
-cargo xtask names
-cargo xtask docs
-cargo clippy --locked --all-targets --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask -- -D warnings
-cargo test --locked --manifest-path tools/xtask/Cargo.toml --target-dir target/xtask
-python3 -B -m unittest discover -s tools/parity/tests
-./gradlew --no-daemon --max-workers=2 -p gradle/build-logic test
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
-cargo xtask parity fetch             # the lanes' pinned inputs
-cargo xtask parity jvm-utf8          # also writes the oracle a test replays
-cargo test --locked --workspace --all-features
-cargo xtask licenses --check
-./gradlew --no-daemon --max-workers=2 spotlessCheck :android:testDebugUnitTest checkKotlinCoverage
-# Parity lanes
-cargo xtask parity datastore-serializer
-cargo xtask parity ktor-cookies
-bash tools/parity/database-schema/verify.sh
-python3 -B tools/parity/icu-like/verify.py
-python3 -B tools/parity/java-regex/verify.py
-python3 -I tools/parity/room-paging/verify.py
-python3 -I tools/parity/room-delegate/export.py --check
-python3 -I tools/parity/room-migrations/export.py --check
-# Coverage: every production source with code at 95% lines and functions
-cargo xtask coverage --run
+cargo xtask check                  # every check; the end names the failed ones
+cargo xtask check layout clippy    # some of them
+cargo xtask check --list
 ```
 
-Local checks build Android for `aarch64-linux-android` only: Android Clippy
-with `--target aarch64-linux-android` and the NDK compilers, and the arm64-v8a
-APK. The CI workflow runs Android Clippy and the APK for the three ABIs.
+Every commit runs all of them first, and the unit tests a second time, uncached:
+`cargo xtask check test` and `./gradlew :android:testDebugUnitTest --rerun`.
 
-CI runs both coverage checks on every push. Until the rewrite is complete, a new
-screen may land before its tests, and its files fail them until the tests follow.
+| Check | What it runs |
+| --- | --- |
+| `format` | rustfmt over the workspace and `tools/xtask` |
+| `layout` | `cargo xtask layout`: the [source layout rules](architecture.md#source-layout-rules), and that the crates of `rust/vendor` are the ones built |
+| `names` | `cargo xtask names`: the [naming rules](style.md) |
+| `docs` | `cargo xtask docs`: links and translations |
+| `licenses` | `cargo xtask licenses --check` |
+| `tools` | Clippy and tests of `tools/xtask`, tests of the parity tools |
+| `clippy` | Clippy for the host |
+| `clippy-android` | Clippy for Android with the compilers of the NDK |
+| `rustdoc` | The crates' documentation, without a warning |
+| `test` | The Rust tests, after the JVM oracle some of them replay is written |
+| `parity` | The [parity lanes](../tools/parity/README.md), after their pinned inputs are fetched |
+| `coverage` | `cargo xtask coverage --run`: see [Coverage](#coverage) |
+| `build-logic` | Tests of the Gradle plugins in `gradle/build-logic` |
+| `client` | Kotlin format, tests with screenshots, coverage, and the debug APK with its verification |
+
+`tools/xtask/src/check.rs` holds their commands. The CI workflow
+(`.github/workflows/ci.yml`) runs every check on each push, with `--all-abis`:
+`clippy-android` and `client` then build for the three ABIs, and otherwise for
+arm64-v8a only. What the checks need is under
+[Requirements](building.md#requirements).
+
+Until the rewrite is complete, a new screen may land before its tests, and its
+files fail both coverage checks until the tests follow.
 
 ### Files the checks compare
 

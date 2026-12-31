@@ -1,5 +1,6 @@
 //! Workspace task runner (`cargo xtask`) for Rust gates and JVM parity lanes.
 
+mod check;
 #[cfg(test)]
 mod ci_tests;
 mod coverage;
@@ -32,6 +33,7 @@ fn dispatch() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     let root = support::repo_root()?;
     match args.first().map(String::as_str) {
+        Some("check") => check::run(&root, &args[1..]),
         Some("layout") => {
             if args.len() > 1 {
                 return Err("usage: cargo xtask layout".to_owned());
@@ -82,7 +84,7 @@ fn dispatch() -> Result<(), String> {
             parity::run(&root, lane, &args[2..])
         }
         _ => Err(
-            "usage: cargo xtask <layout|names|docs [--update]|licenses [--check]|coverage [--run] [report.json]|parity <lane> [--update]>"
+            "usage: cargo xtask <check [--list | [--all-abis] [<check>...]]|layout|names|docs [--update]|licenses [--check]|coverage [--run] [report.json]|parity <lane> [--update]>"
                 .to_owned(),
         ),
     }
