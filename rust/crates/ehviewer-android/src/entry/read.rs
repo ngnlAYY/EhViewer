@@ -3,8 +3,10 @@
 use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
+use super::received::ACTION_SEND;
 use super::{Data, Received};
 use crate::runtime::Error;
+use crate::service::OPEN_DOWNLOADS_ACTION;
 
 const EXTRA_TEXT: &str = "android.intent.extra.TEXT";
 const EXTRA_STREAM: &str = "android.intent.extra.STREAM";
@@ -30,9 +32,18 @@ pub(super) fn received(env: &mut Env<'_>, intent: &JObject<'_>) -> Result<Receiv
             path: optional_string(env, &data, "getPath")?,
         })
     };
-    let text = string_extra(env, intent, EXTRA_TEXT)?;
-    let stream = parcelable_text(env, intent, EXTRA_STREAM)?;
-    let clear = boolean_extra(env, intent, CLEAR_EXTRA)?;
+    // Any application can send an intent, and below API 33 one extra of a class
+    // of its own makes the first read of any extra throw. So the extras stay
+    // unread where the action needs none.
+    let (mut text, mut stream, mut clear) = (None, None, false);
+    match action.as_deref() {
+        Some(ACTION_SEND) => {
+            text = string_extra(env, intent, EXTRA_TEXT)?;
+            stream = parcelable_text(env, intent, EXTRA_STREAM)?;
+        }
+        Some(OPEN_DOWNLOADS_ACTION) => clear = boolean_extra(env, intent, CLEAR_EXTRA)?,
+        _ => {}
+    }
     Ok(Received {
         action,
         data,

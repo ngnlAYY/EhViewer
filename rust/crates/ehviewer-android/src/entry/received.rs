@@ -6,7 +6,7 @@ use super::{Entry, Shortcut};
 use crate::service::OPEN_DOWNLOADS_ACTION;
 
 const ACTION_VIEW: &str = "android.intent.action.VIEW";
-const ACTION_SEND: &str = "android.intent.action.SEND";
+pub(super) const ACTION_SEND: &str = "android.intent.action.SEND";
 const SCHEME_FILE: &str = "file";
 const SCHEME_CONTENT: &str = "content";
 const TEXT_PLAIN: &str = "text/plain";
