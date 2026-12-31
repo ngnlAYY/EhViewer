@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use crate::parity::inputs;
 use crate::sha256::sha256_hex;
@@ -55,14 +55,8 @@ pub fn run(root: &Path, update: bool) -> Result<(), String> {
         .arg(&run_cp)
         .arg("SerializerOracle")
         .arg(&inputs)
-        .arg(&output_path)
-        .stderr(Stdio::null());
-    let status = run_oracle
-        .status()
-        .map_err(|e| format!("failed to run java SerializerOracle: {e}"))?;
-    if !status.success() {
-        return Err(format!("java SerializerOracle failed ({status})"));
-    }
+        .arg(&output_path);
+    run_checked(&mut run_oracle, "java SerializerOracle")?;
 
     let generated = fs::read(&output_path)
         .map_err(|e| format!("cannot read {}: {e}", output_path.display()))?;

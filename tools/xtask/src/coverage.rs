@@ -460,7 +460,11 @@ fn match_fn_signature(slice: &str) -> Option<usize> {
             }
         }
     }
-    for kw in [b"const".as_slice(), b"unsafe".as_slice()] {
+    for kw in [
+        b"const".as_slice(),
+        b"async".as_slice(),
+        b"unsafe".as_slice(),
+    ] {
         if bytes[pos..].starts_with(kw)
             && bytes
                 .get(pos + kw.len())

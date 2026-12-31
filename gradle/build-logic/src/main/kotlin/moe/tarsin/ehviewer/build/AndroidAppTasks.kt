@@ -149,7 +149,7 @@ abstract class VerifyReleaseApkTask : DefaultTask() {
   @get:PathSensitive(PathSensitivity.RELATIVE)
   abstract val apkDirectory: DirectoryProperty
 
-  /** The Rust sources that name the classes the APK must keep. */
+  /** The Rust sources that name the classes the APK must keep; test directories left out. */
   @get:InputFiles
   @get:PathSensitive(PathSensitivity.RELATIVE)
   abstract val rustSources: ConfigurableFileCollection
@@ -171,13 +171,7 @@ abstract class VerifyReleaseApkTask : DefaultTask() {
       abis = requestedAbis.get(),
       rustSources =
         rustSources.files
-          .filter {
-            val path = it.invariantSeparatorsPath
-            it.extension == "rs" &&
-              !it.name.endsWith("tests.rs") &&
-              "/tests/" !in path &&
-              "/test_data/" !in path
-          }
+          .filter { it.extension == "rs" && !it.name.endsWith("tests.rs") }
           .map { it.readText() },
     )
   }

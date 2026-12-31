@@ -163,6 +163,19 @@ def transcription_matches_source() -> None:
         fail('AutoMigrationSpec classes changed')
 
 
+def frozen_matches_transcription(migrations: list[dict]) -> None:
+    """The frozen steps of every spec end with its transcription, which Room runs last."""
+    frozen = {m['spec']: m['steps'] for m in migrations if m['spec']}
+    if set(frozen) != {*SPEC_BODIES, 'Schema17to18'}:
+        fail('frozen specs differ from the transcriptions')
+    if frozen['Schema17to18'] != sql(SCHEMA_17_TO_18):
+        fail('frozen Schema17to18 steps differ from the transcription')
+    for name, body in SPEC_BODIES.items():
+        steps = body()
+        if frozen[name][len(frozen[name]) - len(steps):] != steps:
+            fail(f'frozen {name} steps differ from the transcription')
+
+
 def extract(files: dict[str, str]) -> list[dict]:
     migrations = []
     for name, text in sorted(files.items()):
@@ -296,6 +309,7 @@ def check() -> list[str]:
     pairs = {(m['database'], m['from'], m['to']) for m in frozen['migrations']}
     if pairs != declared():
         fail('declared migrations differ from the frozen steps')
+    frozen_matches_transcription(frozen['migrations'])
     ksp = ksp_files()
     if ksp is None:
         notes.append('KSP output absent: frozen auto-migration steps used')

@@ -72,7 +72,10 @@ abstract class CargoBuildTask @Inject constructor(private val execOperations: Ex
     val triple = target.orNull
     val requestedCrateType = crateType.orNull
     val subcommand = if (requestedCrateType != null) "rustc" else "build"
+    val output = root.resolve("target")
     val arguments = mutableListOf(subcommand, "--locked", "-p", packageName.get(), "--lib")
+    // The environment or the user's Cargo configuration may name another directory.
+    arguments += listOf("--target-dir", output.path)
     if (triple != null) arguments += listOf("--target", triple)
     arguments += listOf("--profile", profile.get())
     if (requestedCrateType != null) arguments += listOf("--crate-type", requestedCrateType)
@@ -94,7 +97,7 @@ abstract class CargoBuildTask @Inject constructor(private val execOperations: Ex
       commandLine(listOf("cargo") + arguments)
       environment(environment)
     }
-    var built = root.resolve("target")
+    var built = output
     if (triple != null) built = built.resolve(triple)
     val profileDirectory = if (profile.get() == "dev") "debug" else profile.get()
     built = built.resolve(profileDirectory).resolve(libraryFileName.get())

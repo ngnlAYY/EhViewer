@@ -35,7 +35,6 @@ pub const ROOT_ALLOWLIST: &[&str] = &[
 const PACKAGE_DIRECTORIES: &[&str] = &["rust/apps", "rust/crates"];
 const DENSITY_ROOTS: &[&str] = &["rust/apps", "rust/crates", "client"];
 const GENERIC_NAMES: &[&str] = &["common", "helpers", "misc", "shared", "util", "utils"];
-const EXCLUDED_DIR_PARTS: &[&str] = &["target", "build", "tests", "benches", "test", "androidTest"];
 const FILE_LIMIT: usize = 600;
 const MOD_LIMIT: usize = 500;
 const DIR_FILE_LIMIT: usize = 16;
@@ -410,6 +409,25 @@ fn has_path_attribute(text: &str) -> bool {
     false
 }
 
+/// Whether `path` lies in build output, which is outside of a `src` directory,
+/// or among the tests. A module of the sources may be named `build`.
+fn outside_production(path: &Path) -> bool {
+    let parts: Vec<&str> = path
+        .components()
+        .filter_map(|part| part.as_os_str().to_str())
+        .collect();
+    let src = parts
+        .iter()
+        .position(|part| *part == "src")
+        .unwrap_or(parts.len());
+    parts.iter().enumerate().any(|(index, part)| match *part {
+        "tests" | "benches" => true,
+        "target" | "build" => index < src,
+        "test" | "androidTest" => index == src + 1,
+        _ => false,
+    })
+}
+
 fn directory_source_counts(root: &Path) -> Result<BTreeMap<String, usize>, String> {
     let mut counts = BTreeMap::new();
     for base in DENSITY_ROOTS {
@@ -427,11 +445,7 @@ fn directory_source_counts(root: &Path) -> Result<BTreeMap<String, usize>, Strin
             let rel_path = path
                 .strip_prefix(root)
                 .map_err(|e| format!("path error: {e}"))?;
-            if rel_path.components().any(|c| {
-                c.as_os_str()
-                    .to_str()
-                    .is_some_and(|s| EXCLUDED_DIR_PARTS.contains(&s))
-            }) {
+            if outside_production(rel_path) {
                 continue;
             }
             let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -730,6 +744,29 @@ mod tests {
                 format!("{kotlin_dense}: 17 production source files exceed 16"),
                 format!("{dense}: 17 production source files exceed 16"),
             ]
+        );
+    }
+
+    #[test]
+    fn directory_density_counts_a_module_named_build_and_no_output() {
+        let dir = setup_tree();
+        let module = "rust/crates/demo/src/build";
+        for i in 0..17 {
+            for base in [
+                module,
+                "client/shared/build/generated/src/main",
+                "client/android/src/test/kotlin/ui",
+            ] {
+                write(
+                    dir.path(),
+                    &format!("{base}/part_{i}.rs"),
+                    "pub fn f() {}\n",
+                );
+            }
+        }
+        assert_eq!(
+            check_tree(dir.path()),
+            vec![format!("{module}: 17 production source files exceed 16")]
         );
     }
 
