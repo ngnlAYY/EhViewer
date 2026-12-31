@@ -20,6 +20,19 @@ Depends on `ehviewer-database`, `ehviewer-domain` and `rusqlite`.
 - `icu_like`: ICU-like `LIKE`.
 - `backup`: database export and backup import.
 
+## Backup import
+
+A download that is listed already keeps its row, with one exception: one without
+a label, whose gallery history does not hold and whose backup row was added
+earlier, takes that row's label (or none), time and artists (when the row has
+any). Such a download was listed anew after the backup's row, as the import of
+existing directories does, so the label and the place in the list come back. One
+that lost its label since the backup was taken holds the same time and keeps
+none. Adding a download records history, so one removed and added again keeps
+its group and place, unless its history entry has been deleted. A gallery
+listed from its directory and opened before the import is in history too, and
+stays as listed.
+
 ## Page counts
 
 `GALLERIES.PAGES` of a downloaded gallery is the count of its download. The

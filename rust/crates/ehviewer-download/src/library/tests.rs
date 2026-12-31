@@ -920,6 +920,51 @@ fn an_exported_database_imports_into_another_library() {
 }
 
 #[test]
+fn an_import_restores_the_label_and_place_of_a_download_listed_anew() {
+    let source = fixture(&[]);
+    add(&source.library, 11, "Eleven", 5);
+    source.library.add_label(Some("Mine")).unwrap();
+    source.library.change_label(&[11], Some("Mine")).unwrap();
+    source.library.artists_written(11, &["someone".to_owned()]);
+    add(&source.library, 12, "Twelve", 7);
+    let mut copy = Vec::new();
+    source.library.export_database(&mut copy).unwrap();
+    // Listed anew, later and without labels or artists.
+    let mut target = fixture(&[]);
+    add(&target.library, 12, "Twelve", 100);
+    add(&target.library, 11, "Eleven", 101);
+    let listed_anew = order(&target.library);
+    let mut events = target.library.subscribe();
+    let scratch = target.temp.path().join("tmp.db");
+
+    target
+        .library
+        .import_database(&mut copy.as_slice(), &scratch, &platform())
+        .unwrap();
+
+    let restored = |library: &super::Library| {
+        let item = library.item(11).unwrap();
+        assert_eq!((item.label.as_deref(), item.time), (Some("Mine"), 5));
+        assert_eq!(item.artists, ["someone"]);
+        let item = library.item(12).unwrap();
+        assert_eq!((item.label.as_deref(), item.time), (None, 7));
+    };
+    restored(&target.library);
+    let reordered = order(&target.library);
+    assert_ne!(reordered, listed_anew);
+    let mut changed: Vec<i64> = std::iter::from_fn(|| events.try_recv().ok())
+        .filter_map(|event| match event {
+            Event::Changed(item) => Some(item.gid()),
+            _ => None,
+        })
+        .collect();
+    changed.sort_unstable();
+    assert_eq!(changed, [11, 12]);
+    target.reopen();
+    restored(&target.library);
+}
+
+#[test]
 fn a_backup_download_holds_the_backup_page_count_over_a_history_row() {
     let source = fixture(&[]);
     let item = add(&source.library, 11, "Eleven", 5);

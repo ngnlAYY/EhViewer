@@ -260,6 +260,58 @@ fn a_download_whose_gallery_cannot_be_read_is_left_out_and_the_rest_is_imported(
 }
 
 #[test]
+fn a_download_listed_anew_without_a_label_takes_the_label_and_time_of_the_backup() {
+    let directory = scratch();
+    let live = current(&directory);
+    // Gallery 2 was listed after its backup row was added, gallery 3 before,
+    // and gallery 4 after it but with history, as a download the user added.
+    let connection = Connection::open(&live).unwrap();
+    connection
+        .execute_batch(&format!(
+            "{GALLERY} (2, 'c2', 'two', 0, 0, -2), (3, 'c3', 'three', 0, 0, -2),
+                 (4, 'c4', 'four', 0, 0, -2);
+             INSERT INTO DOWNLOADS (GID, STATE, LEGACY, TIME, LABEL)
+                 VALUES (2, 3, 0, 1000, NULL), (3, 3, 0, 15, NULL), (4, 3, 0, 1000, NULL);
+             INSERT INTO HISTORY (GID, TIME) VALUES (4, 1000);
+             INSERT INTO DOWNLOAD_ARTISTS (GID, ARTIST) VALUES (2, 'local');"
+        ))
+        .unwrap();
+    drop(connection);
+    let source = backup(
+        &directory,
+        "INSERT INTO DOWNLOADS (GID, STATE, LEGACY, TIME, LABEL) VALUES (4, 3, 0, 1, 'new');",
+    );
+    let mut writer = open(&live);
+    let (imported, outcome) = import(&mut writer, &source, &directory.join("tmp.db"));
+    outcome.unwrap();
+    assert_eq!(imported.downloads, [] as [_; 0]);
+    let restored: Vec<_> = imported
+        .restored
+        .iter()
+        .map(|row| {
+            let download = &row.download;
+            (download.gid, download.time, download.label.as_deref())
+        })
+        .collect();
+    assert_eq!(restored, [(2, 10, Some("new"))]);
+    assert_eq!(imported.restored[0].artists, ["a", "b"]);
+    drop(writer);
+    // The state stays that of the listed download.
+    assert_eq!(
+        query::<i64>(&live, "SELECT GID, STATE, TIME FROM DOWNLOADS ORDER BY GID"),
+        [[1, 3, 100], [2, 3, 10], [3, 3, 15], [4, 3, 1000]]
+    );
+    assert_eq!(
+        query::<String>(&live, "SELECT LABEL FROM DOWNLOADS WHERE GID = 2"),
+        [["new".to_owned()]]
+    );
+    assert_eq!(
+        query::<String>(&live, "SELECT ARTIST FROM DOWNLOAD_ARTISTS ORDER BY ARTIST"),
+        [["a"], ["b"]]
+    );
+}
+
+#[test]
 fn backups_merge_step_by_step() {
     let directory = scratch();
     let live = current(&directory);

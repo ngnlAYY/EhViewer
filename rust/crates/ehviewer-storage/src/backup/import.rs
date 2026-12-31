@@ -9,7 +9,8 @@
 //! reports that failure after the other steps. A copy carrying views, triggers
 //! other than Room's FTS sync triggers, other virtual tables or generated
 //! columns is refused before it is opened: its statements need not end. Labels
-//! and downloads are planned with [`ehviewer_domain::backup_import`].
+//! and downloads are planned with [`ehviewer_domain::backup_import`], which
+//! also names the current downloads that take the label and time of the backup.
 
 use crate::{
     downloads::{self, Artist, Download, DownloadInfo},
@@ -21,11 +22,15 @@ use crate::{
 };
 use ehviewer_database::schema::Database;
 use ehviewer_domain::{
-    backup_import::{self, ImportDownload, ImportLabel, ImportSnapshot, Merge},
+    backup_import::{self, ExistingDownload, ImportDownload, ImportLabel, ImportSnapshot, Merge},
     library::quick_search_import_positions,
 };
 use rusqlite::{Connection, OpenFlags};
-use std::{fmt, fs, io, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt, fs, io,
+    path::Path,
+};
 
 /// A row per schema object that `EhDatabase` never holds and that would run
 /// statements of the file's choosing while the copy is opened and read.
@@ -40,7 +45,7 @@ const UNEXPECTED_OBJECTS: &str = "
     SELECT 1 FROM sqlite_master AS m, pragma_table_xinfo(m.name) AS c
         WHERE m.type = 'table' AND m.rootpage > 0 AND c.hidden <> 0";
 
-/// What an import added to the current database.
+/// What an import changed in the downloads and labels of the current database.
 #[derive(Clone, Default, PartialEq)]
 pub struct Imported {
     /// Every label inserted, with its new `_id`, in order.
@@ -48,9 +53,21 @@ pub struct Imported {
     /// Every download whose `DOWNLOADS` row was written, with its planned state,
     /// in order.
     pub downloads: Vec<DownloadInfo>,
+    /// Every current download that took the backup's label and time, in order.
+    pub restored: Vec<Restored>,
 }
 
-redacted_debug!(Imported);
+/// A current download that took the label and time of its backup row.
+#[derive(Clone, PartialEq)]
+pub struct Restored {
+    /// The `DOWNLOADS` row as written.
+    pub download: Download,
+    /// The backup's artists, which replace the stored ones unless there are
+    /// none.
+    pub artists: Vec<String>,
+}
+
+redacted_debug!(Imported, Restored);
 
 /// Redacted import failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -97,12 +114,13 @@ impl From<Error> for ImportError {
 ///
 /// The merge order is: galleries and progress (insert or ignore), new labels
 /// appended after the current ones, directory names (insert or ignore),
-/// downloads oldest first (the download row, then its artists), history
+/// downloads oldest first (the download row, then its artists; the new ones,
+/// then the current ones that are restored), history
 /// (insert or ignore), quick searches with new names appended, local favorites
 /// (insert or ignore) and filters.
 ///
-/// Returns the labels and downloads added, also on failure, together with the
-/// outcome.
+/// Returns the labels and downloads added and the downloads restored, also on
+/// failure, together with the outcome.
 ///
 /// # Errors
 ///
@@ -199,7 +217,13 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
     let mut rows = Vec::new();
     let mut shown = Vec::new();
     let mut read = Ok(());
-    for mut info in plan_downloads(&downloads::downloads(writer)?, &infos)? {
+    // Read before the backup's history joins it.
+    let visited: HashSet<i64> = library::history(writer)?
+        .iter()
+        .map(|record| record.gid)
+        .collect();
+    let (added, restored) = plan_downloads(&downloads::downloads(writer)?, &visited, &infos)?;
+    for mut info in added {
         // The first step stored the gallery or kept the current one, which is
         // the one the download shows.
         match downloaded_gallery(writer, &info.gallery) {
@@ -214,21 +238,24 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
                 continue;
             }
         }
-        let artists: Vec<Artist> = info
-            .artists
-            .iter()
-            .map(|artist| Artist {
-                gid: info.download.gid,
-                artist: artist.clone(),
-            })
-            .collect();
-        rows.push((info.download.clone(), artists));
+        rows.push((
+            info.download.clone(),
+            artist_rows(info.download.gid, &info.artists),
+        ));
         // A directory name the database held before the import is the one kept.
         info.dirname = downloads::dirname(writer, info.download.gid)?.map(|row| row.dirname);
         shown.push(info);
     }
+    rows.extend(restored.iter().map(|restored| {
+        let artists = artist_rows(restored.download.gid, &restored.artists);
+        (restored.download.clone(), artists)
+    }));
     let (written, outcome) = downloads::merge_downloads(writer, &rows);
+    let restored_written = written.saturating_sub(shown.len());
     imported.downloads.extend(shown.into_iter().take(written));
+    imported
+        .restored
+        .extend(restored.into_iter().take(restored_written));
     outcome?;
 
     library::insert_or_ignore_history(writer, &library::history(old)?)?;
@@ -277,7 +304,7 @@ fn plan_labels(
     imported: &[DownloadLabel],
 ) -> Result<Vec<DownloadLabel>, ImportError> {
     let plan = planned(&ImportSnapshot {
-        existing_gids: Vec::new(),
+        existing: Vec::new(),
         downloads: Vec::new(),
         current_labels: current.iter().map(import_label).collect(),
         labels: imported.iter().map(import_label).collect(),
@@ -293,25 +320,46 @@ fn plan_labels(
         .collect())
 }
 
+fn artist_rows(gid: i64, artists: &[String]) -> Vec<Artist> {
+    artists
+        .iter()
+        .map(|artist| Artist {
+            gid,
+            artist: artist.clone(),
+        })
+        .collect()
+}
+
 /// The first download of every gid not already present, waiting and
-/// downloading states reset to none.
+/// downloading states reset to none, and the current downloads that take the
+/// label and time of their backup row.
 fn plan_downloads(
     existing: &[Download],
+    visited: &HashSet<i64>,
     imported: &[DownloadInfo],
-) -> Result<Vec<DownloadInfo>, ImportError> {
+) -> Result<(Vec<DownloadInfo>, Vec<Restored>), ImportError> {
     let plan = planned(&ImportSnapshot {
-        existing_gids: existing.iter().map(|download| download.gid).collect(),
+        existing: existing
+            .iter()
+            .map(|download| ExistingDownload {
+                gid: download.gid,
+                time: download.time,
+                labelled: download.label.is_some(),
+                visited: visited.contains(&download.gid),
+            })
+            .collect(),
         downloads: imported
             .iter()
             .map(|info| ImportDownload {
                 gid: info.gallery.gid,
                 state: info.download.state,
+                time: info.download.time,
             })
             .collect(),
         current_labels: Vec::new(),
         labels: Vec::new(),
     })?;
-    Ok(plan
+    let added = plan
         .downloads
         .iter()
         .map(|row| {
@@ -319,7 +367,27 @@ fn plan_downloads(
             info.download.state = row.state;
             info
         })
-        .collect())
+        .collect();
+    let current: HashMap<i64, &Download> = existing
+        .iter()
+        .map(|download| (download.gid, download))
+        .collect();
+    let restored = plan
+        .restored
+        .iter()
+        .map(|row| {
+            let source = &imported[row.source_index];
+            Restored {
+                download: Download {
+                    label: source.download.label.clone(),
+                    time: source.download.time,
+                    ..current[&row.gid].clone()
+                },
+                artists: source.artists.clone(),
+            }
+        })
+        .collect();
+    Ok((added, restored))
 }
 
 /// Names not already present, appended after the current rows, each without

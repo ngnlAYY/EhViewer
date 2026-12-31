@@ -68,13 +68,18 @@ adapter renders; the crate makes no platform call. Depends on
   create the directory finds none.
 - A download runs in download mode of the `Registry`. A finished gallery with
   `save_as_cbz` is archived first: the archive is written beside its name,
-  validated, then renamed to `<gid>.cbz`; an attempt that fails is made once
-  more, since a page fetched again meanwhile can be replaced under it; the
-  page files and `.ehviewer` are deleted once the fetcher is released.
+  validated, flushed to the device where the directory offers a plain file that
+  can be flushed, then renamed to `<gid>.cbz`; an attempt that fails is made
+  once more, since a page fetched again meanwhile can be replaced under it; the
+  page files and `.ehviewer` are deleted once the fetcher is released. A stop
+  does not cancel an archive that is being written: a start, removal or deletion
+  of the same download waits for it, and the release then deletes those files.
   `ComicInfo.xml` follows the metadata policy, and an archived gallery is not
   rewritten.
 - An archived gallery that is started again finishes without a request while its
-  archive holds the download's page count.
+  archive holds the download's page count. With `save_as_cbz`, the page files and
+  `.ehviewer` left beside the archive are deleted, after the readers that share
+  its fetcher have let go.
 - A download's page count is the one it was last asked for: `start_download` of
   a listed gallery stores the count it is given (when above zero) and queues it,
   `start_range` and `start_all` leave it, and so do history and local favorite
@@ -90,6 +95,10 @@ adapter renders; the crate makes no platform call. Depends on
 - The import of existing directories takes a download's page count from its
   directory, and from a stored gallery row only when the directory has none. A
   backup import gives a new download the backup's count.
+- A backup import gives a listed download without a label and without a history
+  entry the label, time and artists of an earlier backup row
+  (`ehviewer-storage`, "Backup import"), so importing the directories first and
+  the database second keeps the label and the place in the list.
 - A stopped download releases its page fetcher in the background: it reports
   an `Event::Changed` once the fetcher has written its files, and a start,
   removal or deletion of the same download waits for that release.

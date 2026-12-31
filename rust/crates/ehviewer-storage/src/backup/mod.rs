@@ -18,7 +18,7 @@ use std::{
 };
 
 mod import;
-pub use import::{ImportError, Imported, import};
+pub use import::{ImportError, Imported, Restored, import};
 
 #[cfg(test)]
 mod tests;
