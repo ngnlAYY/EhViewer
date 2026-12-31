@@ -7,7 +7,9 @@ use rcgen::{
 };
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::sign::{CertifiedKey, SingleCertAndKey};
-use rustls::{ClientConnection, ServerConfig, ServerConnection, SupportedProtocolVersion};
+use rustls::{
+    ClientConnection, NamedGroup, ServerConfig, ServerConnection, SupportedProtocolVersion,
+};
 
 use super::*;
 
@@ -385,6 +387,17 @@ fn the_configuration_offers_http2_and_checks_both() {
     assert_eq!(
         configured(&system, &store).alpn_protocols,
         [b"h2".to_vec(), b"http/1.1".to_vec()]
+    );
+    let config = configured(&system, &store);
+    let groups = config.crypto_provider().kx_groups.iter();
+    assert_eq!(
+        groups.map(|group| group.name()).collect::<Vec<_>>(),
+        [
+            NamedGroup::X25519MLKEM768,
+            NamedGroup::X25519,
+            NamedGroup::secp256r1,
+            NamedGroup::secp384r1,
+        ]
     );
     for version in VERSIONS {
         let agreed = handshake(

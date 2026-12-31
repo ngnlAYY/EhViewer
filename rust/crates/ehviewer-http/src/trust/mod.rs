@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use ehviewer_locks::Locked;
 use rustls::client::WebPkiServerVerifier;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::CryptoProvider;
+use rustls::crypto::{CryptoProvider, SupportedKxGroup, aws_lc_rs};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
     CertificateError, ClientConfig, DigitallySignedStruct, DistinguishedName, RootCertStore,
@@ -32,15 +32,27 @@ fn is_system(alias: &str) -> bool {
     alias.starts_with("system:")
 }
 
+/// The key exchange groups, the preferred ones first. A first hello carries a
+/// share of the first post-quantum group and one of the first classical group;
+/// with X25519 as the latter the two have one key in common, and a server that
+/// knows no post-quantum group needs no second round trip for the usual one.
+static KEY_EXCHANGE: [&dyn SupportedKxGroup; 4] = [
+    aws_lc_rs::kx_group::X25519MLKEM768,
+    aws_lc_rs::kx_group::X25519,
+    aws_lc_rs::kx_group::SECP256R1,
+    aws_lc_rs::kx_group::SECP384R1,
+];
+
 /// The configuration of a client that trusts what both the platform verifier
 /// and the system roots of `store` accept.
 pub(crate) fn client_config(
     extra_roots: &[Vec<u8>],
     store: Arc<dyn TrustStore>,
 ) -> Result<ClientConfig, rustls::Error> {
-    let provider = CryptoProvider::get_default()
-        .cloned()
-        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
+    let provider = Arc::new(CryptoProvider {
+        kx_groups: KEY_EXCHANGE.to_vec(),
+        ..aws_lc_rs::default_provider()
+    });
     let verifier = SystemRootsOnly {
         platform: platform(extra_roots, Arc::clone(&provider))?,
         store,
