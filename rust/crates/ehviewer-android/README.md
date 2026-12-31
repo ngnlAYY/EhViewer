@@ -7,7 +7,7 @@ and the download location, the foreground download service, the daily check job,
 the platform image decoder, package install, the platform effects and the
 activity entries. Rules that need no platform call run on the host.
 
-Depends on `ehviewer-domain`, `-download`, `-i18n`, `-locks`, `-net`, `-reader`,
+Depends on `ehviewer-domain`, `-download`, `-i18n`, `-image`, `-locks`, `-net`,
 `-screen-rules`, `-signin` and `-spider`, and on Android also on
 `ehviewer-data`, `-effects`, `-http` and `-updater`.
 

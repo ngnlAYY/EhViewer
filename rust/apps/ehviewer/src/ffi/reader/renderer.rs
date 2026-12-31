@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use ehviewer_reader::picture::{Content, Renderer, Residency};
+use ehviewer_image::picture::{Content, Renderer, Residency};
 
 use super::super::images::buffer;
 use super::PageSize;
@@ -77,7 +77,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use ehviewer_reader::picture::{Format, Frame, Image, Size};
+    use ehviewer_image::picture::{Format, Frame, Image, Size};
 
     use super::*;
 

@@ -4,13 +4,14 @@ use std::ops::RangeInclusive;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
+use ehviewer_image::decode::{Decoder, Error as DecodeError, Rendition};
+use ehviewer_image::picture::{Frame, Residency};
+use ehviewer_locks::Locked;
+
 use super::*;
-use crate::decode::{Decoder, Error as DecodeError, Rendition};
 use crate::loader::{Config, PageLoader, PageSource};
 use crate::memory::MemoryPolicy;
 use crate::page::PageStatus;
-use crate::picture::{Frame, Residency};
-use ehviewer_locks::Locked;
 
 fn after(start: Instant, millis: u64) -> Instant {
     start + Duration::from_millis(millis)

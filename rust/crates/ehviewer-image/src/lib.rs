@@ -1,9 +1,10 @@
-//! Image algorithms of the `EhViewer` Rust application.
+//! Image decoding of the `EhViewer` Rust application.
 //!
-//! This crate owns the border crop of reader pages, the WebP codec and the
-//! frame by frame decoding of animated GIF and WebP. It has no platform
-//! dependency: callers lend or pass bytes, never raw pointers or platform
-//! bitmaps.
+//! [`decode`] turns the bytes of an image file into [`Content`](picture::Content),
+//! the pixels an [`Image`](picture::Image) holds for a renderer. Beside them the
+//! crate owns the border crop of reader pages, the WebP codec and the frame by
+//! frame decoding of animated GIF and WebP. It has no platform dependency:
+//! callers lend or pass bytes, never raw pointers or platform bitmaps.
 //!
 //! # Example
 //!
@@ -15,5 +16,7 @@
 //! ```
 
 pub mod border;
+pub mod decode;
 pub mod gif;
+pub mod picture;
 pub mod webp;

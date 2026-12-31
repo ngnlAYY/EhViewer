@@ -293,8 +293,9 @@ impl Image {
     }
 
     /// Drops one user and reports whether it was the last, which frees the
-    /// pixels.
-    pub(crate) fn unpin(&self) -> bool {
+    /// pixels. The owner calls this once, when it gives the image up; every
+    /// other user drops its [`Pin`].
+    pub fn unpin(&self) -> bool {
         let last = self.users.fetch_sub(1, Ordering::SeqCst) == 1;
         if last {
             self.free();

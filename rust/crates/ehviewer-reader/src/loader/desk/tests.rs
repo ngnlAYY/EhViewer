@@ -5,13 +5,13 @@ use std::ops::RangeInclusive;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
+use ehviewer_image::decode::{Decoder, Error as DecodeError, Rendition};
+use ehviewer_image::picture::{Content, Format, Frame, Residency, Size};
 use ehviewer_locks::Locked;
 
-use crate::decode::{Decoder, Error as DecodeError, Rendition};
 use crate::loader::{Config, PageLoader, PageSource};
 use crate::memory::MemoryPolicy;
 use crate::page::PageStatus;
-use crate::picture::{Content, Format, Frame, Residency, Size};
 
 /// How long an expected event may take: far longer than any test needs.
 const PATIENCE: Duration = Duration::from_secs(60);

@@ -1,4 +1,4 @@
-<!-- Translates docs/architecture.md 3a04d65285d4 -->
+<!-- Translates docs/architecture.md 343556b9c7fd -->
 # 架构
 
 整个仓库是一个 Cargo 工作区：Compose Multiplatform 界面之下是 EhViewer 的 Rust 应用。
@@ -82,12 +82,12 @@ Kotlin 只渲染视图数据和发送输入，不含任何业务逻辑。与 Rus
 
 | 包 | 职责 | 工作区依赖 |
 | --- | --- | --- |
-| [rust/apps/ehviewer](../../../rust/apps/ehviewer/README.md) | 组合根：应用服务、界面的 `ffi` 接口、Android 入口、适配器注入 | android, http, engine, data, spider, download, reader, thumbnail, updater, storage, preferences, database, net, effects, screens, domain, i18n, locks, screen-rules, signin |
-| [ehviewer-android](../../../rust/crates/ehviewer-android/README.md) | Android 适配器：JNI 访问和主线程队列、应用目录和设备信息、平台 TLS 验证器的启动和证书库、WebView Cookie 管理器和登录页、文档存储和下载位置、前台下载服务、平台图片解码器、软件包安装调用、平台操作 | signin, http, net, data, reader, spider, download, updater, effects, i18n, screen-rules, domain, locks |
+| [rust/apps/ehviewer](../../../rust/apps/ehviewer/README.md) | 组合根：应用服务、界面的 `ffi` 接口、Android 入口、适配器注入 | android, http, engine, data, spider, download, reader, image, thumbnail, updater, storage, preferences, database, net, effects, screens, domain, i18n, locks, screen-rules, signin |
+| [ehviewer-android](../../../rust/crates/ehviewer-android/README.md) | Android 适配器：JNI 访问和主线程队列、应用目录和设备信息、平台 TLS 验证器的启动和证书库、WebView Cookie 管理器和登录页、文档存储和下载位置、前台下载服务、平台图片解码器、软件包安装调用、平台操作 | signin, http, net, data, image, spider, download, updater, effects, i18n, screen-rules, domain, locks |
 | [ehviewer-i18n](../../../rust/crates/ehviewer-i18n/README.md) | 字符串目录：应用每一条字符串和复数形式的类型化键、按 Android 的编译方式编译的所有随附语言资源、格式化、CLDR 复数规则和语言区域解析，不依赖任何 UI 工具包 | 无 |
 | [ehviewer-effects](../../../rust/crates/ehviewer-effects/README.md) | 界面请求的平台操作：`Effects` 端口、它的事件，以及各实现共用的规则 | domain, locks |
 | [ehviewer-screen-rules](../../../rust/crates/ehviewer-screen-rules/README.md) | 无状态的界面决策规则和外壳状态机（`shell`、`lists`、`gallery`、`settings`） | domain |
-| [ehviewer-screens](../../../rust/crates/ehviewer-screens/README.md) | 界面模型：外壳之上的返回栈、各界面的工作作用域、按票据分发的平台应答、保存的状态、应用根（登录门槛、抽屉、网址输入对话框），以及登录、`WebView` 登录、画廊列表（含搜索栏、搜索过滤条件和快速搜索）、图片搜索、画廊详情（含种子和压缩包列表）、画廊评论、进度、阅读器、下载、收藏、历史和设置界面（含屏蔽列表、我的标签、用户配置和许可证页面），不依赖任何 UI 工具包 | domain, screen-rules, net, effects, i18n, reader, signin, thumbnail, download |
+| [ehviewer-screens](../../../rust/crates/ehviewer-screens/README.md) | 界面模型：外壳之上的返回栈、各界面的工作作用域、按票据分发的平台应答、保存的状态、应用根（登录门槛、抽屉、网址输入对话框），以及登录、`WebView` 登录、画廊列表（含搜索栏、搜索过滤条件和快速搜索）、图片搜索、画廊详情（含种子和压缩包列表）、画廊评论、进度、阅读器、下载、收藏、历史和设置界面（含屏蔽列表、我的标签、用户配置和许可证页面），不依赖任何 UI 工具包 | domain, screen-rules, net, effects, i18n, image, reader, signin, thumbnail, download |
 | [ehviewer-signin](../../../rust/crates/ehviewer-signin/README.md) | 登录 reducer 和 `WebView` 登录页 | net, screen-rules |
 | [ehviewer-database](../../../rust/crates/ehviewer-database/README.md) | Room 模式描述、打开委托、迁移 | 无 |
 | [ehviewer-storage](../../../rust/crates/ehviewer-storage/README.md) | 通过捆绑的 SQLite 访问 Room 数据库 | database, domain |
@@ -98,12 +98,12 @@ Kotlin 只渲染视图数据和发送输入，不含任何业务逻辑。与 Rus
 | [ehviewer-engine](../../../rust/crates/ehviewer-engine/README.md) | 站点操作：规划、发送、决策、解析；返回类型化的页面或错误 | domain, net, http, i18n, locks |
 | [ehviewer-data](../../../rust/crates/ehviewer-data/README.md) | 围绕引擎的数据服务：列表过滤和信息补充、历史、本地收藏、收藏状态事件、快速搜索、搜索记录、记住的界面状态、已知的画廊版本和限速的新版本检查、事件通知、每日检查的排期、会话控制器（登录、游客模式、退出登录、个人资料） | domain, net, engine, storage, preferences, locks |
 | [ehviewer-spider](../../../rust/crates/ehviewer-spider/README.md) | 按画廊划分的页面抓取器：队列、工作线程、页面令牌、图片下载、下载目录和阅读缓存 | domain, net, http, engine, i18n, locks |
-| [ehviewer-reader](../../../rust/crates/ehviewer-reader/README.md) | 基于 spider 和压缩包的阅读器页面加载器：页面状态、预加载窗口、解码图片缓存、图片解码 | domain, spider, archive, image, locks |
-| [ehviewer-thumbnail](../../../rust/crates/ehviewer-thumbnail/README.md) | 缩略图和图片加载器：类型化请求、磁盘缓存、网络获取、已下载的缩略图、解码为阅读器的图片类型 | domain, net, http, engine, spider, reader, locks |
+| [ehviewer-reader](../../../rust/crates/ehviewer-reader/README.md) | 基于 spider 和压缩包的阅读器页面加载器：页面状态、预加载窗口、解码图片缓存 | domain, spider, archive, image, locks |
+| [ehviewer-thumbnail](../../../rust/crates/ehviewer-thumbnail/README.md) | 缩略图和图片加载器：类型化请求、磁盘缓存、网络获取、已下载的缩略图、图片解码 | domain, net, http, engine, spider, image, locks |
 | [ehviewer-download](../../../rust/crates/ehviewer-download/README.md) | 下载管理器：下载列表和标签、队列状态、并发、恢复、监听事件、以数据表示的通知和服务决策、CBZ 压缩包和导出 | domain, net, engine, storage, preferences, spider, archive, locks |
 | [ehviewer-updater](../../../rust/crates/ehviewer-updater/README.md) | 应用更新器：新版本发布检查及其间隔、安装包下载和暂存、APK 身份检查、以数据表示的安装 intent 和权限步骤 | domain, net, http, engine, archive, preferences |
 | [ehviewer-archive](../../../rust/crates/ehviewer-archive/README.md) | CBZ 写入和校验，带上限控制的 ZIP、7z、RAR 和 TAR 读取 | codec-limits, locks |
-| [ehviewer-image](../../../rust/crates/ehviewer-image/README.md) | 裁剪边缘、WebP 解码，以及动画 GIF 和 WebP 的逐帧解码 | 无 |
+| [ehviewer-image](../../../rust/crates/ehviewer-image/README.md) | 图片解码：页面和缩略图的所有格式、页面的两种渲染版本、裁剪边缘、颜色配置文件、动画，以及渲染器绘制的图片类型 | domain, locks |
 | [ehviewer-codec-limits](../../../rust/crates/ehviewer-codec-limits/README.md) | 针对编解码器输入、按线程限定的内存分配上限 | 无 |
 | [ehviewer-locks](../../../rust/crates/ehviewer-locks/README.md) | 在持有者 panic 后仍保留其值的 `Mutex` 加锁方式（`Locked::locked`） | 无 |
 | [ehviewer-testing](../../../rust/crates/ehviewer-testing/README.md) | 测试共用的设施：回环 HTTP/1.1 服务器、假的画廊站点、临时目录；仅作为开发依赖 | 无 |

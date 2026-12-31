@@ -3,7 +3,7 @@
 use std::io::Cursor;
 use std::time::Duration;
 
-use ehviewer_reader::decode::{DecodeOptions, Device, Error};
+use ehviewer_image::decode::{DecodeOptions, Device, Error};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::{ExtendedColorType, ImageEncoder as _};

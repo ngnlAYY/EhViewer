@@ -8,7 +8,7 @@ use ehviewer_domain::reader::ReaderPageState;
 use ehviewer_spider::PageError;
 use tokio::sync::watch;
 
-use crate::picture::{Image, Size};
+use ehviewer_image::picture::{Image, Size};
 use ehviewer_locks::Locked;
 
 /// The least a loading page's download progress moves before it is published

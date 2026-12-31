@@ -1,9 +1,9 @@
-use ehviewer_reader::decode::Decoder as _;
-use ehviewer_reader::decode::{
+use ehviewer_image::decode::Decoder as _;
+use ehviewer_image::decode::{
     DecodeOptions, Error, PlatformDecoder, PlatformFormat, PlatformRequest, Rendition,
     StandardDecoder,
 };
-use ehviewer_reader::picture::{Alpha, Format, Size};
+use ehviewer_image::picture::{Alpha, Format, Size};
 use std::sync::{Arc, Mutex};
 
 use super::{Bitmap, BitmapDecoder, Failure, PlatformImages};
@@ -112,7 +112,7 @@ fn failures_keep_their_kind() {
 }
 
 #[test]
-fn the_reader_decodes_a_heic_page_through_it() {
+fn the_standard_decoder_reads_a_heic_page_through_it() {
     let (images, _) = device(28, Ok(bitmap()));
     let options = DecodeOptions {
         target_edge: 1440,

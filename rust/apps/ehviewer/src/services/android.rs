@@ -26,7 +26,7 @@ use ehviewer_download::{Manager, Service};
 use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::{Effects, Unsupported};
 use ehviewer_http::{CookieJar, ProxySource, TrustStore};
-use ehviewer_reader::decode::{Device, PlatformDecoder};
+use ehviewer_image::decode::{Device, PlatformDecoder};
 use ehviewer_screens::env::{Settings, Sink as PageSink, WebPage, WebPages};
 use ehviewer_storage::writer::{JournalMode, Platform};
 use tokio::runtime::Handle;

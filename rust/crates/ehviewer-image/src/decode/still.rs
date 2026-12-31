@@ -3,7 +3,6 @@
 
 use std::io::Cursor;
 
-use ehviewer_image::border::content_rect;
 use image::metadata::Orientation;
 use image::{
     DynamicImage, GrayImage, ImageDecoder as _, ImageFormat, ImageReader, Limits, RgbImage,
@@ -15,6 +14,7 @@ use super::resample::{Region, resample};
 use super::sampling::{Channels, buffer, into_rgba, is_opaque, premultiply, sample_size, shrink};
 use super::stream::{Plan, Rows, reduce};
 use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, View, jpeg, need, png, webp};
+use crate::border::content_rect;
 use crate::picture::{Alpha, Content, Format, Frame, Residency, Size};
 
 const FORMATS: [(ImageFormat, Format); 6] = [

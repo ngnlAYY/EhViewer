@@ -1,4 +1,4 @@
-<!-- Translates docs/building.md 62661a34b4d6 -->
+<!-- Translates docs/building.md 12e53c0107ea -->
 # ビルド
 
 ## 必要な環境
@@ -23,7 +23,7 @@
 
 APK は `build/android/ehviewer-rust.apk` に出力され、ローカルの Gradle デバッグ鍵で署名されます。インストールや起動は行いません。
 
-`:android:assembleDebug` は `cargoBuild<Variant><Abi>` タスクを実行します。このタスクは、Cargo プロファイル `android-debug` で ABI ごとに `libehviewer.so` をビルドします。このプロファイルは dev プロファイルのチェックを有効にしたまま、外部の crate、コーデック、リーダー、アーカイブ処理を最適化します。`generateUniffiBindings` が Kotlin バインディングを書き出し、`client/android/` がマニフェスト、リソース、プラットフォーム側のクラスを追加します。
+`:android:assembleDebug` は `cargoBuild<Variant><Abi>` タスクを実行します。このタスクは、Cargo プロファイル `android-debug` で ABI ごとに `libehviewer.so` をビルドします。このプロファイルは dev プロファイルのチェックを有効にしたまま、外部の crate、画像のデコード、アーカイブ処理を最適化します。`generateUniffiBindings` が Kotlin バインディングを書き出し、`client/android/` がマニフェスト、リソース、プラットフォーム側のクラスを追加します。
 
 その後、`:android:verifyDebugApk` が、APK を上記の場所に公開する前に検査します。対象は、要求した ABI とちょうど一致するネイティブライブラリ (ELF ヘッダー、16 KiB アラインメント、JNI と UniFFI のエクスポート)、出所が判明している実体のある DEX クラス、ハッシュで照合する Maven アーティファクト、そして APK の識別情報、SDK レベル、マージ後の権限、エクスポートされたコンポーネント、ZIP アラインメント、署名です。期待値は `gradle/build-logic` の `ApkContract` にあります。
 

@@ -2,10 +2,10 @@
 
 use std::collections::TryReserveError;
 
-use ehviewer_image::webp::CodecError;
 use thiserror::Error;
 
 use super::PlatformFormat;
+use crate::webp::CodecError;
 
 /// A decoding failure; its message is what a failed page shows.
 #[derive(Debug, Error)]

@@ -1,4 +1,4 @@
-<!-- Translates docs/building.md 62661a34b4d6 -->
+<!-- Translates docs/building.md 12e53c0107ea -->
 # 构建
 
 ## 环境要求
@@ -23,7 +23,7 @@
 
 生成的 APK 是 `build/android/ehviewer-rust.apk`，用本地的 Gradle 调试密钥签名。此过程不会安装或启动任何东西。
 
-`:android:assembleDebug` 会运行 `cargoBuild<Variant><Abi>` 任务，使用 Cargo 配置 `android-debug` 为每个 ABI 构建 `libehviewer.so`：该配置保留 dev 配置的各项检查，同时对外部 crate、编解码器、阅读器和压缩包处理进行优化。`generateUniffiBindings` 生成 Kotlin 绑定，`client/android/` 则加入清单、资源和平台类。
+`:android:assembleDebug` 会运行 `cargoBuild<Variant><Abi>` 任务，使用 Cargo 配置 `android-debug` 为每个 ABI 构建 `libehviewer.so`：该配置保留 dev 配置的各项检查，同时对外部 crate、图片解码和压缩包处理进行优化。`generateUniffiBindings` 生成 Kotlin 绑定，`client/android/` 则加入清单、资源和平台类。
 
 随后 `:android:verifyDebugApk` 会在 APK 发布到上述位置之前进行校验：原生库恰好对应所请求的 ABI（ELF 头、16 KiB 对齐、JNI 和 UniFFI 导出符号）、来源明确的真实 DEX 类、按哈希核对的 Maven 构件，以及 APK 的应用标识、SDK 级别、合并后的权限、导出组件、ZIP 对齐和签名。预期值定义在 `gradle/build-logic` 的 `ApkContract` 中。
 

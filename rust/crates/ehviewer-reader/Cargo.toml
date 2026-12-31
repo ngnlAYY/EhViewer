@@ -12,16 +12,9 @@ ehviewer-domain.workspace = true
 ehviewer-image.workspace = true
 ehviewer-locks.workspace = true
 ehviewer-spider.workspace = true
-anyhow.workspace = true
-fast_image_resize = "6.2"
-image = { workspace = true, features = ["bmp", "gif", "ico"] }
 log.workspace = true
-moxcms = "0.8"
-png = "0.18"
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
-zune-core = { version = "0.5.6", default-features = false, features = ["std"] }
-zune-jpeg = { version = "0.5.19", default-features = false, features = ["neon", "std", "x86"] }
 
 [dev-dependencies]
 ehviewer-domain = { workspace = true, features = ["testing"] }
@@ -30,7 +23,6 @@ ehviewer-http.workspace = true
 ehviewer-net.workspace = true
 ehviewer-testing.workspace = true
 flate2.workspace = true
-image = { workspace = true, features = ["jpeg", "png", "webp"] }
 tar.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }

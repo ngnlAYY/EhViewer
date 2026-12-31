@@ -6,8 +6,8 @@ use ehviewer_domain::reader_navigation::{
 
 use std::sync::Arc;
 
+use ehviewer_image::picture::Image;
 use ehviewer_reader::page::{Page, PageStatus};
-use ehviewer_reader::picture::Image;
 
 use super::{Flag, Move, ReaderModel, Scroll};
 

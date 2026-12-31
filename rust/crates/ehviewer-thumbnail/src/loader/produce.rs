@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use ehviewer_reader::decode::decode_with;
-use ehviewer_reader::picture::Image;
+use ehviewer_image::decode::decode_with;
+use ehviewer_image::picture::Image;
 use ehviewer_spider::Directory;
 
 use super::decode::options;

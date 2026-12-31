@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use ehviewer_http::Route;
-use ehviewer_reader::decode::Device;
+use ehviewer_image::decode::Device;
 use ehviewer_storage::writer::{JournalMode, Platform};
 
 use super::{Environment, Package};

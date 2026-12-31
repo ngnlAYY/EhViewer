@@ -4,11 +4,11 @@ use ehviewer_domain::reader::{
     ReaderScheduleAction, ReaderScheduleCommand, ReaderScheduleError, ReaderSchedulePlan,
     ReaderScheduleSnapshot, plan_reader_schedule,
 };
+use ehviewer_image::picture::{Image, Pin};
+use ehviewer_locks::Locked;
 
 use super::{Inner, PageLoader};
 use crate::page::{Page, PageStatus};
-use crate::picture::{Image, Pin};
-use ehviewer_locks::Locked;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;

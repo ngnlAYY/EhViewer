@@ -11,6 +11,7 @@ ehviewer-domain.workspace = true
 ehviewer-download.workspace = true
 ehviewer-effects.workspace = true
 ehviewer-i18n.workspace = true
+ehviewer-image.workspace = true
 ehviewer-net.workspace = true
 ehviewer-reader.workspace = true
 ehviewer-screen-rules.workspace = true

@@ -1,6 +1,5 @@
 //! Still WebP images, decoded by libwebp straight to the layout the image needs.
 
-use ehviewer_image::webp::{self, CodecError, Header, Layout};
 use image::metadata::Orientation;
 
 use super::color::Conversion;
@@ -8,6 +7,7 @@ use super::sampling::{Channels, buffer};
 use super::still::{Raster, Target, turned};
 use super::{Error, MAX_DECODE_BYTES};
 use crate::picture::{Alpha, Content, Size};
+use crate::webp::{self, CodecError, Header, Layout};
 
 impl From<CodecError> for Error {
     fn from(error: CodecError) -> Self {

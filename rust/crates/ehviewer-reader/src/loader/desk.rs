@@ -27,11 +27,11 @@ use std::sync::Arc;
 
 use ehviewer_domain::reader::{PageNeed, ReaderPageState};
 use ehviewer_domain::reader_policy::{UNHELD_DECODES, three_decodes_fit};
+use ehviewer_image::picture::{Image, Size};
 
 use super::PageSource;
 use crate::memory::{MemoryPolicy, PageCache, Removal};
 use crate::page::Page;
-use crate::picture::{Image, Size};
 
 /// Where the reader is: the shown page, the direction of reading and the
 /// pages held without a gap around the shown one.

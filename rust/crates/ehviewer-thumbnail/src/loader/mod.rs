@@ -18,9 +18,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ehviewer_engine::Engine;
+use ehviewer_image::decode::{Device, PlatformDecoder};
+use ehviewer_image::picture::Image;
 use ehviewer_net::http_defaults::CLIENT_TIMEOUTS;
-use ehviewer_reader::decode::{Device, PlatformDecoder};
-use ehviewer_reader::picture::Image;
 use ehviewer_spider::BlobCache;
 use tokio::sync::Semaphore;
 

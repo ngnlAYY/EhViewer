@@ -2,6 +2,11 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+use ehviewer_effects::recorder::Recorder;
+use ehviewer_http::Route;
+use ehviewer_image::picture::{Content, Format, Forward, Frame, Image, Playback, Residency, Size};
+use ehviewer_locks::Locked;
+
 use super::super::images::{
     ImageFailure, ImageListener, PixelBuffer, ThumbnailKey, lend, lend_frame,
 };
@@ -11,10 +16,6 @@ use super::{GalleryAction, GalleryList, GalleryListSnapshot, ListBody, ListDialo
 use crate::ffi::launch;
 use crate::services::testing::{Reply, Server, TestHost, routes};
 use crate::services::{Desktop, Services};
-use ehviewer_effects::recorder::Recorder;
-use ehviewer_http::Route;
-use ehviewer_locks::Locked;
-use ehviewer_reader::picture::{Content, Format, Forward, Frame, Image, Playback, Residency, Size};
 
 const LIST: &str = include_str!("../../../../../crates/ehviewer-net/test_data/gallery_list.html");
 const PAGE: &[u8] = include_bytes!("../../../../../test_data/reader/page.png");
@@ -599,9 +600,9 @@ impl Forward for Counting {
         self.0 = [0; 4];
     }
 
-    fn advance(&mut self) -> Result<(), ehviewer_reader::decode::Error> {
+    fn advance(&mut self) -> Result<(), ehviewer_image::decode::Error> {
         if self.0[0] == 2 {
-            return Err(ehviewer_reader::decode::Error::OutOfMemory);
+            return Err(ehviewer_image::decode::Error::OutOfMemory);
         }
         self.0[0] += 1;
         Ok(())

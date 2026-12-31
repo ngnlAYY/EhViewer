@@ -2,7 +2,7 @@
 //!
 //! A [`Thumbnails`](loader::Thumbnails) loader turns a typed
 //! [`Request`](request::Request) into a decoded
-//! [`Image`](ehviewer_reader::picture::Image) of the reader's picture type:
+//! [`Image`](ehviewer_image::picture::Image):
 //!
 //! - the requests of one disk key wait for the running fetch and read its
 //!   answer from the disk cache, or fetch at the same time when it left none;
@@ -13,7 +13,7 @@
 //!   the request's disk key;
 //! - the network fetch goes through the engine's transport with the site's
 //!   cookies, within the client's request timeout;
-//! - decoding is the reader's, with an animation read as its first frame.
+//! - `ehviewer-image` decodes, an animation as its first frame.
 //!
 //! Decoded images are not kept here: the UI caches them within
 //! [`MemoryBudget`](memory::MemoryBudget). Crossfade, clipping and drawing

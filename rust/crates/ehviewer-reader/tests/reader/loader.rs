@@ -10,11 +10,11 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 use ehviewer_domain::reader::ReaderScheduleError;
-use ehviewer_reader::decode::{Decoder, Error as DecodeError, Rendition};
+use ehviewer_image::decode::{Decoder, Error as DecodeError, Rendition};
+use ehviewer_image::picture::{Content, Renderer, Size};
 use ehviewer_reader::loader::{Config, Error, PageLoader, PageSource, ReadProgress};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::{Content, Renderer, Size};
 use ehviewer_spider::PageError;
 
 use crate::fixtures::{Answer, Scripted, content};
@@ -212,7 +212,7 @@ fn failure(status: &PageStatus) -> Option<String> {
     }
 }
 
-pub fn ready_image(status: &PageStatus) -> Arc<ehviewer_reader::picture::Image> {
+pub fn ready_image(status: &PageStatus) -> Arc<ehviewer_image::picture::Image> {
     match status {
         PageStatus::Ready(image) => Arc::clone(image),
         other => panic!("not ready: {other:?}"),

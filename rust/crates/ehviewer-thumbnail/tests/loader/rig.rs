@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use ehviewer_engine::Engine;
 use ehviewer_http::{Config as HttpConfig, MemoryJar, Route};
-use ehviewer_reader::decode::Device;
+use ehviewer_image::decode::Device;
 use ehviewer_spider::storage::{DiskCache, HostDirectory};
 use ehviewer_spider::{BlobCache, Directory};
 use ehviewer_testing::{Reply, Server};

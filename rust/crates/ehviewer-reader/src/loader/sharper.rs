@@ -5,12 +5,12 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use ehviewer_image::decode::Rendition;
+use ehviewer_image::picture::{Content, Image};
 use ehviewer_locks::Locked;
 
 use super::{Inner, PageLoader};
-use crate::decode::Rendition;
 use crate::page::PageStatus;
-use crate::picture::{Content, Image};
 
 /// The calls for sharper images, of which one decodes at a time.
 #[derive(Default)]

@@ -1,7 +1,7 @@
 //! The typed records of the reader screen's surface.
 
 use ehviewer_domain::reader_navigation::{Key, Mode, Side, Zone};
-use ehviewer_reader::picture::Size;
+use ehviewer_image::picture::Size;
 use ehviewer_screens::reader::{Blend, Choice, Flag, Move, Scroll, SettingsPage};
 
 use super::super::rows::RowPatch;

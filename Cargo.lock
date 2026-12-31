@@ -604,6 +604,7 @@ dependencies = [
  "ehviewer-engine",
  "ehviewer-http",
  "ehviewer-i18n",
+ "ehviewer-image",
  "ehviewer-locks",
  "ehviewer-net",
  "ehviewer-preferences",
@@ -635,9 +636,9 @@ dependencies = [
  "ehviewer-effects",
  "ehviewer-http",
  "ehviewer-i18n",
+ "ehviewer-image",
  "ehviewer-locks",
  "ehviewer-net",
- "ehviewer-reader",
  "ehviewer-screen-rules",
  "ehviewer-signin",
  "ehviewer-spider",
@@ -797,10 +798,19 @@ name = "ehviewer-image"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ehviewer-domain",
+ "ehviewer-locks",
+ "fast_image_resize",
+ "flate2",
  "image",
  "libwebp-sys",
+ "log",
+ "moxcms",
+ "png",
  "sha2",
  "thiserror",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -834,7 +844,6 @@ dependencies = [
 name = "ehviewer-reader"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "ehviewer-archive",
  "ehviewer-domain",
  "ehviewer-engine",
@@ -844,19 +853,13 @@ dependencies = [
  "ehviewer-net",
  "ehviewer-spider",
  "ehviewer-testing",
- "fast_image_resize",
  "flate2",
- "image",
  "log",
- "moxcms",
- "png",
  "tar",
  "tempfile",
  "thiserror",
  "tokio",
  "zip",
- "zune-core",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -875,6 +878,7 @@ dependencies = [
  "ehviewer-download",
  "ehviewer-effects",
  "ehviewer-i18n",
+ "ehviewer-image",
  "ehviewer-locks",
  "ehviewer-net",
  "ehviewer-reader",
@@ -941,9 +945,9 @@ dependencies = [
  "ehviewer-domain",
  "ehviewer-engine",
  "ehviewer-http",
+ "ehviewer-image",
  "ehviewer-locks",
  "ehviewer-net",
- "ehviewer-reader",
  "ehviewer-spider",
  "ehviewer-testing",
  "image",

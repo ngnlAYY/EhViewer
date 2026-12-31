@@ -2,8 +2,7 @@
 
 The thumbnail and image loader of the lists, the detail page, the preview grid,
 the avatar and the comments, independent of any UI toolkit. A `Thumbnails`
-value turns a typed `Request` into a decoded `Image` of the reader's picture
-type (`ehviewer-reader`).
+value turns a typed `Request` into a decoded `Image` of `ehviewer-image`.
 
 ## Modules
 
@@ -46,7 +45,7 @@ type (`ehviewer-reader`).
   shrunk, opaque cover is stored as PNG in the disk cache under the digest of
   the page's bytes, so the page decodes once until it changes or the entry is
   evicted. At most two first pages decode at a time.
-- Decoding is the reader's `decode_with`: the first frame of an animated GIF or
+- Decoding is the `decode_with` of `ehviewer-image`: the first frame of an animated GIF or
   WebP, hardware residency at any size, and the original size, except for a
   cover that may come from a first page and for a `picture`. A `picture` is shrunk by powers of two
   while both sides stay at or above the longer side of the box its address is
@@ -56,7 +55,7 @@ type (`ehviewer-reader`).
 
 `ehviewer-domain`, `ehviewer-locks`, `ehviewer-net`, `ehviewer-http`, `ehviewer-engine`,
 `ehviewer-spider` (the disk cache and directory traits),
-`ehviewer-reader`, and `image` to encode the stored first-page covers.
+`ehviewer-image`, and `image` to encode the stored first-page covers.
 
 ## Evidence and gates
 

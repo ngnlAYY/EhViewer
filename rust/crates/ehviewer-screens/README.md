@@ -9,8 +9,8 @@ answering about an earlier download, adopting a reading position), which runs
 to its end.
 
 Depends on `ehviewer-domain`, `ehviewer-download`, `ehviewer-effects`,
-`ehviewer-i18n`, `ehviewer-net`, `ehviewer-reader`, `ehviewer-screen-rules`,
-`ehviewer-signin` and `ehviewer-thumbnail`.
+`ehviewer-i18n`, `ehviewer-image`, `ehviewer-net`, `ehviewer-reader`,
+`ehviewer-screen-rules`, `ehviewer-signin` and `ehviewer-thumbnail`.
 
 ## Modules
 

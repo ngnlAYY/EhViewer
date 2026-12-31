@@ -172,11 +172,11 @@ async fn a_first_page_cover_loads_when_the_disk_cache_fails() {
 #[derive(Debug)]
 struct Panicking;
 
-impl ehviewer_reader::decode::PlatformDecoder for Panicking {
+impl ehviewer_image::decode::PlatformDecoder for Panicking {
     fn decode(
         &self,
-        _request: &ehviewer_reader::decode::PlatformRequest<'_>,
-    ) -> Result<ehviewer_reader::decode::PlatformImage, ehviewer_reader::decode::Error> {
+        _request: &ehviewer_image::decode::PlatformRequest<'_>,
+    ) -> Result<ehviewer_image::decode::PlatformImage, ehviewer_image::decode::Error> {
         panic!("the platform decoder panics");
     }
 }

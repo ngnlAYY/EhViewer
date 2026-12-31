@@ -7,14 +7,14 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use ehviewer_image::decode::{self, Rendition};
+use ehviewer_image::picture::{Content, Image, Pin};
+use ehviewer_locks::Locked;
 use ehviewer_spider::PageError;
 
 use super::timing::{Decoded, Effort, End};
 use super::{Inner, PageLoader};
-use crate::decode::{self, Rendition};
 use crate::memory::{Removal, retry_after_trim};
-use crate::picture::{Content, Image, Pin};
-use ehviewer_locks::Locked;
 
 #[derive(Debug)]
 enum LoadError {

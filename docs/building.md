@@ -32,8 +32,8 @@ key. Nothing is installed or launched.
 
 `:android:assembleDebug` runs the `cargoBuild<Variant><Abi>` tasks, which build
 `libehviewer.so` for each ABI with the Cargo profile `android-debug`: the checks
-of the dev profile, with the external crates, the codecs, the reader and the
-archives optimized. `generateUniffiBindings` writes the Kotlin bindings, and
+of the dev profile, with the external crates, the image decoding and the archives
+optimized. `generateUniffiBindings` writes the Kotlin bindings, and
 `client/android/` adds the manifest, the resources and the platform classes.
 
 `:android:verifyDebugApk` then checks the APK before it is published there: the

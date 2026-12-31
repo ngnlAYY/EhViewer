@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind};
+use ehviewer_image::picture::{Content, Image};
 use ehviewer_locks::Locked;
-use ehviewer_reader::picture::{Content, Image};
 use ehviewer_thumbnail::error::Error;
 use tokio::task::JoinHandle;
 

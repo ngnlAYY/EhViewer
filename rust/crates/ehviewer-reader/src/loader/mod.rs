@@ -39,17 +39,17 @@ use std::time::Instant;
 use desk::Desk;
 pub use ehviewer_domain::reader::ReaderScheduleError;
 use ehviewer_domain::reader::{MAX_READER_PAGE_COUNT, MAX_READER_PREFETCH_PAGE_COUNT};
+use ehviewer_image::decode::{Decoder, View};
+use ehviewer_image::picture::Renderer;
+use ehviewer_locks::Locked;
 use sharper::Sharper;
 use thiserror::Error;
 use timing::Waits;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
-use crate::decode::{Decoder, View};
 use crate::memory::MemoryPolicy;
 use crate::page::{Ledger, Page};
-use crate::picture::Renderer;
-use ehviewer_locks::Locked;
 
 /// Where a loader gets its pages from.
 pub trait PageSource: Send + Sync + 'static {

@@ -3,7 +3,7 @@
 use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
-use ehviewer_reader::picture::Size;
+use ehviewer_image::picture::Size;
 
 use super::{Bitmap, BitmapDecoder, Failure};
 use crate::framework::after;

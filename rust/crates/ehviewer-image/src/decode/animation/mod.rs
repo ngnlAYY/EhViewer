@@ -4,12 +4,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ehviewer_image::gif::{self, Animation as GifAnimation};
-use ehviewer_image::webp::{self, AnimationDecoder as WebpAnimation, frame_length};
-
 use super::sampling::buffer;
 use super::{Error, MAX_DIMENSION};
+use crate::gif::{self, Animation as GifAnimation};
 use crate::picture::{Content, Format, Forward, Frame, Playback, Residency, Size};
+use crate::webp::{self, AnimationDecoder as WebpAnimation, frame_length};
 
 /// The delay a GIF frame shows for when the file says 10 ms or less, as
 /// browsers and the platform's image decoders do. A WebP frame of no duration

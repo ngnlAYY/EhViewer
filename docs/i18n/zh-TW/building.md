@@ -1,4 +1,4 @@
-<!-- Translates docs/building.md 62661a34b4d6 -->
+<!-- Translates docs/building.md 12e53c0107ea -->
 # 建置
 
 ## 環境需求
@@ -23,7 +23,7 @@
 
 APK 位於 `build/android/ehviewer-rust.apk`，以本機的 Gradle 除錯金鑰簽署。過程中不會安裝或啟動任何東西。
 
-`:android:assembleDebug` 會執行各個 `cargoBuild<Variant><Abi>` 工作，以 Cargo 設定檔 `android-debug` 為每個 ABI 建置 `libehviewer.so`：保留 dev 設定檔的檢查，但外部 crate、編解碼器、閱讀器與壓縮檔處理部分會經過最佳化。`generateUniffiBindings` 產生 Kotlin 綁定，`client/android/` 則加入 manifest、資源與平台類別。
+`:android:assembleDebug` 會執行各個 `cargoBuild<Variant><Abi>` 工作，以 Cargo 設定檔 `android-debug` 為每個 ABI 建置 `libehviewer.so`：保留 dev 設定檔的檢查，但外部 crate、圖片解碼與壓縮檔處理部分會經過最佳化。`generateUniffiBindings` 產生 Kotlin 綁定，`client/android/` 則加入 manifest、資源與平台類別。
 
 接著 `:android:verifyDebugApk` 會在 APK 發布到該位置之前進行檢查，項目包括：原生函式庫是否恰好涵蓋所要求的 ABI（ELF 標頭、16 KiB 對齊、JNI 與 UniFFI 匯出符號）、來源已知的真實 DEX 類別、依雜湊值核對的 Maven 構件，以及 APK 的識別資訊、SDK 版本等級、合併後的權限、匯出的元件、ZIP 對齊與簽章。預期值定義在 `gradle/build-logic` 的 `ApkContract` 中。
 

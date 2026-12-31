@@ -6,10 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ehviewer_archive::image_archive::ImageArchiveError;
+use ehviewer_image::decode::StandardDecoder;
 use ehviewer_reader::archive::{
     ArchiveError, ArchiveFile, ArchiveGallery, ArchivePageLoader, OpenedArchive, Opening,
 };
-use ehviewer_reader::decode::StandardDecoder;
 use ehviewer_reader::loader::{Config, PageLoader};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;

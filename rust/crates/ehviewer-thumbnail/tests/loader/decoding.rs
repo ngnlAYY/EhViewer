@@ -1,6 +1,6 @@
 //! What the loader decodes and how it decides residency and storage.
 
-use ehviewer_reader::picture::{Format, Residency};
+use ehviewer_image::picture::{Format, Residency};
 use ehviewer_testing::Reply;
 use ehviewer_thumbnail::request::Request;
 

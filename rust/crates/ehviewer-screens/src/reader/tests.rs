@@ -6,10 +6,10 @@ use ehviewer_domain::reader_options::Orientation;
 use ehviewer_domain::system_bars::BarsEffect;
 use ehviewer_effects::request::Request;
 use ehviewer_effects::window::Brightness;
-use ehviewer_reader::decode::View;
+use ehviewer_image::decode::View;
+use ehviewer_image::picture::Size;
 use ehviewer_reader::loader::{PageLoader, ReadProgress};
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::Size;
 use ehviewer_spider::PageError;
 
 use super::{

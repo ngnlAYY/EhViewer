@@ -5,9 +5,9 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use ehviewer_image::picture::Pin;
 use ehviewer_reader::loader::PageLoader;
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::Pin;
 
 use crate::fixtures::Scripted;
 use crate::loader::{Fake, is_ready, loader_with, ready_image, until};

@@ -3,7 +3,7 @@
 use std::fmt;
 use std::io;
 
-use ehviewer_reader::decode;
+use ehviewer_image::decode;
 
 /// Why an image could not be loaded.
 #[derive(Debug)]

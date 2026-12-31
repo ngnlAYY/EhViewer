@@ -19,6 +19,7 @@ ehviewer-effects.workspace = true
 ehviewer-engine.workspace = true
 ehviewer-http.workspace = true
 ehviewer-i18n.workspace = true
+ehviewer-image.workspace = true
 ehviewer-locks.workspace = true
 ehviewer-net.workspace = true
 ehviewer-preferences.workspace = true

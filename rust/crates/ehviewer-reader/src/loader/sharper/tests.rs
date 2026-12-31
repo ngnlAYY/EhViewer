@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use ehviewer_image::decode::{Decoder, Error as DecodeError};
+use ehviewer_image::picture::{Format, Frame, Residency, Size};
+
 use super::*;
-use crate::decode::{Decoder, Error as DecodeError};
 use crate::loader::{Config, PageSource, WeakPageLoader};
 use crate::memory::MemoryPolicy;
-use crate::picture::{Format, Frame, Residency, Size};
 
 /// How long an expected event may take: far longer than any test needs.
 const PATIENCE: Duration = Duration::from_secs(60);

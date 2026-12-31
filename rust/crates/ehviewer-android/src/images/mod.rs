@@ -1,6 +1,6 @@
-//! The platform image decoder behind the reader's HEIC, HEIF and AVIF.
+//! The platform's decoder of HEIC, HEIF and AVIF.
 //!
-//! [`PlatformImages`] is the reader's [`PlatformDecoder`]: it checks the
+//! [`PlatformImages`] is the [`PlatformDecoder`] of Android: it checks the
 //! API level of the format, asks a [`BitmapDecoder`] for pixels and states
 //! them as the premultiplied RGBA of an `ARGB_8888` bitmap. On Android the
 //! bitmap decoder is `android.graphics.ImageDecoder` (`AndroidImages`).
@@ -12,10 +12,10 @@ mod tests;
 
 use std::fmt;
 
-use ehviewer_reader::decode::{
+use ehviewer_image::decode::{
     Error, PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest,
 };
-use ehviewer_reader::picture::{Alpha, Size};
+use ehviewer_image::picture::{Alpha, Size};
 
 /// Decoded bitmap pixels.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -50,8 +50,8 @@ pub trait BitmapDecoder: fmt::Debug + Send + Sync {
     fn decode(&self, source: &[u8], target_edge: u32) -> Result<Bitmap, Failure>;
 }
 
-/// The reader's platform decoder over a [`BitmapDecoder`] of a device with
-/// API level `sdk`.
+/// The platform decoder over a [`BitmapDecoder`] of a device with API level
+/// `sdk`.
 #[derive(Clone, Copy, Debug)]
 pub struct PlatformImages<D> {
     sdk: u32,

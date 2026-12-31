@@ -2,9 +2,9 @@
 //! loader a sharper page is asked of.
 
 use ehviewer_domain::reader_navigation::Mode;
-use ehviewer_reader::decode::View;
+use ehviewer_image::decode::View;
+use ehviewer_image::picture::Size;
 use ehviewer_reader::loader::PageLoader;
-use ehviewer_reader::picture::Size;
 
 use super::{Choice, Flag, ReaderModel};
 

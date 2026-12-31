@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use ehviewer_image::picture::Size;
 use ehviewer_reader::page::Page;
-use ehviewer_reader::picture::Size;
 
 /// The stand-ins behind
 /// [`ReaderModel::page_size`](super::ReaderModel::page_size). The pages of a

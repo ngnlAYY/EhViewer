@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use ehviewer::services::{Environment, Host, Identity, Package, Services};
 use ehviewer_data::clock::Zone;
 use ehviewer_http::{CookieJar, MemoryJar, Route, TrustStore};
-use ehviewer_reader::decode::Device;
+use ehviewer_image::decode::Device;
 use ehviewer_screens::env::Env;
 use ehviewer_storage::writer::{JournalMode, Platform};
 use ehviewer_testing::closed_origin;

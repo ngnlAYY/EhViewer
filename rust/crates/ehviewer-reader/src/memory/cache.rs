@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use crate::picture::Image;
+use ehviewer_image::picture::Image;
 
 /// Why an entry left the cache.
 #[derive(Debug)]
@@ -161,8 +161,9 @@ impl PageCache {
 
 #[cfg(test)]
 mod tests {
+    use ehviewer_image::picture::{Content, Format, Residency, Size};
+
     use super::*;
-    use crate::picture::{Content, Format, Residency, Size};
 
     fn image() -> Arc<Image> {
         Image::new(Content {

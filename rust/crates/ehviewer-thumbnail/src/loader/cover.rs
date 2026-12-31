@@ -7,8 +7,8 @@
 use std::io;
 use std::sync::Arc;
 
-use ehviewer_reader::decode::{DecodeOptions, decode_with};
-use ehviewer_reader::picture::{Content, Image, Size};
+use ehviewer_image::decode::{DecodeOptions, decode_with};
+use ehviewer_image::picture::{Content, Image, Size};
 use ehviewer_spider::Directory;
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder as _};

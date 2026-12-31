@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use ehviewer_reader::decode::{DecodeOptions, Decoder, Error, Rendition};
-use ehviewer_reader::picture::{Content, Format, Frame, Residency, Size};
+use ehviewer_image::decode::{DecodeOptions, Decoder, Error, Rendition};
+use ehviewer_image::picture::{Content, Format, Frame, Residency, Size};
 
 pub fn bytes(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

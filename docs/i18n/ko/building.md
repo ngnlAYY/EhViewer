@@ -1,4 +1,4 @@
-<!-- Translates docs/building.md 62661a34b4d6 -->
+<!-- Translates docs/building.md 12e53c0107ea -->
 # 빌드
 
 ## 요구 사항
@@ -35,7 +35,7 @@ APK는 `build/android/ehviewer-rust.apk`이며 로컬 Gradle 디버그 키로 �
 
 `:android:assembleDebug`는 `cargoBuild<Variant><Abi>` 태스크를 실행합니다. 이
 태스크는 ABI마다 Cargo 프로필 `android-debug`로 `libehviewer.so`를 빌드합니다. 이
-프로필은 dev 프로필의 검사를 유지하면서 외부 크레이트, 코덱, 리더, 아카이브를
+프로필은 dev 프로필의 검사를 유지하면서 외부 크레이트, 이미지 디코딩, 아카이브를
 최적화합니다. `generateUniffiBindings`는 Kotlin 바인딩을 작성하고,
 `client/android/`는 매니페스트, 리소스, 플랫폼 클래스를 추가합니다.
 

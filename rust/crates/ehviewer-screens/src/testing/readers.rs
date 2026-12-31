@@ -7,12 +7,12 @@ use std::time::Duration;
 
 use ehviewer_domain::contracts::GalleryItemSummary;
 use ehviewer_effects::request::Uri;
+use ehviewer_image::decode::{Decoder, Error as DecodeError, Rendition, View};
+use ehviewer_image::picture::{Content, Format, Frame, Residency, Size};
 use ehviewer_locks::Locked as _;
-use ehviewer_reader::decode::{Decoder, Error as DecodeError, Rendition, View};
 use ehviewer_reader::loader::{Config, PageLoader, PageSource, ReadProgress};
 use ehviewer_reader::memory::MemoryPolicy;
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::{Content, Format, Frame, Residency, Size};
 
 use super::Queue;
 use crate::env::{Archive, Failure, Locked, Opened, Platform, Readers, Work};

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::time::{Duration, Instant};
 
-use crate::picture::{Content, Format, Size};
+use ehviewer_image::picture::{Content, Format, Size};
 
 struct Wait {
     asked: Instant,

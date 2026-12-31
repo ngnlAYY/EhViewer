@@ -1,6 +1,6 @@
 //! The decoder options of a request.
 
-use ehviewer_reader::decode::{DecodeOptions, Device};
+use ehviewer_image::decode::{DecodeOptions, Device};
 
 use crate::request::Request;
 
@@ -8,7 +8,7 @@ use crate::request::Request;
 /// first page ([`DecodeOptions::target_edge`]).
 const FIRST_PAGE_COVER_EDGE: u32 = 512;
 
-/// The options the reader's decoder gets for `request`: the original size,
+/// The options `request` is decoded with: the original size,
 /// unless the request names a box or its download may take the cover from the
 /// first page (`FIRST_PAGE_COVER_EDGE`); the first frame of an animation, no
 /// border crop, and hardware residency at any size.

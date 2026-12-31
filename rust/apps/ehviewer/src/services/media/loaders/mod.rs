@@ -6,17 +6,17 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::GalleryItemSummary;
+use ehviewer_image::decode::{DecodeOptions, Device, PlatformDecoder, StandardDecoder};
+use ehviewer_image::picture::Renderer;
 use ehviewer_locks::Locked;
 use ehviewer_preferences::preferences::Preferences;
 use ehviewer_preferences::shared::SharedPreferences;
 use ehviewer_reader::archive::{
     ArchiveError, ArchiveFile, ArchiveGallery, ArchivePageLoader, Opening,
 };
-use ehviewer_reader::decode::{DecodeOptions, Device, PlatformDecoder, StandardDecoder};
 use ehviewer_reader::eh::{EhPageLoader, OpenError};
 use ehviewer_reader::loader::{Config, PageLoader};
 use ehviewer_reader::memory::MemoryPolicy;
-use ehviewer_reader::picture::Renderer;
 use ehviewer_spider::{Gallery, Registry};
 
 use crate::services::startup::Startup;

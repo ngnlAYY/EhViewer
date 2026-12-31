@@ -1,7 +1,7 @@
 //! The surface of the reader screen: a gallery's or an archive's pages.
 //!
-//! The loader of `ehviewer-reader` fetches and decodes a page (the decoder
-//! shrinks it by a power of two to the display's target box), and the
+//! The loader of `ehviewer-reader` fetches a page and has `ehviewer-image`
+//! decode it (shrunk by a power of two to the display's target box), and the
 //! snapshot says which pages are ready and how long the frames of an animated
 //! one show; it carries only the pages that changed since the ones its caller
 //! holds. The pixels of a still page go to the platform's
@@ -26,7 +26,7 @@ mod texts;
 use std::sync::Arc;
 
 use ehviewer_domain::reader_navigation::{DoubleTap, Side, pager_direction};
-use ehviewer_reader::picture::{Residency, Size};
+use ehviewer_image::picture::{Residency, Size};
 use ehviewer_screens::reader::{ReaderModel, Setting};
 
 use super::access::{Access, widen};

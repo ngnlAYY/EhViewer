@@ -10,7 +10,7 @@ use ehviewer_download::{Location, Manager};
 use ehviewer_effects::event::Sink;
 use ehviewer_effects::port::{Effects, Unsupported};
 use ehviewer_http::{CookieJar, ProxySource, TrustStore};
-use ehviewer_reader::decode::PlatformDecoder;
+use ehviewer_image::decode::PlatformDecoder;
 use ehviewer_screens::env::WebPages;
 use ehviewer_updater::Endpoint;
 use tokio::runtime::Handle;

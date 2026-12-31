@@ -35,9 +35,9 @@ use ehviewer_domain::reader_navigation::{Layout, Mode, Region, regions};
 use ehviewer_domain::reader_options::TapInversion;
 use ehviewer_effects::port::Effects;
 use ehviewer_effects::request::Request;
+use ehviewer_image::picture::{Pin, Size};
 use ehviewer_reader::loader::PageLoader;
 use ehviewer_reader::page::Page;
-use ehviewer_reader::picture::{Pin, Size};
 use tokio::runtime::Handle;
 use tokio::task::JoinSet;
 

@@ -8,12 +8,22 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ehviewer-domain.workspace = true
+ehviewer-locks.workspace = true
 anyhow.workspace = true
-image = { workspace = true, features = ["gif"] }
+fast_image_resize = "6.2"
+image = { workspace = true, features = ["bmp", "gif", "ico"] }
 libwebp-sys = { version = "=0.14.5", default-features = false, features = ["std"] }
+log.workspace = true
+moxcms = "0.8"
+png = "0.18"
 thiserror.workspace = true
+zune-core = { version = "0.5.6", default-features = false, features = ["std"] }
+zune-jpeg = { version = "0.5.19", default-features = false, features = ["neon", "std", "x86"] }
 
 [dev-dependencies]
+flate2.workspace = true
+image = { workspace = true, features = ["jpeg", "png", "webp"] }
 sha2 = "0.11"
 
 [lints]

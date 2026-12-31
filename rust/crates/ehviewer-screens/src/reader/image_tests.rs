@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use ehviewer_image::picture::{Image, Size};
 use ehviewer_reader::page::PageStatus;
-use ehviewer_reader::picture::{Image, Size};
 
 use super::ReaderModel;
 use super::tests::{body, lock_pages, reading_pages, target};

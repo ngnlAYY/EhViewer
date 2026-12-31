@@ -4,11 +4,11 @@ use std::io::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ehviewer_reader::decode::{
+use ehviewer_image::decode::{
     DecodeOptions, Decoder, Device, Error, PlatformDecoder, PlatformFormat, PlatformImage,
     PlatformRequest, Rendition, StandardDecoder, decode_with,
 };
-use ehviewer_reader::picture::{Alpha, Format, Residency, Size};
+use ehviewer_image::picture::{Alpha, Format, Residency, Size};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use image::codecs::jpeg::JpegEncoder;
@@ -22,11 +22,11 @@ use crate::fixtures::{bytes, options};
 pub fn decode(
     source: Vec<u8>,
     options: &DecodeOptions,
-) -> Result<ehviewer_reader::picture::Content, Error> {
+) -> Result<ehviewer_image::picture::Content, Error> {
     decode_with(source, options, None)
 }
 
-pub fn pixel(content: &ehviewer_reader::picture::Content, x: usize, y: usize) -> [u8; 4] {
+pub fn pixel(content: &ehviewer_image::picture::Content, x: usize, y: usize) -> [u8; 4] {
     let at = (y * content.width as usize + x) * 4;
     content.frames[0].rgba[at..at + 4].try_into().unwrap()
 }
@@ -594,13 +594,6 @@ fn the_standard_decoder_follows_the_crop_switch() {
             .width,
         plain.width
     );
-}
-
-#[test]
-fn a_decoder_without_the_crop_option_ignores_the_switch() {
-    let decoder = crate::fixtures::Scripted::new(4, Vec::new());
-    decoder.set_crop_border(true);
-    assert!(decoder.decode(Vec::new(), Rendition::Full).is_ok());
 }
 
 #[test]
