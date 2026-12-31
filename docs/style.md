@@ -34,4 +34,20 @@ modules are directories, no `#[path]`, files stay under the line limits.
 - Module docs explain behaviour. Public items have docs stating their contract.
 - A README is short: what the crate does, its modules, its dependencies, how
   it is checked.
-- Prose is English.
+- Prose is written in English first.
+
+## Translations
+
+- `docs/i18n/<language>/` holds the translations of one language, each under the
+  name of its source: `README.md` for the README of the repository, any other for
+  the document of `docs/`. Every language has the README, which links to the other
+  languages and to the documents translated into its own.
+- A translation has the headings and the code blocks of its source; code, commands,
+  paths and names stay as they are. It uses the words the application itself uses
+  in that language (`rust/crates/ehviewer-i18n/resources`).
+- Its first line names the source and the version of it that it translates. A
+  change of the source fails `cargo xtask docs` until the translations say the
+  same; `cargo xtask docs --update` then records it. The same check finds links
+  that lead nowhere in any document.
+- The UI contract, the roadmap and the READMEs of the packages are working records
+  and stay English.

@@ -307,8 +307,7 @@ over view data that carries the original's fake data and en-US texts.
 tolerance and requires every one to be identical: the about, advanced,
 download, EH, filter and privacy pages with their dialogs, menus, notices and
 snackbars, on the compact and expanded windows. The hub and licenses pages have
-no original baseline; they keep their own Roborazzi baselines under
-`settings/`.
+no baseline.
 
 Every dialog is a real dialog window: the add dialog and the sign-out dialog
 hold state-based text fields (`TextFieldState`), which go idle on
@@ -487,8 +486,10 @@ setting; the continuous modes scroll with it as lists do.
 An animated GIF or WebP page plays as the original's animated drawables do:
 each frame for its own time, as many times as the file says and then resting
 on its last frame, or forever when the file loops. A WebP frame of no duration
-shows for 100 ms, as a GIF frame of 10 ms or less does. Not compared: the
-playback on a device.
+shows for 100 ms, as a GIF frame of 10 ms or less does. It plays only while
+some of its page is on screen, where the original's needs half of it, so it
+starts when first seen. A frame after the first that cannot be decoded ends
+that play there. Not compared: the playback on a device.
 
 The pages of a local archive are ordered by natural order over the name bytes
 the archive stores, so the folders of names that are not UTF-8 stay apart. The
@@ -501,12 +502,10 @@ and drawn as the default there, and the stored value stays.
 A solid RAR 5 or 7 archive whose decoding would keep more than 256 MiB of
 history (the smaller of its declared dictionary and the bytes decoded in the
 solid stream) reads up to that point; a page past it shows "RAR dictionary
-exceeds the supported size limit", and an encrypted such archive shows that
-text instead of unlocking. The password check decodes every member, so an
-encrypted RAR 5 or 7 archive, solid or not, also shows that text instead of
-unlocking when it holds a compressed member over 512 MiB whose declared
-dictionary is over 256 MiB. The original has no bound and decodes these, at the
-risk of running out of memory.
+exceeds the supported size limit". The password check decodes only up to one
+encrypted member, so an encrypted such archive shows that text instead of
+unlocking only when the bound is passed on the way to it. The original has no
+bound and decodes these, at the risk of running out of memory.
 
 A RAR member that is a link (a symbolic or hard link, a junction or a RAR 5
 file copy) is not a page, whatever its name, as in ZIP and TAR, and the pages

@@ -67,6 +67,7 @@ jobs:
         run: |
           cargo xtask layout
           cargo xtask names
+          cargo xtask docs
 
       - name: Tooling Unit Tests
         run: |

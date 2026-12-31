@@ -1,7 +1,7 @@
 # Roadmap
 
 The target is a complete application: a Rust core under a Compose
-Multiplatform UI ([ADR 0013](adr/0013-compose-multiplatform-ui.md)), Android
+Multiplatform UI ([architecture](architecture.md)), Android
 first, then iOS. The UI follows the original EhViewer Android application
 closely in its look, interactions and usage, and looks good; the contract and
 the source inventory are in [ui-parity.md](ui-parity.md). The original is the read-only
@@ -13,7 +13,7 @@ The steps run in this order. Kotlin paths are under
 `client/shared/src/commonMain/kotlin/moe/tarsin/ehviewer/rust/` unless they name
 `client/android/`; original paths are under
 `app/src/main/kotlin/com/hippo/ehviewer/` (or name their package) at `11c2e80c3` (`git show 11c2e80c3:<path>`). Each commit is one bounded
-feature: it runs every gate of the README "Checks", the unit tests twice (the
+feature: it runs every [check](testing.md#checks), the unit tests twice (the
 coverage scripts only from step 7 on), and keeps or adds the small Rust or
 Robolectric test that shows its fix. A screenshot baseline changes only for an
 intended UI change, after the new image was looked at next to the original's.
