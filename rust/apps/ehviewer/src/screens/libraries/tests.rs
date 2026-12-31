@@ -20,6 +20,30 @@ fn a_line_names_a_library_with_its_licenses_and_page() {
 }
 
 #[test]
+fn an_expression_shows_each_of_its_identifiers_once_in_its_order() {
+    // The expressions of aws-lc-sys and unicode-ident, and one with an exception.
+    let cases: [(&str, &[&str]); 3] = [
+        (
+            "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause \
+             AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)",
+            &["ISC", "Apache-2.0", "MIT", "BSD-3-Clause", "MIT-0"],
+        ),
+        (
+            "(MIT OR Apache-2.0) AND Unicode-3.0",
+            &["MIT", "Apache-2.0", "Unicode-3.0"],
+        ),
+        (
+            "Apache-2.0 WITH LLVM-exception OR Apache-2.0 / MIT",
+            &["Apache-2.0 WITH LLVM-exception", "Apache-2.0", "MIT"],
+        ),
+    ];
+    for (expression, identifiers) in cases {
+        let line = format!("delta\t1\t{expression}\t");
+        assert_eq!(library(&line).unwrap().licenses, identifiers);
+    }
+}
+
+#[test]
 fn malformed_lines_are_skipped() {
     for line in [
         "",

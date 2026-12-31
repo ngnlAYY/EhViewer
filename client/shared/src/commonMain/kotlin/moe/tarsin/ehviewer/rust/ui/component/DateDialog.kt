@@ -9,10 +9,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import moe.tarsin.ehviewer.rust.ui.DialogLabels
+import moe.tarsin.ehviewer.rust.ui.processToken
 
 const val DATE_CONFIRM_TAG = "list-date-confirm"
 
@@ -55,17 +57,20 @@ fun DateDialog(
   onCancel: () -> Unit,
 ) {
   val years = isoYear(days.first)..isoYear(days.last)
+  // A day an earlier process saved would turn up instead of the dialog's.
   val state =
-    rememberDatePickerState(
-      initialDisplayedMonthMillis = days.last,
-      yearRange = years,
-      selectableDates =
-        object : SelectableDates {
-          override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in days
+    key(processToken) {
+      rememberDatePickerState(
+        initialDisplayedMonthMillis = days.last,
+        yearRange = years,
+        selectableDates =
+          object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in days
 
-          override fun isSelectableYear(year: Int) = year in years
-        },
-    )
+            override fun isSelectableYear(year: Int) = year in years
+          },
+      )
+    }
   DatePickerDialog(
     onDismissRequest = onCancel,
     confirmButton = {

@@ -3,6 +3,7 @@ package moe.tarsin.ehviewer.rust.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,9 +70,10 @@ fun LicensesScreen(entry: StackEntry, session: ShellSession) {
               color = MaterialTheme.colorScheme.onBackground,
             )
           }
-          Row(
+          FlowRow(
             modifier = Modifier.padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             library.licenses.forEach { license ->
               Surface(

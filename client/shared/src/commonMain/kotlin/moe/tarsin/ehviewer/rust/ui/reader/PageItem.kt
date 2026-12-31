@@ -177,8 +177,8 @@ private class DrawnPage {
 /**
  * The bitmap of page [index]'s image whose pixels Rust keeps, or the one the page drew [last] until
  * they are converted. The image is pinned while the page draws it and given back when the page gets
- * another one, stops being ready or leaves; an animated page plays its frames. A bitmap the page
- * already has of this image is drawn again without another conversion.
+ * another one, stops being ready or leaves; an animated page plays its frames while it is
+ * [visible]. A bitmap the page already has of this image is drawn again without another conversion.
  */
 @Composable
 private fun copiedPage(
@@ -186,6 +186,7 @@ private fun copiedPage(
   index: UInt,
   state: PageState.Ready,
   last: DrawnPage,
+  visible: () -> Boolean,
 ): PageBitmap? {
   val image = state.image
   val drawn = remember(index, image) { last.of(image) }
@@ -202,7 +203,7 @@ private fun copiedPage(
               value = it
             }
       if (shown != null && state.frameMillis.size > 1) {
-        shown.play(state.frameMillis, state.plays) { frame ->
+        shown.play(state.frameMillis, state.plays, visible) { frame ->
           withContext(Dispatchers.Default) {
             lentPage(state.layout) { reader.pageFrame(index, image, frame.toUInt(), it) }?.tiles
           }
@@ -286,7 +287,7 @@ internal fun PageItem(
     is PageState.Ready -> {
       val image = state.image
       val uploaded = remember(image) { pages.uploadedPage(image) }?.also { last.keep(image, it) }
-      val bitmap = uploaded ?: copiedPage(reader, page.index, state, last)
+      val bitmap = uploaded ?: copiedPage(reader, page.index, state, last) { seen.value() }
       if (bitmap == null) Spacer(standIn)
       else ready(bitmap, image.takeIf { state.sharper && last.of(image) === bitmap })
     }
