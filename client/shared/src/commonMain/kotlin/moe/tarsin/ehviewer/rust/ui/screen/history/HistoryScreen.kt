@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -152,10 +153,12 @@ private fun HistoryContent(
   list: LazyListState,
 ) {
   val itemHeight = listItemHeight(state.layout.thumbSize)
+  val revision = rememberUpdatedState(state.patch.revision)
   LaunchedEffect(list, history) {
-    snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+    // Rows loaded anew have another page after the same index.
+    snapshotFlow { revision.value to (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) }
       .distinctUntilChanged()
-      .collect { index -> if (index >= 0) history.itemShown(index.toUInt()) }
+      .collect { (_, index) -> if (index >= 0) history.itemShown(index.toUInt()) }
   }
   FastScrollLazyColumn(
     modifier = Modifier.fillMaxSize(),

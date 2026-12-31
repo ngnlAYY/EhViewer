@@ -33,7 +33,6 @@ import androidx.compose.material3.FlexibleBottomAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -59,6 +58,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import moe.tarsin.ehviewer.rust.ui.component.BackButton
+import moe.tarsin.ehviewer.rust.ui.component.IntSlider
+import moe.tarsin.ehviewer.rust.ui.component.maxTickCount
 import uniffi.ehviewer.ChoiceLabel
 import uniffi.ehviewer.ReaderChoice
 import uniffi.ehviewer.ReaderFlag
@@ -80,9 +81,6 @@ const val READER_CROP_TAG = "reader-crop"
 const val READER_BACK_TAG = "reader-back"
 
 private const val SLIDE_MILLIS = 200
-
-/** A slider with this many steps between its ends, or more, has no ticks, drawn or felt. */
-private const val MAX_TICKS = 60
 
 private fun modeIcon(value: Int): ImageVector =
   when (value) {
@@ -173,19 +171,20 @@ private fun PageSlider(
       Text(text = "${reading.slider}")
       val steps = total - 2
       val interactions = remember { MutableInteractionSource() }
-      if (steps < MAX_TICKS) {
+      // The stops are felt while they are drawn.
+      if (steps < maxTickCount()) {
         val dragged by interactions.collectIsDraggedAsState()
         val haptics = LocalHapticFeedback.current
         LaunchedEffect(reading.slider) {
           if (dragged) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
         }
       }
-      Slider(
+      IntSlider(
         value = reading.slider.toFloat(),
         onValueChange = { reader.sliderTo(it.roundToInt().toUInt()) },
         modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag(READER_SLIDER_TAG),
         valueRange = 1f..total.toFloat(),
-        steps = if (steps < MAX_TICKS) steps else 0,
+        steps = steps,
         interactionSource = interactions,
       )
       Text(text = "$total")

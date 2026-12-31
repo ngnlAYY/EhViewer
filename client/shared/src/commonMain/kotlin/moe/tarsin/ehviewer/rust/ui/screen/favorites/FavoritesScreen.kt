@@ -335,6 +335,7 @@ private fun Favorites(
   GalleryItemsLayout(
     layout = state.layout,
     count = items.size,
+    revision = state.patch.revision,
     key = { items[it].item.gid },
     contentType = "favorite",
     footer = state.footer,

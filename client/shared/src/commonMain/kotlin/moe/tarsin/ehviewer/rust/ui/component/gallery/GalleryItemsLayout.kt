@@ -38,13 +38,15 @@ import uniffi.ehviewer.ThumbnailKey
  * The galleries of a list in detail mode or in thumbnail mode, as [layout] says, keyed by [key]
  * with the footer after them. [detail] draws the gallery at an index at the height of its row,
  * [thumbnail] its card in thumbnail mode, where the maps of the loaded pictures' shapes are given.
- * The last gallery that shows goes to [onShown], and the thumbnails [prefetch] names for it are
- * warmed; a new [owner] reports it again. A change of [scrollResets] scrolls back to the start.
+ * The first and the last gallery that show go to [onShown], and the thumbnails [prefetch] names for
+ * the last one are warmed; a new [owner] or another [revision] of the rows reports them again. A
+ * change of [scrollResets] scrolls back to the start.
  */
 @Composable
 fun GalleryItemsLayout(
   layout: ListLayout,
   count: Int,
+  revision: ULong,
   key: (Int) -> Any,
   contentType: String,
   footer: ListFooter,
@@ -63,12 +65,13 @@ fun GalleryItemsLayout(
     LazyStaggeredGridItemScope.(index: Int, shapes: MutableMap<ThumbnailKey, Float>) -> Unit,
 ) {
   val currentCount = rememberUpdatedState(count)
+  val currentRevision = rememberUpdatedState(revision)
   val itemHeight = listItemHeight(layout.thumbSize)
   val shapes = remember { HashMap<ThumbnailKey, Float>() }
   if (!layout.grid) {
     ResetEffect(scrollResets) { grid.scrollToItem(0) }
-    ShownEffect(grid, owner, currentCount, onShown, prefetch) {
-      grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+    ShownEffect(grid, owner, currentCount, currentRevision, onShown, prefetch) {
+      grid.layoutInfo.visibleItemsInfo.map { it.index }
     }
     FastScrollLazyVerticalGrid(
       columns = GridCells.Adaptive(if (layout.wideColumns) WideColumn else NarrowColumn),
@@ -88,8 +91,8 @@ fun GalleryItemsLayout(
     }
   } else {
     ResetEffect(scrollResets) { staggered.scrollToItem(0) }
-    ShownEffect(staggered, owner, currentCount, onShown, prefetch) {
-      staggered.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+    ShownEffect(staggered, owner, currentCount, currentRevision, onShown, prefetch) {
+      staggered.layoutInfo.visibleItemsInfo.map { it.index }
     }
     FastScrollLazyVerticalStaggeredGrid(
       columns = StaggeredGridCells.Fixed(layout.thumbColumns.toInt()),
@@ -128,26 +131,33 @@ private fun ResetEffect(resets: Any, reset: suspend () -> Unit) {
   }
 }
 
+/**
+ * Reports the first and the last of the [visible] indices that are galleries, each time one of them
+ * or the [revision] of the rows changes. The first tells that the page before the loaded ones is
+ * near, the last the page after them; rows loaded anew have other pages around the same indices.
+ */
 @Composable
 private fun ShownEffect(
   state: Any,
   owner: Any,
   count: State<Int>,
+  revision: State<ULong>,
   onShown: (Int) -> Unit,
   prefetch: (Int) -> List<ThumbnailKey>,
-  lastShown: () -> Int,
+  visible: () -> List<Int>,
 ) {
   val loader = LocalThumbnailLoader.current
   LaunchedEffect(state, owner, loader) {
     snapshotFlow {
-      val index = lastShown()
-      if (index in 0 until count.value) index else -1
+      val shown = visible().filter { it < count.value }
+      Triple(revision.value, shown.firstOrNull(), shown.lastOrNull())
     }
       .distinctUntilChanged()
-      .collect { index ->
-        if (index >= 0) {
-          onShown(index)
-          loader.prefetch(prefetch(index))
+      .collect { (_, first, last) ->
+        if (first != null && last != null) {
+          onShown(first)
+          if (last != first) onShown(last)
+          loader.prefetch(prefetch(last))
         }
       }
   }

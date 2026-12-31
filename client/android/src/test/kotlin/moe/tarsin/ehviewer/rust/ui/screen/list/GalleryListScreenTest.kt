@@ -69,6 +69,7 @@ import uniffi.ehviewer.ListBody
 import uniffi.ehviewer.ListDialog
 import uniffi.ehviewer.ListFab
 import uniffi.ehviewer.ListFooter
+import uniffi.ehviewer.RowPatch
 import uniffi.ehviewer.ToplistChoice
 import uniffi.ehviewer.ToplistSheet
 
@@ -260,6 +261,25 @@ class GalleryListScreenTest {
     composeRule.waitForIdle()
     assertTrue(surface.calls.any { it.startsWith("shown:") && it != "shown:0" })
     assertTrue(images.prefetches.any { fakeKey(59) in it })
+  }
+
+  @Test
+  fun rowsLoadedAnewReportTheFirstAndTheLastShownGalleryAgain() = reportsTheEdges(grid = false)
+
+  @Test fun rowsLoadedAnewReportTheirEdgesAgainInThumbnailMode() = reportsTheEdges(grid = true)
+
+  private fun reportsTheEdges(grid: Boolean) {
+    val rows = fakeList(count = 60, grid = grid)
+    val surface = show(rows)
+    composeRule.waitForIdle()
+    val reported = surface.calls.filter { it.startsWith("shown:") }.takeLast(2)
+    assertEquals("shown:0", reported.first())
+    assertTrue(reported.last() != "shown:0")
+
+    surface.calls.clear()
+    surface.state.value = rows.copy(patch = RowPatch(1uL, 60u, null))
+    composeRule.waitForIdle()
+    assertEquals(reported, surface.calls.filter { it.startsWith("shown:") })
   }
 
   @Test

@@ -26,6 +26,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ import moe.tarsin.ehviewer.rust.ui.component.BarTitle
 import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.SelectItemDialog
+import moe.tarsin.ehviewer.rust.ui.processToken
 import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.SettingsDialog
 import uniffi.ehviewer.SettingsPageInterface
@@ -157,7 +159,8 @@ fun SettingsDialogs(dialog: SettingsDialog, page: SettingsPageInterface, labels:
         selected = dialog.selected,
       )
     is SettingsDialog.Time -> {
-      val state = rememberTimePickerState(dialog.hour, dialog.minute)
+      // A time an earlier process saved would turn up instead of the dialog's.
+      val state = key(processToken) { rememberTimePickerState(dialog.hour, dialog.minute) }
       TimePickerDialog(
         onDismissRequest = page::dismissDialog,
         confirmButton = {

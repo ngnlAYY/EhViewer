@@ -23,6 +23,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import moe.tarsin.ehviewer.rust.ui.COMPACT
@@ -330,6 +331,36 @@ class ListSearchTest {
     assertEquals(HapticFeedbackType.GestureThresholdActivate, haptics.first())
     assertTrue(HapticFeedbackType.SegmentFrequentTick in haptics)
     assertEquals(HapticFeedbackType.GestureEnd, haptics.last())
+  }
+
+  @Test
+  fun aDragPassesRowsByTheirOwnHeights() {
+    val long = "A search whose name is far too long for a single line of the sheet"
+    // The names on two lines are the first and the last row laid out.
+    val rows = listOf(long, "One", "Two", "Three", "Four", long)
+    val choices = rows.mapIndexed { id, name -> QuickChoice(id + 1L, name) }
+    val search = FakeSearchSurface(fakeSearch(quick = choices))
+    show(search)
+    composeRule.onNodeWithTag(QUICK_BUTTON_TAG).performClick()
+    composeRule.waitForIdle()
+    val heights =
+      rows.indices.map { row ->
+        val bounds = composeRule.onNodeWithTag(quickTag(row)).getUnclippedBoundsInRoot()
+        with(composeRule.density) { bounds.height.toPx() }
+      }
+    assertTrue(heights[0] > heights[1] && heights[5] > heights[1], "heights $heights")
+    fun drag(row: Int, distance: Float) {
+      composeRule.onNodeWithTag(quickHandleTag(row), useUnmergedTree = true).performTouchInput {
+        down(center)
+        moveBy(Offset(0f, distance))
+        up()
+      }
+      composeRule.waitForIdle()
+    }
+    drag(1, heights[2] + heights[3] + heights[4])
+    assertEquals("quick-moved:1:4", search.calls.last())
+    drag(3, -(heights[0] + heights[1] + heights[2]))
+    assertEquals("quick-moved:3:0", search.calls.last())
   }
 
   @Test

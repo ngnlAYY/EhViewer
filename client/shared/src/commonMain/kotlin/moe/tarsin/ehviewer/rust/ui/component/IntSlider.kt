@@ -1,11 +1,13 @@
 package moe.tarsin.ehviewer.rust.ui.component
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderDefaults.drawStopIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -28,6 +30,7 @@ fun IntSlider(
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
   onValueChangeFinished: (() -> Unit)? = null,
+  interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
   val colors = SliderDefaults.colors()
   val maxTickCount = maxTickCount()
@@ -38,6 +41,7 @@ fun IntSlider(
     enabled = enabled,
     onValueChangeFinished = onValueChangeFinished,
     colors = colors,
+    interactionSource = interactionSource,
     steps = steps,
     track = { sliderState ->
       SliderDefaults.Track(
@@ -62,7 +66,7 @@ fun IntSlider(
 /** The number of stops that fit a window's width with a gap of one and a half stop widths. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun maxTickCount(): Int =
+internal fun maxTickCount(): Int =
   with(LocalDensity.current) {
     LocalWindowInfo.current.containerSize.width / (SliderDefaults.TickSize.toPx() * 2.5f).toInt()
   }

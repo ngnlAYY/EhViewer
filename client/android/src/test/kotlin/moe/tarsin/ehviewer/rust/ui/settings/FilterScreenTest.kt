@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import kotlin.test.assertEquals
 import moe.tarsin.ehviewer.rust.ui.COMPACT
 import moe.tarsin.ehviewer.rust.ui.DefaultThemeSnapshot
@@ -13,6 +14,7 @@ import moe.tarsin.ehviewer.rust.ui.FakeSession
 import moe.tarsin.ehviewer.rust.ui.RegisterHostActivity
 import moe.tarsin.ehviewer.rust.ui.SCREENSHOT_SDK
 import moe.tarsin.ehviewer.rust.ui.show
+import moe.tarsin.ehviewer.rust.ui.showRestorable
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -62,6 +64,19 @@ class FilterScreenTest {
     rule.onNodeWithTag(FILTER_ADD_TAG).performClick()
     rule.onNodeWithTag(FILTER_HELP_TAG).performClick()
     assertEquals(listOf("addTapped", "showHelp"), shell.filter.calls)
+  }
+
+  @Test
+  fun theFilterBeingAddedOutlivesTheActivity() {
+    val shell = settingsSession()
+    shell.filter = FakeFilterPage(FilterFixtures.filters().copy(add = FilterFixtures.addDialog()))
+    val recreate = rule.showRestorable { FilterScreen(stackEntry("Blockers"), shell, LABELS) }
+    rule.onNodeWithTag(FILTER_MODE_TAG).performClick()
+    rule.onNodeWithTag(entryTag("Uploader")).performClick()
+    rule.onNodeWithTag(FILTER_TEXT_TAG).performTextInput("alice")
+    recreate()
+    rule.onNodeWithTag(DIALOG_CONFIRM_TAG).performClick()
+    assertEquals(listOf("submitAdd UPLOADER alice"), shell.filter.calls)
   }
 
   @Test

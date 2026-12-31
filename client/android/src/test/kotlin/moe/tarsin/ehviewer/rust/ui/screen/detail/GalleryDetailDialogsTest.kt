@@ -1,6 +1,7 @@
 package moe.tarsin.ehviewer.rust.ui.screen.detail
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
@@ -26,6 +27,7 @@ import moe.tarsin.ehviewer.rust.ui.image.LocalThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.image.ThumbnailLoader
 import moe.tarsin.ehviewer.rust.ui.screen.list.FakeImages
 import moe.tarsin.ehviewer.rust.ui.show
+import moe.tarsin.ehviewer.rust.ui.showRestorable
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -53,19 +55,21 @@ class GalleryDetailDialogsTest {
 
   private fun open(snapshot: DetailSnapshot): FakeDetailScreen {
     val session = FakeDetailScreen(snapshot)
-    composeRule.show {
-      CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(FakeImages())) {
-        GalleryDetailScreen(
-          session.view,
-          session.actions,
-          session.update,
-          DialogLabels("OK", "Cancel"),
-          onBack = {},
-        )
-      }
-    }
+    composeRule.show { Screen(session) }
     return session
   }
+
+  @Composable
+  private fun Screen(session: FakeDetailScreen) =
+    CompositionLocalProvider(LocalThumbnailLoader provides ThumbnailLoader(FakeImages())) {
+      GalleryDetailScreen(
+        session.view,
+        session.actions,
+        session.update,
+        DialogLabels("OK", "Cancel"),
+        onBack = {},
+      )
+    }
 
   private fun click(text: String) {
     composeRule.onNodeWithText(text).performClick()
@@ -81,6 +85,18 @@ class GalleryDetailDialogsTest {
     composeRule.onNodeWithTag(ADD_TAG_BUTTON_TAG).performClick()
     composeRule.onNodeWithText("artist:x").performClick()
     composeRule.onNodeWithTag(ADD_TAG_FIELD_TAG).performTextInput("male:y")
+    click("OK")
+    assertEquals(listOf("tagsChosen:female:glasses,male:y"), session.calls)
+  }
+
+  @Test
+  fun theChipsAndTheTypedTagOutliveTheActivity() {
+    val session = FakeDetailScreen(detail(dialog = DetailDialog.AddTags("Add tag", "New tags")))
+    val recreate = composeRule.showRestorable { Screen(session) }
+    composeRule.onNodeWithTag(ADD_TAG_FIELD_TAG).performTextInput("female:glasses")
+    composeRule.onNodeWithTag(ADD_TAG_BUTTON_TAG).performClick()
+    composeRule.onNodeWithTag(ADD_TAG_FIELD_TAG).performTextInput("male:y")
+    recreate()
     click("OK")
     assertEquals(listOf("tagsChosen:female:glasses,male:y"), session.calls)
   }

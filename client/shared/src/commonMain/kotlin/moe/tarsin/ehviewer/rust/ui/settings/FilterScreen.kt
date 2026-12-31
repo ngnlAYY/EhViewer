@@ -38,10 +38,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +61,8 @@ import moe.tarsin.ehviewer.rust.ui.component.EhAlertDialog
 import moe.tarsin.ehviewer.rust.ui.component.EhIcons
 import moe.tarsin.ehviewer.rust.ui.component.LocalAnimateItems
 import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
+import moe.tarsin.ehviewer.rust.ui.processToken
+import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import moe.tarsin.ehviewer.rust.ui.shown
 import moe.tarsin.ehviewer.rust.ui.snackbarPadding
 import uniffi.ehviewer.AddFilterDialog
@@ -195,21 +201,35 @@ private fun Modifier.animated(scope: androidx.compose.foundation.lazy.LazyItemSc
     }
   else this
 
+/** What the dialog that adds a filter holds: the index of the [chosen] mode and the [textField]. */
 @Stable
-class AddFilterForm(private val modes: List<FilterModeEntry>) {
-  val modeField = TextFieldState(modes.first().label)
-
-  val textField = TextFieldState()
+private class AddFilterForm(
+  private val modes: List<FilterModeEntry>,
+  private val chosen: MutableIntState,
+  val textField: TextFieldState,
+) {
+  val modeField = TextFieldState(mode.label)
 
   val mode: FilterModeEntry
-    get() = modes.first { it.label == modeField.text.toString() }
+    get() = modes[chosen.intValue]
 
-  fun choose(entry: FilterModeEntry) = modeField.setTextAndPlaceCursorAtEnd(entry.label)
+  fun choose(entry: FilterModeEntry) {
+    chosen.intValue = modes.indexOf(entry)
+    modeField.setTextAndPlaceCursorAtEnd(entry.label)
+  }
+}
+
+/** The form for a filter of one of [modes]; its input outlives the activity, not the process. */
+@Composable
+private fun rememberAddFilterForm(modes: List<FilterModeEntry>): AddFilterForm {
+  val chosen = key(processToken) { rememberSaveable { mutableIntStateOf(0) } }
+  val textField = rememberDialogFieldState()
+  return remember(modes) { AddFilterForm(modes, chosen, textField) }
 }
 
 @Composable
 private fun AddDialog(dialog: AddFilterDialog, page: FilterPageInterface, labels: DialogLabels) {
-  val form = remember { AddFilterForm(dialog.modes) }
+  val form = rememberAddFilterForm(dialog.modes)
   EhAlertDialog(
     onDismissRequest = page::dismissAdd,
     onConfirm = { page.submitAdd(form.mode.mode, form.textField.text.toString()) },
@@ -225,7 +245,7 @@ private fun AddDialog(dialog: AddFilterDialog, page: FilterPageInterface, labels
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AddFilterBody(dialog: AddFilterDialog, form: AddFilterForm) {
+private fun AddFilterBody(dialog: AddFilterDialog, form: AddFilterForm) {
   var expanded by remember { mutableStateOf(false) }
   Column {
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {

@@ -4,12 +4,16 @@ import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -466,6 +470,40 @@ class ReaderScreenTest {
     session.has("slider 3")
     session.has("shown 2")
   }
+
+  /** Whether a drag of the slider over a gallery of [pages] pages ticks at the pages it passes. */
+  private fun ticks(pages: Int): Boolean {
+    val felt = mutableListOf<HapticFeedbackType>()
+    val recorder =
+      object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+          felt += hapticFeedbackType
+        }
+      }
+    val session = FakeReader(readerSnapshot(reading(List(pages) { readyPage(it) }, bars = true)))
+    composeRule.show {
+      CompositionLocalProvider(LocalHapticFeedback provides recorder) {
+        ReaderScreen(session.view, labels, onBack = {})
+      }
+    }
+    val slider = tag(READER_SLIDER_TAG)
+    slider.performTouchInput {
+      down(Offset(width * 0.25f, centerY))
+      moveBy(Offset(width * 0.1f, 0f))
+    }
+    composeRule.waitForIdle()
+    slider.performTouchInput { moveBy(Offset(width * 0.4f, 0f)) }
+    composeRule.waitForIdle()
+    slider.performTouchInput { up() }
+    composeRule.waitForIdle()
+    assertTrue(session.calls.any { it.startsWith("slider ") })
+    return HapticFeedbackType.SegmentFrequentTick in felt
+  }
+
+  @Test fun theSliderTicksWhileTheWindowHasRoomForItsStops() = assertTrue(ticks(pages = 20))
+
+  @Test
+  fun aSliderWithMoreStopsThanTheWindowHasRoomForDoesNotTick() = assertFalse(ticks(pages = 50))
 
   @Test
   fun theViewersMovesAreCarriedOut() {

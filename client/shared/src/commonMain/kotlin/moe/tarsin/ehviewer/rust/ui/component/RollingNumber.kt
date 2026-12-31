@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -109,7 +110,7 @@ fun RollingNumber(
   val transition = updateTransition(text)
   val textStyle =
     style
-      .copy(color = color.takeIf { it != Color.Unspecified } ?: LocalContentColor.current)
+      .copy(color = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } })
       .copy(letterSpacing = TextUnit.Unspecified)
   val cell = digitSize(style)
   val places = max(transition.currentState.length, transition.targetState.length)

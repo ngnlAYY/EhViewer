@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SwipeToDismissBox
@@ -27,12 +28,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LocalPinnableContainer
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import kotlin.math.roundToInt
+import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -45,11 +45,11 @@ private const val EDGE_ROWS_PER_SECOND = 8f
 private const val NANOS_PER_SECOND = 1e9f
 
 /**
- * The drag of one row of a column of equally high rows by its handle: the row follows the finger,
- * the rows it passes move aside by one row, and a drop reports the row's new place. While the row
- * is held past an edge of the [list] the list scrolls under it. The rows that are dragged start
- * after the [leading] items of the list. [haptics] ticks when the drag starts, at each row the
- * dragged one passes and when it ends.
+ * The drag of one row of a column by its handle: the row follows the finger, the rows it passes
+ * move aside by its height, and a drop reports the row's new place. While the row is held past an
+ * edge of the [list] the list scrolls under it. The rows that are dragged start after the [leading]
+ * items of the list. [haptics] ticks when the drag starts, at each row the dragged one passes and
+ * when it ends.
  */
 @Stable
 class RowDrag(
@@ -69,19 +69,54 @@ class RowDrag(
 
   private var rows = 0
 
-  /** The height of a row, in pixels; the rows report it as they are laid out. */
-  var rowHeight by mutableFloatStateOf(1f)
+  /** The heights of the list's items that showed during the drag, by their index in the list. */
+  private val heights = HashMap<Int, Int>()
 
-  private fun target(count: Int): Int =
-    if (dragged < 0) -1 else (dragged + (offset / rowHeight).roundToInt()).coerceIn(0 until count)
+  /** The place of the dragged row among the items of the list. */
+  private val item
+    get() = leading + dragged
+
+  /**
+   * The height of the list's item at [index], in pixels. The dragged row passes only items that
+   * showed; the height of any other is taken to be its own.
+   */
+  private fun height(index: Int): Float = (heights[index] ?: heights[item] ?: 1).toFloat()
+
+  /** The heights of the items at [indices] together. */
+  private fun span(indices: IntRange): Float =
+    indices.fold(0f) { sum, index -> sum + height(index) }
+
+  /** The layout of the list, whose heights are noted. */
+  private fun layout(): LazyListLayoutInfo {
+    val layout = list.layoutInfo
+    for (shown in layout.visibleItemsInfo) heights[shown.index] = shown.size
+    return layout
+  }
+
+  /** The place a drop gives the dragged row: past each row it covers more than half of. */
+  private fun target(count: Int): Int {
+    if (dragged < 0) return -1
+    layout()
+    var place = dragged
+    var left = abs(offset)
+    val step = if (offset < 0f) -1 else 1
+    while (place + step in 0 until count) {
+      val passed = height(leading + place + step)
+      if (left <= passed / 2) break
+      left -= passed
+      place += step
+    }
+    return place
+  }
 
   /** How far the row at [index] is shifted from its place, in pixels, among [count] rows. */
   fun shift(index: Int, count: Int): Float {
+    if (dragged < 0) return 0f
     val target = target(count)
-    return when {
-      index == dragged -> offset - placement()
-      dragged in 0 until index && index <= target -> -rowHeight
-      dragged > index && index >= target && dragged >= 0 -> rowHeight
+    return when (index) {
+      dragged -> offset - placement()
+      in dragged + 1..target -> -height(item)
+      in target until dragged -> height(item)
       else -> 0f
     }
   }
@@ -91,12 +126,11 @@ class RowDrag(
    * of view the pinned item is put next to the items that show.
    */
   private fun placement(): Float {
-    val shown = list.layoutInfo.visibleItemsInfo
+    val shown = layout().visibleItemsInfo
     if (shown.isEmpty()) return 0f
-    val item = leading + dragged
     return when {
-      item < shown.first().index -> (shown.first().index - 1 - item) * rowHeight
-      item > shown.last().index -> (shown.last().index + 1 - item) * rowHeight
+      item < shown.first().index -> span(item + 1 until shown.first().index)
+      item > shown.last().index -> -span(shown.last().index + 1 until item)
       else -> 0f
     }
   }
@@ -106,12 +140,12 @@ class RowDrag(
    * list's end, -1 while it has moved it up past the start, else 0.
    */
   private fun edge(): Int {
-    val layout = list.layoutInfo
-    val first = layout.visibleItemsInfo.firstOrNull()
-    if (dragged < 0 || first == null) return 0
-    val top = first.offset + (leading + dragged - first.index) * rowHeight + offset
+    if (dragged < 0) return 0
+    val layout = layout()
+    val first = layout.visibleItemsInfo.firstOrNull() ?: return 0
+    val top = first.offset + span(first.index until item) - span(item until first.index) + offset
     return when {
-      finger > 0f && top + rowHeight > layout.viewportEndOffset - layout.afterContentPadding -> 1
+      finger > 0f && top + height(item) > layout.viewportEndOffset - layout.afterContentPadding -> 1
       finger < 0f && top < 0f -> -1
       else -> 0
     }
@@ -134,7 +168,7 @@ class RowDrag(
           val now = withFrameNanos { it }
           val seconds = (now - last) / NANOS_PER_SECOND
           last = now
-          val step = direction * rowHeight * EDGE_ROWS_PER_SECOND * seconds
+          val step = direction * height(item) * EDGE_ROWS_PER_SECOND * seconds
           val scrolled = list.scrollBy(step)
           move(scrolled)
           // The list is at its end when it takes none of a step.
@@ -147,6 +181,7 @@ class RowDrag(
     Modifier.pointerInput(count, index) {
       detectDragGestures(
         onDragStart = {
+          heights.clear()
           dragged = index
           rows = count
           offset = 0f
@@ -228,10 +263,6 @@ fun LazyItemScope.DraggableRow(
   val above = Modifier.zIndex(if (dragging) 1f else 0f)
   Swipeable(onSwipe = onSwipe, modifier = above.then(draggedItemAnimation())) {
     val elevation by animateDpAsState(if (dragging) DraggedElevation else RestingElevation)
-    row(
-      Modifier.onSizeChanged { drag.rowHeight = it.height.toFloat().coerceAtLeast(1f) }
-        .graphicsLayer { translationY = drag.shift(index, count) },
-      elevation,
-    )
+    row(Modifier.graphicsLayer { translationY = drag.shift(index, count) }, elevation)
   }
 }

@@ -34,10 +34,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,6 +58,7 @@ import moe.tarsin.ehviewer.rust.ui.component.EhDialogFrame
 import moe.tarsin.ehviewer.rust.ui.component.NoticeDialog
 import moe.tarsin.ehviewer.rust.ui.component.gallery.HALF_STARS
 import moe.tarsin.ehviewer.rust.ui.component.gallery.RatingInput
+import moe.tarsin.ehviewer.rust.ui.processToken
 import moe.tarsin.ehviewer.rust.ui.rememberDialogFieldState
 import uniffi.ehviewer.ArchiveItem
 import uniffi.ehviewer.DetailDialog
@@ -111,6 +116,12 @@ internal fun GalleryDetailDialogs(
   }
 }
 
+private val TagsSaver =
+  listSaver<SnapshotStateList<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() },
+  )
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddTagsDialog(
@@ -118,7 +129,8 @@ private fun AddTagsDialog(
   screen: GalleryDetailScreenInterface,
   labels: DialogLabels,
 ) {
-  val tags = remember { mutableStateListOf<String>() }
+  val tags =
+    key(processToken) { rememberSaveable(saver = TagsSaver) { mutableStateListOf<String>() } }
   val field = rememberDialogFieldState()
   fun take() {
     val typed = field.text.toString().trim()
@@ -172,7 +184,8 @@ private fun RatingDialog(
   screen: GalleryDetailScreenInterface,
   labels: DialogLabels,
 ) {
-  var stars by remember(dialog) { mutableFloatStateOf(dialog.initial) }
+  var stars by
+    key(processToken) { rememberSaveable(dialog) { mutableFloatStateOf(dialog.initial) } }
   EhAlertDialog(
     onDismissRequest = screen::dismissDialog,
     onConfirm = { screen.ratingChosen(stars) },

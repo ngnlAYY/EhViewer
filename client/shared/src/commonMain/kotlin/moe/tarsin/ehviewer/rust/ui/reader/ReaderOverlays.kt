@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -21,10 +22,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import moe.tarsin.ehviewer.rust.ui.component.RollingNumber
 import uniffi.ehviewer.NavRegion
 import uniffi.ehviewer.NavZone
 import uniffi.ehviewer.OverlayBlend
@@ -109,6 +113,10 @@ internal fun ReaderContentOverlay(dimming: Int?, color: OverlayColor?) {
   }
 }
 
+/**
+ * The number of the [current] page, whose digits turn when it changes, and the [total], outlined.
+ * The current number has the room of the total, so that the text keeps its place.
+ */
 @Composable
 internal fun PageIndicatorText(current: Int, total: Int, modifier: Modifier = Modifier) {
   if (current <= 0 || total <= 0) return
@@ -120,9 +128,15 @@ internal fun PageIndicatorText(current: Int, total: Int, modifier: Modifier = Mo
       letterSpacing = 1.sp,
     )
   val stroke = base.copy(color = Color(45, 45, 45), drawStyle = Stroke(width = 4f))
-  val text = "$current / $total"
-  Box(modifier, contentAlignment = Alignment.Center) {
-    Text(text, style = stroke, modifier = Modifier.clearAndSetSemantics {})
-    Text(text, style = base)
+  Row(
+    modifier.clearAndSetSemantics { text = AnnotatedString("$current / $total") },
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box {
+      for (style in listOf(stroke, base)) {
+        RollingNumber(current, style = style, length = "$total".length)
+      }
+    }
+    Box { for (style in listOf(stroke, base)) Text(" / $total", style = style) }
   }
 }

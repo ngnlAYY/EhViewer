@@ -217,6 +217,7 @@ private fun Rows(
   GalleryItemsLayout(
     layout = state.layout,
     count = items.size,
+    revision = state.patch.revision,
     key = { items[it].gid },
     contentType = "gallery",
     footer = state.footer,

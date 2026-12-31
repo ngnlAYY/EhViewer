@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -92,18 +93,36 @@ internal fun WithTips(content: @Composable BoxScope.() -> Unit) {
   }
 }
 
+@Composable
+private fun Hosted(settings: ThemeSnapshot, content: @Composable BoxScope.() -> Unit) =
+  EhTheme(settings) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+      WithTips(content)
+    }
+  }
+
 internal fun AndroidComposeTestRule<*, *>.show(
   settings: ThemeSnapshot = DefaultThemeSnapshot,
   content: @Composable BoxScope.() -> Unit,
 ) {
-  setContent {
-    EhTheme(settings) {
-      Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        WithTips(content)
-      }
-    }
-  }
+  setContent { Hosted(settings, content) }
   waitForIdle()
+}
+
+/**
+ * Shows [content] as [show] does and gives back what recreates it from its saved state, as another
+ * activity of the same process does.
+ */
+internal fun AndroidComposeTestRule<*, *>.showRestorable(
+  content: @Composable BoxScope.() -> Unit
+): () -> Unit {
+  val tester = StateRestorationTester(this)
+  tester.setContent { Hosted(DefaultThemeSnapshot, content) }
+  waitForIdle()
+  return {
+    tester.emulateSavedInstanceStateRestore()
+    waitForIdle()
+  }
 }
 
 /** Compares the screen with the baseline `directory/name.png`. */
