@@ -223,6 +223,8 @@ fn merge(writer: &mut Writer, old: &Writer, imported: &mut Imported) -> Result<(
             })
             .collect();
         rows.push((info.download.clone(), artists));
+        // A directory name the database held before the import is the one kept.
+        info.dirname = downloads::dirname(writer, info.download.gid)?.map(|row| row.dirname);
         shown.push(info);
     }
     let (written, outcome) = downloads::merge_downloads(writer, &rows);

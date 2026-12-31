@@ -321,6 +321,27 @@ async fn deleting_removes_the_row_and_optionally_the_files() {
 }
 
 #[tokio::test]
+async fn files_of_a_removed_download_stay_when_it_is_in_the_list_again() {
+    let rig = Rig::new(&Site::new(2)).await;
+    let mut events = rig.library.subscribe();
+    let summary = gallery(GID, 2);
+    let start = || rig.manager.start_download(&summary, None);
+    start().await.expect("start");
+    ended(&mut events, GID).await;
+    rig.idle().await;
+    let removed = rig.library.item(GID).expect("item");
+    rig.manager.delete_range(&[GID]).await.expect("remove");
+    start().await.expect("start again");
+    rig.idle().await;
+    rig.manager.delete_files(&removed).await.expect("kept");
+    assert!(rig.dir(GID).exists());
+
+    rig.manager.delete_range(&[GID]).await.expect("remove");
+    rig.manager.delete_files(&removed).await.expect("deleted");
+    assert!(!rig.dir(GID).exists());
+}
+
+#[tokio::test]
 async fn deleting_a_running_download_stops_it_first() {
     let rig = Rig::new(&stalled(2, GID)).await;
     rig.manager

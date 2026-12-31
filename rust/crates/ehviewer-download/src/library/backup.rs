@@ -1,6 +1,7 @@
 //! Export of the library database and import of a backup copy.
 
-use std::io::{self, Read, Write};
+use std::fs::{self, File};
+use std::io::{self, Read, Seek, Write};
 use std::path::Path;
 
 use ehviewer_storage::backup::{self, ImportError};
@@ -28,8 +29,8 @@ impl Library {
     }
 
     /// Merges the backup copy that `source` reads into the library database
-    /// and the lists: the copy is written to `scratch`, opened with
-    /// `platform`, merged and deleted. What was added joins the lists even
+    /// and the lists: the copy is written to `scratch`, by way of a file
+    /// beside it, opened with `platform`, merged and deleted. What was added joins the lists even
     /// when a later step failed, as the database holds it.
     ///
     /// # Errors
@@ -43,8 +44,10 @@ impl Library {
         scratch: &Path,
         platform: &Platform,
     ) -> Result<(), Error> {
+        // The source may be slow, so the database is free while it is read.
+        let mut copy = staged(source, &scratch.with_extension("source")).map_err(Error::Io)?;
         let (imported, outcome) =
-            backup::import(&mut self.database.locked(), source, scratch, platform);
+            backup::import(&mut self.database.locked(), &mut copy, scratch, platform);
         let adopted = self.adopt_imported(imported.labels, imported.downloads);
         outcome
             .map_err(|error| match error {
@@ -53,4 +56,19 @@ impl Library {
             })
             .and(adopted)
     }
+}
+
+/// What `source` holds, in a file made at `path` that lasts as long as its
+/// handle: the name is gone before the first byte is written.
+fn staged(source: &mut impl Read, path: &Path) -> io::Result<File> {
+    let mut copy = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(path)?;
+    fs::remove_file(path)?;
+    io::copy(source, &mut copy)?;
+    copy.rewind()?;
+    Ok(copy)
 }

@@ -195,6 +195,24 @@ impl Manager {
         Ok(())
     }
 
+    /// Deletes the files of `item`, a download removed from the list. A gallery
+    /// that is in the list again keeps them.
+    ///
+    /// # Errors
+    /// Any failure to delete the files.
+    pub async fn delete_files(&self, item: &Item) -> Result<(), Error> {
+        let _gate = self.gate.lock().await;
+        let library = Arc::clone(&self.library);
+        let item = item.clone();
+        blocking(move || {
+            if library.contains(item.gid()) {
+                return Ok(());
+            }
+            library.remove_files(&item)
+        })
+        .await?
+    }
+
     /// Stops the downloads of `gallery_ids` with `stop` and returns the gate
     /// once none of their queens is still stopping, so that their directories
     /// can be removed. `None`, with nothing further stopped, once `wanted`

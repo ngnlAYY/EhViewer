@@ -961,6 +961,49 @@ fn an_import_of_a_file_that_is_no_database_is_an_io_error() {
 }
 
 #[test]
+fn an_import_reads_its_source_with_the_database_free() {
+    struct Probe<'a>(&'a super::Library, &'a [u8]);
+    impl std::io::Read for Probe<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            assert!(self.0.database.try_lock().is_ok());
+            self.1.read(buffer)
+        }
+    }
+    let source = fixture(&[]);
+    add(&source.library, 11, "Eleven", 5);
+    let mut copy = Vec::new();
+    source.library.export_database(&mut copy).unwrap();
+    let target = fixture(&[]);
+    let scratch = target.temp.path().join("tmp.db");
+    target
+        .library
+        .import_database(&mut Probe(&target.library, &copy), &scratch, &platform())
+        .unwrap();
+    assert!(target.library.contains(11));
+    assert!(!scratch.exists());
+    assert!(!scratch.with_extension("source").exists());
+}
+
+#[test]
+fn an_import_of_a_source_that_cannot_be_read_changes_nothing() {
+    struct Broken;
+    impl std::io::Read for Broken {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset))
+        }
+    }
+    let target = fixture(&[]);
+    let scratch = target.temp.path().join("tmp.db");
+    let error = target
+        .library
+        .import_database(&mut Broken, &scratch, &platform())
+        .unwrap_err();
+    assert!(matches!(error, Error::Io(_)), "{error}");
+    assert!(!scratch.exists());
+    assert!(!scratch.with_extension("source").exists());
+}
+
+#[test]
 fn an_import_cannot_use_the_library_database_as_its_scratch_copy() {
     let target = fixture(&[]);
     let current = target.temp.path().join("eh.db");

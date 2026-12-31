@@ -19,7 +19,6 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::services::{Progress, Starter};
 
-use super::blocking::try_blocking;
 use super::failure::failure;
 use super::settings_read;
 
@@ -261,10 +260,10 @@ impl Downloads for Queue {
     }
 
     fn delete_files(&self, items: Vec<Item>) -> Work<Result<(), Failure>> {
-        let library = Arc::clone(self.library());
-        try_blocking(move || {
+        let downloads = Arc::clone(&self.downloads);
+        Box::pin(async move {
             for item in &items {
-                library.remove_files(item).map_err(failure)?;
+                downloads.delete_files(item).await.map_err(failure)?;
             }
             Ok(())
         })

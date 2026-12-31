@@ -53,7 +53,7 @@ impl Library {
     ///
     /// # Errors
     /// The error of the file or database operation.
-    pub fn remove_files(&self, item: &Item) -> Result<(), Error> {
+    pub(crate) fn remove_files(&self, item: &Item) -> Result<(), Error> {
         let _removal = Removal::mark(self, item.gid());
         if let Some(dirname) = &item.dirname {
             if let Some(removing) = self.removing.get() {

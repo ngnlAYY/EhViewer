@@ -188,6 +188,30 @@ fn a_new_download_of_a_stored_gallery_takes_only_the_page_count_of_the_backup() 
 }
 
 #[test]
+fn an_imported_download_names_the_directory_the_database_keeps() {
+    let directory = scratch();
+    let live = current(&directory);
+    let connection = Connection::open(&live).unwrap();
+    connection
+        .execute_batch(
+            "INSERT INTO DOWNLOAD_DIRNAME (GID, DIRNAME) VALUES (2, 'local2'), (3, 'local3');",
+        )
+        .unwrap();
+    drop(connection);
+    // The backup names another directory for gallery 2 and none for gallery 3.
+    let source = backup(&directory, "");
+    let mut writer = open(&live);
+    let (imported, outcome) = import(&mut writer, &source, &directory.join("tmp.db"));
+    outcome.unwrap();
+    let names: Vec<_> = imported
+        .downloads
+        .iter()
+        .map(|info| (info.download.gid, info.dirname.as_deref()))
+        .collect();
+    assert_eq!(names, [(2, Some("local2")), (3, Some("local3"))]);
+}
+
+#[test]
 fn a_download_whose_gallery_cannot_be_read_is_left_out_and_the_rest_is_imported() {
     let directory = scratch();
     let live = current(&directory);
