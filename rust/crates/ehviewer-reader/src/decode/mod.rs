@@ -6,26 +6,38 @@
 //! [`MAX_DIMENSION`], [`MAX_DECODE_BYTES`] and, for animations,
 //! [`MAX_ANIMATION_BYTES`]; larger ones fail with [`Error::TooLarge`] before
 //! the decoder allocates a pixel buffer, or once the platform decoder returns
-//! its pixels. A still JPEG or WebP image is turned as its Exif orientation
-//! says. A still image is shrunk by the power of two that still fills the
-//! display's target box, its uniform border is cropped when asked, and
+//! its pixels.
+//!
+//! A still JPEG or WebP image is turned as its Exif orientation says, and the
+//! colors of a still JPEG, PNG or WebP image with an ICC profile become sRGB ones.
+//! A still image is shrunk by the power of two that still fills the display's
+//! target box, its uniform border is cropped when asked, and
 //! [`Residency`](crate::picture::Residency) states whether a renderer may keep
 //! it in a GPU texture. That is the [full rendition](Rendition::Full). The
 //! [reading rendition](Rendition::Reading) is the full one resampled with
 //! Catmull-Rom to what the viewer draws at rest ([`View`]), when the page has
 //! enough more pixels than that; its
-//! [`layout`](crate::picture::Content::layout) stays the full size. Animations keep their native size and stay in CPU
-//! memory; see [`KEPT_ANIMATION_BYTES`]. The colors of every decoded frame are
-//! multiplied by its alpha, so a renderer uploads the pixels as they are.
+//! [`layout`](crate::picture::Content::layout) stays the full size. A PNG image
+//! without interlacing, and an upright JPEG image that is shrunk or resampled, is
+//! decoded row by row: it is only held whole in its own size when that is the size
+//! of the result or of what the border crop looks at. From a million pixels on, a
+//! second thread processes the rows while the next ones are decoded.
+//!
+//! Animations keep their native size and stay in CPU memory; see
+//! [`KEPT_ANIMATION_BYTES`]. The colors of every decoded frame are multiplied
+//! by its alpha, so a renderer uploads the pixels as they are.
 
 mod animation;
+mod color;
 mod error;
 mod jpeg;
 mod need;
 mod platform;
+mod png;
 mod resample;
 mod sampling;
 mod still;
+mod stream;
 #[cfg(test)]
 mod tests;
 mod wbmp;
@@ -42,7 +54,7 @@ pub use need::View;
 pub use platform::{PlatformDecoder, PlatformFormat, PlatformImage, PlatformRequest};
 
 use crate::picture::{Alpha, Content, Format, Size};
-use still::Raster;
+use still::{Raster, Target};
 
 /// The largest width or height of an image, in pixels.
 pub const MAX_DIMENSION: u32 = 65_535;
@@ -213,23 +225,29 @@ fn decode_image(
     platform: Option<&dyn PlatformDecoder>,
     reading: Option<&View>,
 ) -> Result<Content, Error> {
+    let target = |format| Target {
+        format,
+        options,
+        reading,
+    };
     let Some((codec, format)) = still::detect(&source) else {
         if let Some(header) = wbmp::header(&source) {
             let (rgba, width, height) = wbmp::decode_rgba(&source, header)?;
             let raster = Raster::rgba(rgba, width, height);
-            return still::finish(Format::Wbmp, Alpha::Opaque, raster, options, reading);
+            return target(Format::Wbmp).finish(Alpha::Opaque, raster);
         }
         return match PlatformFormat::detect(&source) {
-            Some(format) => platform::decode(format, &source, platform, options, reading),
+            Some(format) => platform::decode(format, &source, platform, &target(format.into())),
             None => Err(Error::Unsupported),
         };
     };
+    let target = target(format);
     match format {
         Format::WebP if animation::is_animated_webp(&source) => {
             if options.first_frame_only {
                 let (rgba, Size { width, height }) = animation::webp_first(source)?;
                 let raster = Raster::rgba(rgba, width, height);
-                return still::finish(format, Alpha::Premultiplied, raster, options, reading);
+                return target.finish(Alpha::Premultiplied, raster);
             }
             let animated = animation::webp(source, KEPT_ANIMATION_BYTES, MAX_ANIMATION_BYTES)?;
             Ok(animated.content(format))
@@ -241,14 +259,10 @@ fn decode_image(
                 && let Some(frame) = animated.frames.pop()
             {
                 let raster = Raster::rgba(frame.rgba, animated.width, animated.height);
-                return still::finish(format, Alpha::Straight, raster, options, reading);
+                return target.finish(Alpha::Straight, raster);
             }
             Ok(animated.content(format))
         }
-        _ => {
-            let keep_rgb = |size| still::keeps_rgb(size, options, reading);
-            let (raster, alpha) = still::decode(&source, codec, &keep_rgb)?;
-            still::finish(format, alpha, raster, options, reading)
-        }
+        _ => still::decode(&source, codec, &target),
     }
 }

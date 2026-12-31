@@ -6,7 +6,7 @@
 //! rows, each padded to whole bytes, most significant bit first. A clear bit
 //! is black and a set bit is white; every pixel is opaque.
 
-use super::sampling::allocate;
+use super::sampling::buffer;
 use super::{Error, MAX_DECODE_BYTES, MAX_DIMENSION};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -65,7 +65,7 @@ pub(super) fn decode_rgba(source: &[u8], header: Header) -> Result<(Vec<u8>, u32
     if data.len() < row_bytes * height as usize {
         return Err(Error::Corrupt(String::from("the WBMP rows are cut off")));
     }
-    let mut rgba = allocate(width, height)?;
+    let mut rgba = buffer(u64::from(width) * u64::from(height) * 4)?;
     for row in data.chunks_exact(row_bytes).take(height as usize) {
         for x in 0..width as usize {
             let level = if row[x / 8] >> (7 - x % 8) & 1 == 1 {

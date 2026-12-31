@@ -1,17 +1,21 @@
 //! Decoding fixtures: formats, limits, residency and options.
 
-use std::time::Duration;
-
+use std::io::Write as _;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ehviewer_reader::decode::{
     DecodeOptions, Decoder, Device, Error, PlatformDecoder, PlatformFormat, PlatformImage,
     PlatformRequest, Rendition, StandardDecoder, decode_with,
 };
 use ehviewer_reader::picture::{Alpha, Format, Residency, Size};
+use flate2::Compression;
+use flate2::write::ZlibEncoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
-use image::{DynamicImage, ExtendedColorType, ImageEncoder as _, ImageFormat};
+use image::codecs::webp::WebPEncoder;
+use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat};
+use moxcms::ColorProfile;
 
 use crate::fixtures::{bytes, options};
 
@@ -199,11 +203,181 @@ fn a_png_without_an_alpha_channel_is_opaque_whatever_its_depth() {
         [colors[at], colors[at + 1], colors[at + 2], 255]
     );
 
+    // The upper byte of a deep channel is its level.
     let (file, _) = png(5, 4, ExtendedColorType::Rgb16);
     let deep = decode(file.clone(), &options()).unwrap();
-    let expected = image::load_from_memory_with_format(&file, ImageFormat::Png).unwrap();
-    assert!(matches!(expected, DynamicImage::ImageRgb16(_)));
-    assert_eq!(deep.frames[0].rgba, expected.into_rgba8().into_raw());
+    let stored = image::load_from_memory_with_format(&file, ImageFormat::Png).unwrap();
+    let DynamicImage::ImageRgb16(stored) = stored else {
+        panic!("{:?}", stored.color());
+    };
+    for (pixel, colors) in deep.frames[0].rgba.chunks(4).zip(stored.pixels()) {
+        let [red, green, blue] = colors.0.map(|level| level.to_be_bytes()[0]);
+        assert_eq!(pixel, [red, green, blue, 255]);
+    }
+}
+
+#[test]
+fn a_gray_png_with_an_alpha_channel_is_multiplied_by_it() {
+    let (file, pairs) = png(5, 4, ExtendedColorType::La8);
+    let content = decode(file, &options()).unwrap();
+    for (pixel, pair) in content.frames[0].rgba.chunks(4).zip(pairs.chunks(2)) {
+        let level = (u32::from(pair[0]) * u32::from(pair[1]) + 127) / 255;
+        assert!(pixel[..3].iter().all(|color| u32::from(*color) == level));
+        assert_eq!(pixel[3], pair[1]);
+    }
+}
+
+/// A PNG of the size, the color type and the interlacing the arguments state,
+/// with 8 bits a channel, whose pixel data is `lines`.
+fn png_of_lines(width: u32, height: u32, color: u8, interlaced: bool, lines: &[u8]) -> Vec<u8> {
+    let mut data = ZlibEncoder::new(Vec::new(), Compression::default());
+    data.write_all(lines).unwrap();
+    let mut file = png_header(width, height, 8, color, interlaced);
+    png_chunk(&mut file, *b"IDAT", &data.finish().unwrap());
+    png_chunk(&mut file, *b"IEND", &[]);
+    file
+}
+
+#[test]
+fn an_interlaced_png_shows_its_pixels_in_place() {
+    // The pixels of a 3 x 3 image are numbered row by row; Adam7 stores the
+    // corners first, then the edges between them, then the middle row.
+    let passes = [
+        vec![0],
+        vec![2],
+        vec![6, 8],
+        vec![1],
+        vec![7],
+        vec![3, 4, 5],
+    ];
+    let lines: Vec<u8> = passes
+        .iter()
+        .flat_map(|pass| {
+            let pixels = pass.iter().flat_map(|at: &u8| [at * 20, 255]);
+            [0].into_iter().chain(pixels)
+        })
+        .collect();
+    let content = decode(png_of_lines(3, 3, 4, true, &lines), &options()).unwrap();
+    for at in 0..9 {
+        let level = u8::try_from(at * 20).unwrap();
+        assert_eq!(
+            pixel(&content, at % 3, at / 3),
+            [level, level, level, 255],
+            "{at}"
+        );
+    }
+}
+
+/// An ICO file of `icons`, each with its side and the bits of its pixels.
+fn ico(icons: &[(u8, u16, &[u8])]) -> Vec<u8> {
+    let mut file = vec![0, 0, 1, 0, u8::try_from(icons.len()).unwrap(), 0];
+    let mut start = 6 + 16 * icons.len();
+    for (side, depth, icon) in icons {
+        file.extend([*side, *side, 0, 0, 1, 0]);
+        file.extend(depth.to_le_bytes());
+        file.extend(u32::try_from(icon.len()).unwrap().to_le_bytes());
+        file.extend(u32::try_from(start).unwrap().to_le_bytes());
+        start += icon.len();
+    }
+    for (.., icon) in icons {
+        file.extend(*icon);
+    }
+    file
+}
+
+#[test]
+fn an_icon_shows_the_best_image_of_its_file() {
+    let (small, _) = png(4, 4, ExtendedColorType::Rgba8);
+    let (large, pixels) = png(6, 6, ExtendedColorType::Rgb8);
+    let largest = decode(ico(&[(6, 32, &large), (4, 32, &small)]), &options()).unwrap();
+    assert_eq!((largest.format, largest.width), (Format::Ico, 6));
+    assert_eq!(largest.frames[0].rgba[..3], pixels[..3]);
+    let deepest = decode(ico(&[(6, 8, &large), (4, 32, &small)]), &options()).unwrap();
+    assert_eq!((deepest.width, deepest.height), (4, 4));
+    // An icon that is a bitmap: its header, one row of a pixel and its mask.
+    let mut bitmap = vec![40, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 32, 0];
+    bitmap.resize(40, 0);
+    bitmap.extend([30, 20, 10, 255, 0, 0, 0, 0]);
+    let stored = decode(ico(&[(1, 32, &bitmap)]), &options()).unwrap();
+    assert_eq!(stored.frames[0].rgba, [10, 20, 30, 255]);
+    let cut = decode(ico(&[(4, 32, &small)])[..20].to_vec(), &options());
+    assert!(matches!(cut, Err(Error::Corrupt(_))));
+}
+
+/// The JPEG, PNG and WebP files of a `color` image of the profile `icc` whose
+/// every pixel is `pixel`.
+fn with_profile(icc: &[u8], color: ExtendedColorType, pixel: &[u8]) -> [Vec<u8>; 3] {
+    fn encoded(mut encoder: impl ImageEncoder, icc: &[u8], color: ExtendedColorType, pixel: &[u8]) {
+        encoder.set_icc_profile(icc.to_vec()).unwrap();
+        let pixels = pixel.repeat(32 * 32);
+        encoder.write_image(&pixels, 32, 32, color).unwrap();
+    }
+    let [mut jpeg, mut png, mut webp] = [Vec::new(), Vec::new(), Vec::new()];
+    encoded(
+        JpegEncoder::new_with_quality(&mut jpeg, 100),
+        icc,
+        color,
+        pixel,
+    );
+    encoded(PngEncoder::new(&mut png), icc, color, pixel);
+    encoded(WebPEncoder::new_lossless(&mut webp), icc, color, pixel);
+    [jpeg, png, webp]
+}
+
+#[test]
+fn the_colors_of_an_image_with_a_profile_are_shown_in_srgb() {
+    let wide = ColorProfile::new_display_p3().encode().unwrap();
+    let small = DecodeOptions {
+        target_edge: 16,
+        ..options()
+    };
+    for file in with_profile(&wide, ExtendedColorType::Rgb8, &[200, 100, 50]) {
+        for options in [options(), small] {
+            let content = decode(file.clone(), &options).unwrap();
+            let shown = pixel(&content, 3, 3);
+            for (value, known) in shown.iter().zip([215_u8, 93, 31, 255]) {
+                assert!(value.abs_diff(known) <= 4, "{:?} {shown:?}", content.format);
+            }
+        }
+    }
+    let linear = ColorProfile::new_gray_with_gamma(1.0).encode().unwrap();
+    let [jpeg, png, _] = with_profile(&linear, ExtendedColorType::L8, &[128]);
+    for file in [jpeg, png] {
+        for options in [options(), small] {
+            let content = decode(file.clone(), &options).unwrap();
+            let [red, green, blue, alpha] = pixel(&content, 3, 3);
+            assert!(red.abs_diff(188) <= 2, "{:?} {red}", content.format);
+            assert_eq!((green, blue, alpha), (red, red, 255));
+        }
+    }
+}
+
+#[test]
+fn a_jpeg_that_is_shrunk_shows_the_same_pixels_whatever_its_layout() {
+    let small = DecodeOptions {
+        target_edge: 20,
+        ..options()
+    };
+    // The middle of the pixels of the whole image, shrunk after it is decoded.
+    for color in [ExtendedColorType::Rgb8, ExtendedColorType::L8] {
+        let file = jpeg(83, 301, color);
+        let whole = decode(file.clone(), &options()).unwrap();
+        let shrunk = decode(file.clone(), &small).unwrap();
+        assert_eq!((shrunk.width, shrunk.height), (21, 76));
+        for (x, y) in [(0, 0), (19, 74), (7, 40)] {
+            for channel in 0..4 {
+                let sum: u32 = (0..16)
+                    .map(|at| pixel(&whole, x * 4 + at % 4, y * 4 + at / 4)[channel])
+                    .map(u32::from)
+                    .sum();
+                assert_eq!(u32::from(pixel(&shrunk, x, y)[channel]), (sum + 8) / 16);
+            }
+        }
+        // What a cut file still holds is shown when it is shrunk, too.
+        let cut = decode(file[..file.len() / 2].to_vec(), &small).unwrap();
+        assert_eq!(pixel(&cut, 0, 0), pixel(&shrunk, 0, 0));
+        assert_eq!(pixel(&cut, 20, 75), [128, 128, 128, 255]);
+    }
 }
 
 #[test]
@@ -445,24 +619,27 @@ fn declared_sizes_over_the_limits_fail_before_any_buffer_exists() {
     assert!(!error.is_out_of_memory());
 }
 
-/// A PNG that states its size and pixel format and holds no pixels.
-fn png_header(width: u32, height: u32, depth: u8, color: u8) -> Vec<u8> {
+/// Appends the chunk `name` with `data` to the PNG `file`.
+fn png_chunk(file: &mut Vec<u8>, name: [u8; 4], data: &[u8]) {
+    file.extend(u32::try_from(data.len()).unwrap().to_be_bytes());
+    let start = file.len();
+    file.extend(name);
+    file.extend(data);
+    let mut crc = flate2::Crc::new();
+    crc.update(&file[start..]);
+    file.extend(crc.sum().to_be_bytes());
+}
+
+/// The start of a PNG, which states its size and pixel format.
+fn png_header(width: u32, height: u32, depth: u8, color: u8, interlaced: bool) -> Vec<u8> {
     let mut file = b"\x89PNG\r\n\x1a\n".to_vec();
     let header = [
         &width.to_be_bytes()[..],
         &height.to_be_bytes(),
-        &[depth, color, 0, 0, 0],
+        &[depth, color, 0, 0, u8::from(interlaced)],
     ]
     .concat();
-    for (name, data) in [(b"IHDR", header.as_slice()), (b"IDAT", &[0x78, 0x9c])] {
-        file.extend(u32::try_from(data.len()).unwrap().to_be_bytes());
-        let start = file.len();
-        file.extend(name);
-        file.extend(data);
-        let mut crc = flate2::Crc::new();
-        crc.update(&file[start..]);
-        file.extend(crc.sum().to_be_bytes());
-    }
+    png_chunk(&mut file, *b"IHDR", &header);
     file
 }
 
@@ -470,7 +647,9 @@ fn png_header(width: u32, height: u32, depth: u8, color: u8) -> Vec<u8> {
 fn a_png_over_the_byte_limit_or_of_huge_sides_is_too_large() {
     // Sixteen bits a channel, and sides whose byte count overflows.
     for (side, depth, color) in [(10_000, 16, 6), (1 << 31, 8, 0)] {
-        let error = decode(png_header(side, side, depth, color), &options()).unwrap_err();
+        let mut file = png_header(side, side, depth, color, false);
+        png_chunk(&mut file, *b"IDAT", &[0x78, 0x9c]);
+        let error = decode(file, &options()).unwrap_err();
         assert!(
             matches!(
                 error,

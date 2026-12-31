@@ -23,8 +23,9 @@ fn bordered(border: [u8; 4], content: [u8; 4]) -> Vec<u8> {
 
 #[test]
 fn detects_black_and_white_uniform_borders() {
-    assert_eq!(detect(&bordered(BLACK, WHITE), 12, 10), [2, 1, 10, 9]);
-    assert_eq!(detect(&bordered(WHITE, BLACK), 12, 10), [2, 1, 10, 9]);
+    let content = Some([2, 1, 10, 9]);
+    assert_eq!(detect(&bordered(BLACK, WHITE), 12, 10), content);
+    assert_eq!(detect(&bordered(WHITE, BLACK), 12, 10), content);
 }
 
 #[test]
@@ -34,7 +35,7 @@ fn keeps_ambiguous_edges() {
             ((row == 0 || row == 3) && column == 2) || ((column == 0 || column == 3) && row == 2);
         if white { WHITE } else { BLACK }
     });
-    assert_eq!(detect(&mixed, 4, 4), [0, 0, 4, 4]);
+    assert_eq!(detect(&mixed, 4, 4), Some([0, 0, 4, 4]));
     assert_eq!(content_rect(&mixed, 4, 4), None);
 }
 
@@ -71,5 +72,28 @@ fn the_crop_must_keep_more_than_three_quarters_of_each_side() {
         ((100, 100), [90, 0, 10, 100], false),
     ] {
         assert_eq!(accepted(rect, size.0, size.1), expected, "{rect:?}");
+    }
+}
+
+#[test]
+fn a_border_of_a_quarter_is_too_much_on_any_side() {
+    for size in [8_u32, 9, 11] {
+        let quarter = size.div_ceil(4);
+        for side in 0..4 {
+            for (lines, cropped) in [(quarter - 1, true), (quarter, false), (size, false)] {
+                // The content is noise from line to line in both directions.
+                let page = image(size, size, |column, row| {
+                    let line = [column, row, size - 1 - column, size - 1 - row][side];
+                    if line < lines || (column + row) % 3 == 0 {
+                        BLACK
+                    } else {
+                        WHITE
+                    }
+                });
+                let rect = detect(&page, size, size);
+                assert_eq!(rect.is_some(), cropped, "{lines} of {size} at {side}");
+                assert!(cropped || content_rect(&page, size, size).is_none());
+            }
+        }
     }
 }

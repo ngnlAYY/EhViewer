@@ -2,7 +2,8 @@
 
 use std::fmt;
 
-use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, View, still};
+use super::still::{Raster, Target};
+use super::{Error, MAX_DECODE_BYTES, MAX_DIMENSION};
 use crate::picture::{Alpha, Content, Format, Size};
 
 /// An image format the Rust decoder does not read and Android decodes.
@@ -76,7 +77,8 @@ pub struct PlatformRequest<'a> {
     pub format: PlatformFormat,
     /// The bytes of the whole file.
     pub source: &'a [u8],
-    /// The [`DecodeOptions::target_edge`] the decoder shrinks the image for.
+    /// The [`target_edge`](super::DecodeOptions::target_edge) the decoder shrinks
+    /// the image for.
     pub target_edge: u32,
 }
 
@@ -107,14 +109,13 @@ pub trait PlatformDecoder: fmt::Debug + Send + Sync {
     fn decode(&self, request: &PlatformRequest<'_>) -> Result<PlatformImage, Error>;
 }
 
-/// Decodes `source` through `platform`; without one the format stays
-/// [`Error::PlatformRequired`].
+/// Decodes `source` through `platform` to what `target` asks for; without a
+/// platform the format stays [`Error::PlatformRequired`].
 pub(super) fn decode(
     format: PlatformFormat,
     source: &[u8],
     platform: Option<&dyn PlatformDecoder>,
-    options: &DecodeOptions,
-    reading: Option<&View>,
+    target: &Target<'_>,
 ) -> Result<Content, Error> {
     let platform = platform.ok_or(Error::PlatformRequired(format))?;
     let PlatformImage {
@@ -126,7 +127,7 @@ pub(super) fn decode(
     } = platform.decode(&PlatformRequest {
         format,
         source,
-        target_edge: options.target_edge,
+        target_edge: target.options.target_edge,
     })?;
     if width > MAX_DIMENSION
         || height > MAX_DIMENSION
@@ -140,8 +141,7 @@ pub(super) fn decode(
             rgba.len()
         )));
     }
-    let raster = still::Raster::rgba(rgba, width, height);
-    let content = still::finish(format.into(), alpha, raster, options, reading)?;
+    let content = target.finish(alpha, Raster::rgba(rgba, width, height))?;
     Ok(Content {
         source: full,
         ..content
@@ -160,6 +160,7 @@ impl fmt::Display for PlatformFormat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decode::DecodeOptions;
     use crate::picture::{Residency, Size};
 
     fn file(major: &str, compatible: &[&str]) -> Vec<u8> {
@@ -256,8 +257,11 @@ mod tests {
             PlatformFormat::Avif,
             b"bytes",
             platform.map(|fake| fake as &dyn PlatformDecoder),
-            &options(),
-            None,
+            &Target {
+                format: Format::Avif,
+                options: &options(),
+                reading: None,
+            },
         )
     }
 

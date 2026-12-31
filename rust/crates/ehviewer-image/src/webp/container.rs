@@ -266,12 +266,23 @@ pub(super) fn image(data: &[u8]) -> &[u8] {
 }
 
 /// The Exif data of the WebP file `data`, if it has any that can be reached.
-/// Only an extended file has metadata.
 #[must_use]
 pub fn exif(data: &[u8]) -> Option<&[u8]> {
+    metadata(data, *b"EXIF")
+}
+
+/// The ICC profile of the WebP file `data`, if it has one that can be reached.
+#[must_use]
+pub fn profile(data: &[u8]) -> Option<&[u8]> {
+    metadata(data, *b"ICCP")
+}
+
+/// The body of the chunk `wanted` of an extended file, the only kind with
+/// metadata.
+fn metadata(data: &[u8], wanted: [u8; 4]) -> Option<&[u8]> {
     let mut chunks = chunks(data);
     chunks.next().filter(|(tag, _)| *tag == b"VP8X")?;
-    let (_, body) = chunks.find(|(tag, _)| *tag == b"EXIF")?;
+    let (_, body) = chunks.find(|(tag, _)| **tag == wanted)?;
     data.get(body)
 }
 

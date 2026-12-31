@@ -6,13 +6,15 @@ use std::io::Cursor;
 use ehviewer_image::border::content_rect;
 use image::metadata::Orientation;
 use image::{
-    DynamicImage, ImageDecoder as _, ImageFormat, ImageReader, Limits, RgbImage, RgbaImage,
+    DynamicImage, GrayImage, ImageDecoder as _, ImageFormat, ImageReader, Limits, RgbImage,
+    RgbaImage,
 };
 
-use super::sampling::{Channels, buffer, downscale, is_opaque, premultiply, sample_size};
-use super::{
-    DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, View, jpeg, need, resample, webp,
-};
+use super::color::Conversion;
+use super::resample::{Region, resample};
+use super::sampling::{Channels, buffer, into_rgba, is_opaque, premultiply, sample_size, shrink};
+use super::stream::{Plan, Rows, reduce};
+use super::{DecodeOptions, Error, MAX_DECODE_BYTES, MAX_DIMENSION, View, jpeg, need, png, webp};
 use crate::picture::{Alpha, Content, Format, Frame, Residency, Size};
 
 const FORMATS: [(ImageFormat, Format); 6] = [
@@ -45,45 +47,259 @@ impl Raster {
             size: Size { width, height },
         }
     }
+
+    /// The image after the turn `orientation` asks for.
+    pub(super) fn upright(self, orientation: Orientation) -> Result<Self, Error> {
+        if orientation == Orientation::NoTransforms {
+            return Ok(self);
+        }
+        let Self {
+            pixels,
+            channels,
+            size: Size { width, height },
+        } = self;
+        let stored = match channels {
+            Channels::Gray => {
+                GrayImage::from_raw(width, height, pixels).map(DynamicImage::ImageLuma8)
+            }
+            Channels::Rgb => RgbImage::from_raw(width, height, pixels).map(DynamicImage::ImageRgb8),
+            Channels::Rgba => {
+                RgbaImage::from_raw(width, height, pixels).map(DynamicImage::ImageRgba8)
+            }
+        };
+        let Some(mut image) = stored else {
+            return Err(Error::Corrupt(
+                "the pixels do not match the size".to_owned(),
+            ));
+        };
+        image.apply_orientation(orientation);
+        let size = Size {
+            width: image.width(),
+            height: image.height(),
+        };
+        Ok(Self {
+            pixels: image.into_bytes(),
+            channels,
+            size,
+        })
+    }
 }
 
-/// Whether an opaque RGB image of `size` stays three bytes a pixel until it is
-/// processed: it is shrunk, or resampled as it is.
-pub(super) fn keeps_rgb(size: Size, options: &DecodeOptions, reading: Option<&View>) -> bool {
-    sample_size(size.width, size.height, options.target_edge) >= 2
-        || !options.crop_border
-            && reading
-                .and_then(|view| need::reading_size(size, options.target_edge, view))
-                .is_some()
+/// An image whose rows a decoder makes one after the other.
+pub(super) struct Source {
+    pub(super) size: Size,
+    /// What the rows hold; RGBA ones have straight colors.
+    pub(super) channels: Channels,
+    /// Turns the colors into sRGB ones.
+    pub(super) color: Option<Conversion>,
 }
 
-/// Decodes the first image of `source` upright, and says whether the image has
-/// an alpha channel: [`Alpha::Straight`] with one, [`Alpha::Opaque`] without.
-/// An opaque 8-bit RGB image stays RGB when `keep_rgb` says so for its upright
-/// size; every other image is RGBA.
+/// What a still image is decoded for.
+#[derive(Clone, Copy)]
+pub(super) struct Target<'decode> {
+    pub(super) format: Format,
+    pub(super) options: &'decode DecodeOptions,
+    /// The view of a reading rendition.
+    pub(super) reading: Option<&'decode View>,
+}
+
+impl Target<'_> {
+    fn sample(&self, size: Size) -> u32 {
+        sample_size(size.width, size.height, self.options.target_edge)
+    }
+
+    /// The size an image, shrunk to the size `full`, is resampled to for the
+    /// view.
+    fn resampled(&self, full: Size) -> Option<Size> {
+        need::reading_size(full, self.options.target_edge, self.reading?)
+    }
+
+    /// Whether an image of `size` loses pixels before its border is cropped or
+    /// without one.
+    pub(super) fn shrinks(&self, size: Size) -> bool {
+        self.sample(size) > 1 || !self.options.crop_border && self.resampled(size).is_some()
+    }
+
+    /// The image shown for the `rows` of `source`: shrunk to the screen's need
+    /// and, for a reading rendition, resampled while they are decoded. Only a
+    /// border crop needs the whole shrunk image first.
+    pub(super) fn stream(&self, source: Source, rows: &mut dyn Rows) -> Result<Content, Error> {
+        let cropping = self.options.crop_border;
+        let mut plan = Plan {
+            size: source.size,
+            channels: source.channels,
+            color: source.color,
+            sample: self.sample(source.size),
+            premultiplied: !cropping,
+            resampled: None,
+        };
+        let shrunk = plan.shrunk();
+        if !cropping {
+            plan.resampled = self.resampled(shrunk);
+        }
+        let rgba = reduce(rows, &plan)?;
+        if cropping {
+            let alpha = if source.channels == Channels::Rgba {
+                Alpha::Straight
+            } else {
+                Alpha::Opaque
+            };
+            let raster = Raster::rgba(rgba, shrunk.width, shrunk.height);
+            return self.arrange(alpha, raster, source.size);
+        }
+        let size = plan.resampled.unwrap_or(shrunk);
+        Ok(self.content(rgba, size, shrunk, source.size, false))
+    }
+
+    /// The image shown for decoded pixels of the `alpha` convention: shrunk to
+    /// the screen's need, its uniform border cropped when asked, its straight
+    /// colors multiplied by the alpha, and resampled to what the view of a
+    /// reading rendition draws when that saves a lot.
+    pub(super) fn finish(&self, alpha: Alpha, raster: Raster) -> Result<Content, Error> {
+        let source = raster.size;
+        let alpha = opacity(alpha, &raster.pixels);
+        let sample = self.sample(source);
+        if sample == 1 {
+            return self.arrange(alpha, raster, source);
+        }
+        let Raster {
+            pixels, channels, ..
+        } = raster;
+        let size = Size {
+            width: source.width.div_ceil(sample),
+            height: source.height.div_ceil(sample),
+        };
+        let bytes = u64::from(size.width) * u64::from(size.height) * channels.bytes() as u64;
+        let mut shrunk = buffer(bytes)?;
+        let weighted = alpha == Alpha::Straight;
+        shrink(
+            &pixels,
+            channels,
+            source.width,
+            sample,
+            weighted,
+            &mut shrunk,
+        );
+        drop(pixels);
+        let raster = Raster {
+            pixels: shrunk,
+            channels,
+            size,
+        };
+        self.arrange(alpha, raster, source)
+    }
+
+    /// Crops, multiplies and resamples a shrunk image of the size `source` in
+    /// its file.
+    fn arrange(&self, alpha: Alpha, raster: Raster, source: Size) -> Result<Content, Error> {
+        let Raster {
+            mut pixels,
+            mut channels,
+            size,
+        } = raster;
+        let rect = if self.options.crop_border {
+            pixels = into_rgba(pixels, channels)?;
+            channels = Channels::Rgba;
+            content_rect(&pixels, size.width, size.height)
+        } else {
+            None
+        };
+        let alpha = opacity(alpha, &pixels);
+        if alpha == Alpha::Straight {
+            premultiply(&mut pixels);
+        }
+        let [left, top, right, bottom] = rect.unwrap_or([0, 0, size.width, size.height]);
+        let region = Region {
+            image: size,
+            corner: (left, top),
+            size: Size {
+                width: right - left,
+                height: bottom - top,
+            },
+        };
+        let layout = region.size;
+        let (rgba, size) = if let Some(size) = self.resampled(layout) {
+            let opaque = alpha == Alpha::Opaque;
+            (resample(&pixels, channels, region, size, opaque)?, size)
+        } else {
+            if rect.is_some() {
+                crop(&mut pixels, region);
+            }
+            (into_rgba(pixels, channels)?, layout)
+        };
+        Ok(self.content(rgba, size, layout, source, rect.is_some()))
+    }
+
+    /// The image of the size `size` for `rgba`, which states where it should
+    /// live.
+    fn content(
+        &self,
+        rgba: Vec<u8>,
+        size: Size,
+        layout: Size,
+        source: Size,
+        cropped: bool,
+    ) -> Content {
+        let Size { width, height } = size;
+        let supported = !cropped || self.options.hardware_crop_supported;
+        let residency = if supported && width.max(height) <= self.options.hardware_threshold {
+            Residency::Hardware
+        } else {
+            Residency::Software
+        };
+        Content {
+            width,
+            height,
+            layout,
+            source,
+            format: self.format,
+            residency,
+            frames: vec![Frame {
+                rgba,
+                duration: std::time::Duration::ZERO,
+            }],
+            playback: None,
+            plays: Some(1),
+        }
+    }
+}
+
+/// `alpha`, or [`Alpha::Opaque`] for straight `rgba` pixels that let nothing
+/// through.
+fn opacity(alpha: Alpha, rgba: &[u8]) -> Alpha {
+    if alpha == Alpha::Straight && is_opaque(rgba) {
+        Alpha::Opaque
+    } else {
+        alpha
+    }
+}
+
+/// Decodes the first image of `source` to what `target` asks for.
 pub(super) fn decode(
     source: &[u8],
     codec: ImageFormat,
-    keep_rgb: &dyn Fn(Size) -> bool,
-) -> Result<(Raster, Alpha), Error> {
-    if codec == ImageFormat::Jpeg {
-        let (raster, orientation) = jpeg::decode(source, keep_rgb)?;
-        return Ok((upright(raster, orientation)?, Alpha::Opaque));
-    }
-    if codec == ImageFormat::WebP {
-        let (raster, alpha, orientation) = webp::decode(source, keep_rgb)?;
-        return Ok((upright(raster, orientation)?, alpha));
+    target: &Target<'_>,
+) -> Result<Content, Error> {
+    match codec {
+        ImageFormat::Jpeg => return jpeg::decode(source, target),
+        ImageFormat::WebP => return webp::decode(source, target),
+        ImageFormat::Png => return png::decode(source, target),
+        ImageFormat::Ico => {
+            if let Some(image) = png::icon(source) {
+                return png::decode(image, target);
+            }
+        }
+        _ => {}
     }
     let mut reader = ImageReader::with_format(Cursor::new(source), codec);
     reader.no_limits();
     let mut decoder = reader.into_decoder()?;
     let (width, height) = decoder.dimensions();
     // The sides are bounded first: the byte count of two `u32` sides can
-    // overflow. A format of 16 bits a channel takes more than four bytes a
-    // pixel.
+    // overflow.
     if width > MAX_DIMENSION
         || height > MAX_DIMENSION
-        || (u64::from(width) * u64::from(height) * 4).max(decoder.total_bytes()) > MAX_DECODE_BYTES
+        || u64::from(width) * u64::from(height) * 4 > MAX_DECODE_BYTES
     {
         return Err(Error::TooLarge { width, height });
     }
@@ -93,31 +309,28 @@ pub(super) fn decode(
     limits.max_alloc = Some(MAX_DECODE_BYTES);
     decoder.set_limits(limits)?;
     let image = DynamicImage::from_decoder(decoder)?;
-    let (width, height) = (image.width(), image.height());
-    let size = Size { width, height };
-    Ok(match image {
-        DynamicImage::ImageRgb8(colors) if keep_rgb(size) => {
+    let size = Size {
+        width: image.width(),
+        height: image.height(),
+    };
+    let (alpha, raster) = match image {
+        DynamicImage::ImageRgb8(colors) => {
             let raster = Raster {
                 pixels: colors.into_raw(),
                 channels: Channels::Rgb,
                 size,
             };
-            (raster, Alpha::Opaque)
+            (Alpha::Opaque, raster)
         }
         other => {
-            let alpha = if other.color().has_alpha() {
-                Alpha::Straight
-            } else {
-                Alpha::Opaque
-            };
-            let pixels = match other {
-                DynamicImage::ImageRgb8(colors) => opaque::<3>(colors.as_raw())?,
-                DynamicImage::ImageLuma8(levels) => opaque::<1>(levels.as_raw())?,
-                other => other.into_rgba8().into_raw(),
-            };
-            (Raster::rgba(pixels, width, height), alpha)
+            let pixels = other.into_rgba8().into_raw();
+            (
+                Alpha::Straight,
+                Raster::rgba(pixels, size.width, size.height),
+            )
         }
-    })
+    };
+    target.finish(alpha, raster)
 }
 
 /// `size` after the turn `orientation` asks for.
@@ -134,139 +347,16 @@ pub(super) fn turned(size: Size, orientation: Orientation) -> Size {
     }
 }
 
-fn upright(raster: Raster, orientation: Orientation) -> Result<Raster, Error> {
-    if orientation == Orientation::NoTransforms {
-        return Ok(raster);
-    }
-    let Raster {
-        pixels,
-        channels,
-        size: Size { width, height },
-    } = raster;
-    let stored = match channels {
-        Channels::Rgb => RgbImage::from_raw(width, height, pixels).map(DynamicImage::ImageRgb8),
-        Channels::Rgba => RgbaImage::from_raw(width, height, pixels).map(DynamicImage::ImageRgba8),
-    };
-    let Some(mut image) = stored else {
-        return Err(Error::Corrupt(
-            "the pixels do not match the size".to_owned(),
-        ));
-    };
-    image.apply_orientation(orientation);
-    let size = Size {
-        width: image.width(),
-        height: image.height(),
-    };
-    Ok(Raster {
-        pixels: image.into_bytes(),
-        channels,
-        size,
-    })
-}
-
-/// The pixels of `colors` as opaque RGBA. A pixel of `colors` is `N` bytes:
-/// one gray level, or its red, green and blue.
-pub(super) fn opaque<const N: usize>(colors: &[u8]) -> Result<Vec<u8>, Error> {
-    let pixels = colors.as_chunks::<N>().0;
-    let mut rgba = buffer(pixels.len() as u64 * 4)?;
-    rgba.resize(pixels.len() * 4, u8::MAX);
-    for (pixel, color) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
-        pixel[0] = color[0];
-        pixel[1] = color[N / 2];
-        pixel[2] = color[N - 1];
-    }
-    Ok(rgba)
-}
-
-/// Turns decoded pixels of the `alpha` convention into the image shown:
-/// shrinks it to the screen's need, crops a uniform border when asked,
-/// multiplies straight colors by the alpha, resamples it to what the view of
-/// `reading` draws when that saves a lot, and states where it should live.
-/// Straight colors whose every pixel is opaque are treated as opaque ones. RGB
-/// pixels are those [`keeps_rgb`] allows.
-pub(super) fn finish(
-    format: Format,
-    alpha: Alpha,
-    raster: Raster,
-    options: &DecodeOptions,
-    reading: Option<&View>,
-) -> Result<Content, Error> {
-    let Raster {
-        pixels: mut rgba,
-        mut channels,
-        size: Size {
-            mut width,
-            mut height,
-        },
-    } = raster;
-    let source = Size { width, height };
-    let alpha = if alpha == Alpha::Straight && is_opaque(&rgba) {
-        Alpha::Opaque
-    } else {
-        alpha
-    };
-    let sample = sample_size(width, height, options.target_edge);
-    if sample > 1 {
-        (rgba, width, height) = match channels {
-            Channels::Rgb => downscale::<3>(&rgba, width, height, sample, alpha)?,
-            Channels::Rgba => downscale::<4>(&rgba, width, height, sample, alpha)?,
-        };
-        channels = Channels::Rgba;
-    }
-    let mut cropped = false;
-    if options.crop_border
-        && channels == Channels::Rgba
-        && let Some(rect) = content_rect(&rgba, width, height)
-    {
-        (width, height) = crop(&mut rgba, width, rect);
-        cropped = true;
-    }
-    if alpha == Alpha::Straight {
-        premultiply(&mut rgba);
-    }
-    let layout = Size { width, height };
-    if let Some(size) =
-        reading.and_then(|view| need::reading_size(layout, options.target_edge, view))
-    {
-        rgba = resample::resample(&rgba, channels, layout, size, alpha == Alpha::Opaque)?;
-        Size { width, height } = size;
-    } else if channels == Channels::Rgb {
-        rgba = opaque::<3>(&rgba)?;
-    }
-    let supported = !cropped || options.hardware_crop_supported;
-    let residency = if supported && width.max(height) <= options.hardware_threshold {
-        Residency::Hardware
-    } else {
-        Residency::Software
-    };
-    Ok(Content {
-        width,
-        height,
-        layout,
-        source,
-        format,
-        residency,
-        frames: vec![Frame {
-            rgba,
-            duration: std::time::Duration::ZERO,
-        }],
-        playback: None,
-        plays: Some(1),
-    })
-}
-
-/// Keeps the `[left, top, right, bottom]` region of the image, moving its rows
-/// to the front of the buffer and giving the rest of the memory back.
-pub(super) fn crop(rgba: &mut Vec<u8>, width: u32, rect: [u32; 4]) -> (u32, u32) {
-    let [left, top, right, bottom] = rect;
-    let (out_width, out_height) = (right - left, bottom - top);
-    let stride = width as usize * 4;
-    let line = out_width as usize * 4;
-    for row in 0..out_height as usize {
+/// Keeps the `region` of the image `rgba`, moving its rows to the front of the
+/// buffer and giving the rest of the memory back.
+pub(super) fn crop(rgba: &mut Vec<u8>, region: Region) {
+    let stride = region.image.width as usize * 4;
+    let line = region.size.width as usize * 4;
+    let (left, top) = region.corner;
+    for row in 0..region.size.height as usize {
         let start = (top as usize + row) * stride + left as usize * 4;
         rgba.copy_within(start..start + line, row * line);
     }
-    rgba.truncate(out_height as usize * line);
+    rgba.truncate(region.size.height as usize * line);
     rgba.shrink_to_fit();
-    (out_width, out_height)
 }

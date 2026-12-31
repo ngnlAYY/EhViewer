@@ -3,10 +3,11 @@
 use ehviewer_image::webp::{self, CodecError, Header, Layout};
 use image::metadata::Orientation;
 
+use super::color::Conversion;
 use super::sampling::{Channels, buffer};
-use super::still::{Raster, turned};
+use super::still::{Raster, Target, turned};
 use super::{Error, MAX_DECODE_BYTES};
-use crate::picture::{Alpha, Size};
+use crate::picture::{Alpha, Content, Size};
 
 impl From<CodecError> for Error {
     fn from(error: CodecError) -> Self {
@@ -17,14 +18,10 @@ impl From<CodecError> for Error {
     }
 }
 
-/// Decodes the still WebP `source` as it is stored, and says how its pixels
-/// use alpha and which turn its Exif data asks for. An image without an alpha
-/// channel is RGB when `keep_rgb` says so for its upright size; every other
-/// image is RGBA.
-pub(super) fn decode(
-    source: &[u8],
-    keep_rgb: &dyn Fn(Size) -> bool,
-) -> Result<(Raster, Alpha, Orientation), Error> {
+/// Decodes the still WebP `source` to what `target` asks for, turned as its Exif
+/// data says. An image without an alpha channel that is shrunk stays RGB until
+/// then; every other image is RGBA.
+pub(super) fn decode(source: &[u8], target: &Target<'_>) -> Result<Content, Error> {
     let Header {
         width,
         height,
@@ -39,7 +36,7 @@ pub(super) fn decode(
         .and_then(Orientation::from_exif_chunk)
         .unwrap_or(Orientation::NoTransforms);
     let size = Size { width, height };
-    let (layout, channels, bytes) = if !alpha && keep_rgb(turned(size, orientation)) {
+    let (layout, channels, bytes) = if !alpha && target.shrinks(turned(size, orientation)) {
         (Layout::Rgb, Channels::Rgb, pixels * 3)
     } else {
         (Layout::Rgba, Channels::Rgba, pixels * 4)
@@ -47,6 +44,10 @@ pub(super) fn decode(
     let mut decoded = buffer(bytes)?;
     decoded.resize(usize::try_from(bytes).unwrap_or(usize::MAX), 0);
     webp::decode(source, layout, &mut decoded)?;
+    let color = webp::profile(source).and_then(|icc| Conversion::new(icc, channels, false));
+    if let Some(color) = color {
+        color.apply(&mut decoded)?;
+    }
     let raster = Raster {
         pixels: decoded,
         channels,
@@ -57,12 +58,13 @@ pub(super) fn decode(
     } else {
         Alpha::Opaque
     };
-    Ok((raster, alpha, orientation))
+    target.finish(alpha, raster.upright(orientation)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decode::{DecodeOptions, decode_with};
 
     #[test]
     fn only_memory_failures_of_the_codec_are_worth_another_try() {
@@ -82,8 +84,15 @@ mod tests {
         let mut file = b"RIFF\x20\0\0\0WEBPVP8L\x14\0\0\0\x2f".to_vec();
         file.extend(bits.to_le_bytes());
         file.resize(40, 0);
+        let options = DecodeOptions {
+            target_edge: 1000,
+            hardware_threshold: 1000,
+            hardware_crop_supported: true,
+            crop_border: false,
+            first_frame_only: false,
+        };
         assert!(matches!(
-            decode(&file, &|_| true),
+            decode_with(file, &options, None),
             Err(Error::TooLarge {
                 width: 16_383,
                 height: 16_383

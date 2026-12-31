@@ -848,6 +848,8 @@ dependencies = [
  "flate2",
  "image",
  "log",
+ "moxcms",
+ "png",
  "tar",
  "tempfile",
  "thiserror",

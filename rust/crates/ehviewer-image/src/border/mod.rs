@@ -23,8 +23,7 @@ pub fn content_rect(rgba: &[u8], width: u32, height: u32) -> Option<[u32; 4]> {
     let length = (width as usize)
         .checked_mul(height as usize)?
         .checked_mul(4)?;
-    let rect = detect(rgba.get(..length)?, width, height);
-    accepted(rect, width, height).then_some(rect)
+    detect(rgba.get(..length)?, width, height).filter(|rect| accepted(*rect, width, height))
 }
 
 #[allow(
@@ -38,20 +37,19 @@ fn accepted(rect: [u32; 4], width: u32, height: u32) -> bool {
         && bottom.saturating_sub(top) as f32 > height as f32 * 0.75
 }
 
-/// The rectangle left after the border lines of each side. `pixels` holds
-/// exactly `width` x `height` RGBA pixels, both sides non-zero. A side without
-/// a clear border keeps the image's edge.
-fn detect(pixels: &[u8], width: u32, height: u32) -> [u32; 4] {
-    let rows = pixels
-        .chunks_exact(width as usize * 4)
-        .map(|row| row.as_chunks::<4>().0.iter());
-    let top = border_lines(rows.clone(), width);
-    let bottom = border_lines(rows.rev(), width);
-    let all = pixels.as_chunks::<4>().0;
-    let columns = (0..width as usize).map(|column| all.iter().skip(column).step_by(width as usize));
-    let left = border_lines(columns.clone(), height);
-    let right = border_lines(columns.rev(), height);
-    [left, top, width - right, height - bottom]
+/// The rectangle left after the border lines of each side, or `None` when one
+/// of them takes a quarter of the image, which is more than may be cropped.
+/// `pixels` holds exactly `width` x `height` RGBA pixels, both sides non-zero.
+/// A side without a clear border keeps the image's edge.
+fn detect(pixels: &[u8], width: u32, height: u32) -> Option<[u32; 4]> {
+    let pixels = pixels.as_chunks::<4>().0;
+    let rows = pixels.chunks_exact(width as usize).map(<[_]>::iter);
+    let top = border_lines(rows.clone(), width)?;
+    let bottom = border_lines(rows.rev(), width)?;
+    let columns = (0..width as usize).map(|column| pixels[column..].iter().step_by(width as usize));
+    let left = border_lines(columns.clone(), height)?;
+    let right = border_lines(columns.rev(), height)?;
+    Some([left, top, width - right, height - bottom])
 }
 
 fn luminance(pixel: [u8; 4]) -> u8 {
@@ -66,20 +64,18 @@ fn is_white(luminance: u8) -> bool {
     luminance > WHITE_THRESHOLD
 }
 
-/// How many lines, starting with the first, belong to a border; zero when the
-/// first line is not clearly black or white. Every second pixel of a line is
-/// looked at.
+/// How many of the `lines`, starting with the first, belong to a border: zero
+/// when the first is not clearly black or white, and `None` for a quarter of all
+/// lines or more. Every second pixel of a line is looked at.
 fn border_lines<'pixel, L: Iterator<Item = &'pixel [u8; 4]>>(
-    mut lines: impl Iterator<Item = L>,
+    mut lines: impl ExactSizeIterator<Item = L>,
     line_length: u32,
-) -> u32 {
-    let Some(first_line) = lines.next() else {
-        return 0;
-    };
+) -> Option<u32> {
+    let limit = lines.len().div_ceil(4);
     let filled_limit =
         (line_length as usize).saturating_add(FILLED_RATIO_ROUNDING) / FILLED_RATIO_DENOMINATOR;
     let (mut black, mut white) = (0_usize, 0_usize);
-    for pixel in first_line.step_by(2) {
+    for pixel in lines.next()?.step_by(2) {
         let luminance = luminance(*pixel);
         if is_black(luminance) {
             black += 1;
@@ -87,22 +83,33 @@ fn border_lines<'pixel, L: Iterator<Item = &'pixel [u8; 4]>>(
             white += 1;
         }
     }
-    let differs_from_border: fn(u8) -> bool = match (black > filled_limit, white > filled_limit) {
-        (true, false) => is_white,
-        (false, true) => is_black,
-        _ => return 0,
+    // The first line is one of the border's.
+    let more = match (black > filled_limit, white > filled_limit) {
+        (true, false) => uniform_lines(lines, is_white, filled_limit, limit - 1),
+        (false, true) => uniform_lines(lines, is_black, filled_limit, limit - 1),
+        _ => return Some(0),
     };
-    let mut count = 1_u32;
-    for line in lines {
-        let has_content = line
+    (more + 1 < limit).then(|| u32::try_from(more + 1).unwrap_or(u32::MAX))
+}
+
+/// How many of the first `most` lines come before one with more than `allowed`
+/// pixels whose luminance is `content`.
+fn uniform_lines<'pixel>(
+    lines: impl Iterator<Item = impl Iterator<Item = &'pixel [u8; 4]>>,
+    content: impl Fn(u8) -> bool,
+    allowed: usize,
+    most: usize,
+) -> usize {
+    let mut count = 0;
+    for line in lines.take(most) {
+        let filled = line
             .step_by(2)
-            .filter(|pixel| differs_from_border(luminance(**pixel)))
-            .nth(filled_limit)
-            .is_some();
-        if has_content {
+            .filter(|pixel| content(luminance(**pixel)))
+            .nth(allowed);
+        if filled.is_some() {
             break;
         }
-        count = count.saturating_add(1);
+        count += 1;
     }
     count
 }

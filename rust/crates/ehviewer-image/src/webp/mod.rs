@@ -14,7 +14,7 @@ use std::ops::Range;
 use anyhow::{Context as _, Result, ensure};
 
 pub use codec::{CodecError, Header, Layout, decode, header};
-pub use container::exif;
+pub use container::{exif, profile};
 
 use compose::{clear_rect, composite};
 use container::index;
