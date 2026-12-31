@@ -1,6 +1,6 @@
 //! `android.graphics.ImageDecoder` through JNI.
 
-use jni::objects::{JByteArray, JObject, JString};
+use jni::objects::{JObject, JString};
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use ehviewer_reader::picture::Size;
@@ -38,18 +38,19 @@ impl BitmapDecoder for ImageDecoderCalls {
                 } else {
                     Failure::Corrupt(error.to_string())
                 }
-            })
+            })?
+            .ok_or(Failure::OutOfMemory)
     }
 }
 
 /// Decodes `source` and copies the pixels; the bitmap is recycled also when the
-/// copy fails.
+/// copy fails. `None` when there is no memory for the pixels.
 fn decode(
     env: &mut Env<'_>,
     runtime: &Runtime,
     source: &[u8],
     target_edge: u32,
-) -> Result<Bitmap, Error> {
+) -> Result<Option<Bitmap>, Error> {
     let (bitmap, size) = decode_bitmap(env, runtime, source, target_edge)?;
     let pixels = argb_pixels(env, &bitmap, size);
     after(env, pixels, |env| recycle(env, &bitmap))
@@ -70,8 +71,13 @@ fn decode_bitmap<'local>(
     source: &[u8],
     target_edge: u32,
 ) -> Result<(JObject<'local>, Size), Error> {
-    let bytes = env.byte_array_from_slice(source)?;
-    let buffer = wrap(env, &bytes)?;
+    // The file is not copied to the Java heap.
+    // SAFETY: the buffer covers exactly `source`, which is borrowed for this
+    // whole function. Java only reads it, and only until `decodeBitmap`
+    // returns below: the bitmap holds its own pixels, and neither the buffer
+    // nor its `ImageDecoder.Source` is used afterwards.
+    #[allow(unsafe_code, reason = "lends Rust memory to Java as a direct buffer")]
+    let buffer = unsafe { env.new_direct_byte_buffer(source.as_ptr().cast_mut(), source.len()) }?;
     let image_source = env
         .call_static_method(
             jni_str!("android/graphics/ImageDecoder"),
@@ -104,7 +110,11 @@ fn decode_bitmap<'local>(
     Ok((bitmap, size))
 }
 
-fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>, source: Size) -> Result<Bitmap, Error> {
+fn argb_pixels(
+    env: &mut Env<'_>,
+    bitmap: &JObject<'_>,
+    source: Size,
+) -> Result<Option<Bitmap>, Error> {
     let config = env
         .call_method(
             bitmap,
@@ -141,7 +151,11 @@ fn argb_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>, source: Size) -> Result<
     after(env, pixels, |env| recycle(env, &converted))
 }
 
-fn copy_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>, source: Size) -> Result<Bitmap, Error> {
+fn copy_pixels(
+    env: &mut Env<'_>,
+    bitmap: &JObject<'_>,
+    source: Size,
+) -> Result<Option<Bitmap>, Error> {
     let width = env
         .call_method(bitmap, jni_str!("getWidth"), jni_sig!(() -> jint), &[])?
         .i()?;
@@ -153,29 +167,27 @@ fn copy_pixels(env: &mut Env<'_>, bitmap: &JObject<'_>, source: Size) -> Result<
         u32::try_from(height).unwrap_or(0),
     );
     let length = width as usize * height as usize * 4;
-    let array = env.new_byte_array(length)?;
-    let buffer = wrap(env, &array)?;
+    let mut rgba = Vec::new();
+    if rgba.try_reserve_exact(length).is_err() {
+        return Ok(None);
+    }
+    rgba.resize(length, 0);
+    // SAFETY: the buffer covers exactly the `length` initialised bytes of
+    // `rgba`, which is neither moved nor touched while Java can write:
+    // `copyPixelsToBuffer` fills it before it returns, keeps no reference, and
+    // the buffer is not used afterwards.
+    #[allow(unsafe_code, reason = "lends Rust memory to Java as a direct buffer")]
+    let buffer = unsafe { env.new_direct_byte_buffer(rgba.as_mut_ptr(), length) }?;
     env.call_method(
         bitmap,
         jni_str!("copyPixelsToBuffer"),
         jni_sig!((buffer: java.nio.Buffer) -> void),
         &[JValue::Object(&buffer)],
     )?;
-    Ok(Bitmap {
+    Ok(Some(Bitmap {
         width,
         height,
         source,
-        rgba: env.convert_byte_array(&array)?,
-    })
-}
-
-fn wrap<'local>(env: &mut Env<'local>, array: &JByteArray<'_>) -> Result<JObject<'local>, Error> {
-    Ok(env
-        .call_static_method(
-            jni_str!("java/nio/ByteBuffer"),
-            jni_str!("wrap"),
-            jni_sig!((values: jbyte[]) -> java.nio.ByteBuffer),
-            &[JValue::Object(array)],
-        )?
-        .l()?)
+        rgba,
+    }))
 }

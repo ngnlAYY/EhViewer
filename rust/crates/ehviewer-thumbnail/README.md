@@ -9,8 +9,9 @@ type (`ehviewer-reader`).
 
 - `request`: `Request` and its constructors: `gallery` (a cover under its
   thumbnail key, with the gallery's `Download`), `preview` (a standalone or
-  sprite preview under its image key, with the sprite's `Clip`) and `url` (the
-  avatar and the comments); `just_download` only warms the disk cache.
+  sprite preview under its image key, with the sprite's `Clip`), `picture` (the
+  avatar and the comments, with the box the picture fills) and `url` (a bare
+  address); `just_download` only warms the disk cache.
 - `loader`: `Thumbnails::load`, `Services` and `Config`.
 - `memory`: `MemoryBudget`, the size of the UI's cache of decoded images: a
   quarter of the heap (15% on a low-RAM device).
@@ -40,14 +41,22 @@ type (`ehviewer-reader`).
   `thumb.<extension of the key>`: the stored key is updated first, the file is
   read when it exists and decodes, and otherwise the fetched bytes are copied
   into it. The steps follow `ehviewer_domain::thumbnail_flow`.
-- Decoding is the reader's `decode_with`: original size, the first frame of an
-  animated GIF or WebP, hardware residency at any size.
+- A gallery whose cover is local and that has no thumbnail file takes the cover
+  from its first page, shrunk by powers of two to sides of at least 512. A
+  shrunk, opaque cover is stored as PNG in the disk cache under the digest of
+  the page's bytes, so the page decodes once until it changes or the entry is
+  evicted. At most two first pages decode at a time.
+- Decoding is the reader's `decode_with`: the first frame of an animated GIF or
+  WebP, hardware residency at any size, and the original size, except for a
+  cover that may come from a first page and for a `picture`. A `picture` is shrunk by powers of two
+  while both sides stay at or above the longer side of the box its address is
+  shown in (`ehviewer_domain::comment_display::display_size`).
 
 ## Dependencies
 
 `ehviewer-domain`, `ehviewer-locks`, `ehviewer-net`, `ehviewer-http`, `ehviewer-engine`,
-`ehviewer-spider` (the disk cache and directory traits) and
-`ehviewer-reader`.
+`ehviewer-spider` (the disk cache and directory traits),
+`ehviewer-reader`, and `image` to encode the stored first-page covers.
 
 ## Evidence and gates
 

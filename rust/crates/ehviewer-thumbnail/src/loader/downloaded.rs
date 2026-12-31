@@ -66,9 +66,16 @@ impl Shared {
         if let (Action::LocalDecode, Some(directory), Some((file, thumbnail))) =
             (first_action(local.is_some()), &directory, local)
         {
-            let source = Source::File {
-                directory: Arc::clone(directory),
-                name: file,
+            let source = if thumbnail {
+                Source::File {
+                    directory: Arc::clone(directory),
+                    name: file,
+                }
+            } else {
+                Source::FirstPage {
+                    directory: Arc::clone(directory),
+                    name: file,
+                }
             };
             let result = self.produce(request, source).await;
             let step = after_local(result.is_ok(), thumbnail && different_old_path);

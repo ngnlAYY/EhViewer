@@ -946,6 +946,7 @@ dependencies = [
  "ehviewer-reader",
  "ehviewer-spider",
  "ehviewer-testing",
+ "image",
  "log",
  "sha1",
  "tempfile",

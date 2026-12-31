@@ -59,6 +59,16 @@ fn a_plain_url_request_is_keyed_by_its_url() {
 }
 
 #[test]
+fn a_picture_fills_the_box_its_address_is_shown_in() {
+    let plain = Request::picture("https://example.org/a.png");
+    assert_eq!(plain.target_edge, Some(300));
+    assert_eq!(plain.disk_cache_key(), "https://example.org/a.png");
+    let named = Request::picture("https://e.org/a-b-1280-1810-c_200.jpg");
+    assert_eq!(named.target_edge, Some(283));
+    assert_eq!(Request::url("u").target_edge, None);
+}
+
+#[test]
 fn just_download_skips_decoding() {
     let request = Request::gallery("k.jpg", false, None).just_download();
     assert_eq!(request.decode, Decode::Discard);

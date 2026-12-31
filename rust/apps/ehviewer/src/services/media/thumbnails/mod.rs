@@ -100,7 +100,7 @@ impl Application {
     /// Why the picture could not be loaded.
     pub async fn picture(&self, address: String) -> Result<Option<Arc<Image>>, Error> {
         let images = self.images.loader();
-        let loaded = images.load(&Request::url(address.as_str())).await;
+        let loaded = images.load(&Request::picture(address.as_str())).await;
         let Some(status) = loaded.as_ref().err().map(Error::status) else {
             return loaded;
         };
@@ -114,7 +114,7 @@ impl Application {
         let next = self.avatar().filter(|next| *next != address);
         *self.images.outdated.locked() = Some(address);
         match next {
-            Some(next) => images.load(&Request::url(next)).await,
+            Some(next) => images.load(&Request::picture(next)).await,
             None => loaded,
         }
     }

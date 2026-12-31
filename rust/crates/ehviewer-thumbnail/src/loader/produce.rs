@@ -21,6 +21,11 @@ pub(super) enum Source {
         directory: Arc<dyn Directory>,
         name: String,
     },
+    /// The first page of a gallery without a thumbnail file, as its cover.
+    FirstPage {
+        directory: Arc<dyn Directory>,
+        name: String,
+    },
 }
 
 /// A decoded image; `None` when the request only warms the disk cache.
@@ -41,13 +46,19 @@ impl Shared {
                 let data = self.remote(request).await?;
                 self.finish(request, data).await
             }
-            Source::File { .. } if request.decode == Decode::Discard => Ok(None),
+            Source::File { .. } | Source::FirstPage { .. } if request.decode == Decode::Discard => {
+                Ok(None)
+            }
             Source::File { directory, name } => {
                 let data = blocking(move || directory.read_file(&name))
                     .await?
                     .map_err(Error::Storage)?;
                 self.finish(request, Arc::new(data)).await
             }
+            Source::FirstPage { directory, name } => self
+                .first_page_cover(request, directory, name)
+                .await
+                .map(Some),
         }
     }
 

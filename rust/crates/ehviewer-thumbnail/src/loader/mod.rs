@@ -6,8 +6,10 @@
 //!
 //! - `produce`: those steps.
 //! - `downloaded`: the download directory route.
+//! - `cover`: the cover taken from a first page.
 //! - `decode`: the decoder options of a request.
 
+mod cover;
 mod decode;
 mod downloaded;
 mod produce;
@@ -20,6 +22,7 @@ use ehviewer_net::http_defaults::CLIENT_TIMEOUTS;
 use ehviewer_reader::decode::{Device, PlatformDecoder};
 use ehviewer_reader::picture::Image;
 use ehviewer_spider::BlobCache;
+use tokio::sync::Semaphore;
 
 use crate::disk::Disk;
 use crate::downloaded::Galleries;
@@ -79,6 +82,8 @@ pub(crate) struct Shared {
     flights: Arc<Flights>,
     galleries: Arc<dyn Galleries>,
     platform: Option<Arc<dyn PlatformDecoder>>,
+    /// The turns of the first pages that decode.
+    covers: Arc<Semaphore>,
 }
 
 impl Thumbnails {
@@ -93,6 +98,7 @@ impl Thumbnails {
                 flights: Arc::default(),
                 galleries: services.galleries,
                 platform: services.platform,
+                covers: Arc::new(Semaphore::new(cover::COVER_DECODES)),
             }),
         }
     }

@@ -157,6 +157,18 @@ async fn an_unwritable_disk_cache_fails_the_request() {
     assert!(matches!(failed, Error::Storage(_)));
 }
 
+#[tokio::test]
+async fn a_first_page_cover_loads_when_the_disk_cache_fails() {
+    let rig = Rig::new(|_| Reply::status(404, "")).await;
+    let page = crate::cover::png(1024, 1024, u8::MAX);
+    std::fs::write(rig.download_directory("7-Title").join("00000001.png"), page).unwrap();
+    for reads in [false, true] {
+        let thumbnails = rig.loader_over(Arc::new(Broken { reads }));
+        let loaded = thumbnails.load(&crate::cover::request()).await.unwrap();
+        assert!(loaded.is_some());
+    }
+}
+
 #[derive(Debug)]
 struct Panicking;
 

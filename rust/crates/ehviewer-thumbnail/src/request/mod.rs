@@ -4,6 +4,7 @@
 //! whether the bytes are decoded, the clip a renderer applies and the download
 //! of the gallery.
 
+use ehviewer_domain::comment_display::display_size;
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind};
 use ehviewer_net::cache_keys::{preview_key, thumb_key, thumb_url};
 
@@ -55,6 +56,9 @@ pub struct Request {
     pub clip: Option<Clip>,
     /// The download of the gallery, for its downloaded thumbnail.
     pub download: Option<Download>,
+    /// The edge of the box the decoded image has to fill; the original size
+    /// when unset.
+    pub target_edge: Option<u32>,
 }
 
 impl Request {
@@ -67,6 +71,21 @@ impl Request {
             decode: Decode::Image,
             clip: None,
             download: None,
+            target_edge: None,
+        }
+    }
+
+    /// A request for a picture at `url` that is drawn in the box a comment
+    /// gives its address ([`display_size`]), which is also enough for the
+    /// avatar. The image is shrunk for the box's longer side, so neither side
+    /// gets smaller than the box's.
+    #[must_use]
+    pub fn picture(url: impl Into<String>) -> Self {
+        let url = url.into();
+        let size = display_size(&url);
+        Self {
+            target_edge: Some(size.width.max(size.height)),
+            ..Self::url(url)
         }
     }
 

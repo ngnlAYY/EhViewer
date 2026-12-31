@@ -8,6 +8,7 @@
 //! reports.
 
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::contracts::{GalleryPreview, GalleryPreviewKind};
@@ -132,12 +133,16 @@ pub trait ImageListener: Send + Sync {
 #[derive(uniffi::Object)]
 pub struct ImageTicket {
     task: Mutex<Option<JoinHandle<()>>>,
+    cancelled: Arc<AtomicBool>,
 }
 
 #[uniffi::export]
 impl ImageTicket {
-    /// Stops the request; a result that is not yet being delivered is dropped.
+    /// Stops the request: a result whose delivery has not begun when this
+    /// returns is dropped. A listener call already running goes on, and its
+    /// pixels stay readable until it returns.
     pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
         if let Some(task) = self.task.locked().take() {
             task.abort();
         }
@@ -161,10 +166,18 @@ impl ImageLoader {
         F: FnOnce(Arc<Services>) -> Fut + Send + 'static,
         Fut: Future<Output = Result<Option<Arc<Image>>, Error>> + Send + 'static,
     {
+        let cancelled = Arc::new(AtomicBool::new(false));
         let task = if let Some(services) = self.services() {
             let work = Arc::clone(&services);
+            let cancelled = Arc::clone(&cancelled);
             Some(services.handle().spawn(async move {
-                deliver(load(work).await, listener.as_ref());
+                let loaded = load(work).await;
+                // The listener copies and uploads the pixels, which would keep
+                // an async worker from the sockets it drives.
+                let _ = tokio::task::spawn_blocking(move || {
+                    deliver_unless(&cancelled, loaded, listener.as_ref());
+                })
+                .await;
             }))
         } else {
             listener.failed(ImageFailure::Unavailable);
@@ -172,6 +185,7 @@ impl ImageLoader {
         };
         Arc::new(ImageTicket {
             task: Mutex::new(task),
+            cancelled,
         })
     }
 
@@ -265,6 +279,17 @@ fn cover(services: &Services, key: &ThumbnailKey) -> ehviewer_thumbnail::request
     services.images.cover(&key.key, key.gid, ex_hentai)
 }
 
+/// Tells `listener` the result of its request, unless that is cancelled.
+fn deliver_unless(
+    cancelled: &AtomicBool,
+    loaded: Result<Option<Arc<Image>>, Error>,
+    listener: &dyn ImageListener,
+) {
+    if !cancelled.load(Ordering::Acquire) {
+        deliver(loaded, listener);
+    }
+}
+
 fn deliver(loaded: Result<Option<Arc<Image>>, Error>, listener: &dyn ImageListener) {
     let message = match loaded {
         Ok(Some(image)) if lend(&image, 0, |pixels| listener.loaded(pixels)) => return,
@@ -323,3 +348,6 @@ fn pixels(content: &Content, rgba: &[u8]) -> Option<PixelBuffer> {
         address: rgba.as_ptr().addr() as u64,
     })
 }
+
+#[cfg(test)]
+mod tests;

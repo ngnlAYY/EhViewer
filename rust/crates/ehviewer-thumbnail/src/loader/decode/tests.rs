@@ -19,6 +19,12 @@ fn images_load_still_at_their_original_size_without_cropping() {
 }
 
 #[test]
+fn a_picture_is_shrunk_for_its_box() {
+    let request = Request::picture("https://example.org/a.png");
+    assert_eq!(options(device(34), &request).target_edge, 300);
+}
+
+#[test]
 fn a_cover_from_a_first_page_is_shrunk() {
     let mut request = Request::url("u");
     request.download = Some(Download {
