@@ -159,7 +159,7 @@ visibility and dialogs come from Rust.
 ├── tools/
 │   ├── parity/           evidence lanes bound to the original application
 │   └── xtask/            workspace gates and JVM parity runners (`cargo xtask`)
-├── docs/                 this guide; i18n/ holds its translations
+├── docs/                 this guide; translations (i18n/), README pictures (images/)
 └── build/, target/       ignored outputs
 ```
 

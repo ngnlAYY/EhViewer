@@ -1,4 +1,4 @@
-<!-- Translates README.md ee96701a8378 -->
+<!-- Translates README.md a94e791a51ab -->
 # EhViewer
 
 [English](../../../README.md) · [简体中文](../zh-CN/README.md) · **繁體中文** · [日本語](../ja/README.md) · [한국어](../ko/README.md)
@@ -7,9 +7,9 @@
 
 | 列表 | 格狀 | 圖庫 | 側邊欄 |
 | --- | --- | --- | --- |
-| <img src="../../../client/android/src/test/screenshots/gallery_list/list_detail.png" alt="圖庫列表" width="190"> | <img src="../../../client/android/src/test/screenshots/gallery_list/list_grid.png" alt="圖庫格狀檢視" width="190"> | <img src="../../../client/android/src/test/screenshots/gallery_detail/compact_detail.png" alt="圖庫詳情頁" width="190"> | <img src="../../../client/android/src/test/screenshots/drawer/dark.png" alt="中文介面與深色主題下的側邊欄" width="190"> |
+| ![圖庫列表](../../images/list.png) | ![圖庫格狀檢視](../../images/grid.png) | ![圖庫詳情頁](../../images/gallery.png) | ![中文介面與深色主題下的側邊欄](../../images/drawer.png) |
 
-這些圖片是 UI 測試用來比對每次建置結果的螢幕截圖，因此封面都是測試圖樣。
+這些圖片來自 UI 測試，因此封面都是測試圖樣。
 
 ## 功能
 
@@ -45,7 +45,7 @@
 | `client/` | Compose 介面與產生的綁定（`shared/`），以及 Android 應用程式（`android/`） |
 | `gradle/build-logic/` | 以 included build 引入的 Gradle 建置：Cargo、綁定、格式化、覆蓋率與 APK 驗證等外掛 |
 | `tools/` | 一致性比對流程（`parity/`）與工作區檢查關卡（`xtask/`，`cargo xtask`） |
-| `docs/` | 下列文件及其翻譯（`i18n/`） |
+| `docs/` | 下列文件、其翻譯（`i18n/`）以及上方的圖片（`images/`） |
 
 ## 文件
 

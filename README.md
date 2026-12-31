@@ -8,10 +8,9 @@ EhViewer Android application closely.
 
 | List | Grid | Gallery | Drawer |
 | --- | --- | --- | --- |
-| <img src="client/android/src/test/screenshots/gallery_list/list_detail.png" alt="Gallery list" width="190"> | <img src="client/android/src/test/screenshots/gallery_list/list_grid.png" alt="Gallery grid" width="190"> | <img src="client/android/src/test/screenshots/gallery_detail/compact_detail.png" alt="Gallery page" width="190"> | <img src="client/android/src/test/screenshots/drawer/dark.png" alt="Drawer in Chinese and the dark theme" width="190"> |
+| ![Gallery list](docs/images/list.png) | ![Gallery grid](docs/images/grid.png) | ![Gallery page](docs/images/gallery.png) | ![Drawer in Chinese and the dark theme](docs/images/drawer.png) |
 
-The pictures are the screenshots the UI tests compare every build with, so the
-covers are test patterns.
+The pictures come from the UI tests, so the covers are test patterns.
 
 ## Features
 
@@ -67,7 +66,7 @@ release build.
 | `client/` | The Compose UI and generated bindings (`shared/`) and the Android application (`android/`) |
 | `gradle/build-logic/` | Included Gradle build: the Cargo, bindings, formatting, coverage and APK verification plugins |
 | `tools/` | Parity lanes (`parity/`) and workspace gates (`xtask/`, `cargo xtask`) |
-| `docs/` | The documents below and their translations (`i18n/`) |
+| `docs/` | The documents below, their translations (`i18n/`) and the pictures above (`images/`) |
 
 ## Documentation
 

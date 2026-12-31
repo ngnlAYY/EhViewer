@@ -1,4 +1,4 @@
-<!-- Translates README.md ee96701a8378 -->
+<!-- Translates README.md a94e791a51ab -->
 # EhViewer
 
 [English](../../../README.md) · **简体中文** · [繁體中文](../zh-TW/README.md) · [日本語](../ja/README.md) · [한국어](../ko/README.md)
@@ -7,9 +7,9 @@
 
 | 列表 | 网格 | 画廊 | 抽屉 |
 | --- | --- | --- | --- |
-| <img src="../../../client/android/src/test/screenshots/gallery_list/list_detail.png" alt="画廊列表" width="190"> | <img src="../../../client/android/src/test/screenshots/gallery_list/list_grid.png" alt="画廊网格" width="190"> | <img src="../../../client/android/src/test/screenshots/gallery_detail/compact_detail.png" alt="画廊详情页" width="190"> | <img src="../../../client/android/src/test/screenshots/drawer/dark.png" alt="中文界面、深色主题下的抽屉" width="190"> |
+| ![画廊列表](../../images/list.png) | ![画廊网格](../../images/grid.png) | ![画廊详情页](../../images/gallery.png) | ![中文界面、深色主题下的抽屉](../../images/drawer.png) |
 
-这些图片就是界面测试用来比对每个构建版本的截图，所以封面都是测试图案。
+这些图片来自界面测试，所以封面都是测试图案。
 
 ## 功能
 
@@ -45,7 +45,7 @@
 | `client/` | Compose 界面和生成的绑定（`shared/`），以及 Android 应用（`android/`） |
 | `gradle/build-logic/` | 作为 included build 引入的 Gradle 构建：Cargo、绑定、格式化、覆盖率和 APK 校验插件 |
 | `tools/` | 对照通道（`parity/`）和工作区门禁（`xtask/`，即 `cargo xtask`） |
-| `docs/` | 下列文档及其译文（`i18n/`） |
+| `docs/` | 下列文档、它们的译文（`i18n/`）和上面的图片（`images/`） |
 
 ## 文档
 

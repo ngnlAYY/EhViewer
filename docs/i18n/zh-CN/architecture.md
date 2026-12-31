@@ -1,4 +1,4 @@
-<!-- Translates docs/architecture.md df5cd2b224dd -->
+<!-- Translates docs/architecture.md 3a04d65285d4 -->
 # 架构
 
 整个仓库是一个 Cargo 工作区：Compose Multiplatform 界面之下是 EhViewer 的 Rust 应用。
@@ -74,7 +74,7 @@ Kotlin 只渲染视图数据和发送输入，不含任何业务逻辑。与 Rus
 ├── tools/
 │   ├── parity/           evidence lanes bound to the original application
 │   └── xtask/            workspace gates and JVM parity runners (`cargo xtask`)
-├── docs/                 this guide; i18n/ holds its translations
+├── docs/                 this guide; translations (i18n/), README pictures (images/)
 └── build/, target/       ignored outputs
 ```
 

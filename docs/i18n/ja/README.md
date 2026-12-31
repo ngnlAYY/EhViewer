@@ -1,4 +1,4 @@
-<!-- Translates README.md ee96701a8378 -->
+<!-- Translates README.md a94e791a51ab -->
 # EhViewer
 
 [English](../../../README.md) · [简体中文](../zh-CN/README.md) · [繁體中文](../zh-TW/README.md) · **日本語** · [한국어](../ko/README.md)
@@ -7,9 +7,9 @@ Android 向けの非公式 E-Hentai・ExHentai アプリです。Rust 製のコ�
 
 | リスト | グリッド | ギャラリー | ドロワー |
 | --- | --- | --- | --- |
-| <img src="../../../client/android/src/test/screenshots/gallery_list/list_detail.png" alt="ギャラリーのリスト表示" width="190"> | <img src="../../../client/android/src/test/screenshots/gallery_list/list_grid.png" alt="ギャラリーのグリッド表示" width="190"> | <img src="../../../client/android/src/test/screenshots/gallery_detail/compact_detail.png" alt="ギャラリーページ" width="190"> | <img src="../../../client/android/src/test/screenshots/drawer/dark.png" alt="中国語表示・ダークテーマのドロワー" width="190"> |
+| ![ギャラリーのリスト表示](../../images/list.png) | ![ギャラリーのグリッド表示](../../images/grid.png) | ![ギャラリーページ](../../images/gallery.png) | ![中国語表示・ダークテーマのドロワー](../../images/drawer.png) |
 
-これらの画像は、UI テストがビルドのたびに比較対象とするスクリーンショットです。そのため、表紙はテストパターンになっています。
+これらの画像は UI テストのものなので、表紙はテストパターンになっています。
 
 ## 機能
 
@@ -45,7 +45,7 @@ JDK 25、`rustup` で導入した Rust、Android SDK と NDK を用意したう�
 | `client/` | Compose UI と生成されたバインディング (`shared/`)、Android アプリ (`android/`) |
 | `gradle/build-logic/` | included build として組み込む Gradle ビルド。Cargo、バインディング、フォーマット、カバレッジ、APK 検証のプラグイン |
 | `tools/` | パリティレーン (`parity/`) とワークスペースのゲート (`xtask/`、`cargo xtask`) |
-| `docs/` | 以下のドキュメントとその翻訳 (`i18n/`) |
+| `docs/` | 以下のドキュメント、その翻訳 (`i18n/`)、上の画像 (`images/`) |
 
 ## ドキュメント
 

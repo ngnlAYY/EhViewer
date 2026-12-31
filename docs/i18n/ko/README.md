@@ -1,4 +1,4 @@
-<!-- Translates README.md ee96701a8378 -->
+<!-- Translates README.md a94e791a51ab -->
 # EhViewer
 
 [English](../../../README.md) · [简体中文](../zh-CN/README.md) · [繁體中文](../zh-TW/README.md) · [日本語](../ja/README.md) · **한국어**
@@ -9,10 +9,9 @@ Multiplatform UI를 올렸습니다. 모양과 조작 방식, 사용법은 원�
 
 | 목록 | 격자 | 갤러리 | 서랍 메뉴 |
 | --- | --- | --- | --- |
-| <img src="../../../client/android/src/test/screenshots/gallery_list/list_detail.png" alt="갤러리 목록" width="190"> | <img src="../../../client/android/src/test/screenshots/gallery_list/list_grid.png" alt="갤러리 격자" width="190"> | <img src="../../../client/android/src/test/screenshots/gallery_detail/compact_detail.png" alt="갤러리 페이지" width="190"> | <img src="../../../client/android/src/test/screenshots/drawer/dark.png" alt="중국어와 어두운 테마로 표시한 서랍 메뉴" width="190"> |
+| ![갤러리 목록](../../images/list.png) | ![갤러리 격자](../../images/grid.png) | ![갤러리 페이지](../../images/gallery.png) | ![중국어와 어두운 테마로 표시한 서랍 메뉴](../../images/drawer.png) |
 
-위 그림은 UI 테스트가 빌드할 때마다 비교 기준으로 삼는 스크린샷이므로, 표지는
-테스트 패턴입니다.
+위 그림은 UI 테스트에서 가져온 것이므로, 표지는 테스트 패턴입니다.
 
 ## 기능
 
@@ -66,7 +65,7 @@ JDK 25, `rustup`으로 설치한 Rust, Android SDK와 NDK를 갖춘 상태에서
 | `client/` | Compose UI와 생성된 바인딩(`shared/`), Android 애플리케이션(`android/`) |
 | `gradle/build-logic/` | 포함된 Gradle 빌드: Cargo, 바인딩, 포맷, 커버리지, APK 검증 플러그인 |
 | `tools/` | 동등성 검사 레인(`parity/`)과 워크스페이스 게이트(`xtask/`, `cargo xtask`) |
-| `docs/` | 아래 문서와 그 번역(`i18n/`) |
+| `docs/` | 아래 문서와 그 번역(`i18n/`), 위의 그림(`images/`) |
 
 ## 문서
 
