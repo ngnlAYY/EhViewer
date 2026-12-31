@@ -7,13 +7,30 @@ use ehviewer_domain::file_rules::cbz_name;
 use ehviewer_domain::reader::MAX_READER_PAGE_COUNT;
 use ehviewer_domain::spider_info::SpiderInfo;
 
-use super::{Fetching, Queen, Unprepared, blocking, cancel, job};
+use super::{Fetching, Queen, blocking, cancel, job};
 use crate::comic;
 use crate::den::Den;
+use crate::error::Error;
 use crate::event::{Event, PageState};
 use crate::info;
 use crate::storage::BlobCache;
 use ehviewer_locks::Locked;
+
+/// Why the page count could not be resolved.
+#[derive(Clone, Debug)]
+pub(super) enum Unprepared {
+    NoPages,
+    Storage(io::ErrorKind, String),
+}
+
+impl Unprepared {
+    pub(super) fn error(&self) -> Error {
+        match self {
+            Self::NoPages => Error::NoPages,
+            Self::Storage(kind, message) => Error::Storage(io::Error::new(*kind, message.clone())),
+        }
+    }
+}
 
 impl Queen {
     pub(super) async fn prepare(&self) -> Result<usize, Unprepared> {

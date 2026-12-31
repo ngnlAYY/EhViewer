@@ -1,14 +1,15 @@
 //! Resolving the page count and the metadata.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ehviewer_domain::spider_info::SpiderInfo;
 use ehviewer_spider::storage::HostDirectory;
 use ehviewer_spider::{BlobCache, Directory, Error, Event, Queen};
-use ehviewer_testing::Reply;
-use ehviewer_testing::site::{GID, Site, TOKEN, ptoken};
+use ehviewer_testing::site::{GID, Site, TOKEN, preview_html, ptoken};
+use ehviewer_testing::{Reply, until};
 
-use crate::rig::{Rig, gallery};
+use crate::rig::{Rig, gallery, ready};
 
 fn stored(pages: i32) -> SpiderInfo {
     SpiderInfo {
@@ -118,6 +119,45 @@ async fn the_declared_page_count_stands_in_when_the_site_cannot_be_read() {
     queen.request(0, false, false).unwrap();
     let message = crate::rig::failure(&mut events, 0).await;
     assert_eq!(message.as_deref(), Some("Get pToken error"));
+}
+
+/// A site of seven pages whose preview pages fail while the flag is set.
+fn unreachable_previews() -> (Site, Arc<AtomicBool>) {
+    let down = Arc::new(AtomicBool::new(true));
+    let mut site = Site::new(7);
+    let failing = Arc::clone(&down);
+    site.previews = Arc::new(move |preview, _| {
+        if failing.load(Ordering::SeqCst) {
+            Reply::status(503, "")
+        } else {
+            Reply::ok(preview_html(7, 4, preview, GID))
+        }
+    });
+    (site, down)
+}
+
+#[tokio::test]
+async fn one_failed_metadata_read_speaks_for_the_jobs_launched_before_it() {
+    let (site, down) = unreachable_previews();
+    let rig = Rig::new(&site).await;
+    let queen = rig.queen(gallery(7));
+    queen.await_ready().await.unwrap();
+    let preparing = rig.server.under("/g/").len();
+    let mut events = queen.subscribe();
+    queen.preload(&[0, 1, 2], &(0..=2)).unwrap();
+    let mut failed = 0;
+    until(&mut events, |event| {
+        failed += usize::from(matches!(event, Event::PageFailure { .. }));
+        (failed == 3).then_some(())
+    })
+    .await;
+    assert_eq!(rig.server.under("/g/").len(), 2 * preparing);
+
+    // A request made after the failure reads the metadata again.
+    down.store(false, Ordering::SeqCst);
+    queen.request(1, false, false).unwrap();
+    ready(&mut events, 1).await;
+    assert_eq!(queen.size(), 7);
 }
 
 #[tokio::test]

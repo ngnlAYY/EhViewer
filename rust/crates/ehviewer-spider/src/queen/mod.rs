@@ -12,6 +12,7 @@ mod workers;
 use std::collections::HashMap;
 use std::io;
 use std::ops::RangeInclusive;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use ehviewer_domain::reader_policy::{
@@ -26,6 +27,7 @@ use tokio::time::Instant;
 use ehviewer_net::gallery::GallerySite;
 
 use job::Job;
+use lifecycle::Unprepared;
 use workers::Workers;
 
 use crate::config::{Config, Services, Source};
@@ -37,22 +39,6 @@ use ehviewer_locks::Locked;
 
 /// How many waiting jobs look at once whether their page is stored.
 const STORED_CHECKS: usize = 4;
-
-/// Why the page count could not be resolved.
-#[derive(Clone, Debug)]
-enum Unprepared {
-    NoPages,
-    Storage(io::ErrorKind, String),
-}
-
-impl Unprepared {
-    fn error(&self) -> Error {
-        match self {
-            Self::NoPages => Error::NoPages,
-            Self::Storage(kind, message) => Error::Storage(io::Error::new(*kind, message.clone())),
-        }
-    }
-}
 
 /// Which pages the workers fetch.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -96,6 +82,8 @@ pub struct Queen {
     earlier: reuse::Earlier,
     core: Mutex<Core>,
     info: Mutex<Option<SpiderInfo>>,
+    /// Counts the failed reads of metadata that the queen was left without.
+    unread: AtomicU64,
     listeners: Mutex<Vec<UnboundedSender<Event>>>,
     ready: OnceCell<Result<usize, Unprepared>>,
     workers: Workers,
@@ -151,6 +139,7 @@ impl Queen {
                 stopped: false,
             }),
             info: Mutex::new(None),
+            unread: AtomicU64::new(0),
             listeners: Mutex::new(Vec::new()),
             ready: OnceCell::new(),
             p_token_lock: tokio::sync::Mutex::new(()),
@@ -355,6 +344,7 @@ impl Queen {
         pages: &[usize],
         alive: &RangeInclusive<usize>,
     ) -> Result<(), Error> {
+        self.reset_evicted(pages);
         let mut core = self.core.locked();
         for &index in pages {
             Self::check_index(&core, index)?;

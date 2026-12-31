@@ -2,6 +2,7 @@
 
 use std::ops::RangeInclusive;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use tokio::sync::watch;
 
@@ -20,6 +21,8 @@ pub(super) struct Request {
     /// Whether a running attempt was replaced, so the first attempt only
     /// collects the key that skips the failing server.
     pub(super) skip_hath: bool,
+    /// The failed metadata reads at the launch, see [`Queen::recover_info`].
+    pub(super) unread: u64,
 }
 
 pub(super) struct Job {
@@ -94,6 +97,9 @@ impl Queen {
         force: bool,
         original: bool,
     ) -> Result<(), Error> {
+        if !force {
+            self.reset_evicted(&[index]);
+        }
         let finished = {
             // One lock covers the state, its reset and the new job, so that of
             // two requests of a failed page only the first resets it.
@@ -172,6 +178,7 @@ impl Queen {
             force,
             original,
             skip_hath,
+            unread: self.unread.load(Ordering::SeqCst),
         };
         // Joined here, so that jobs queue in the order they are launched.
         let place = self.workers.join(index, force);
@@ -251,6 +258,35 @@ impl Queen {
             }
         }
         std::future::pending::<()>().await;
+    }
+
+    /// The read cache evicts pages: a finished one of `pages` that is not
+    /// stored any more is reset, so that it is fetched again. A download keeps
+    /// its pages in the directory, so this is for read mode only. The pages
+    /// are looked for without the lock of the states.
+    pub(super) fn reset_evicted(&self, pages: &[usize]) {
+        if self.den.downloading() {
+            return;
+        }
+        let finished: Vec<usize> = {
+            let core = self.core.locked();
+            let finished = |index: &usize| core.states.get(*index) == Some(&PageState::Finished);
+            pages.iter().copied().filter(finished).collect()
+        };
+        for index in finished {
+            if !matches!(self.den.find_stored(index), Ok(false)) {
+                continue;
+            }
+            let mut core = self.core.locked();
+            if core.fetching != Fetching::Everything && core.states[index] == PageState::Finished {
+                Self::record_state(&mut core, index, PageState::None);
+                // Its task may not have ended: it must not count as the fetch
+                // of the reset page.
+                if let Some(job) = core.jobs.get(&index) {
+                    job.cancel(Reason::ForceRetry);
+                }
+            }
+        }
     }
 
     pub(super) fn update_jobs(

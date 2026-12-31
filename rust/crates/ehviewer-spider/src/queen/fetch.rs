@@ -57,11 +57,12 @@ async fn attempt(
     let original = queen.live().download_original || request.original;
     let initial = ReaderFetchState::initial(request.force, request.skip_hath, original);
     let start = step(initial, FetchEvent::Start);
-    let (state, p_token, previous) = match bootstrap(queen, index, cancel, start).await? {
-        Bootstrap::Done => return Ok(Settled::Done),
-        Bootstrap::Stored => return Ok(queen.settle_finished(index, forgotten, cancel).await),
-        Bootstrap::Tokens(state, p_token, previous) => (state, p_token, previous),
-    };
+    let (state, p_token, previous) =
+        match bootstrap(queen, index, request.unread, cancel, start).await? {
+            Bootstrap::Done => return Ok(Settled::Done),
+            Bootstrap::Stored => return Ok(queen.settle_finished(index, forgotten, cancel).await),
+            Bootstrap::Tokens(state, p_token, previous) => (state, p_token, previous),
+        };
     let show_key_available = cancel.run(queen.show_key.lock()).await?.is_some();
     let mut attempt = Attempt {
         queen,
@@ -165,6 +166,7 @@ enum Bootstrap {
 async fn bootstrap(
     queen: &Queen,
     index: usize,
+    unread: u64,
     cancel: &Cancel,
     mut plan: ReaderFetchPlan,
 ) -> Result<Bootstrap, Reason> {
@@ -195,6 +197,7 @@ async fn bootstrap(
             }
             Action::AcquireTokens => {
                 let signed = i64::try_from(index).unwrap_or(i64::MAX);
+                cancel.run(queen.recover_info(unread)).await?;
                 let Some(p_token) = cancel.run(queen.p_token(signed)).await? else {
                     plan = step(state, FetchEvent::TokensMissing);
                     continue;

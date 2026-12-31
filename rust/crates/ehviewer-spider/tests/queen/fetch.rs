@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ehviewer_spider::Event;
+use ehviewer_spider::event::PageState;
 use ehviewer_testing::site::{GID, Site, image_bytes, ptoken, viewer_html};
 use ehviewer_testing::{Reply, until};
 
@@ -66,6 +67,34 @@ async fn a_requested_page_is_fetched_into_the_read_cache_and_announced() {
     assert!(!queen.save(1, &mut Vec::new()));
     rig.registry().clear_cache(GID, 7);
     assert!(queen.page_image(0).is_err());
+}
+
+#[tokio::test]
+async fn a_page_the_read_cache_evicted_is_fetched_again_when_asked_for() {
+    let rig = Rig::new(&Site::new(7)).await;
+    let queen = rig.queen(gallery(7));
+    queen.await_ready().await.unwrap();
+    let mut events = queen.subscribe();
+    queen.request(0, false, false).unwrap();
+    ready(&mut events, 0).await;
+    // A page that is still stored stays finished.
+    queen.preload(&[0], &(0..=6)).unwrap();
+    assert_eq!(queen.page_state(0), PageState::Finished);
+
+    rig.registry().clear_cache(GID, 7);
+    queen.request(0, false, false).unwrap();
+    assert_ne!(queen.page_state(0), PageState::Finished);
+    ready(&mut events, 0).await;
+    assert_eq!(queen.page_image(0).unwrap().data, image_bytes(0));
+
+    rig.registry().clear_cache(GID, 7);
+    queen.preload(&[0], &(0..=6)).unwrap();
+    until(&mut events, |event| {
+        matches!(event, Event::PageSuccess { index: 0, .. }).then_some(())
+    })
+    .await;
+    assert_eq!(queen.page_image(0).unwrap().data, image_bytes(0));
+    assert_eq!(rig.server.under("/img/").len(), 3);
 }
 
 #[tokio::test]

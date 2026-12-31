@@ -1,5 +1,7 @@
 //! Page tokens: from the metadata, the multi-page viewer or the preview pages.
 
+use std::sync::atomic::Ordering;
+
 use ehviewer_net::gallery::request::{Navigation, navigation_url};
 
 use super::Queen;
@@ -18,6 +20,24 @@ fn known_token(info: &SpiderInfo, index: usize) -> Option<String> {
 }
 
 impl Queen {
+    /// Reads the metadata for a queen that has none because its read failed,
+    /// without which no page has a token. A failed read stands for every job
+    /// launched before it (`unread` is the count the job saw then), so a
+    /// whole download makes one request while the site cannot be read. The
+    /// page count stays the one the queen resolved. Under the token lock.
+    pub(super) async fn recover_info(&self, unread: u64) {
+        if self.info.locked().is_some() || unread != self.unread.load(Ordering::SeqCst) {
+            return;
+        }
+        match self.info_from_previews().await {
+            Ok(info) => *self.info.locked() = Some(info),
+            Err(failure) => {
+                self.unread.fetch_add(1, Ordering::SeqCst);
+                log::warn!("page tokens unavailable: {}", failure.message());
+            }
+        }
+    }
+
     /// The token of page `index`; `None` when the metadata is unavailable, the
     /// index is outside the gallery or no source knows the token. The preview
     /// pages are asked twice because their size may have changed.

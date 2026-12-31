@@ -51,6 +51,11 @@ gallery have stored instead of fetching them. Depends on `ehviewer-domain`, `ehv
   other stored tokens stay. When that read fails, the declared count stands with
   the stored tokens and is written back, and a page without a token is looked up
   when it is requested. Stored page files are kept.
+- A queen that could read no metadata at all has no page token. The next page
+  job that needs one reads the first preview page again; the page count stays.
+  A failed read stands for every job launched before it, so a download makes
+  one request while the site cannot be read, and a later request or retry
+  reads again.
 - Pages run on at most `Config::threads` workers, and every page job queues for
   one as it starts. A free worker goes to a forced request first; then, while a
   reading reference is held and `Queen::show` names the page on screen, to that
@@ -66,6 +71,8 @@ gallery have stored instead of fetching them. Depends on `ehviewer-domain`, `ehv
   job copies it with a worker.
 - Token resolution and the pause of `Config::delay` between site requests are
   serialised among the jobs that have a worker.
+- The read cache evicts pages. In read mode a request or preload of a finished
+  page that is stored no more resets it and fetches it again.
 - A job that leaves the preload window fails its page as cancelled, unless a
   newer job of the page has taken its place.
 - A request fetches a failed page again, and a stored page when it forces.
