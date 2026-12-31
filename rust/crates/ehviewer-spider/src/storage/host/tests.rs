@@ -1,6 +1,6 @@
 use std::io::{Read, Seek, SeekFrom, Write};
 
-use crate::storage::{Directory, Downloads, HostDirectory, HostDownloads};
+use crate::storage::{Directory, Downloads, HostDirectory, HostDownloads, replace_file};
 use crate::testing::summary;
 
 #[test]
@@ -39,6 +39,16 @@ fn a_seekable_file_repositions_and_a_missing_one_does_not_open() {
     assert_eq!(rest, "lo");
     let error = directory.open_seekable("missing").err().unwrap();
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[test]
+fn a_failed_write_is_reported_when_its_temporary_file_cannot_be_removed_either() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("file");
+    std::fs::write(&file, b"").unwrap();
+    // Every path below a file fails.
+    let error = replace_file(&HostDirectory::new(&file), "a.txt", b"hello").unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotADirectory);
 }
 
 /// A directory that only streams its files.
